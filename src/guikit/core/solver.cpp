@@ -4,7 +4,7 @@
 #include "guikit/core/node.hpp"
 #include "guikit/style/theme.hpp"
 
-namespace guikit {
+namespace guikit::detail {
 
 namespace {
 
@@ -1550,4 +1550,4 @@ void Solver::Arrange(Node* root, Rect availableRect) {
     Arrange(root, availableRect, defaultTheme, nullptr);
 }
 
-} // namespace guikit
+} // namespace guikit::detail

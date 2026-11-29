@@ -1440,7 +1440,8 @@ EditorLayoutRects ComputeEditorLayout(
     keel::Array<VisualLine>& fallbackExactBuf,
     keel::Array<keel::usize>& fallbackSmallPrefix,
     keel::Array<keel::usize>& fallbackChunkPrefix,
-    keel::f32 debugToolbarRatio
+    keel::f32 debugToolbarRatio,
+    const UiStrings* uiStrings
 ) {
     EditorLayoutRects L{};
     L.toolbarSize = opts.toolbarSize.value_or(size);
@@ -1714,10 +1715,13 @@ EditorLayoutRects ComputeEditorLayout(
     const keel::f32 overlayTop = L.innerBounds.y + overlayMargin;
     keel::f32 rightCursor = overlayRight;
 
+    const UiStrings defaultStrs{};
+    const UiStrings& effStrs = uiStrings ? *uiStrings : (renderData ? renderData->strings : defaultStrs);
+
     keel::f32 stableCopyReserve = 0.0f;
     if (opts.showCopyButton && L.innerBounds.w > tbCm.defaultWidth * 1.5f) {
         ButtonOptions stableCopyOpts{};
-        stableCopyOpts.text = "Copy";
+        stableCopyOpts.text = effStrs.copy;
         stableCopyOpts.icon = Icon::Copy();
         stableCopyReserve = detail::Button::Measure(stableCopyOpts, L.toolbarSize, canvas, theme).x + tbGap * 0.75f;
     }
@@ -1725,7 +1729,7 @@ EditorLayoutRects ComputeEditorLayout(
     if (!searchOpen && !gotoOpen) {
         if (opts.showCopyButton && L.innerBounds.w > tbCm.defaultWidth * 1.5f) {
             ButtonOptions copyOpts{};
-            copyOpts.text = copyFeedbackActive ? "Copied" : "Copy";
+            copyOpts.text = copyFeedbackActive ? effStrs.copied : effStrs.copy;
             copyOpts.icon = copyFeedbackActive ? Icon::Check() : Icon::Copy();
             const Vec2 copySz = detail::Button::Measure(copyOpts, L.toolbarSize, canvas, theme);
             L.copyBtnRect = Rect(rightCursor - copySz.x, overlayTop, copySz.x, copySz.y);

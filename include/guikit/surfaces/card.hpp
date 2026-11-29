@@ -15,18 +15,18 @@ class Context;
 /// Options for configuring a visual Card surface container.
 struct CardOptions {
     FlexDirection direction{FlexDirection::Column};     ///< Child flow direction (`Column`, `Row`, or `Wrap`)
-    Alignment align{Alignment::Stretch};                ///< Cross-axis child alignment (`Stretch`, `Start`, `Center`, `End`)
-    Justify justify{Justify::Start};                    ///< Main-axis child justification (`Start`, `Center`, `End`, `SpaceBetween`)
-    keel::Optional<keel::f32> minWidth{keel::kNullOpt}; ///< Minimum card width constraint (nullopt = auto content intrinsic)
-    keel::Optional<keel::f32> maxWidth{keel::kNullOpt};
-    AxisSize width{SizeMode::Stretch};
-    AxisSize height{SizeMode::Fit};
-    keel::Optional<keel::f32> minHeight{keel::kNullOpt};
-    keel::Optional<keel::f32> maxHeight{keel::kNullOpt};
-    keel::f32 flexGrow{1.0f};
     keel::Optional<keel::f32> gap{keel::kNullOpt};        ///< Gap between child elements inside card (nullopt = from theme)
     keel::Optional<keel::f32> runGap{keel::kNullOpt};     ///< Cross-axis line gap when `direction == FlexDirection::Wrap` (nullopt = match `gap`)
     keel::Optional<Padding> padding{keel::kNullOpt};   ///< Card padding (nullopt = auto from theme)
+    Alignment align{Alignment::Stretch};                ///< Cross-axis child alignment (`Stretch`, `Start`, `Center`, `End`)
+    Justify justify{Justify::Start};                    ///< Main-axis child justification (`Start`, `Center`, `End`, `SpaceBetween`)
+    AxisSize width{SizeMode::Stretch};
+    AxisSize height{SizeMode::Fit};
+    keel::Optional<keel::f32> minWidth{keel::kNullOpt}; ///< Minimum card width constraint (nullopt = auto content intrinsic)
+    keel::Optional<keel::f32> maxWidth{keel::kNullOpt};
+    keel::Optional<keel::f32> minHeight{keel::kNullOpt};
+    keel::Optional<keel::f32> maxHeight{keel::kNullOpt};
+    keel::f32 flexGrow{1.0f};
     StateColor background{};
     Border border{.width = 1.0f};
     SurfaceRole surface{SurfaceRole::Flat};         ///< Surface role (`Flat`, `Sunken`, `Raised`, `Popup`)

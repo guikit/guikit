@@ -1,7 +1,7 @@
 #include "guikit/core/state_store.hpp"
 #include "keel/small_array.h"
 
-namespace guikit {
+namespace guikit::detail {
 
 bool StateStore::Maintain(
     keel::u64 frameIndex,
@@ -82,4 +82,4 @@ bool StateStore::Maintain(
     return trimmedAny;
 }
 
-} // namespace guikit
+} // namespace guikit::detail

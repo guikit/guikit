@@ -18,7 +18,7 @@ class ICanvas;
 
 /// Definition of an individual tab item.
 struct TabItem {
-    UiText label{};
+    UiText text{};
     Icon icon{};
     UiText badge{};
     UiText tooltip{};
@@ -72,7 +72,7 @@ public:
     bool closed{false}; ///< True when the user clicked the closable ('X') button on this tab
 
     TabContentScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    TabContentScope(Context* ctx, Node* bodyNode, Response res, bool wasClosed = false) noexcept
+    TabContentScope(Context* ctx, detail::Node* bodyNode, Response res, bool wasClosed = false) noexcept
         : ContainerScope(ctx, bodyNode), response(res), closed(wasClosed) {}
 
     TabContentScope(TabContentScope&&) noexcept = default;
@@ -169,7 +169,7 @@ public:
     Response response{};
 
     TabBarScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    TabBarScope(Context* ctx, Node* node, Response res, const TabBarOptions& opts) noexcept
+    TabBarScope(Context* ctx, detail::Node* node, Response res, const TabBarOptions& opts) noexcept
         : ContainerScope(ctx, node), response(res), m_opts(opts) {}
 
     /// Renders the interactive tab strip inside this TabBar header, stretching to keep trailing controls pinned right.
@@ -286,8 +286,8 @@ private:
     }
 
     TabBarOptions m_opts{};
-    Node* m_headerNode{nullptr};
-    Node* m_bodyNode{nullptr};
+    detail::Node* m_headerNode{nullptr};
+    detail::Node* m_bodyNode{nullptr};
     keel::u32 m_tabOrdinal{0};
     keel::i32 m_activeTabIdx{0};
     bool m_bodyEmitted{false};

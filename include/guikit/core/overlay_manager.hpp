@@ -13,7 +13,6 @@ namespace guikit {
 class Context;
 class ICanvas;
 struct UiTheme;
-class HitTestTree;
 
 /// Z-ordering layer for deferred overlay render passes and overlay hit regions.
 enum class OverlayLayer : keel::u8 {
@@ -22,6 +21,10 @@ enum class OverlayLayer : keel::u8 {
     Popup        = 3, ///< Top-level interactive popups (Select, DatePicker, ColorPicker, ContextMenu) rendered above Modals/Popovers/CommandPalette.
     Notification = 4  ///< Global notifications (Toast) rendered above all popups regardless of host call order.
 };
+
+namespace detail {
+
+class HitTestTree;
 
 /// Rectangular hit region registered by a deferred overlay (popup, sash, notification).
 struct OverlayHitRegion {
@@ -218,5 +221,7 @@ private:
     bool m_hadModalOverlayLastFrame{false};
     bool m_hadHookContentLastFrame{false};
 };
+
+} // namespace detail
 
 } // namespace guikit

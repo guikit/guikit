@@ -4,6 +4,7 @@
 #include "guikit/backend/null_canvas.hpp"
 #include "guikit/backend/text_compositor.hpp"
 #include "guikit/core/image_cache.hpp"
+#include "guikit/core/node.hpp"
 #include "guikit/core/shell_controls.hpp"
 #include "guikit/core/text_buffer.hpp"
 #include "guikit/core/text_document.hpp"
@@ -126,6 +127,33 @@ struct AccordionState {
 struct TreeViewState {
     keel::i32 ok{1};
 };
+struct Node {
+    keel::i32 ok{1};
+};
+struct Solver {
+    keel::i32 ok{1};
+};
+struct DamageTracker {
+    keel::i32 ok{1};
+};
+struct HitTestTree {
+    keel::i32 ok{1};
+};
+struct OverlayManager {
+    keel::i32 ok{1};
+};
+struct FocusManager {
+    keel::i32 ok{1};
+};
+struct StateStore {
+    keel::i32 ok{1};
+};
+struct TextBuffer {
+    keel::i32 ok{1};
+};
+struct DebugInspector {
+    keel::i32 ok{1};
+};
 } // namespace purity_probe
 
 namespace {
@@ -133,7 +161,7 @@ namespace {
     using namespace guikit;
     using namespace purity_probe;
 
-    // Would fail with ambiguous symbol error if internal widget payloads or `using namespace geo;` leaked into `namespace guikit`.
+    // Would fail with ambiguous symbol error if internal widget payloads, engine subsystems, or `using namespace geo;` leaked into `namespace guikit`.
     const PolygonTriangulator a{};
     const LayerStyle b{};
     const AttributeValue c{};
@@ -145,13 +173,23 @@ namespace {
     const ToastEntry i{};
     const AccordionState j{};
     const TreeViewState k{};
-    return (a.ok + b.ok + c.ok + d.ok + e.ok + f.ok + g.ok + h.ok + i.ok + j.ok + k.ok) == 11 ? 3 : 0;
+    const Node l{};
+    const Solver m{};
+    const DamageTracker n{};
+    const HitTestTree o{};
+    const OverlayManager p{};
+    const FocusManager q{};
+    const StateStore r{};
+    const TextBuffer s{};
+    const DebugInspector t{};
+    return (a.ok + b.ok + c.ok + d.ok + e.ok + f.ok + g.ok + h.ok + i.ok + j.ok + k.ok +
+            l.ok + m.ok + n.ok + o.ok + p.ok + q.ok + r.ok + s.ok + t.ok) == 20 ? 3 : 0;
 }
 } // namespace
 
 int main() {
     static_assert(guikit::Version::major >= 1);
-    static_assert(sizeof(guikit::Node) <= 256);
+    static_assert(sizeof(guikit::detail::Node) <= 256);
     static_assert(sizeof(keel::i8) == 1 && sizeof(keel::u8) == 1);
     static_assert(sizeof(keel::i16) == 2 && sizeof(keel::u16) == 2);
     static_assert(sizeof(keel::i32) == 4 && sizeof(keel::u32) == 4);

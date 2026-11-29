@@ -14,7 +14,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 using BoxScope = ContainerScope;
 
@@ -44,7 +43,7 @@ public:
     SplitViewScope() noexcept
         : ContainerScope(nullptr, nullptr), m_ratio(0.5f), m_dragging(false), m_collapsible(false) {}
 
-    SplitViewScope(Context* ctx, Node* node, Response res, keel::f32 ratio, bool dragging, bool collapsible = false) noexcept
+    SplitViewScope(Context* ctx, detail::Node* node, Response res, keel::f32 ratio, bool dragging, bool collapsible = false) noexcept
         : ContainerScope(ctx, node), response(res), m_ratio(ratio), m_dragging(dragging), m_collapsible(collapsible) {}
 
     SplitViewScope(SplitViewScope&& other) noexcept

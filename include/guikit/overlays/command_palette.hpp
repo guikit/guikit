@@ -15,7 +15,7 @@ namespace guikit {
 class Context;
 
 struct CommandPaletteItem {
-    keel::StringRef label{};       ///< Primary command title
+    UiText text{};                 ///< Primary command title
     keel::StringRef category{};    ///< Optional category group/prefix (e.g. "Navigation", "View", "DSP")
     keel::StringRef description{}; ///< Optional secondary description
     keel::StringRef shortcut{};    ///< Optional keyboard shortcut badge (e.g. "Ctrl+K", "F5")

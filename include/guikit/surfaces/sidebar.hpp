@@ -12,7 +12,6 @@ namespace guikit {
 
 struct UiTheme;
 class Context;
-struct Node;
 
 /// Horizontal docking edge for a Sidebar container.
 enum class SidebarSide : keel::u8 {
@@ -58,7 +57,7 @@ public:
     Response response{};
 
     SidebarScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    SidebarScope(Context* ctx, Node* node, Response res, SidebarMode mode, keel::f32 width) noexcept
+    SidebarScope(Context* ctx, detail::Node* node, Response res, SidebarMode mode, keel::f32 width) noexcept
         : ContainerScope(ctx, node), response(res), m_mode(mode), m_width(width) {}
 
     SidebarScope(SidebarScope&& other) noexcept

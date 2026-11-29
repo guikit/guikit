@@ -17,7 +17,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Visual highlight style for active ActivityBar items.
 enum class ActivityBarStyle : keel::u8 {
@@ -28,8 +27,8 @@ enum class ActivityBarStyle : keel::u8 {
 /// Definition of an individual icon item or action button inside an ActivityBar.
 struct ActivityBarItem {
     Icon icon{};                                        ///< Primary icon displayed centered in the rail cell
-    UiText label{};                                     ///< Item name (used as fallback monogram and default tooltip)
-    UiText tooltip{};                                   ///< Explicit floating tooltip override (defaults to label)
+    UiText text{};                                      ///< Item name (used as fallback monogram and default tooltip)
+    UiText tooltip{};                                   ///< Explicit floating tooltip override (defaults to text)
     UiText badge{};                                     ///< Optional corner badge counter/status (e.g. "3", "9+", "!")
     keel::Optional<ButtonStyle> style{keel::kNullOpt};  ///< Optional per-item button style override (nullopt = inherit ActivityBarOptions::buttonStyle)
     StateColor color{};                                 ///< Optional per-item accent color override
@@ -60,7 +59,7 @@ public:
     Response response{};
 
     ActivityBarScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    ActivityBarScope(Context* ctx, Node* node, Response res, const ActivityBarOptions& opts) noexcept
+    ActivityBarScope(Context* ctx, detail::Node* node, Response res, const ActivityBarOptions& opts) noexcept
         : ContainerScope(ctx, node), response(res), m_opts(opts) {}
 
     /// Adds a stateless utility/action button (e.g. Settings or Account at the bottom of the rail).

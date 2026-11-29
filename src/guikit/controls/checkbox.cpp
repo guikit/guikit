@@ -3,7 +3,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/core/element.hpp"
 #include "guikit/style/style_painter.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 
 namespace guikit {
 

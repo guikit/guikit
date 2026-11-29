@@ -1,4 +1,6 @@
 #include "guikit/context.hpp"
+#include "guikit/core/internal_aliases.hpp"
+#include "guikit/core/solver.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/core/text_util.hpp"
 #include "keel/math.h"
@@ -7,6 +9,22 @@
 #include <cassert>
 
 namespace guikit {
+
+using detail::DebugInspector;
+using detail::EditSnapshotInfo;
+using detail::EndFrameHook;
+using detail::HitNodeRecord;
+using detail::HitTestTree;
+using detail::OverlayDamageInfo;
+using detail::OverlayDamageSummary;
+using detail::OverlayHitBuilder;
+using detail::OverlayHitRegion;
+using detail::OverlayManager;
+using detail::OverlayPass;
+using detail::Solver;
+using detail::TextBuffer;
+using detail::TextEditHistory;
+using detail::TextEditOp;
 
 Context::Context()
     : m_startTimeNs(keel::monotonic_ns()) {

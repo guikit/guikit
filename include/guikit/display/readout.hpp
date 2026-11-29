@@ -14,7 +14,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Unit conversion specification for `Readout`.
 /// Computes `displayed = baseValue * factor + offset`, or invokes `convert(baseValue, userData)` when non-null.

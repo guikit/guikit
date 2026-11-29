@@ -3,7 +3,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "keel/core.h"
 #include "keel/math.h"
 #include "keel/static_array.h"

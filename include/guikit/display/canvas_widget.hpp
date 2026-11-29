@@ -13,21 +13,21 @@ namespace guikit {
 
 /// Configuration options for a custom immediate-mode leaf `CanvasWidget`.
 struct CanvasWidgetOptions {
+    Vec2 intrinsicSize{120.0f, 80.0f};              ///< Natural fallback content dimensions in logical `dp` when `Fit` is used
+    bool focusable{false};                          ///< Register in Tab focus ring and track keyboard focus
+    bool clip{true};                                ///< Push `bounds` clip rect on `ICanvas` before invoking the draw callback
+    keel::Optional<CursorType> cursor{keel::kNullOpt}; ///< Optional mouse cursor shape applied while hovered
+    keel::u64 contentHash{0};                       ///< Caller-provided visual state hash mixed into damage tracking
+    bool alwaysDirty{false};                        ///< Force repaint on every frame (for continuous animations)
+    UiText tooltip{};                               ///< Optional floating tooltip text on hover
+    bool disabled{false};                           ///< Suppress interaction and dim state
     UiSize size{UiSize::Md};                        ///< Control size token (`Xs`..`Xl`, `Dp(...)`, `Factor(...)`)
     AxisSize width{};                               ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or explicit `dp`)
     AxisSize height{};                              ///< Vertical sizing policy (`Auto` -> `Fit` via `intrinsicSize.y`, `Stretch`, or explicit `dp`)
-    Vec2 intrinsicSize{120.0f, 80.0f};              ///< Natural fallback content dimensions in logical `dp` when `Fit` is used
     keel::Optional<keel::f32> minWidth{keel::kNullOpt};
     keel::Optional<keel::f32> maxWidth{keel::kNullOpt};
     keel::Optional<keel::f32> minHeight{keel::kNullOpt};
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt};
-    bool focusable{false};                          ///< Register in Tab focus ring and track keyboard focus
-    bool clip{true};                                ///< Push `bounds` clip rect on `ICanvas` before invoking the draw callback
-    keel::Optional<CursorType> cursor{keel::kNullOpt}; ///< Optional mouse cursor shape applied while hovered
-    UiText tooltip{};                               ///< Optional floating tooltip text on hover
-    bool disabled{false};                           ///< Suppress interaction and dim state
-    keel::u64 contentHash{0};                       ///< Caller-provided visual state hash mixed into damage tracking
-    bool alwaysDirty{false};                        ///< Force repaint on every frame (for continuous animations)
 };
 
 namespace detail {
@@ -85,6 +85,24 @@ inline Response CanvasWidget(
     return CanvasWidget(ui, CanvasWidgetOptions{}, keel::forward<DrawFn>(drawFn), loc);
 }
 
+/// Shorthand `CanvasWidget(ui, Vec2{width, height}, drawFn, opts)` with explicit logical `dp` dimensions.
+template <typename DrawFn>
+    requires requires(const keel::Decay<DrawFn>& fn, ICanvas& c, Rect r, const Response& st, const UiTheme& th) {
+        fn(c, r, st, th);
+    }
+inline Response CanvasWidget(
+    Context& ui,
+    Vec2 size,
+    DrawFn&& drawFn,
+    CanvasWidgetOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    opts.width = size.x;
+    opts.height = size.y;
+    opts.intrinsicSize = size;
+    return CanvasWidget(ui, opts, keel::forward<DrawFn>(drawFn), loc);
+}
+
 /// Attaches a custom background/underlay paint callback onto the currently open container (`Box`, `Card`, `ScrollArea`, etc.),
 /// executed after the container's surface fill and before child elements.
 /// Callback signature: `void(ICanvas& canvas, Rect bounds, const UiTheme& theme)`.
@@ -102,7 +120,7 @@ inline void CanvasUnderlay(
         keel::IsTriviallyDestructible<Fn>,
         "CanvasUnderlay callback must be trivially destructible for arena allocation."
     );
-    Node* container = ui.GetCurrentContainer();
+    detail::Node* container = ui.GetCurrentContainer();
     if (!container) return;
     const Fn* fnPtr = ui.AllocPayload<Fn>(keel::forward<DrawFn>(drawFn));
     const auto thunk = [](const void* obj, ICanvas& canvas, Rect bounds, const UiTheme& theme) {
@@ -128,7 +146,7 @@ inline void CanvasOverlay(
         keel::IsTriviallyDestructible<Fn>,
         "CanvasOverlay callback must be trivially destructible for arena allocation."
     );
-    Node* container = ui.GetCurrentContainer();
+    detail::Node* container = ui.GetCurrentContainer();
     if (!container) return;
     const Fn* fnPtr = ui.AllocPayload<Fn>(keel::forward<DrawFn>(drawFn));
     const auto thunk = [](const void* obj, ICanvas& canvas, Rect bounds, const UiTheme& theme) {

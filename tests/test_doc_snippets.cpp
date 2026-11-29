@@ -211,11 +211,11 @@ void TestDriverErgonomicsDragDropAndVirtualization() {
 
     drv.Mount([&](guikit::Context& ui) {
         rendered50kLeaves = 0;
-        if (auto root = guikit::VBox(ui, {.gap = 10.0f, .height = guikit::SizeMode::Stretch, .padding = guikit::Padding::All(12.0f)})) {
+        if (auto root = guikit::VBox(ui, {.gap = 10.0f, .padding = guikit::Padding::All(12.0f), .height = guikit::SizeMode::Stretch})) {
             // Declarative TabBar with inline .Tab(...) panes
             if (auto bar = guikit::TabBar(ui, activeTab)) {
                 if (auto t0 = bar.Tab("Workspace")) {
-                    if (auto row = guikit::HBox(ui, {.align = guikit::Alignment::Center, .gap = 12.0f})) {
+                    if (auto row = guikit::HBox(ui, {.gap = 12.0f, .align = guikit::Alignment::Center})) {
                         // Drag Source + Drop Target snippet (AGENTS.md Rule 7)
                         const auto srcBtn = guikit::Button(ui, "Task #77");
                         if (auto src = guikit::BeginDragSource(ui, srcBtn, {.preview = "Task #77"})) {
@@ -337,6 +337,112 @@ void TestSceneDocSnippet() {
     CHECK(drv.Exists("Origin (0, 0)"));
 }
 
+// 5. Post-v1.0.0 Polish Verification:
+//    `.text` item unification, Switch(ui, label, val), CanvasWidget(ui, Vec2, fn), TableScope::NextRow(), and full UiStrings localization
+void TestPolishV2TextSugarAndFullLocalization() {
+    guikit::TestDriver drv({1280.0f, 1080.0f});
+
+    guikit::UiStrings ru{};
+    ru.pageOfFormat = "Стр. {} из {}";
+    ru.fit = "Вписать";
+    ru.reset = "Сброс";
+    ru.flipHorizontal = "Отраз. Г";
+    ru.flipVertical = "Отраз. В";
+    ru.today = "Сегодня";
+    ru.done = "Готово";
+    ru.copy = "Копировать";
+    drv.Ui().SetStrings(ru);
+
+    bool telemetryOn = false;
+    const bool lockedFlag = true;
+    bool vecCanvasDrawn = false;
+    keel::i32 page = 1; // 0-based page 1 -> 1-based page 2 of 5
+    keel::i32 crumbIdx = -1;
+    keel::usize emptyTableRowsVisited = 0;
+    guikit::DateTime pickedDate{2026, 5, 14};
+    keel::SmallString<128> codeSample{"int main() { return 0; }"};
+
+    keel::StaticArray<keel::f32, 16> imgSamples{};
+    for (keel::usize i = 0; i < imgSamples.size(); ++i) {
+        imgSamples[i] = static_cast<keel::f32>(i) / 15.0f;
+    }
+    const auto imgData = guikit::ImageViewData::FromFloat(imgSamples, 4u, 4u, 1u, 1u);
+
+    static const keel::StaticArray<guikit::BreadcrumbItem, 2> kCrumbs = {{
+        {.text = "Root"},
+        {.text = "Sensors"}
+    }};
+    static const keel::StaticArray<guikit::TableColumn, 1> kOneCol = {{
+        {.title = "Item", .flex = 1.0f}
+    }};
+
+    drv.Mount([&](guikit::Context& ui) {
+        emptyTableRowsVisited = 0;
+        if (auto root = guikit::Column(ui, {.gap = 8.0f, .padding = guikit::Padding::All(10.0f), .height = guikit::SizeMode::Stretch})) {
+            if (auto row1 = guikit::Row(ui, {.gap = 12.0f, .align = guikit::Alignment::Center})) {
+                (void)guikit::Switch(ui, "Enable Telemetry", telemetryOn);
+                (void)guikit::Switch(ui, "Read-Only Lock", lockedFlag);
+                (void)guikit::Breadcrumb(ui, crumbIdx, kCrumbs);
+                (void)guikit::CanvasWidget(
+                    ui,
+                    guikit::Vec2{96.0f, 28.0f},
+                    [&](guikit::ICanvas& c, guikit::Rect r, const guikit::Response&, const guikit::UiTheme& th) {
+                        vecCanvasDrawn = true;
+                        c.DrawRect(r, th.palette.accent);
+                    }
+                );
+            }
+            if (auto row2 = guikit::Row(ui, {.gap = 12.0f, .align = guikit::Alignment::Center})) {
+                (void)guikit::Pagination(ui, page, 5, {.showPageInfo = true, .width = guikit::SizeMode::Fit});
+                (void)guikit::DatePicker(ui, pickedDate, {.width = 180.0f});
+            }
+
+            if (auto mid = guikit::Row(ui, {.gap = 10.0f, .height = 760.0f})) {
+                if (auto leftCol = guikit::Column(ui, {.gap = 8.0f, .width = 240.0f, .height = guikit::SizeMode::Stretch})) {
+                    if (auto tbl = guikit::Table(ui, kOneCol, {.totalRows = 3u, .height = 140.0f})) {
+                        while (auto r = tbl.NextRow()) {
+                            tbl.TextCell(ui.Format("Next-{}", r.Index()));
+                        }
+                    }
+                    if (auto emptyTbl = guikit::Table(ui, kOneCol, {.totalRows = 0u, .height = 80.0f})) {
+                        while (auto r = emptyTbl.NextRow()) {
+                            (void)r;
+                            ++emptyTableRowsVisited;
+                        }
+                    }
+                    if (auto sc = guikit::Scene(ui, {.showControls = true, .height = 180.0f})) {
+                        sc.DrawCircle({0.0f, 0.0f}, 4.0f, ui.GetThemePalette().accent);
+                    }
+                    (void)guikit::TextArea(ui, codeSample, {.showCopyButton = true, .height = 120.0f});
+                }
+                (void)guikit::ImageView(ui, imgData, {.showSidebar = true, .showTopToolbar = true, .height = guikit::SizeMode::Stretch});
+            }
+        }
+    });
+
+    CHECK(vecCanvasDrawn);
+    CHECK(emptyTableRowsVisited == 0u);
+    CHECK(drv.Exists("Enable Telemetry"));
+    CHECK(drv.Exists("Read-Only Lock"));
+    CHECK(drv.Exists("Sensors"));
+    CHECK(drv.Exists("Next-0"));
+    CHECK(drv.Exists("Next-2"));
+    CHECK(drv.Exists("Стр. 2 из 5"));
+    CHECK(drv.Exists("Вписать"));
+    CHECK(drv.Exists("Отраз. Г"));
+    CHECK(drv.Exists("Отраз. В"));
+    CHECK(drv.Exists("Сброс"));
+    CHECK(drv.Exists("Копировать"));
+
+    CHECK(!telemetryOn);
+    CHECK(drv.Click("Enable Telemetry"));
+    CHECK(telemetryOn);
+
+    // Open DatePicker popup and verify localized Today & Done buttons
+    CHECK(drv.Click("2026-05-14"));
+    CHECK(drv.Exists("Сегодня"));
+}
+
 } // namespace
 
 int main() {
@@ -345,6 +451,7 @@ int main() {
     TestDriverInputFocusOverlaysAndLocalization();
     TestDriverErgonomicsDragDropAndVirtualization();
     TestSceneDocSnippet();
+    TestPolishV2TextSugarAndFullLocalization();
 
     if (g_failures == 0) {
         keel::println("[PASS] All documentation snippets & TestDriver checks passed!");

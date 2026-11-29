@@ -1,7 +1,7 @@
 #include "guikit/actions/breadcrumb.hpp"
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/text_util.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "keel/math.h"
@@ -105,9 +105,9 @@ keel::f32 MeasureTokenNaturalWidth(
     if (item.icon.IsValid()) {
         contentW += cm.iconSize;
     }
-    if (!item.label.empty()) {
+    if (!item.text.empty()) {
         if (contentW > 0.0f) contentW += iconGap;
-        contentW += TextUtil::MeasureWidth(item.label, fontSize, canvas);
+        contentW += TextUtil::MeasureWidth(item.text, fontSize, canvas);
     }
     if (!item.badge.empty()) {
         if (contentW > 0.0f) contentW += badgeGap;
@@ -380,12 +380,12 @@ void RenderBreadcrumbPopup(
             leftX += cm.iconSize + iconGap;
         }
 
-        if (!item.label.empty() && rightX > leftX) {
+        if (!item.text.empty() && rightX > leftX) {
             const Rect textR(leftX, itemRect.y, rightX - leftX, itemRect.h);
-            const Color lblFg = solidHighlight ? pal.accentText : (item.label.color.HasAny()
-                ? theme.ResolveTextColor(item.label, UiVariant::Default, false, isHovered, isSelected)
+            const Color lblFg = solidHighlight ? pal.accentText : (item.text.color.HasAny()
+                ? theme.ResolveTextColor(item.text, UiVariant::Default, false, isHovered, isSelected)
                 : (isSelected ? accentColor : pal.textPrimary));
-            canvas.DrawTextBox(item.label.text, textR, fontSize, lblFg, 0.0f, 0.5f);
+            canvas.DrawTextBox(item.text.text, textR, fontSize, lblFg, 0.0f, 0.5f);
         }
     }
 
@@ -415,7 +415,7 @@ Response detail::Breadcrumb::Run(
 ) {
     BreadcrumbItem* richItems = ctx.GetArena().create_array<BreadcrumbItem>(items.size());
     for (keel::usize i = 0; i < items.size(); ++i) {
-        richItems[i].label = ctx.String(items[i]);
+        richItems[i].text = ctx.String(items[i]);
     }
     return Run(ctx, activeIndex, keel::ArrayRef<BreadcrumbItem>(richItems, items.size()), opts, loc);
 }
@@ -586,8 +586,8 @@ Response detail::Breadcrumb::Run(
             if (item.icon.IsValid()) {
                 w += cm.iconSize + iconGap;
             }
-            if (!item.label.empty()) {
-                w += TextUtil::MeasureWidth(item.label, fontSize, canvas);
+            if (!item.text.empty()) {
+                w += TextUtil::MeasureWidth(item.text, fontSize, canvas);
             }
             if (!item.badge.empty()) {
                 w += badgeGap + TextUtil::MeasureWidth(item.badge, badgeFontSize, canvas) + 10.0f;
@@ -759,14 +759,14 @@ Response detail::Breadcrumb::Run(
     keel::u64 itemsHash = 0;
     for (keel::usize i = 0; i < items.size(); ++i) {
         arenaItems[i] = items[i];
-        arenaItems[i].label = ctx.AllocText(items[i].label);
+        arenaItems[i].text = ctx.AllocText(items[i].text);
         arenaItems[i].badge = ctx.AllocText(items[i].badge);
         if (!arenaItems[i].icon.GetPath().empty()) {
             arenaItems[i].icon = Icon::File(ctx.AllocString(arenaItems[i].icon.GetPath()));
         }
         itemsHash = detail::HashArgs(
             itemsHash,
-            arenaItems[i].label,
+            arenaItems[i].text,
             arenaItems[i].icon,
             arenaItems[i].badge
         );
@@ -1000,18 +1000,18 @@ void detail::Breadcrumb::Render(
             badgeW = TextUtil::MeasureWidth(item.badge, badgeFontSize, &canvas) + 10.0f;
         }
         const bool showBadge = !item.badge.empty() &&
-            (availW >= (hasIcon ? cm.iconSize + iconGap : 0.0f) + badgeW + (!item.label.empty() ? fontSize * 1.8f + badgeGap : 0.0f));
+            (availW >= (hasIcon ? cm.iconSize + iconGap : 0.0f) + badgeW + (!item.text.empty() ? fontSize * 1.8f + badgeGap : 0.0f));
 
         const keel::f32 fixedW = (hasIcon ? cm.iconSize : 0.0f) + (showBadge ? badgeW + badgeGap : 0.0f);
-        const keel::f32 availLabelW = keel::max(0.0f, availW - fixedW - ((hasIcon && !item.label.empty()) ? iconGap : 0.0f));
-        const bool showLabel = !item.label.empty() && (!hasIcon || availLabelW >= fontSize * 1.1f);
+        const keel::f32 availLabelW = keel::max(0.0f, availW - fixedW - ((hasIcon && !item.text.empty()) ? iconGap : 0.0f));
+        const bool showLabel = !item.text.empty() && (!hasIcon || availLabelW >= fontSize * 1.1f);
 
         keel::StringRef displayLabel{};
         keel::FixedString<256> truncatedLabel;
         keel::f32 labelW = 0.0f;
         if (showLabel) {
-            displayLabel = item.label.text;
-            labelW = TextUtil::MeasureWidth(item.label, fontSize, &canvas);
+            displayLabel = item.text.text;
+            labelW = TextUtil::MeasureWidth(item.text, fontSize, &canvas);
             if (labelW > availLabelW + 0.5f && availLabelW > 0.0f) {
                 truncatedLabel = TextUtil::TruncateWithEllipsis(displayLabel, availLabelW, fontSize, &canvas);
                 displayLabel = truncatedLabel.as_ref();
@@ -1043,8 +1043,8 @@ void detail::Breadcrumb::Render(
 
         if (showLabel) {
             const Rect textR(curX, tr.y, labelW + 2.0f, tr.h);
-            const Color effLblFg = item.label.color.HasAny()
-                ? theme.ResolveTextColor(item.label, UiVariant::Default, disabled, isHovered, isActiveItem)
+            const Color effLblFg = item.text.color.HasAny()
+                ? theme.ResolveTextColor(item.text, UiVariant::Default, disabled, isHovered, isActiveItem)
                 : fgColor;
             theme.Painter().DrawControlText(canvas, theme, displayLabel, textR, fontSize, effLblFg, disabled, 0.0f, 0.5f);
             curX += labelW;

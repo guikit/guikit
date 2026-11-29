@@ -14,7 +14,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Configuration options for Pagination bar widget.
 struct PaginationOptions {
@@ -22,6 +21,7 @@ struct PaginationOptions {
     bool showFirstLast{true};        ///< Show « (First) and » (Last) buttons
     bool showPrevNext{true};         ///< Show ‹ (Prev) and › (Next) buttons
     bool showPageInfo{false};        ///< Show trailing "Page X of Y" summary label
+    keel::StringRef pageOfFormat{};  ///< Optional format override for trailing page info (empty = inherit `UiStrings::pageOfFormat`)
     bool interactiveEllipsis{false}; ///< false = static "..." separator (MUI/Shadcn); true = fast-jump button on "..." (Ant Design)
     UiText tooltip{};                ///< Optional floating tooltip text on hover
     bool disabled{false};                            ///< Interaction suppression

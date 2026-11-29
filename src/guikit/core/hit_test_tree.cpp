@@ -2,7 +2,7 @@
 #include "guikit/style/theme.hpp"
 #include "keel/math.h"
 
-namespace guikit {
+namespace guikit::detail {
 
 namespace {
 
@@ -240,4 +240,4 @@ bool HitTestTree::DoesNodeBlockHit(const Node* node) noexcept {
     }
 }
 
-} // namespace guikit
+} // namespace guikit::detail

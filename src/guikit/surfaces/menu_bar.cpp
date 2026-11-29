@@ -2,7 +2,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/style/style_painter.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/text_util.hpp"
 #include "guikit/layout/spacer.hpp"
 #include "guikit/surfaces/toolbar.hpp"
@@ -530,7 +530,7 @@ ContextMenuResponse MenuBarScope::Menu(
                 continue;
             }
             if (item.isSectionHeader) {
-                scope.Section(item.label, loc);
+                scope.Section(item.text, loc);
                 continue;
             }
             MenuItemOptions mo{};
@@ -544,11 +544,11 @@ ContextMenuResponse MenuBarScope::Menu(
             mo.keepOpen = item.keepOpenOnClick;
 
             if (!item.children.empty()) {
-                if (auto sub = scope.SubMenu(item.label, mo, loc)) {
+                if (auto sub = scope.SubMenu(item.text, mo, loc)) {
                     self(self, sub, item.children, false);
                 }
             } else {
-                const Response r = scope.Item(item.label, mo, loc);
+                const Response r = scope.Item(item.text, mo, loc);
                 if (r.clicked) {
                     res.clicked = true;
                     res.changed = true;

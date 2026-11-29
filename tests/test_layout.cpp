@@ -7,6 +7,23 @@
 #include "keel/keel.h"
 #include "keel/math.h"
 
+namespace guikit {
+using detail::ArrangeFunc;
+using detail::GetNodeContentClipRect;
+using detail::GetNodeInnerBorderRect;
+using detail::GridData;
+using detail::MeasureFunc;
+using detail::Node;
+using detail::NodeCategory;
+using detail::NodeLocalTransform;
+using detail::NodeSpace;
+using detail::NodeType;
+using detail::PanelHooks;
+using detail::RenderFunc;
+using detail::ScrollData;
+using detail::Solver;
+} // namespace guikit
+
 static keel::i32 g_failures = 0;
 
 #define CHECK(cond)                                                         \
@@ -1298,19 +1315,19 @@ void TestGapDpAndContainerSizingConstraints() {
 
             // 3. Container maxWidth & minHeight on Box, and minWidth & maxHeight on Card
             if (auto bx = guikit::Box(ui, {
+                .padding = Padding::All(0.0f),
                 .width = SizeMode::Stretch,
                 .maxWidth = 280.0f,
-                .minHeight = 90.0f,
-                .padding = Padding::All(0.0f)
+                .minHeight = 90.0f
             })) {
                 constrainedBox = bx.GetNode();
             }
             if (auto cd = guikit::Card(ui, {
-                .minWidth = 220.0f,
+                .padding = Padding::All(0.0f),
                 .width = SizeMode::Fit,
                 .height = SizeMode::Fit,
-                .maxHeight = 50.0f,
-                .padding = Padding::All(0.0f)
+                .minWidth = 220.0f,
+                .maxHeight = 50.0f
             })) {
                 constrainedCard = cd.GetNode();
                 guikit::Button(ui, {.text = "Tall", .width = 60.0f, .height = 120.0f});

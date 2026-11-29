@@ -18,7 +18,6 @@ namespace guikit {
 
 class Context;
 class SceneScope;
-struct Node;
 
 /// Visual background pattern for a 2D Scene viewport.
 enum class SceneBackground : keel::u8 {
@@ -146,9 +145,6 @@ struct SceneOptions {
     ObjectFit initialFit{ObjectFit::Contain};           ///< Initial camera framing when worldSize / worldBounds is set
     SceneBackground backgroundStyle{SceneBackground::Checkerboard};
     keel::f32 gridStep{32.0f};                              ///< Base world-space step in units for GridDots / GridLines
-    AxisSize width{};                                   ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or fixed `dp`)
-    AxisSize height{SizeMode::Stretch};                 ///< Vertical sizing policy (`Stretch`, `Fit`, or fixed `dp`)
-    keel::Optional<keel::f32> minHeight{keel::kNullOpt};    ///< Minimum fallback height when placed inside a Fit/ScrollArea container (nullopt = 220 dp)
     keel::f32 minZoom{0.1f};
     keel::f32 maxZoom{16.0f};
     keel::f32 zoomStep{1.2f};
@@ -162,11 +158,14 @@ struct SceneOptions {
     Vec2 inspectorOffset{0.0f, 0.0f};                   ///< Additional screen-space inset in dp for the floating inspector pill
     bool clampToWorld{true};                            ///< Clamp panning to worldSize bounds when worldSize is finite
     keel::Optional<bool> scaleStrokeWithZoom{keel::kNullOpt}; ///< Scale line/rect strokeWidth with zoom (defaults to false when worldBounds is set, true otherwise)
+    UiText tooltip{};                                   ///< Floating tooltip while the scene is hovered and no item with its own tooltip is under the pointer
+    bool disabled{false};
+    UiSize size{UiSize::Md};                            ///< Scrollbar and HUD size
+    AxisSize width{};                                   ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or fixed `dp`)
+    AxisSize height{SizeMode::Stretch};                 ///< Vertical sizing policy (`Stretch`, `Fit`, or fixed `dp`)
+    keel::Optional<keel::f32> minHeight{keel::kNullOpt};    ///< Minimum fallback height when placed inside a Fit/ScrollArea container (nullopt = 220 dp)
     StateColor background{};
     Border border{.width = 1.0f, .radius = 6.0f};
-    UiText tooltip{};                                   ///< Floating tooltip while the scene is hovered and no item with its own tooltip is under the pointer
-    UiSize size{UiSize::Md};                            ///< Scrollbar and HUD size
-    bool disabled{false};
 };
 
 namespace detail {
@@ -218,7 +217,7 @@ private:
 class [[nodiscard]] SceneScope : public ContainerScope {
 public:
     SceneScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    SceneScope(Context* ctx, Node* node, detail::ScenePayload* payload, Rect prevViewport) noexcept;
+    SceneScope(Context* ctx, detail::Node* node, detail::ScenePayload* payload, Rect prevViewport) noexcept;
     SceneScope(SceneScope&&) noexcept = default;
     SceneScope& operator=(SceneScope&&) noexcept = default;
 

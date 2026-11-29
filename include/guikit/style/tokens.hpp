@@ -2043,6 +2043,12 @@ struct UiStrings {
     // Pagination
     keel::StringRef pageOfFormat{"Page {} of {}"};
 
+    // Scene & ImageView HUD / Toolbar
+    keel::StringRef fit{"Fit"};
+    keel::StringRef reset{"Reset"};
+    keel::StringRef flipHorizontal{"Flip H"};
+    keel::StringRef flipVertical{"Flip V"};
+
     [[nodiscard]] constexpr bool operator==(const UiStrings&) const noexcept = default;
 };
 

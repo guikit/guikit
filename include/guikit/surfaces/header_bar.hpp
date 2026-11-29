@@ -14,7 +14,6 @@
 namespace guikit {
 
 class Context;
-struct Node;
 
 /// Placement of Minimize / Maximize / Close window control buttons in a `HeaderBar`.
 enum class WindowControlsPlacement : keel::u8 {
@@ -59,7 +58,7 @@ public:
 
     HeaderBarScope(
         Context* ctx,
-        Node* node,
+        detail::Node* node,
         Response res,
         const HeaderBarOptions& opts,
         WindowControlsPlacement resolvedPlacement,

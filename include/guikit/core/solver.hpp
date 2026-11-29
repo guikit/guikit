@@ -8,6 +8,8 @@ namespace guikit {
 
 class ICanvas;
 
+namespace detail {
+
 /// Resolves 2D flex layout for an arbitrary tree of GuiKit nodes.
 class Solver {
 public:
@@ -29,5 +31,7 @@ public:
     /// Computes final coordinates and dimensions top-down with default dark theme.
     static void Arrange(Node* root, Rect availableRect);
 };
+
+} // namespace detail
 
 } // namespace guikit

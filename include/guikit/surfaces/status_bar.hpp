@@ -13,7 +13,6 @@ namespace guikit {
 
 struct UiTheme;
 class Context;
-struct Node;
 
 /// Visual surface style of a StatusBar container.
 enum class StatusBarStyle : keel::u8 {
@@ -61,7 +60,7 @@ public:
     Response response{};
 
     StatusBarScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    StatusBarScope(Context* ctx, Node* node, Response res, const StatusBarOptions& opts) noexcept
+    StatusBarScope(Context* ctx, detail::Node* node, Response res, const StatusBarOptions& opts) noexcept
         : ContainerScope(ctx, node), response(res), m_opts(opts) {}
 
     StatusBarScope(StatusBarScope&&) noexcept = default;

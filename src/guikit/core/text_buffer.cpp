@@ -5,7 +5,7 @@
 #include "keel/memory.h"
 #include "keel/utf8.h"
 
-namespace guikit {
+namespace guikit::detail {
 
 namespace {
 
@@ -813,4 +813,4 @@ bool TextBuffer::TrimIdleMemory() noexcept {
     return false;
 }
 
-} // namespace guikit
+} // namespace guikit::detail

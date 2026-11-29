@@ -19,7 +19,6 @@ class MenuBar;
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Visual surface style for a desktop `MenuBar`.
 enum class MenuBarStyle : keel::u8 {
@@ -97,7 +96,7 @@ public:
 private:
     friend class detail::MenuBar;
 
-    MenuBarScope(Context* ctx, Node* node, Id barId, const MenuBarOptions& opts, Response res) noexcept;
+    MenuBarScope(Context* ctx, detail::Node* node, Id barId, const MenuBarOptions& opts, Response res) noexcept;
     void FinishBarIfNeeded() noexcept;
     void RecordOverflowMenuWidth(keel::i32 idx, UiText label) noexcept;
     void EnsureOverflowSlot(const ContextMenuOptions& sampleOpts, keel::SourceLocation loc);

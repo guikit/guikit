@@ -1,9 +1,36 @@
 #include <cstring>
 #include "guikit/core.hpp"
+#include "guikit/core/node.hpp"
+#include "guikit/core/solver.hpp"
 #include "guikit/core/scrollbar.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "keel/keel.h"
 #include "keel/math.h"
+
+namespace guikit {
+using detail::DamageTracker;
+using detail::DebugInspector;
+using detail::EditSnapshotInfo;
+using detail::FocusManager;
+using detail::GridData;
+using detail::HitNodeRecord;
+using detail::HitTestTree;
+using detail::Node;
+using detail::NodeCategory;
+using detail::NodeType;
+using detail::OverlayDamageInfo;
+using detail::OverlayDamageSummary;
+using detail::OverlayHitRegion;
+using detail::OverlayManager;
+using detail::OverlayPass;
+using detail::PanelHooks;
+using detail::ScrollData;
+using detail::Solver;
+using detail::StateStore;
+using detail::TextBuffer;
+using detail::TextEditHistory;
+using detail::TextEditOp;
+} // namespace guikit
 
 static keel::i32 g_failures = 0;
 
@@ -915,7 +942,7 @@ void TestMainWindowHeadlessBackend() {
                 shellControls.RenderEngineControls(*this, tb);
             }
             static constexpr keel::StaticArray<CommandPaletteItem, 1> kCmds = {{
-                {.label = "Test Cmd", .category = "Test", .shortcut = "Ctrl+T"}
+                {.text = "Test Cmd", .category = "Test", .shortcut = "Ctrl+T"}
             }};
             if (auto sb = guikit::StatusBar(ui)) {
                 (void)shellControls.RenderCommandPalette(*this, sb, kCmds);
@@ -3359,8 +3386,8 @@ void TestMenuButtonAndSplitButton() {
     {
         Context ui;
         static constexpr keel::StaticArray<ContextMenuItem, 2> kItems = {{
-            {.label = "Option A", .id = 10},
-            {.label = "Option B", .id = 20}
+            {.text = "Option A", .id = 10},
+            {.text = "Option B", .id = 20}
         }};
 
         SplitButtonResponse splitRes{};
@@ -3640,11 +3667,11 @@ void TestRoundedContainerCornerMasking() {
         ui.SetTheme(UiTheme::Dark());
         ui.BeginFrame({300.0f, 200.0f}, 0.016f);
         if (auto outer = Box(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch, .background = {baseBg}})) {
-            if (auto semi = Box(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch, .padding = Padding::All(16.0f), .background = {semiBg}})) {
+            if (auto semi = Box(ui, {.padding = Padding::All(16.0f), .width = SizeMode::Stretch, .height = SizeMode::Stretch, .background = {semiBg}})) {
                 if (auto card = Card(ui, {
+                    .padding = Padding::All(12.0f),
                     .width = 160.0f,
                     .height = 80.0f,
-                    .padding = Padding::All(12.0f),
                     .border = {.width = 1.0f, .radius = 8.0f}
                 })) {
                     Text(ui, "Padded");
@@ -3670,11 +3697,11 @@ void TestRoundedContainerCornerMasking() {
         ui.SetTheme(UiTheme::Dark());
         ui.BeginFrame({300.0f, 200.0f}, 0.016f);
         if (auto outer = Box(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch, .background = {baseBg}})) {
-            if (auto semi = Box(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch, .padding = Padding::All(16.0f), .background = {semiBg}})) {
+            if (auto semi = Box(ui, {.padding = Padding::All(16.0f), .width = SizeMode::Stretch, .height = SizeMode::Stretch, .background = {semiBg}})) {
                 if (auto fullBleed = Box(ui, {
+                    .padding = Padding::All(0.0f),
                     .width = 160.0f,
                     .height = 80.0f,
-                    .padding = Padding::All(0.0f),
                     .background = {Color(40, 50, 70, 255)},
                     .border = {.width = 1.0f, .radius = 8.0f},
                     .clipChildren = true

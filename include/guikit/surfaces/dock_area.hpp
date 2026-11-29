@@ -17,7 +17,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Fixed-capacity UTF-8 panel identifier stored inline without heap allocations.
 using DockPanelId = keel::FixedString<64>;
@@ -236,15 +235,15 @@ struct DockPanelOptions {
     UiText title{};
     Icon icon{};
     UiText badge{};
-    UiText tooltip{};
     bool closable{false};
     bool floatable{true};
     bool allowDock{true};
     bool expandable{true};
-    keel::Optional<Padding> padding{Padding::All(0.0f)};
     keel::Optional<keel::f32> gap{0.0f};
+    keel::Optional<Padding> padding{Padding::All(0.0f)};
     bool scrollable{false};
     bool clipChildren{true};
+    UiText tooltip{};
     bool disabled{false};
 };
 
@@ -284,14 +283,14 @@ public:
 
     DockPanelScope(
         Context* ctx,
-        Node* node,
+        detail::Node* node,
         bool hasIdScope,
         bool active,
         bool floating,
         bool closed,
         Rect bounds,
-        Node* outerContainer = nullptr,
-        Node* modalContainer = nullptr,
+        detail::Node* outerContainer = nullptr,
+        detail::Node* modalContainer = nullptr,
         bool expanded = false
     ) noexcept
         : ContainerScope(ctx, node)
@@ -368,8 +367,8 @@ public:
 private:
     void ClosePanel() noexcept {
         Context* savedCtx = m_ctx;
-        Node* outer = m_outerContainer;
-        Node* modal = m_modalContainer;
+        detail::Node* outer = m_outerContainer;
+        detail::Node* modal = m_modalContainer;
         const bool popId = m_hasIdScope;
         m_outerContainer = nullptr;
         m_modalContainer = nullptr;
@@ -388,8 +387,8 @@ private:
         }
     }
 
-    Node* m_outerContainer{nullptr};
-    Node* m_modalContainer{nullptr};
+    detail::Node* m_outerContainer{nullptr};
+    detail::Node* m_modalContainer{nullptr};
     bool m_hasIdScope{false};
     bool m_active{false};
     bool m_floating{false};
@@ -407,7 +406,7 @@ public:
 
     DockAreaScope(
         Context* ctx,
-        Node* node,
+        detail::Node* node,
         Response res,
         DockLayout* layout,
         bool layoutChanged,

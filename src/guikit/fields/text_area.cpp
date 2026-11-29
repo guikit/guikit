@@ -750,7 +750,8 @@ TextAreaResponse RunTextAreaCore(
             state.searchOpen, state.replaceOpen, state.gotoOpen,
             foldRegions, state.foldedLines, docCacheKey, &state, nullptr,
             proj, unusedExactBuf, unusedSmallPref, unusedChunkPref,
-            state.debugToolbarRatio
+            state.debugToolbarRatio,
+            &ctx.GetStrings()
         );
     };
 

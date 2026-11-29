@@ -13,10 +13,10 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
-struct PanelHooks;
 
 namespace detail {
+struct Node;
+struct PanelHooks;
 /// Persistent scroll state for ScrollArea and 2D viewports.
 struct ScrollState {
     Vec2 offset{0.0f, 0.0f};
@@ -39,10 +39,10 @@ struct ScrollState {
 struct ScrollAreaOptions {
     Orientation orientation{Orientation::Vertical};
     VisibilityPolicy scrollbar{VisibilityPolicy::Auto};
-    Alignment align{Alignment::Stretch};            ///< Cross-axis alignment inside scroll content rect
-    Justify justify{Justify::Start};                ///< Main-axis justification when content is smaller than viewport
     keel::Optional<keel::f32> gap{keel::kNullOpt};        ///< Gap between consecutive scroll items (nullopt = zero)
     keel::Optional<Padding> padding{keel::kNullOpt};   ///< Viewport content padding (nullopt = zero)
+    Alignment align{Alignment::Stretch};            ///< Cross-axis alignment inside scroll content rect
+    Justify justify{Justify::Start};                ///< Main-axis justification when content is smaller than viewport
     AxisSize width{SizeMode::Stretch};                ///< Horizontal sizing policy (`Stretch`, `Fit`, or fixed `dp`)
     AxisSize height{SizeMode::Stretch};               ///< Vertical sizing policy (`Stretch`, `Fit`, or fixed `dp`)
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt};   ///< Maximum viewport height in dp (shrink-wraps content up to maxHeight)

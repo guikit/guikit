@@ -14,7 +14,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Configuration options for a semantic `Element` form-field wrapper (`Label + [Control Slot] + Description`).
 struct ElementOptions {
@@ -38,7 +37,7 @@ public:
     Response response{};
 
     ElementScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    ElementScope(Context* ctx, Node* node, Response res) noexcept
+    ElementScope(Context* ctx, detail::Node* node, Response res) noexcept
         : ContainerScope(ctx, node), response(res) {}
 
     ElementScope(ElementScope&&) noexcept = default;

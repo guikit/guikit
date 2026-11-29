@@ -1,7 +1,7 @@
 #include "guikit/display/image.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/text_util.hpp"
 #include "keel/math.h"
 

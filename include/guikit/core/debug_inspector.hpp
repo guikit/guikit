@@ -10,6 +10,8 @@ namespace guikit {
 class ICanvas;
 struct UiTheme;
 
+namespace detail {
+
 /// Renders 1px layout debug bounds and interactive Chrome DevTools-style box-model inspection overlays.
 class DebugInspector {
 public:
@@ -78,5 +80,7 @@ private:
     bool m_hadDebugBoundsLastFrame{false};
     bool m_hadInspectModeLastFrame{false};
 };
+
+} // namespace detail
 
 } // namespace guikit

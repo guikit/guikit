@@ -104,7 +104,7 @@ keel::SmallArray<FilteredCommandEntry, 64> FilterItems(
             continue;
         }
 
-        const keel::StringRef labelSv = it.label;
+        const keel::StringRef labelSv = it.text.text;
         const keel::StringRef catSv = it.category;
         const keel::StringRef descSv = it.description;
 
@@ -205,7 +205,7 @@ PaletteLayout ComputePaletteLayout(
         if (l.maxCatPillW > 0.0f) {
             rowW += l.maxCatPillW + 10.0f;
         }
-        rowW += TextUtil::MeasureWidth(it.label, l.labelFont, measureCanvas);
+        rowW += TextUtil::MeasureWidth(it.text, l.labelFont, measureCanvas);
         if (!it.description.empty()) {
             rowW += 12.0f + TextUtil::MeasureWidth(it.description, l.descFont, measureCanvas);
         }
@@ -981,7 +981,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
             continue;
         }
         arenaRows[drawRowCount++] = DrawRowItem{
-            .label = ctx.AllocString(src.label),
+            .label = ctx.AllocString(src.text.text),
             .category = ctx.AllocString(src.category),
             .description = ctx.AllocString(src.description),
             .shortcut = ctx.AllocString(src.shortcut),

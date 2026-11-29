@@ -10,8 +10,8 @@
 namespace guikit {
 
 class Context;
-struct Node;
 struct Response;
+namespace detail { struct Node; }
 
 /// Layout and sizing specification for an interactive or visual `Control`
 /// (either standalone or hosted inside an `Element` control slot).
@@ -81,7 +81,7 @@ public:
     /// Resolves effective proportional `flexGrow` weight along the parent container's main axis
     /// from `AxisSize::Stretch(weight)` (falling back to `fallbackFlexGrow` when no custom weight is set).
     [[nodiscard]] static keel::f32 ResolveFlexGrow(
-        const Node* parent,
+        const detail::Node* parent,
         AxisSize width,
         AxisSize height,
         keel::f32 fallbackFlexGrow = 1.0f
@@ -114,7 +114,7 @@ public:
     /// binds to an enclosing `NodeType::Element` or `NodeType::TreeItem` when present, and adapts to parent container.
     static void SetupNode(
         Context& ctx,
-        Node* node,
+        detail::Node* node,
         const ControlSpec& spec
     ) noexcept;
 };

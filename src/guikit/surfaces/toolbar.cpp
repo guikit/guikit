@@ -6,7 +6,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/solver.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/surfaces/carousel.hpp"
@@ -306,7 +306,7 @@ SplitButtonResponse ToolbarScope::SplitToggle(
     menuItems.reserve(items.size());
     for (keel::usize i = 0; i < items.size(); ++i) {
         ContextMenuItem item{};
-        item.label = UiText{items[i]};
+        item.text = UiText{items[i]};
         item.hasCheck = true;
         item.checked = (keel::as<keel::i32>(i) == selectedIndex);
         menuItems.push_back(item);

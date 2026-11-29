@@ -16,8 +16,8 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 namespace detail {
+struct Node;
 struct TableData;
 } // namespace detail
 
@@ -54,8 +54,6 @@ struct TableRowOptions {
 
 /// Configuration options for the Table / DataGrid container.
 struct TableOptions {
-    UiText tooltip{};                                   ///< Optional tooltip when hovering header
-
     // --- Virtualization & Row Metrics ---
     keel::usize totalRows{0};                                ///< Total row count (0 = auto-count; >0 enables O(1) virtualized scrolling)
     keel::Optional<keel::f32> rowHeight{keel::kNullOpt};    ///< Row height in points (nullopt = derived from UiSize)
@@ -74,8 +72,6 @@ struct TableOptions {
     keel::u32 frozenColumns{0};                         ///< Number of leftmost data columns pinned during horizontal scroll (also pins `#`)
     bool striped{true};                                 ///< Alternating zebra row background shading
     bool gridLines{true};                               ///< Draw vertical column & horizontal row grid lines
-    StateColor background{};
-    Border border{.width = 1.0f};
     bool hoverableRows{true};                           ///< Highlight row under mouse cursor
     bool resizableColumns{true};                        ///< Allow dragging column dividers in header to resize
     bool reorderableColumns{false};                     ///< Allow dragging column headers horizontally to reorder columns
@@ -83,13 +79,16 @@ struct TableOptions {
     bool showFooter{false};                             ///< Show bottom summary footer bar (visible row range, total rows, footerText)
     UiText footerText{};                                ///< Optional right-aligned summary text in footer bar
     UiText emptyText{};                                 ///< Optional centered placeholder text rendered when `totalRows == 0`
-
-    // --- Sizing & Theme ---
     VisibilityPolicy scrollbar{VisibilityPolicy::Auto};
+
+    // --- State, Geometry & Visuals ---
+    UiText tooltip{};                                   ///< Optional tooltip when hovering header
+    bool disabled{false};
+    UiSize size{UiSize::Md};                            ///< Row/header height & density preset (independent of cell/header typography)
     AxisSize width{};                                   ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or fixed `dp`)
     AxisSize height{SizeMode::Stretch};                 ///< Vertical sizing policy (`Stretch` in flex parent, `Fit` rows, or fixed `dp`)
-    UiSize size{UiSize::Md};                            ///< Row/header height & density preset (independent of cell/header typography)
-    bool disabled{false};
+    StateColor background{};
+    Border border{.width = 1.0f};
 };
 
 class TableScope;
@@ -143,6 +142,7 @@ public:
 
     [[nodiscard]] explicit operator bool() const noexcept { return m_visible; }
     [[nodiscard]] keel::usize RowIndex() const noexcept { return m_rowIndex; }
+    [[nodiscard]] keel::usize Index() const noexcept { return m_rowIndex; }
     [[nodiscard]] bool Selected() const noexcept { return m_selected; }
     [[nodiscard]] bool Hovered() const noexcept { return m_hovered; }
     [[nodiscard]] bool Clicked() const noexcept { return m_clicked; }
@@ -170,7 +170,7 @@ private:
 class [[nodiscard]] TableScope {
 public:
     TableScope() noexcept = default;
-    TableScope(Context* ctx, Node* tableNode, detail::TableData* data) noexcept;
+    TableScope(Context* ctx, detail::Node* tableNode, detail::TableData* data) noexcept;
     ~TableScope() noexcept;
 
     TableScope(const TableScope&) = delete;
@@ -180,7 +180,8 @@ public:
         : m_ctx(other.m_ctx)
         , m_node(other.m_node)
         , m_data(other.m_data)
-        , m_nextAutoRow(other.m_nextAutoRow) {
+        , m_nextAutoRow(other.m_nextAutoRow)
+        , m_nextVisibleRow(other.m_nextVisibleRow) {
         other.m_ctx = nullptr;
         other.m_node = nullptr;
         other.m_data = nullptr;
@@ -189,7 +190,7 @@ public:
     TableScope& operator=(TableScope&& other) noexcept;
 
     [[nodiscard]] explicit operator bool() const noexcept { return m_node != nullptr; }
-    [[nodiscard]] Node* GetNode() const noexcept { return m_node; }
+    [[nodiscard]] detail::Node* GetNode() const noexcept { return m_node; }
     [[nodiscard]] Response GetResponse() const noexcept;
     [[nodiscard]] ContainerScope::ResponseArrowProxy operator->() const noexcept {
         return ContainerScope::ResponseArrowProxy{GetResponse()};
@@ -266,6 +267,10 @@ public:
         return Row(m_nextAutoRow++, opts);
     }
 
+    /// Ergonomic O(1) virtualized row iterator (`while (auto row = tbl.NextRow()) { ... }`):
+    /// starts directly at `FirstVisibleRow()` and yields only visible rows up to `min(EndVisibleRow(), totalRows)`.
+    [[nodiscard]] TableRowScope NextRow(const TableRowOptions& opts = {});
+
     /// Opens an explicit multi-widget container cell (`NodeType::Cell`) in the current column of the active row.
     /// Note: Single widgets (`guikit::Text`, `guikit::Checkbox`, `guikit::ProgressBar`, `guikit::Button`, etc.)
     /// placed directly inside `if (auto row = table.Row(r))` automatically occupy sequential columns without needing `table.Cell()`.
@@ -291,9 +296,10 @@ private:
     void EndTableIfNeeded() noexcept;
 
     Context* m_ctx{nullptr};
-    Node* m_node{nullptr};
+    detail::Node* m_node{nullptr};
     detail::TableData* m_data{nullptr};
     keel::usize m_nextAutoRow{0};
+    keel::usize m_nextVisibleRow{keel::kInvalidIndex};
 };
 
 /// High-performance virtualized Table / DataGrid container with sticky headers, sorting, and column resizing.

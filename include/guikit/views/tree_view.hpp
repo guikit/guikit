@@ -20,8 +20,8 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 namespace detail {
+struct Node;
 struct TreeViewPayload;
 struct TreeItemPayload;
 } // namespace detail
@@ -100,21 +100,20 @@ struct TreeViewOptions {
     bool allowUnsorted{false};                                      ///< Cycle sortable column headers through 3 steps (`Ascending -> Descending -> None`)
     bool virtualize{true};                                          ///< Cull off-screen rows into O(1) virtual spacers when scrolling large trees
     VisibilityPolicy scrollbar{VisibilityPolicy::Auto};             ///< Scrollbar visibility policy
+    bool disabled{false};                                           ///< Disable the entire TreeView and all nested items
+    UiSize size{UiSize::Md};                                        ///< Tree row/header sizing token
     AxisSize width{};                                               ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or fixed `dp`)
     AxisSize height{SizeMode::Stretch};                             ///< Vertical sizing policy (`Stretch` in flex parent, `Fit` items, or fixed `dp`)
     StateColor background{};                                        ///< Panel background color (Default = surface, None = transparent)
     Border border{.width = 1.0f};                                   ///< Outer frame border stroke & corner radius
-    UiSize size{UiSize::Md};                                        ///< Tree row/header sizing token
-    bool disabled{false};                                           ///< Disable the entire TreeView and all nested items
 };
 
 /// Configuration options for an individual TreeItem (branch or leaf) inside a TreeView or container.
 struct TreeItemOptions {
-    UiText label{};                                 ///< Primary item title text
-    UiText description{};                           ///< Optional secondary subtitle below label
+    UiText text{};                                  ///< Primary item title text
+    UiText description{};                           ///< Optional secondary subtitle below text
     UiText detail{};                                ///< Optional inline metadata text on the right side of the row
     UiText badge{};                                 ///< Optional trailing pill badge / counter
-    UiText tooltip{};                               ///< Optional floating tooltip on hover
     Icon icon{};                                    ///< Optional leading icon (used when collapsed or leaf)
     Icon openIcon{};                                ///< Optional leading icon when expanded (falls back to icon if invalid)
     StateColor color{};                             ///< Optional per-item accent color override
@@ -124,10 +123,11 @@ struct TreeItemOptions {
     bool indeterminate{false};                      ///< Renders checkbox in indeterminate [-] tri-state
     bool forceBranch{false};                        ///< Forces rendering the expand/collapse chevron even if no child TreeItems are emitted
     keel::Optional<keel::f32> controlWidth{keel::kNullOpt}; ///< Optional explicit width in points for embedded trailing control slot
+    UiText tooltip{};                               ///< Optional floating tooltip on hover
+    bool disabled{false};                           ///< Disable this item and its children
+    UiSize size{UiSize::Md};                        ///< Item row size
     StateColor background{};                        ///< Optional custom row background override
     Border border{};                                ///< Optional custom row border override
-    UiSize size{UiSize::Md};                        ///< Item row size
-    bool disabled{false};                           ///< Disable this item and its children
 };
 
 class TreeItemScope;
@@ -136,7 +136,7 @@ class TreeItemScope;
 class [[nodiscard]] TreeViewScope : public ContainerScope {
 public:
     TreeViewScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    TreeViewScope(Context* ctx, Node* scrollNode, detail::TreeViewPayload* payload) noexcept
+    TreeViewScope(Context* ctx, detail::Node* scrollNode, detail::TreeViewPayload* payload) noexcept
         : ContainerScope(ctx, scrollNode), m_payload(payload) {}
 
     ~TreeViewScope() noexcept;
@@ -171,7 +171,7 @@ public:
         TreeItemOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
-        opts.label = UiText(keel::forward<TextT>(label));
+        opts.text = UiText(keel::forward<TextT>(label));
         return Item(keel::move(opts), loc);
     }
     [[nodiscard]] TreeItemScope Item(
@@ -187,7 +187,7 @@ public:
         TreeItemOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
-        opts.label = UiText(keel::forward<TextT>(label));
+        opts.text = UiText(keel::forward<TextT>(label));
         return Item(open, keel::move(opts), loc);
     }
 
@@ -203,7 +203,7 @@ public:
         TreeItemOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
-        opts.label = UiText(keel::forward<TextT>(label));
+        opts.text = UiText(keel::forward<TextT>(label));
         return Leaf(keel::move(opts), loc);
     }
 
@@ -268,9 +268,9 @@ public:
     TreeItemScope() noexcept : ContainerScope(nullptr, nullptr), m_active(false) {}
     TreeItemScope(
         Context* scopeCtx,
-        Node* containerNode,
+        detail::Node* containerNode,
         Context* rowCtx,
-        Node* rowNode,
+        detail::Node* rowNode,
         detail::TreeItemPayload* payload,
         Response res,
         bool isOpen,
@@ -367,7 +367,7 @@ public:
 private:
     void Finalize() noexcept;
     Context* m_rowCtx{nullptr};
-    Node* m_rowNode{nullptr};
+    detail::Node* m_rowNode{nullptr};
     detail::TreeItemPayload* m_payload{nullptr};
     bool m_active{false};
 };
@@ -462,11 +462,11 @@ template <typename TextT>
     requires (keel::IsConstructible<UiText, TextT> && !keel::IsSame<keel::RemoveCvRef<TextT>, TreeItemOptions> && !keel::IsSame<keel::RemoveCvRef<TextT>, bool>)
 [[nodiscard]] inline TreeItemScope TreeItem(
     Context& ui,
-    TextT&& label,
+    TextT&& text,
     TreeItemOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
-    opts.label = UiText(keel::forward<TextT>(label));
+    opts.text = UiText(keel::forward<TextT>(text));
     return detail::TreeView::OpenItem(ui, nullptr, opts, /*isLeaf=*/false, /*explicitBranch=*/false, loc);
 }
 
@@ -484,11 +484,11 @@ template <typename TextT>
 [[nodiscard]] inline TreeItemScope TreeItem(
     Context& ui,
     bool& open,
-    TextT&& label,
+    TextT&& text,
     TreeItemOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
-    opts.label = UiText(keel::forward<TextT>(label));
+    opts.text = UiText(keel::forward<TextT>(text));
     return detail::TreeView::OpenItem(ui, &open, opts, /*isLeaf=*/false, /*explicitBranch=*/true, loc);
 }
 
@@ -504,11 +504,11 @@ template <typename TextT>
     requires (keel::IsConstructible<UiText, TextT> && !keel::IsSame<keel::RemoveCvRef<TextT>, TreeItemOptions>)
 [[nodiscard]] inline TreeItemScope TreeLeaf(
     Context& ui,
-    TextT&& label,
+    TextT&& text,
     TreeItemOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
-    opts.label = UiText(keel::forward<TextT>(label));
+    opts.text = UiText(keel::forward<TextT>(text));
     return detail::TreeView::OpenItem(ui, nullptr, opts, /*isLeaf=*/true, /*explicitBranch=*/false, loc);
 }
 

@@ -12,7 +12,6 @@ namespace guikit {
 
 struct UiTheme;
 class Context;
-struct Node;
 
 /// Display and sizing state of a BottomPanel container.
 enum class BottomPanelMode : keel::u8 {
@@ -49,7 +48,7 @@ public:
     Response response{};
 
     BottomPanelScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    BottomPanelScope(Context* ctx, Node* node, Response res, BottomPanelMode mode, keel::f32 height) noexcept
+    BottomPanelScope(Context* ctx, detail::Node* node, Response res, BottomPanelMode mode, keel::f32 height) noexcept
         : ContainerScope(ctx, node), response(res), m_mode(mode), m_height(height) {}
 
     BottomPanelScope(BottomPanelScope&& other) noexcept

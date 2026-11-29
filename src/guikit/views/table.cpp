@@ -4,7 +4,7 @@
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
 #include "guikit/core/element.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/pixel_grid.hpp"
 #include "guikit/core/scrollbar.hpp"
 #include "guikit/style/style_painter.hpp"
@@ -659,6 +659,7 @@ TableScope& TableScope::operator=(TableScope&& other) noexcept {
         m_node = other.m_node;
         m_data = other.m_data;
         m_nextAutoRow = other.m_nextAutoRow;
+        m_nextVisibleRow = other.m_nextVisibleRow;
         other.m_ctx = nullptr;
         other.m_node = nullptr;
         other.m_data = nullptr;
@@ -1001,6 +1002,20 @@ TableRowScope TableScope::Row(keel::usize rowIndex, const TableRowOptions& opts)
     m_ctx->SetLastItem(rowId, Rect(m_data->bodyViewportRect.x, rowY, rowW, m_data->rowHeight));
 
     return TableRowScope(this, m_ctx, rowIndex, true, selected, hovered, clicked, dblClicked, prevDisabled);
+}
+
+TableRowScope TableScope::NextRow(const TableRowOptions& opts) {
+    if (!m_ctx || !m_data || !m_data->state) {
+        return TableRowScope{};
+    }
+    const keel::usize limit = keel::min(m_data->endVisibleRow, m_data->opts.totalRows);
+    if (m_nextVisibleRow == keel::kInvalidIndex) {
+        m_nextVisibleRow = keel::min(m_data->firstVisibleRow, limit);
+    }
+    if (m_nextVisibleRow >= limit) {
+        return TableRowScope{};
+    }
+    return Row(m_nextVisibleRow++, opts);
 }
 
 void TableScope::EndActiveRow() noexcept {

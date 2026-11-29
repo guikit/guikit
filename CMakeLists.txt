@@ -221,9 +221,12 @@ add_library(guikit::core ALIAS guikit_core)
 set_target_properties(guikit_core PROPERTIES EXPORT_NAME core)
 
 target_compile_features(guikit_core PUBLIC cxx_std_20)
-target_include_directories(guikit_core PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<INSTALL_INTERFACE:include>
+target_include_directories(guikit_core
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 target_link_libraries(guikit_core PUBLIC keel::keel)
 set(GUIKIT_HAS_KEEL_IMAGEFILE OFF)

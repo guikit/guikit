@@ -15,13 +15,40 @@
 #include "guikit/backend/thor_canvas.hpp"
 #endif
 #include "guikit/core/assets.hpp"
+#include "guikit/core/node.hpp"
 #include "guikit/core/rich_text.hpp"
+#include "guikit/core/solver.hpp"
 #include "guikit/core/text_util.hpp"
 #include "keel/keel.h"
 #include "keel/math.h"
 #if defined(GUIKIT_HAS_BACKEND_SDL3) && GUIKIT_HAS_BACKEND_SDL3 && __has_include(<SDL3/SDL.h>)
 #include <SDL3/SDL.h>
 #endif
+
+namespace guikit {
+using detail::DamageTracker;
+using detail::DebugInspector;
+using detail::EditSnapshotInfo;
+using detail::FocusManager;
+using detail::GridData;
+using detail::HitNodeRecord;
+using detail::HitTestTree;
+using detail::Node;
+using detail::NodeCategory;
+using detail::NodeType;
+using detail::OverlayDamageInfo;
+using detail::OverlayDamageSummary;
+using detail::OverlayHitRegion;
+using detail::OverlayManager;
+using detail::OverlayPass;
+using detail::PanelHooks;
+using detail::ScrollData;
+using detail::Solver;
+using detail::StateStore;
+using detail::TextBuffer;
+using detail::TextEditHistory;
+using detail::TextEditOp;
+} // namespace guikit
 
 #if defined(GUIKIT_HAS_BACKEND_THORVG) && GUIKIT_HAS_BACKEND_THORVG
 using TestCanvas = guikit::ThorCanvas;
@@ -611,7 +638,7 @@ void TestUiStringAndContextFormatting() {
         }
         bool paletteOpen = true;
         const CommandPaletteItem cmdItems[] = {
-            {.label = ui.Format("Cmd {}", 1), .category = "Cat", .icon = Icon::File(tempIconPath)}
+            {.text = ui.Format("Cmd {}", 1), .category = "Cat", .icon = Icon::File(tempIconPath)}
         };
         guikit::CommandPalette(ui, paletteOpen, cmdItems);
         // Clobber stack buffer before EndFrame to catch any dangling string_view
@@ -2317,10 +2344,10 @@ void TestTabBarWidgetWorkflow() {
 
     keel::i32 activeTab = 0;
     const TabItem tabs[] = {
-        {.label = "Overview", .icon = Icon::Eye()},
-        {.label = "Telemetry", .icon = Icon::Play(), .badge = "Live"},
-        {.label = "Disabled", .disabled = true},
-        {.label = "Settings", .icon = Icon::Settings()}
+        {.text = "Overview", .icon = Icon::Eye()},
+        {.text = "Telemetry", .icon = Icon::Play(), .badge = "Live"},
+        {.text = "Disabled", .disabled = true},
+        {.text = "Settings", .icon = Icon::Settings()}
     };
 
     Response tabRes;
@@ -2485,9 +2512,9 @@ void TestTabBarWidgetWorkflow() {
         Rect barRect{};
         Rect closeRect{};
         static const keel::StaticArray<TabItem, 3> kScopeTabs = {{
-            {.label = "Output"},
-            {.label = "Problems"},
-            {.label = "Terminal"}
+            {.text = "Output"},
+            {.text = "Problems"},
+            {.text = "Terminal"}
         }};
 
         auto renderScopeBar = [&]() {
@@ -4328,9 +4355,9 @@ void TestIndustrialDashboardNoBlackLines() {
                 }
 
                 const TabItem navTabs[] = {
-                    {.label = "Overview", .icon = Icon::Eye()},
-                    {.label = "Flexbox Demo", .icon = Icon::Settings()},
-                    {.label = "Industrial Dashboard", .icon = Icon::Folder(), .badge = "Live"}
+                    {.text = "Overview", .icon = Icon::Eye()},
+                    {.text = "Flexbox Demo", .icon = Icon::Settings()},
+                    {.text = "Industrial Dashboard", .icon = Icon::Folder(), .badge = "Live"}
                 };
                 guikit::TabBar(ui, activeTabIndex, navTabs);
 
@@ -4570,13 +4597,13 @@ void TestCarouselWidgetAndTabBarOverflow() {
     // 2. TabBar with overflow and auto-scroll to active tab
     keel::i32 activeTab = 0;
     const TabItem longTabs[] = {
-        {.label = "General"},
-        {.label = "Network"},
-        {.label = "Security"},
-        {.label = "Storage"},
-        {.label = "Sensors"},
-        {.label = "Diagnostics"},
-        {.label = "Advanced"}
+        {.text = "General"},
+        {.text = "Network"},
+        {.text = "Security"},
+        {.text = "Storage"},
+        {.text = "Sensors"},
+        {.text = "Diagnostics"},
+        {.text = "Advanced"}
     };
 
     auto renderTabBar = [&]() {
@@ -5742,9 +5769,9 @@ void TestTextWrappingAndBackendIndependence() {
 
     // 4. TabBar rendering at 100% and 150% scales: labels must not falsely truncate
     static const keel::StaticArray<guikit::TabItem, 3> testTabs = {{
-        {.label = "Overview"},
-        {.label = "Industrial Dashboard", .badge = "Live"},
-        {.label = "Network Diagnostics"}
+        {.text = "Overview"},
+        {.text = "Industrial Dashboard", .badge = "Live"},
+        {.text = "Network Diagnostics"}
     }};
 
     for (keel::f32 testScale : {1.0f, 1.5f}) {
@@ -8486,9 +8513,9 @@ void TestImageSceneAndMarkdownWidgets() {
         for (keel::i32 frame = 0; frame < 2; ++frame) {
             ui.BeginFrame({900.0f, 300.0f});
             if (auto stageBox = guikit::Box(ui, {
+                .padding = Padding::All(24.0f),
                 .width = SizeMode::Stretch,
-                .height = SizeMode::Stretch,
-                .padding = Padding::All(24.0f)
+                .height = SizeMode::Stretch
             })) {
                 if (auto centerRow = guikit::Row(ui, {
                     .align = Alignment::Center,
@@ -9676,10 +9703,10 @@ void TestUnifiedColormapHistogramAndImageView() {
     auto renderFrame = [&](bool useRgb) {
         if (useRgb) {
             const auto d = ImageViewData::FromFloat(rgbFloat, imgW, imgH, 3, 11);
-            rgbResp = guikit::ImageView(ui, d, rgbParams, {.height = 500.0f, .showSidebar = true});
+            rgbResp = guikit::ImageView(ui, d, rgbParams, {.showSidebar = true, .height = 500.0f});
         } else {
             const auto d = ImageViewData::FromU16(mono16, imgW, imgH, 1, 10);
-            monoResp = guikit::ImageView(ui, d, monoParams, {.height = 500.0f, .showSidebar = true});
+            monoResp = guikit::ImageView(ui, d, monoParams, {.showSidebar = true, .height = 500.0f});
         }
     };
 
@@ -10128,7 +10155,7 @@ void TestTreeViewAndTreeItemWorkflow() {
                 .selectedId = selectedId
             })) {
                 if (auto r1 = guikit::TreeItem(ui, rootOpen, {
-                    .label = "Root Branch",
+                    .text = "Root Branch",
                     .icon = Icon::Folder(),
                     .checked = chkRoot
                 })) {
@@ -10151,7 +10178,7 @@ void TestTreeViewAndTreeItemWorkflow() {
                 // Collapsed branch: its embedded Switch via RowCells() must STILL be laid out & interactive,
                 // while `if (r2)` returns false (`O(0)` subtree culling) and still renders its branch chevron!
                 auto r2 = tree.Item(collapsedBranchOpen, {
-                    .label = "Collapsed Branch",
+                    .text = "Collapsed Branch",
                     .icon = Icon::Folder()
                 });
                 collapsedBranchRowRes = r2.response;
@@ -10280,7 +10307,7 @@ void TestTreeViewAndTreeItemWorkflow() {
             .gridLines = true,
             .selectedIndex = multiColSelected,
         })) {
-            if (auto item = guikit::TreeItem(ui, {.label = "Row With Multi-Widget Cell"})) {
+            if (auto item = guikit::TreeItem(ui, {.text = "Row With Multi-Widget Cell"})) {
                 guikit::FieldLabel(ui, {.badge = "ACTIVE", .width = SizeMode::Fit});
                 if (auto cell = item.Cell()) {
                     cellSwRect = guikit::Switch(ui, cellSwitchVal).rect;
@@ -10372,7 +10399,7 @@ void TestTreeViewAndTreeItemWorkflow() {
                 .height = 240.0f,
             })) {
                 if (auto root = guikit::TreeItem(ui, win98Expanded, {
-                    .label = "Scene Root",
+                    .text = "Scene Root",
                     .description = "Selected on solid accent",
                     .badge = "2 nodes",
                     .checked = win98RootChecked,
@@ -10382,7 +10409,7 @@ void TestTreeViewAndTreeItemWorkflow() {
                     guikit::FieldLabel(ui, {.badge = {"5 nodes", UiVariant::Primary}, .width = SizeMode::Fit});
                     win98RootRes = root.response;
                     if (auto child = guikit::TreeItem(ui, {
-                        .label = "Child Node",
+                        .text = "Child Node",
                         .checked = win98ChildChecked,
                     })) {
                         guikit::Text(ui, "6500K");
@@ -10933,10 +10960,10 @@ void TestModalContextMenuAndToastWorkflow() {
     ContextMenuResponse ctxResp{};
 
     const ContextMenuItem menuItems[] = {
-        {.label = "Inspect Packet", .shortcut = "Enter", .icon = Icon::Search()},
-        {.label = "Copy Frame HEX", .shortcut = "Ctrl+C", .icon = Icon::Copy(), .separatorAfter = true},
-        {.label = "Disabled Action", .disabled = true},
-        {.label = "Drop Stream", .icon = Icon::Trash(), .variant = UiVariant::Danger}
+        {.text = "Inspect Packet", .shortcut = "Enter", .icon = Icon::Search()},
+        {.text = "Copy Frame HEX", .shortcut = "Ctrl+C", .icon = Icon::Copy(), .separatorAfter = true},
+        {.text = "Disabled Action", .disabled = true},
+        {.text = "Drop Stream", .icon = Icon::Trash(), .variant = UiVariant::Danger}
     };
 
     auto renderScene = [&]() {
@@ -10965,9 +10992,9 @@ void TestModalContextMenuAndToastWorkflow() {
                 .closeOnEscape = true
             })) {
                 if (auto card = guikit::Card(ui, {
-                    .width = 360.0f,
                     .gap = 10.0f,
                     .padding = Padding::All(16.0f),
+                    .width = 360.0f,
                     .surface = SurfaceRole::Raised
                 })) {
                     modalBodyExecuted = true;
@@ -11119,9 +11146,9 @@ void TestActivityBarAndLinkedSidebarWorkflow() {
         ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
         if (auto workspace = guikit::Box(ui, {
             .gap = 12.0f,
+            .padding = Padding::All(0.0f),
             .width = SizeMode::Stretch,
-            .height = SizeMode::Stretch,
-            .padding = Padding::All(0.0f)
+            .height = SizeMode::Stretch
         })) {
             if (auto bar = guikit::ActivityBar(ui, sbMode, {
                 .side = SidebarSide::Left,
@@ -11130,18 +11157,18 @@ void TestActivityBarAndLinkedSidebarWorkflow() {
                 barId = bar.response.id;
                 item0Rect = bar.Option(activeTool, 0, {
                     .icon = Icon::Folder(),
-                    .label = "Explorer"
+                    .text = "Explorer"
                 }).rect;
                 item1Rect = bar.Option(activeTool, 1, {
                     .icon = Icon::Search(),
-                    .label = "Search",
+                    .text = "Search",
                     .badge = "5"
                 }).rect;
                 guikit::Spacer(ui);
                 guikit::Separator(ui);
                 auto actRes = bar.Action({
                     .icon = Icon::Settings(),
-                    .label = "Settings"
+                    .text = "Settings"
                 });
                 actionRect = actRes.rect;
                 if (actRes.clicked) {
@@ -11261,11 +11288,11 @@ void TestActivityBarAndLinkedSidebarWorkflow() {
                 .buttonStyle = ButtonStyle::Default,
                 .color = StateColor::Success()
             })) {
-                rActive = bar.Option(sel, 0, {.icon = Icon::Folder(), .label = "Explorer"}).rect;
-                rInactive = bar.Option(sel, 1, {.icon = Icon::Search(), .label = "Search"}).rect;
+                rActive = bar.Option(sel, 0, {.icon = Icon::Folder(), .text = "Explorer"}).rect;
+                rInactive = bar.Option(sel, 1, {.icon = Icon::Search(), .text = "Search"}).rect;
                 rGhostOverride = bar.Action({
                     .icon = Icon::Settings(),
-                    .label = "Flat",
+                    .text = "Flat",
                     .style = ButtonStyle::Ghost
                 }).rect;
             }
@@ -11552,9 +11579,9 @@ void TestBottomPanelAndStatusBarWorkflow() {
                 floatUi.BeginFrame({600.0f, 400.0f});
                 // Simulate PreviewViewport outer Box with explicit padding=0 in default Docked theme
                 if (auto hostClient = guikit::Box(floatUi, {
+                    .padding = Padding::All(0.0f),
                     .width = SizeMode::Stretch,
                     .height = SizeMode::Stretch,
-                    .padding = Padding::All(0.0f),
                     .clipChildren = true
                 })) {
                     if (auto zone = floatUi.Zone({.theme = floatWin98})) {
@@ -11593,7 +11620,7 @@ void TestBottomPanelAndStatusBarWorkflow() {
                         guikit::Text(scrollStretchUi, "Top");
                     }
                     if (auto bp = guikit::BottomPanel(scrollStretchUi, sOpen, {.height = 190.0f, .scrollable = true})) {
-                        static const keel::StaticArray<TabItem, 2> kT = {{{.label = "Output"}, {.label = "Problems"}}};
+                        static const keel::StaticArray<TabItem, 2> kT = {{{.text = "Output"}, {.text = "Problems"}}};
                         keel::usize ti = 0;
                         guikit::TabBar(scrollStretchUi, ti, kT, {.size = UiSize::Sm});
                         if (auto body = guikit::Column(scrollStretchUi, {
@@ -11624,8 +11651,8 @@ void TestBottomPanelAndStatusBarWorkflow() {
     bool menuOpen = false;
     ContextMenuResponse menuResp{};
     const ContextMenuItem items[] = {
-        { .label = "Action One", .shortcut = "Ctrl+1" },
-        { .label = "Action Two", .shortcut = "Ctrl+2" }
+        { .text = "Action One", .shortcut = "Ctrl+1" },
+        { .text = "Action Two", .shortcut = "Ctrl+2" }
     };
     auto renderRightMenu = [&]() {
         ui.BeginFrame({800.0f, 600.0f});
@@ -11756,10 +11783,10 @@ void TestReviewP0AndP1Regressions() {
                             tv.ExpandAll();
                             expandTriggered = false;
                         }
-                        if (auto rootNode = guikit::TreeItem(ui, {.label = "Root", .defaultOpen = true})) {
-                            if (auto subNode = guikit::TreeItem(ui, {.label = "SubFolder", .defaultOpen = false})) {
+                        if (auto rootNode = guikit::TreeItem(ui, {.text = "Root", .defaultOpen = true})) {
+                            if (auto subNode = guikit::TreeItem(ui, {.text = "SubFolder", .defaultOpen = false})) {
                                 childFolderVisible = subNode.open;
-                                (void)guikit::TreeItem(ui, {.label = "Leaf.cpp"});
+                                (void)guikit::TreeItem(ui, {.text = "Leaf.cpp"});
                             }
                         }
                     }
@@ -11855,7 +11882,7 @@ void TestReviewP0AndP1Regressions() {
                 bgId = guikit::InputField(ui, bgText).id;
             }
             if (auto m = guikit::Modal(ui, modalOpen)) {
-                if (auto box = guikit::Box(ui, {.width = 320.0f, .padding = Padding::All(12.0f)})) {
+                if (auto box = guikit::Box(ui, {.padding = Padding::All(12.0f), .width = 320.0f})) {
                     guikit::Text(ui, "Modal body");
                     guikit::Button(ui, {.text = "OK"});
                 }
@@ -12467,9 +12494,9 @@ int main() {
         keel::f32 splitRatio = 0.4f;
         bool cmdOpen = false;
         const guikit::CommandPaletteItem cmdItems[] = {
-            {.label = "Open Signal View", .category = "Scenes", .shortcut = "Ctrl+1"},
-            {.label = "Open Sonar View",  .category = "Scenes", .shortcut = "Ctrl+2"},
-            {.label = "Reset Layout",     .category = "Window", .shortcut = "Ctrl+R"}
+            {.text = "Open Signal View", .category = "Scenes", .shortcut = "Ctrl+1"},
+            {.text = "Open Sonar View",  .category = "Scenes", .shortcut = "Ctrl+2"},
+            {.text = "Reset Layout",     .category = "Window", .shortcut = "Ctrl+R"}
         };
 
         guikit::Response rMulti{};
@@ -12599,12 +12626,12 @@ int main() {
         // 2b. CommandPalette content-aware auto-fit width, explicit width override, and UiSize scaling
         {
             static const keel::StaticArray<guikit::CommandPaletteItem, 2> kShortCmds = {{
-                {.label = "Save", .shortcut = "Ctrl+S"},
-                {.label = "Quit", .shortcut = "Ctrl+Q"}
+                {.text = "Save", .shortcut = "Ctrl+S"},
+                {.text = "Quit", .shortcut = "Ctrl+Q"}
             }};
             static const keel::StaticArray<guikit::CommandPaletteItem, 2> kLongCmds = {{
-                {.label = "Toggle Docked / Floating Island Shell", .category = "Workspace", .description = "Switch between flush IDE & floating island frame", .shortcut = "Ctrl+Shift+F"},
-                {.label = "Go to LevelMeter / Segmented VU Meter", .category = "Elements",  .description = "LED dB meters, peak-hold & clip LED"}
+                {.text = "Toggle Docked / Floating Island Shell", .category = "Workspace", .description = "Switch between flush IDE & floating island frame", .shortcut = "Ctrl+Shift+F"},
+                {.text = "Go to LevelMeter / Segmented VU Meter", .category = "Elements",  .description = "LED dB meters, peak-hold & clip LED"}
             }};
 
             bool openShort = true;
@@ -12630,8 +12657,8 @@ int main() {
 
             // Verify mouse wheel scrolling and interactive scrollbar thumb drag on multi-frame open CommandPalette
             static const keel::StaticArray<guikit::CommandPaletteItem, 8> kManyCmds = {{
-                {.label = "Cmd 0"}, {.label = "Cmd 1"}, {.label = "Cmd 2"}, {.label = "Cmd 3"},
-                {.label = "Cmd 4"}, {.label = "Cmd 5"}, {.label = "Cmd 6"}, {.label = "Cmd 7"}
+                {.text = "Cmd 0"}, {.text = "Cmd 1"}, {.text = "Cmd 2"}, {.text = "Cmd 3"},
+                {.text = "Cmd 4"}, {.text = "Cmd 5"}, {.text = "Cmd 6"}, {.text = "Cmd 7"}
             }};
             guikit::Context scrollCpUi;
             bool openScroll = true;
@@ -12737,8 +12764,8 @@ int main() {
                 spy.expectedInputBg = w98.palette.inputBackground;
 
                 static const keel::StaticArray<guikit::CommandPaletteItem, 2> kW98Cmds = {{
-                    {.label = "Delete Selected Item...", .category = "Danger", .description = "Remove active item", .shortcut = "Del", .icon = guikit::Icon::Trash()},
-                    {.label = "Reset Layout", .category = "View", .shortcut = "Alt+R", .icon = guikit::Icon::Refresh()}
+                    {.text = "Delete Selected Item...", .category = "Danger", .description = "Remove active item", .shortcut = "Del", .icon = guikit::Icon::Trash()},
+                    {.text = "Reset Layout", .category = "View", .shortcut = "Alt+R", .icon = guikit::Icon::Refresh()}
                 }};
 
                 bool w98Open = true;
@@ -12795,8 +12822,8 @@ int main() {
                     "ThemeDark", "ThemeLight", "ThemeNord", "ThemeDracula", "ThemeWin98"
                 };
                 static const keel::StaticArray<guikit::CommandPaletteItem, 2> kStageCmds = {{
-                    {.label = "PaletteCmd", .category = "PaletteCat"},
-                    {.label = "SecondCmd",  .category = "Edit"}
+                    {.text = "PaletteCmd", .category = "PaletteCat"},
+                    {.text = "SecondCmd",  .category = "Edit"}
                 }};
 
                 guikit::Context zUi;
@@ -12898,8 +12925,8 @@ int main() {
                 outSpy.expectedAccent = outTheme.GetSemanticAccent(guikit::UiVariant::Primary);
 
                 static const keel::StaticArray<guikit::CommandPaletteItem, 2> kOutCmds = {{
-                    {.label = "FirstCmd", .category = "Dialog"},
-                    {.label = "SecondCmd", .category = "ViewCat"}
+                    {.text = "FirstCmd", .category = "Dialog"},
+                    {.text = "SecondCmd", .category = "ViewCat"}
                 }};
 
                 bool outOpen = true;
@@ -12937,7 +12964,7 @@ int main() {
                     guikit::Checkbox(outUi, cbVal, {.color = guikit::StateColor::Success()});
                     guikit::Switch(outUi, swVal, {.color = guikit::StateColor::Success()});
                     if (auto tb = guikit::Toolbar(outUi)) {
-                        tb.Action({.text = "Live", .variant = guikit::UiVariant::Success, .badge = "LIVE"});
+                        tb.Action({.text = "Live", .badge = "LIVE", .variant = guikit::UiVariant::Success});
                     }
                 }
                 outUi.EndFrame(ctrlSpy);
@@ -13352,7 +13379,7 @@ int main() {
                         barNode = bar.GetNode();
                         barId = barNode->id;
                         keel::i32 tool = 0;
-                        bar.Option(tool, 0, {.icon = Icon::Folder(), .label = "Explorer"});
+                        bar.Option(tool, 0, {.icon = Icon::Folder(), .text = "Explorer"});
                     }
                     if (auto sb = guikit::Sidebar(ui, sbMode, {.width = 180.0f})) {
                         sbNode = sb.GetNode();
@@ -13606,9 +13633,9 @@ int main() {
             if (auto outer = guikit::Column(ui, {.padding = Padding::All(40.0f), .align = Alignment::Center, .justify = Justify::Center})) {
                 if (auto phoneZ = ui.Zone({.scale = previewZoom})) {
                     if (auto screenBox = guikit::Box(ui, {
+                        .padding = Padding(40.0f, 32.0f, 18.0f, 20.0f),
                         .width = 784.0f,   // local units: the zone scale maps them to the parent
                         .height = 375.0f,
-                        .padding = Padding(40.0f, 32.0f, 18.0f, 20.0f),
                         .border = {.width = 1.0f, .radius = 28.0f},
                         .clipChildren = true
                     })) {
@@ -14357,9 +14384,9 @@ int main() {
                     auto runModalStage = [&]() {
                         modalUi.BeginFrame({keel::as<keel::f32>(mw), keel::as<keel::f32>(mh)});
                         if (auto stage = guikit::Box(modalUi, {
+                            .padding = Padding::All(24.0f),
                             .width = SizeMode::Stretch,
                             .height = SizeMode::Stretch,
-                            .padding = Padding::All(24.0f),
                             .background = {modalUi.GetTheme().palette.surface},
                             .clipChildren = true
                         })) {
@@ -14379,9 +14406,9 @@ int main() {
                                 .padding = Padding::All(16.0f)
                             })) {
                                 if (auto card = guikit::Card(modalUi, {
-                                    .width = 360.0f,
                                     .gap = 10.0f,
                                     .padding = Padding::All(16.0f),
+                                    .width = 360.0f,
                                     .surface = SurfaceRole::Raised
                                 })) {
                                     modalDialogRect = modal.response.rect;
@@ -14581,10 +14608,10 @@ int main() {
                     auto runCamScene = [&]() {
                         sceneBpUi.BeginFrame({400.0f, 300.0f}, 1.0f);
                         if (auto sc = guikit::Scene(sceneBpUi, {
-                            .height = 300.0f,
                             .zoomable = true,
                             .pannable = true,
-                            .showControls = true
+                            .showControls = true,
+                            .height = 300.0f
                         })) {
                             camMod = sc.WasCameraModified();
                         }
@@ -14777,9 +14804,9 @@ int main() {
                         Response segResp{};
 
                         static constexpr TabItem kClosableTabs[] = {
-                            {.label = "Main",    .closable = true},
-                            {.label = "Metrics", .closable = true},
-                            {.label = "Logs",    .closable = true}
+                            {.text = "Main",    .closable = true},
+                            {.text = "Metrics", .closable = true},
+                            {.text = "Logs",    .closable = true}
                         };
                         static constexpr keel::StringRef kStageNames[] = {"LP", "BP", "HP"};
 
@@ -16123,9 +16150,9 @@ void TestPopoverComponent() {
                 })) {
                     popRes = pop.response;
                     if (auto card = guikit::Card(ui, {
-                        .width = 280.0f,
                         .gap = 8.0f,
                         .padding = Padding::All(12.0f),
+                        .width = 280.0f,
                         .surface = SurfaceRole::Raised
                     })) {
                         if (auto el = guikit::Element(ui, {.label = "GPU Shaders", .layout = ElementLayout::Leading})) {
@@ -16373,16 +16400,16 @@ void TestApiPolish() {
         ContextMenuResponse zoneMenuRes{};
         keel::i32 zoneClickCount = 0;
         const ContextMenuItem zItems[] = {
-            {.label = "Item A"},
-            {.label = "Item B"}
+            {.text = "Item A"},
+            {.text = "Item B"}
         };
         auto renderZone = [&]() {
             ui.BeginFrame({800.0f, 600.0f});
             if (auto root = guikit::Column(ui, {.padding = Padding::All(20.0f)})) {
                 if (auto zone = guikit::Box(ui, {
+                    .padding = Padding::All(16.0f),
                     .width = 240.0f,
-                    .height = 140.0f,
-                    .padding = Padding::All(16.0f)
+                    .height = 140.0f
                 })) {
                     (void)guikit::Button(ui, {.text = "Inner Btn"});
                     childBtnRect = guikit::Button(ui, {.text = "Child"}).rect;
@@ -16904,7 +16931,7 @@ void TestApiPolishStretchWeightsTabBarColorAndOptionalMins() {
                         guikit::Text(ui, "Hi");
                         cardDefaultRect = ui.GetPrevFrameBounds(c1.GetNode()->id);
                     }
-                    if (auto c2 = guikit::Card(ui, {.minWidth = 260.0f, .width = SizeMode::Fit})) {
+                    if (auto c2 = guikit::Card(ui, {.width = SizeMode::Fit, .minWidth = 260.0f})) {
                         guikit::Text(ui, "Hi");
                         cardMinWRect = ui.GetPrevFrameBounds(c2.GetNode()->id);
                     }
@@ -17345,10 +17372,10 @@ void TestPopoverOccludesPanelSashesAndRendersAboveThem() {
                 })) {
                     popRes = pop.response;
                     if (auto card = guikit::Card(ui, {
-                        .width = 280.0f,
-                        .height = 420.0f,
                         .gap = 8.0f,
                         .padding = Padding::All(16.0f),
+                        .width = 280.0f,
+                        .height = 420.0f,
                         .background = {kPopoverBg},
                         .surface = SurfaceRole::Raised
                     })) {
@@ -17500,7 +17527,7 @@ void TestUnifiedOverlayLayersNestedModalsAndModalSplitView() {
                     .align = Alignment::Start,
                     .verticalAlign = Alignment::Start
                 })) {
-                    if (auto cardA = guikit::Card(ui, {.width = 240.0f, .padding = Padding::All(16.0f)})) {
+                    if (auto cardA = guikit::Card(ui, {.padding = Padding::All(16.0f), .width = 240.0f})) {
                         btnARes = guikit::Button(ui, {.text = "Modal A Button", .width = SizeMode::Stretch});
                         btnAHovered = btnARes.hovered;
                         if (btnARes.clicked) btnAClicked = true;
@@ -17510,7 +17537,7 @@ void TestUnifiedOverlayLayersNestedModalsAndModalSplitView() {
                             .align = Alignment::End,
                             .verticalAlign = Alignment::End
                         })) {
-                            if (auto cardB = guikit::Card(ui, {.width = 220.0f, .padding = Padding::All(16.0f)})) {
+                            if (auto cardB = guikit::Card(ui, {.padding = Padding::All(16.0f), .width = 220.0f})) {
                                 btnBRes = guikit::Button(ui, {.text = "Modal B Button", .width = SizeMode::Stretch});
                                 if (btnBRes.clicked) btnBClicked = true;
                             }
@@ -17580,7 +17607,7 @@ void TestUnifiedOverlayLayersNestedModalsAndModalSplitView() {
                     .align = Alignment::Center,
                     .verticalAlign = Alignment::Center
                 })) {
-                    if (auto card = guikit::Card(ui, {.width = 480.0f, .height = 320.0f, .padding = Padding::All(12.0f)})) {
+                    if (auto card = guikit::Card(ui, {.padding = Padding::All(12.0f), .width = 480.0f, .height = 320.0f})) {
                         if (auto sp = guikit::SplitView(ui, splitRatio, {
                             .orientation = Orientation::Horizontal,
                             .height = SizeMode::Stretch
@@ -17602,7 +17629,7 @@ void TestUnifiedOverlayLayersNestedModalsAndModalSplitView() {
                             .placement = PopoverPlacement::BottomStart,
                             .offset = 4.0f
                         })) {
-                            if (auto pCard = guikit::Card(ui, {.width = 180.0f, .padding = Padding::All(12.0f)})) {
+                            if (auto pCard = guikit::Card(ui, {.padding = Padding::All(12.0f), .width = 180.0f})) {
                                 popBtnRes = guikit::Button(ui, {.text = "Popover Over Split", .width = SizeMode::Stretch});
                                 if (popBtnRes.clicked) popBtnClicked = true;
                             }
@@ -17716,29 +17743,29 @@ void TestTagAndReadoutWidgets() {
             ui.BeginFrame({keel::as<keel::f32>(W), keel::as<keel::f32>(H)});
             if (auto row = guikit::Row(ui, {.gap = 8.0f, .padding = Padding::All(20.0f)})) {
                 tagClickRes = guikit::Tag(ui, "# release", {
-                    .variant = UiVariant::Default,
+                    .clickable = true,
                     .style = TagStyle::Soft,
-                    .clickable = true
+                    .variant = UiVariant::Default
                 });
                 tagCloseRes = guikit::Tag(ui, "Active", {
                     .icon = Icon::Check(),
-                    .variant = UiVariant::Success,
-                    .style = TagStyle::Soft,
-                    .clickable = true,
-                    .closable = true
-                });
-                tagDisabledRes = guikit::Tag(ui, "Disabled", {
-                    .variant = UiVariant::Warning,
-                    .style = TagStyle::Outline,
                     .clickable = true,
                     .closable = true,
-                    .disabled = true
+                    .style = TagStyle::Soft,
+                    .variant = UiVariant::Success
+                });
+                tagDisabledRes = guikit::Tag(ui, "Disabled", {
+                    .clickable = true,
+                    .closable = true,
+                    .disabled = true,
+                    .style = TagStyle::Outline,
+                    .variant = UiVariant::Warning
                 });
                 (void)guikit::Tag(ui, "Solid Pill", {
                     .icon = Icon::Target(),
-                    .variant = UiVariant::Primary,
+                    .pill = true,
                     .style = TagStyle::Solid,
-                    .pill = true
+                    .variant = UiVariant::Primary
                 });
             }
             ui.EndFrame(canvas);
@@ -18062,7 +18089,7 @@ void TestMenuBarAndCascadingMenus() {
                         (void)view.Radio("Compact", modeVal, 1);
                     }
                     mb.Spacer();
-                    (void)guikit::Tag(ui, "Ready", {.variant = UiVariant::Success, .size = UiSize::Xs});
+                    (void)guikit::Tag(ui, "Ready", {.size = UiSize::Xs, .variant = UiVariant::Success});
                 }
             }
             ui.EndFrame(canvas);
@@ -18166,15 +18193,15 @@ void TestMenuBarAndCascadingMenus() {
         ContextMenuResponse res{};
 
         static constexpr ContextMenuItem kSubItems[] = {
-            {.label = "CSV Format",  .id = 101},
-            {.label = "JSON Format", .id = 102}
+            {.text = "CSV Format",  .id = 101},
+            {.text = "JSON Format", .id = 102}
         };
         static constexpr ContextMenuItem kRootItems[] = {
             ContextMenuItem::Section("ACTIONS"),
-            {.label = "Refresh", .id = 1},
-            {.label = "Export",  .id = 2, .children = kSubItems},
+            {.text = "Refresh", .id = 1},
+            {.text = "Export",  .id = 2, .children = kSubItems},
             ContextMenuItem::Separator(),
-            {.label = "Delete",  .variant = UiVariant::Danger, .id = 3}
+            {.text = "Delete",  .variant = UiVariant::Danger, .id = 3}
         };
 
         auto renderDecl = [&]() {
@@ -18898,7 +18925,7 @@ void TestPopupDismissOutsidePassesClickThrough() {
     auto runModalFrame = [&]() {
         ui.BeginFrame({800.0f, 500.0f});
         if (auto m = guikit::Modal(ui, modalOpen, {.closeOnBackdrop = true})) {
-            if (auto card = guikit::Card(ui, {.width = 400.0f, .padding = Padding::All(16.0f)})) {
+            if (auto card = guikit::Card(ui, {.padding = Padding::All(16.0f), .width = 400.0f})) {
                 if (auto row = guikit::Row(ui, {.gap = 12.0f})) {
                     modalComboRes = guikit::ComboBox(ui, modalSel, kItems, {.width = 180.0f});
                     modalBtnRes = guikit::Button(ui, {.text = "Apply"});
@@ -19879,8 +19906,8 @@ void TestTableProductionFeatures() {
                     .totalRows = 2,
                     .stickyHeader = true,
                     .showRowNumbers = true,
-                    .height = 180.0f,
-                    .size = sz
+                    .size = sz,
+                    .height = 180.0f
                 })) {
                     for (keel::usize r = table.FirstVisibleRow(); r < table.EndVisibleRow(); ++r) {
                         if (auto row = table.Row(r)) {
@@ -21685,14 +21712,14 @@ void TestPhase2FocusOverlayAndScopes() {
                 .placement = PopoverPlacement::BottomStart
             })) {
                 popARect = pA->rect;
-                if (auto boxA = guikit::Card(ui, {.width = 160.0f, .padding = Padding::All(8.0f)})) {
+                if (auto boxA = guikit::Card(ui, {.padding = Padding::All(8.0f), .width = 160.0f})) {
                     guikit::Text(ui, "Outer Popover A");
                     if (auto pB = guikit::Popover(ui, openB, {
                         .anchorRect = Rect(300.0f, 200.0f, 60.0f, 28.0f),
                         .placement = PopoverPlacement::BottomStart
                     })) {
                         popBRect = pB->rect;
-                        if (auto boxB = guikit::Card(ui, {.width = 160.0f, .padding = Padding::All(8.0f)})) {
+                        if (auto boxB = guikit::Card(ui, {.padding = Padding::All(8.0f), .width = 160.0f})) {
                             const Response b = guikit::Button(ui, {.text = "Inner Action"});
                             innerBtnRect = b.rect;
                             if (b.clicked) innerBtnClicked = true;
@@ -21810,8 +21837,8 @@ void TestPhase3UnificationAndLocalization() {
                     .color = StateColor::Primary()
                 });
                 static const keel::StaticArray<BreadcrumbItem, 2> kCrumbs = {{
-                    {.label = {"Workspace", UiVariant::Secondary}},
-                    {.label = {"Release", UiVariant::Primary}, .badge = {"v1.0", UiVariant::Success}}
+                    {.text = {"Workspace", UiVariant::Secondary}},
+                    {.text = {"Release", UiVariant::Primary}, .badge = {"v1.0", UiVariant::Success}}
                 }};
                 guikit::Breadcrumb(ui, crumbIdx, kCrumbs);
             }
@@ -22048,17 +22075,17 @@ void TestPhase4ErgonomicsImageAndCanvasWidget() {
 
         auto renderControls = [&]() {
             ui.BeginFrame({640.0f, 480.0f});
-            if (auto vbox = guikit::VBox(ui, {.gap = 8.0f, .width = SizeMode::Stretch, .padding = Padding::All(12.0f)})) {
-                if (auto hbox = guikit::HBox(ui, {.align = Alignment::Center, .justify = Justify::SpaceBetween, .gap = 10.0f})) {
+            if (auto vbox = guikit::VBox(ui, {.gap = 8.0f, .padding = Padding::All(12.0f), .width = SizeMode::Stretch})) {
+                if (auto hbox = guikit::HBox(ui, {.gap = 10.0f, .align = Alignment::Center, .justify = Justify::SpaceBetween})) {
                     leftRect = guikit::Button(ui, "Left").rect;
                     rightRect = guikit::Button(ui, "Right", {.variant = UiVariant::Secondary}).rect;
                 }
                 if (auto card = guikit::Card(ui, {
                     .direction = FlexDirection::Row,
-                    .align = Alignment::Center,
-                    .justify = Justify::SpaceBetween,
                     .gap = 12.0f,
-                    .padding = Padding::All(10.0f)
+                    .padding = Padding::All(10.0f),
+                    .align = Alignment::Center,
+                    .justify = Justify::SpaceBetween
                 })) {
                     chkRect = guikit::Checkbox(ui, "Enable Snap", snapEnabled, {.variant = UiVariant::Success}).rect;
                     rad1Rect = guikit::Radio(ui, "Mode B", radioMode, 1, {.variant = UiVariant::Primary}).rect;
@@ -22151,7 +22178,7 @@ void TestPhase4ErgonomicsImageAndCanvasWidget() {
                     }
                 }
 
-                if (auto card = guikit::Card(ui, {.height = 60.0f, .padding = Padding::All(16.0f)})) {
+                if (auto card = guikit::Card(ui, {.padding = Padding::All(16.0f), .height = 60.0f})) {
                     cardRect = card->rect;
                     guikit::Text(ui, "Right-click anywhere in Card");
                     if (auto cmenu = guikit::ContextMenuOnRightClick(ui)) {
@@ -22245,7 +22272,7 @@ void TestPhase4ErgonomicsImageAndCanvasWidget() {
 
         auto renderGraphics = [&]() {
             ui.BeginFrame({640.0f, 480.0f});
-            if (auto box = guikit::Box(ui, {.gap = 8.0f, .width = SizeMode::Stretch, .padding = Padding::All(8.0f)})) {
+            if (auto box = guikit::Box(ui, {.gap = 8.0f, .padding = Padding::All(8.0f), .width = SizeMode::Stretch})) {
                 CHECK(box.GetId().IsValid());
                 guikit::CanvasUnderlay(ui, [&](ICanvas& c, Rect b, const UiTheme& th) {
                     ++underlayDraws;
@@ -22256,11 +22283,11 @@ void TestPhase4ErgonomicsImageAndCanvasWidget() {
                 guikit::Image(ui, keel::u64(42u), {64.0f, 64.0f}, {.width = 48.0f, .height = 48.0f});
 
                 const Response cw = guikit::CanvasWidget(ui, {
-                    .width = 160.0f,
-                    .height = 60.0f,
                     .focusable = true,
                     .cursor = CursorType::Crosshair,
-                    .contentHash = waveVersion
+                    .contentHash = waveVersion,
+                    .width = 160.0f,
+                    .height = 60.0f
                 }, [&](ICanvas& c, Rect b, const Response& st, const UiTheme& th) {
                     ++canvasDraws;
                     c.DrawLine({b.x, b.Center().y}, {b.Right(), b.Center().y}, st.hovered ? th.palette.accent : th.palette.textPrimary, 2.0f);

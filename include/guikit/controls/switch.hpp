@@ -40,6 +40,15 @@ public:
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
+    static Response RunLabeled(
+        Context& ctx,
+        UiText label,
+        bool* value,
+        bool checkedState,
+        const SwitchOptions& opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
     /// Measures intrinsic dimensions based on track size, gap, and label text.
     static Vec2 Measure(
         const SwitchOptions& opts,
@@ -92,6 +101,27 @@ inline Response Switch(
     return detail::Switch::Run(ui, nullptr, checked, opts, loc);
 }
 
+inline Response Switch(
+    Context& ui,
+    UiText label,
+    bool& value,
+    SwitchOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    return detail::Switch::RunLabeled(ui, keel::move(label), &value, value, opts, loc);
+}
+
+inline Response Switch(
+    Context& ui,
+    UiText label,
+    const bool& checked,
+    SwitchOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    return detail::Switch::RunLabeled(ui, keel::move(label), nullptr, checked, opts, loc);
+}
+
 Response Switch(Context& ui, const bool*, SwitchOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
+Response Switch(Context& ui, UiText, const bool*, SwitchOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
 
 } // namespace guikit

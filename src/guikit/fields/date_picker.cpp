@@ -5,7 +5,7 @@
 #include "guikit/actions/button.hpp"
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/text_util.hpp"
 #include "guikit/display/separator.hpp"
 #include "guikit/display/text.hpp"
@@ -580,10 +580,10 @@ Response detail::DatePicker::Run(
             ctx.OpenPopup(id, pop.response.rect, boxRect, portalId);
 
             if (auto card = guikit::Card(ctx, {
-                .width = SizeMode::Fit,
-                .height = SizeMode::Fit,
                 .gap = 6.0f,
                 .padding = Padding::All(10.0f),
+                .width = SizeMode::Fit,
+                .height = SizeMode::Fit,
                 .surface = SurfaceRole::Popup,
                 .clipChildren = false
             })) {

@@ -9,7 +9,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/layout/column.hpp"
 #include "guikit/layout/grid.hpp"
 #include "guikit/layout/row.hpp"
@@ -572,16 +572,26 @@ struct ViewportLayoutGeom {
     bool hasTopBar{false};
     bool hasStatusBar{false};
 
-    static constexpr keel::StaticArray<keel::StringRef, 8> kToolLabels = {
-        "Fit", "100%", "-", "+", "90\xC2\xB0", "Flip H", "Flip V", "Reset"
-    };
+    static keel::StaticArray<keel::StringRef, 8> ResolveToolLabels(const UiStrings& strs) noexcept {
+        return {
+            strs.fit.empty() ? keel::StringRef("Fit") : strs.fit,
+            "100%",
+            "-",
+            "+",
+            "90\xC2\xB0",
+            strs.flipHorizontal.empty() ? keel::StringRef("Flip H") : strs.flipHorizontal,
+            strs.flipVertical.empty() ? keel::StringRef("Flip V") : strs.flipVertical,
+            strs.reset.empty() ? keel::StringRef("Reset") : strs.reset
+        };
+    }
 
     static ViewportLayoutGeom Compute(
         const Rect& box,
         const ImageViewOptions& opts,
         UiSize widgetSize,
         ICanvas* canvas,
-        const UiTheme& theme
+        const UiTheme& theme,
+        const UiStrings& strs = UiStrings{}
     ) noexcept {
         ViewportLayoutGeom g{};
         g.outerRect = box;
@@ -599,10 +609,11 @@ struct ViewportLayoutGeom {
         const keel::f32 botH = g.hasStatusBar ? (26.0f * scale) : 0.0f;
 
         if (g.hasTopBar) {
+            const auto toolLabels = ResolveToolLabels(strs);
             g.topBarRect = Rect(box.x + 1.0f, box.y + 1.0f, keel::max(0.0f, box.w - 2.0f), topH);
             keel::f32 bx = g.topBarRect.x + gap;
             const keel::f32 by = g.topBarRect.y + padY;
-            for (keel::usize i = 0; i < kToolLabels.size(); ++i) {
+            for (keel::usize i = 0; i < toolLabels.size(); ++i) {
                 ButtonOptions bOpts{};
                 if (i == 2) {
                     bOpts.icon = Icon::Minus();
@@ -611,7 +622,7 @@ struct ViewportLayoutGeom {
                     bOpts.icon = Icon::Plus();
                     bOpts.square = true;
                 } else {
-                    bOpts.text = kToolLabels[i];
+                    bOpts.text = toolLabels[i];
                 }
                 const Vec2 bSz = detail::Button::Measure(bOpts, g.toolbarSize, canvas, theme);
                 g.toolBtnRects[i] = Rect(bx, by, bSz.x, bSz.y);
@@ -661,6 +672,7 @@ struct ImageViewViewportPayload {
     ImageViewParams params{};
     ImageViewOptions opts{};
     ImageViewResponse resp{};
+    UiStrings strings{};
     ImageViewInternalState* state{nullptr};
     keel::i32 hoveredToolBtn{-1};
 };
@@ -685,7 +697,7 @@ ImageViewResponse RunViewportNode(
 
     const Rect boxRect = baseRes.rect;
 
-    const ViewportLayoutGeom vgeom = ViewportLayoutGeom::Compute(boxRect, opts, activeSize, ctx.GetCanvas(), theme);
+    const ViewportLayoutGeom vgeom = ViewportLayoutGeom::Compute(boxRect, opts, activeSize, ctx.GetCanvas(), theme, ctx.GetStrings());
     const Rect cr = vgeom.canvasRect;
 
     if (keel::abs(cr.w - st.lastCanvasW) > 2.0f || keel::abs(cr.h - st.lastCanvasH) > 2.0f) {
@@ -940,6 +952,11 @@ ImageViewResponse RunViewportNode(
     payload->opts = opts;
     payload->opts.tooltip = ctx.AllocText(opts.tooltip);
     payload->resp = res;
+    payload->strings = ctx.GetStrings();
+    payload->strings.fit = ctx.AllocString(payload->strings.fit);
+    payload->strings.reset = ctx.AllocString(payload->strings.reset);
+    payload->strings.flipHorizontal = ctx.AllocString(payload->strings.flipHorizontal);
+    payload->strings.flipVertical = ctx.AllocString(payload->strings.flipVertical);
     payload->state = &st;
     payload->hoveredToolBtn = hoveredToolBtn;
     node->SetPayload(payload);
@@ -1035,7 +1052,7 @@ ImageViewResponse RunViewportNode(
 
         c.DrawRoundRect(box, rad, bgOuter, borderCol, borderW);
 
-        const ViewportLayoutGeom vg = ViewportLayoutGeom::Compute(box, o, n->uiSize, &c, th);
+        const ViewportLayoutGeom vg = ViewportLayoutGeom::Compute(box, o, n->uiSize, &c, th, p->strings);
         const ComponentMetrics& tbCm = th.GetMetrics(vg.toolbarSize);
         const Rect cr = vg.canvasRect;
 
@@ -1051,11 +1068,12 @@ ImageViewResponse RunViewportNode(
 
         // 1. Top Quick Toolbar (sized purely by UiSize / ComponentMetrics)
         if (vg.hasTopBar) {
+            const auto toolLabels = ViewportLayoutGeom::ResolveToolLabels(p->strings);
             c.PushClip(vg.topBarRect);
             c.DrawRect(vg.topBarRect, barBg);
             c.DrawLine({vg.topBarRect.x, vg.topBarRect.Bottom()}, {vg.topBarRect.Right(), vg.topBarRect.Bottom()}, borderCol, 1.0f);
 
-            for (keel::usize i = 0; i < ViewportLayoutGeom::kToolLabels.size(); ++i) {
+            for (keel::usize i = 0; i < toolLabels.size(); ++i) {
                 const bool isHovered = (p->hoveredToolBtn == keel::as<keel::i32>(i));
                 const bool activeToggle =
                     (i == 5 && prm.flipHorizontal) ||
@@ -1071,7 +1089,7 @@ ImageViewResponse RunViewportNode(
                     bOpts.icon = Icon::Plus();
                     bOpts.square = true;
                 } else {
-                    bOpts.text = ViewportLayoutGeom::kToolLabels[i];
+                    bOpts.text = toolLabels[i];
                 }
                 bOpts.variant = activeToggle ? UiVariant::Primary : UiVariant::Secondary;
                 bOpts.active = activeToggle;
@@ -1090,7 +1108,7 @@ ImageViewResponse RunViewportNode(
             } else {
                 std::snprintf(modeBuf, sizeof(modeBuf), "RGB Composite | %.0f%%", s.zoom * 100.0f);
             }
-            const keel::f32 rightX = vg.toolBtnRects[ViewportLayoutGeom::kToolLabels.size() - 1].Right() + 10.0f * scale;
+            const keel::f32 rightX = vg.toolBtnRects[toolLabels.size() - 1].Right() + 10.0f * scale;
             if (vg.topBarRect.Right() - rightX > 40.0f) {
                 c.DrawTextBox(
                     modeBuf,
@@ -1598,9 +1616,10 @@ ImageViewResponse RunImageViewImpl(
             }
 
             // --- Section 4: Transform & View ---
+            const UiStrings& uiStrs = ctx.GetStrings();
             guikit::Text(ctx, "Transform & View", {.role = TextRole::LabelLarge});
             if (auto zRow = guikit::Row(ctx, {.gap = 6.0f, .align = Alignment::Center})) {
-                if (guikit::Button(ctx, {.text = "Fit", .size = UiSize::Sm, .width = SizeMode::Stretch, .variant = UiVariant::Secondary}).clicked) {
+                if (guikit::Button(ctx, {.text = uiStrs.fit.empty() ? keel::StringRef("Fit") : uiStrs.fit, .size = UiSize::Sm, .width = SizeMode::Stretch, .variant = UiVariant::Secondary}).clicked) {
                     st.fitPending = true;
                 }
                 if (guikit::Button(ctx, {.text = "100%", .size = UiSize::Sm, .width = SizeMode::Stretch, .variant = UiVariant::Secondary}).clicked) {
@@ -1621,7 +1640,7 @@ ImageViewResponse RunImageViewImpl(
 
             if (auto flipRow = guikit::Row(ctx, {.gap = 6.0f})) {
                 if (guikit::Button(ctx, {
-                    .text = "Flip H",
+                    .text = uiStrs.flipHorizontal.empty() ? keel::StringRef("Flip H") : uiStrs.flipHorizontal,
                     .size = UiSize::Sm,
                     .width = SizeMode::Stretch,
                     .variant = params.flipHorizontal ? UiVariant::Primary : UiVariant::Secondary
@@ -1630,7 +1649,7 @@ ImageViewResponse RunImageViewImpl(
                     sidebarChangedParams = true;
                 }
                 if (guikit::Button(ctx, {
-                    .text = "Flip V",
+                    .text = uiStrs.flipVertical.empty() ? keel::StringRef("Flip V") : uiStrs.flipVertical,
                     .size = UiSize::Sm,
                     .width = SizeMode::Stretch,
                     .variant = params.flipVertical ? UiVariant::Primary : UiVariant::Secondary

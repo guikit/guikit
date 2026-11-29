@@ -11,8 +11,11 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 struct UiTheme;
+
+namespace detail {
+
+struct Node;
 
 /// Function signature for measuring intrinsic content dimensions of a leaf widget or container.
 /// Takes available width (0.0f if unconstrained) for width-dependent height resolution (e.g. wrapped text).
@@ -547,5 +550,7 @@ static_assert(sizeof(Node) <= 256, "Node must remain compact (<= 256 bytes / 4 c
     }
     return node->computedRect;
 }
+
+} // namespace detail
 
 } // namespace guikit

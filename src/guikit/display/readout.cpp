@@ -1,7 +1,7 @@
 #include "guikit/display/readout.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/text_util.hpp"
 #include "guikit/overlays/context_menu.hpp"
 #include "guikit/style/style_painter.hpp"
@@ -682,7 +682,7 @@ ReadoutResponse detail::Readout::Run(
             menuItems.reserve(channels.size());
             for (keel::usize i = 0; i < channels.size(); ++i) {
                 ContextMenuItem item{};
-                item.label = channels[i].label;
+                item.text = channels[i].label;
                 item.hasCheck = true;
                 item.checked = (keel::as<keel::i32>(i) == state.channelIndex);
                 menuItems.push_back(item);
@@ -695,7 +695,7 @@ ReadoutResponse detail::Readout::Run(
             for (keel::i32 p = minP; p <= maxP; ++p) {
                 const keel::usize labelIdx = keel::as<keel::usize>(p - minP);
                 ContextMenuItem item{};
-                item.label = (labelIdx < opts.precisionLabels.size() && !opts.precisionLabels[labelIdx].empty())
+                item.text = (labelIdx < opts.precisionLabels.size() && !opts.precisionLabels[labelIdx].empty())
                     ? opts.precisionLabels[labelIdx]
                     : UiText(FormatDefaultPrecisionLabel(ctx, p));
                 item.hasCheck = true;
@@ -708,7 +708,7 @@ ReadoutResponse detail::Readout::Run(
             menuItems.reserve(activeCh.units.size());
             for (keel::usize i = 0; i < activeCh.units.size(); ++i) {
                 ContextMenuItem item{};
-                item.label = activeCh.units[i].label;
+                item.text = activeCh.units[i].label;
                 item.hasCheck = true;
                 item.checked = (keel::as<keel::i32>(i) == state.unitIndex);
                 menuItems.push_back(item);

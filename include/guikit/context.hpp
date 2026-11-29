@@ -28,7 +28,6 @@
 #include "guikit/core/types.hpp"
 #include "guikit/graphics/draw_list.hpp"
 #include "guikit/graphics/icon.hpp"
-#include "guikit/core/solver.hpp"
 #include "guikit/core/zone.hpp"
 #include "guikit/core/node.hpp"
 #include "guikit/core/container_scope.hpp"
@@ -385,7 +384,7 @@ public:
     Id MakeChildId(keel::SourceLocation loc);
     Id MakeChildIdForParent(Id parentId, keel::SourceLocation loc);
     Response Interact(Id id);
-    Node* CreateNode(NodeType type, Id id, bool disabled = false);
+    detail::Node* CreateNode(detail::NodeType type, Id id, bool disabled = false);
 
     /// Allocates and constructs arbitrary widget payload data in the per-frame scratch arena.
     template <typename T, typename... Args>
@@ -404,7 +403,7 @@ public:
     /// Attaches resolved background/border gradients from `StateColor` onto a container `node` for the current frame.
     /// Fast no-op when neither `StateColor` specifies a gradient.
     void ApplySurfaceGradients(
-        Node* node,
+        detail::Node* node,
         const UiTheme& theme,
         const StateColor& bg,
         const StateColor& border,
@@ -413,7 +412,7 @@ public:
         bool disabled = false
     );
 
-    [[nodiscard]] NodeGradients GetNodeGradients(const Node* node) const noexcept;
+    [[nodiscard]] NodeGradients GetNodeGradients(const detail::Node* node) const noexcept;
 
     /// Optional per-node arena-backed custom container underlay/overlay paint hooks (zero bytes added to `sizeof(Node)`).
     using CustomContainerPaintThunk = void (*)(const void* fnObj, ICanvas& canvas, Rect bounds, const UiTheme& theme);
@@ -424,11 +423,11 @@ public:
         const void* overlayObj{nullptr};
     };
 
-    void AttachContainerUnderlay(Node* node, CustomContainerPaintThunk thunk, const void* fnObj, keel::u64 contentHash = 0);
-    void AttachContainerOverlay(Node* node, CustomContainerPaintThunk thunk, const void* fnObj, keel::u64 contentHash = 0);
-    [[nodiscard]] NodeCustomPaint GetNodeCustomPaint(const Node* node) const noexcept;
+    void AttachContainerUnderlay(detail::Node* node, CustomContainerPaintThunk thunk, const void* fnObj, keel::u64 contentHash = 0);
+    void AttachContainerOverlay(detail::Node* node, CustomContainerPaintThunk thunk, const void* fnObj, keel::u64 contentHash = 0);
+    [[nodiscard]] NodeCustomPaint GetNodeCustomPaint(const detail::Node* node) const noexcept;
 
-    void AdaptChildToContainer(Node* node);
+    void AdaptChildToContainer(detail::Node* node);
     [[nodiscard]] Rect GetPrevFrameBounds(Id id) const;
     [[nodiscard]] Rect GetPrevUnclippedBounds(Id id) const;
     [[nodiscard]] Rect GetParentPrevFrameBounds() const;
@@ -436,22 +435,22 @@ public:
     // --- Internal Hierarchy & Scope Management ---
     /// Makes `node` the innermost container. Its children inherit its resolved zone and disabled state,
     /// and `PopContainer()` restores the enclosing container.
-    void PushContainer(Node* node);
+    void PushContainer(detail::Node* node);
 
-    void PopContainer(Node* node);
+    void PopContainer(detail::Node* node);
 
     /// Number of open containers, including the frame's root container.
     [[nodiscard]] keel::usize GetContainerDepth() const noexcept { return m_containerStack.size(); }
 
     /// Converts scaled outer sizing fields into parent units and pushes `node` onto the container stack.
-    void FinishContainer(Node* node) {
+    void FinishContainer(detail::Node* node) {
         if (node != nullptr) {
             node->SetOuterScale(node->GetRelativeScale());
         }
         PushContainer(node);
     }
 
-    [[nodiscard]] Node* GetCurrentContainer() const noexcept {
+    [[nodiscard]] detail::Node* GetCurrentContainer() const noexcept {
         return m_containerStack.empty() ? nullptr : m_containerStack.back();
     }
 
@@ -606,7 +605,7 @@ public:
     [[nodiscard]] keel::f64 GetCurrentTimeSec() const noexcept { return m_currentTimeSec; }
 
     // --- Popup, Tooltip, Modal & Overlay Management ---
-    void RegisterEndFrameHook(EndFrameHook hook) { m_overlays.RegisterEndFrameHook(hook); }
+    void RegisterEndFrameHook(detail::EndFrameHook hook) { m_overlays.RegisterEndFrameHook(hook); }
     void OpenPopup(Id id, Rect bounds, Rect anchorRect = Rect{}, Id portalId = Id::Null());
     void AddOpenPopupRect(Rect bounds);
     void ClosePopup();
@@ -627,7 +626,7 @@ public:
             if (!static_cast<bool>(drawFn)) return;
         }
         Decayed* stored = m_arena.create<Decayed>(keel::forward<F>(drawFn));
-        m_overlays.AddOverlayPass(OverlayPass{
+        m_overlays.AddOverlayPass(detail::OverlayPass{
             .ctx = stored,
             .invoke = +[](void* p, ICanvas& c) { (*static_cast<Decayed*>(p))(c); },
             .destroy = keel::IsTriviallyDestructible<Decayed>
@@ -648,7 +647,7 @@ public:
             if (!static_cast<bool>(builderFn)) return;
         }
         Decayed* stored = m_arena.create<Decayed>(keel::forward<F>(builderFn));
-        m_overlays.AddOverlayHitBuilder(OverlayHitBuilder{
+        m_overlays.AddOverlayHitBuilder(detail::OverlayHitBuilder{
             .ctx = stored,
             .invoke = +[](void* p) { (*static_cast<Decayed*>(p))(); },
             .destroy = keel::IsTriviallyDestructible<Decayed>
@@ -849,7 +848,7 @@ public:
 private:
     friend class TableScope;
     friend class TableRowScope;
-    friend class TextBuffer;
+    friend class detail::TextBuffer;
 
     // Frame-space variants used by the context's own hit testing and damage tracking
     [[nodiscard]] keel::u8 CurrentScopeZLayer() const noexcept;
@@ -870,17 +869,17 @@ private:
 
     void FlushActiveEditHistory() noexcept;
     [[nodiscard]] bool IsDirectEditAllowed() const noexcept;
-    void RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirtyRect, const UiTheme& parentTheme);
-    void RenderModalsRecursive(Node* node, ICanvas& canvas, const Rect& dirtyRect, const UiTheme& parentTheme);
-    bool UpdateScrollAreasRecursive(Node* node);
+    void RenderNodeRecursive(detail::Node* node, ICanvas& canvas, const Rect& dirtyRect, const UiTheme& parentTheme);
+    void RenderModalsRecursive(detail::Node* node, ICanvas& canvas, const Rect& dirtyRect, const UiTheme& parentTheme);
+    bool UpdateScrollAreasRecursive(detail::Node* node);
 
     // Core decomposed subsystems
-    StateStore m_stateStore;
-    DamageTracker m_damage;
-    HitTestTree m_hitTree;
-    OverlayManager m_overlays;
-    FocusManager m_focus;
-    DebugInspector m_inspector;
+    detail::StateStore m_stateStore;
+    detail::DamageTracker m_damage;
+    detail::HitTestTree m_hitTree;
+    detail::OverlayManager m_overlays;
+    detail::FocusManager m_focus;
+    detail::DebugInspector m_inspector;
     detail::DragDropManager m_dragDrop;
     Id m_lastItemId{Id::Null()};
     Rect m_lastItemRect{};
@@ -895,10 +894,10 @@ private:
     guikit::Zone m_rootZone{&m_theme, 1.0f, 1.0f};
     keel::SmallArray<const guikit::Zone*, 16> m_zoneStack;
     keel::SmallArray<keel::u64, 16> m_idStack;
-    keel::SmallArray<Node*, 16> m_containerStack;
+    keel::SmallArray<detail::Node*, 16> m_containerStack;
     keel::f32 m_rootDensity{1.0f};
     bool m_rowDisabled{false};
-    Node* m_root{nullptr};
+    detail::Node* m_root{nullptr};
     ICanvas* m_lastCanvas{nullptr};
 
     Vec2 m_viewportSize{800.0f, 600.0f};
@@ -972,11 +971,11 @@ private:
     keel::SmallArray<WindowControlRect, 6> m_prevWindowControlRegions;
 
     // Active text editing buffer, diff undo/redo histories, IME & OS file drop state
-    TextBuffer m_editState;
+    detail::TextBuffer m_editState;
     Id m_customTextEditId{Id::Null()};
     bool m_customTextEditMultiline{false};
     bool m_customTextEditReadOnly{false};
-    keel::HashMap<Id, TextEditHistory> m_editHistories;
+    keel::HashMap<Id, detail::TextEditHistory> m_editHistories;
     ImeCompositionState m_ime;
     Rect m_imeTargetRect{0.0f, 0.0f, 0.0f, 0.0f};
     keel::Array<keel::String> m_droppedFiles;
@@ -1001,8 +1000,8 @@ private:
 
     keel::HashMap<const char*, keel::u64> m_fileHashCache;
     keel::HashMap<keel::u64, keel::u32> m_childIdCounts;
-    keel::HashMap<const Node*, NodeGradients> m_nodeGradients;
-    keel::HashMap<const Node*, NodeCustomPaint> m_nodeCustomPaint;
+    keel::HashMap<const detail::Node*, NodeGradients> m_nodeGradients;
+    keel::HashMap<const detail::Node*, NodeCustomPaint> m_nodeCustomPaint;
     keel::u64 m_frameIndex{0};
 };
 

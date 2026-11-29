@@ -4,7 +4,7 @@
 #include "guikit/context.hpp"
 #include "guikit/core/pixel_grid.hpp"
 #include "guikit/style/style_painter.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 
 namespace guikit {
 

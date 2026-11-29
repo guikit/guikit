@@ -11,18 +11,6 @@ namespace guikit {
 
 class Context;
 
-/// Single reversible delta edit operation stored in `TextBuffer`'s undo/redo history.
-/// Stores only the deleted and inserted slices rather than full document clones.
-struct TextEditOp {
-    keel::usize pos{0};
-    keel::String deletedText;
-    keel::String insertedText;
-    keel::usize beforeCursor{0};
-    keel::usize beforeAnchor{0};
-    keel::usize afterCursor{0};
-    keel::usize afterAnchor{0};
-};
-
 /// Active IME (Input Method Editor) preedit composition state (CJK, dead keys, accented input).
 struct ImeCompositionState {
     keel::String text;
@@ -36,6 +24,20 @@ struct ImeCompositionState {
         selectionLength = 0;
         active = false;
     }
+};
+
+namespace detail {
+
+/// Single reversible delta edit operation stored in `TextBuffer`'s undo/redo history.
+/// Stores only the deleted and inserted slices rather than full document clones.
+struct TextEditOp {
+    keel::usize pos{0};
+    keel::String deletedText;
+    keel::String insertedText;
+    keel::usize beforeCursor{0};
+    keel::usize beforeAnchor{0};
+    keel::usize afterCursor{0};
+    keel::usize afterAnchor{0};
 };
 
 /// Persistent per-widget diff-based undo/redo history preserved across focus switches.
@@ -117,5 +119,7 @@ public:
     [[nodiscard]] keel::usize UndoCount() const noexcept { return undoOps.size(); }
     [[nodiscard]] keel::usize RedoCount() const noexcept { return redoOps.size(); }
 };
+
+} // namespace detail
 
 } // namespace guikit

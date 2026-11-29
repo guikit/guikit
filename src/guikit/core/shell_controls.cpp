@@ -53,11 +53,11 @@ bool ShellControls::RenderSidebarCycleButton(
 
     const auto btn = tb.Action({
         .text = label,
-        .tooltip = tooltip,
         .icon = icon,
+        .active = (mode != SidebarMode::Collapsed),
+        .tooltip = tooltip,
         .style = btnStyle,
-        .variant = btnVariant,
-        .active = (mode != SidebarMode::Collapsed)
+        .variant = btnVariant
     });
 
     if (btn.clicked) {
@@ -97,8 +97,8 @@ bool ShellControls::RenderSidebarToggle(
 
     if (tb.Toggle(visible, {
         .text = label,
-        .tooltip = tooltip,
         .icon = icon,
+        .tooltip = tooltip,
         .variant = UiVariant::Primary
     }).changed) {
         mode = visible ? SidebarMode::Expanded : SidebarMode::Collapsed;
@@ -186,18 +186,18 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
 
     const Response engineBtn = tb.Toggle(m_enginePopoverOpen, {
         .text = "Engine",
-        .tooltip = "Engine & Render Pipeline Settings",
         .icon = Icon::ChevronDown(),
-        .iconPlacement = Placement::Trailing
+        .iconPlacement = Placement::Trailing,
+        .tooltip = "Engine & Render Pipeline Settings"
     });
 
     if (auto pop = guikit::Popover(ui, m_enginePopoverOpen, {
         .anchorRect = engineBtn.rect
     })) {
         if (auto card = guikit::Card(ui, {
-            .width = 296.0f,
             .gap = 8.0f,
             .padding = Padding::All(14.0f),
+            .width = 296.0f,
             .surface = SurfaceRole::Raised
         })) {
             guikit::Heading(ui, {

@@ -16,7 +16,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Visual separator glyph style rendered between consecutive breadcrumb items.
 enum class BreadcrumbSeparator : keel::u8 {
@@ -28,7 +27,7 @@ enum class BreadcrumbSeparator : keel::u8 {
 
 /// Individual path segment definition for Breadcrumb navigation widget.
 struct BreadcrumbItem {
-    UiText label{};
+    UiText text{};
     Icon icon{};
     UiText badge{};
 };

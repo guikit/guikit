@@ -14,7 +14,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Structured calendar date and time value for DatePicker.
 struct DateTime {
@@ -43,9 +42,9 @@ struct DatePickerLabels {
     keel::ArrayRef<keel::StringRef> monthNames{};   ///< Optional 12 localized month names [January .. December]
     keel::ArrayRef<keel::StringRef> weekdayNames{}; ///< Optional 7 localized short weekday labels [Sunday .. Saturday]
     keel::ArrayRef<keel::StringRef> timeSuffixes{}; ///< Optional 3 localized time unit suffixes [h, m, s]
-    keel::StringRef today{"Today"};                 ///< Footer button label in `DatePickerMode::Date`
-    keel::StringRef now{"Now"};                     ///< Footer button label in `DateTime` / `Time` modes
-    keel::StringRef done{"Done"};                   ///< Footer confirmation button label
+    keel::StringRef today{};                        ///< Footer button label in `DatePickerMode::Date` (empty = inherit `UiStrings::today`)
+    keel::StringRef now{};                          ///< Footer button label in `DateTime` / `Time` modes (empty = inherit `UiStrings::now`)
+    keel::StringRef done{};                         ///< Footer confirmation button label (empty = inherit `UiStrings::done`)
 };
 
 /// Configuration options for DatePicker control widget.

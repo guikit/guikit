@@ -5,7 +5,7 @@
 #include "guikit/style/theme.hpp"
 #include "keel/math.h"
 
-namespace guikit {
+namespace guikit::detail {
 
 namespace {
 
@@ -552,4 +552,4 @@ bool OverlayManager::DoesOverlayRegionOcclude(
     return false;
 }
 
-} // namespace guikit
+} // namespace guikit::detail

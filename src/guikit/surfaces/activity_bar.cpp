@@ -3,7 +3,7 @@
 #include "guikit/display/separator.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "keel/math.h"
 
@@ -196,7 +196,7 @@ Response detail::ActivityBar::Item(
     }
 
     if (res.hovered) {
-        const UiText effTooltip = !item.tooltip.empty() ? item.tooltip : item.label;
+        const UiText effTooltip = !item.tooltip.empty() ? item.tooltip : item.text;
         if (!effTooltip.empty()) {
             ctx.SetTooltip(effTooltip, res.rect);
         }
@@ -206,13 +206,13 @@ Response detail::ActivityBar::Item(
     const ComponentMetrics& m = node->GetTheme(ctx.GetTheme()).GetMetrics(activeSize);
     auto* data = ctx.AllocPayload<ActivityBarItemData>();
     data->item = item;
-    data->item.label = ctx.AllocText(item.label);
+    data->item.text = ctx.AllocText(item.text);
     data->item.tooltip = ctx.AllocText(item.tooltip);
     data->item.badge = ctx.AllocText(item.badge);
     data->item.icon = ctx.AllocIcon(item.icon);
     data->barOpts = barOpts;
 
-    node->text = data->item.label.text;
+    node->text = data->item.text.text;
     node->SetPayload(data);
     node->uiSize = activeSize;
     node->disabled = effectiveDisabled;
@@ -235,7 +235,7 @@ Response detail::ActivityBar::Item(
         keel::as<keel::u8>(data->item.icon.GetType()),
         keel::as<keel::u8>(data->item.icon.GetId()),
         data->item.icon.GetPath(),
-        data->item.label,
+        data->item.text,
         data->item.badge
     );
 
@@ -327,18 +327,18 @@ void detail::ActivityBar::RenderItem(
     const Color iconSurface = (bg.a >= 160u) ? bg : pal.surface;
     Color iconCol = pal.textSecondary;
     if (isPillActive) {
-        iconCol = item.label.color.HasAny()
-            ? theme.ResolveTextStateColor(item.label.color).Resolve(hovered, true, disabled, rc.textCol)
+        iconCol = item.text.color.HasAny()
+            ? theme.ResolveTextStateColor(item.text.color).Resolve(hovered, true, disabled, rc.textCol)
             : rc.textCol;
     } else if (isIndicatorActive) {
         const Color readableAccent = theme.EnsureReadableInk(accentBase, iconSurface);
-        iconCol = item.label.color.HasAny()
-            ? theme.ResolveTextStateColor(item.label.color).Resolve(hovered, true, disabled, readableAccent)
+        iconCol = item.text.color.HasAny()
+            ? theme.ResolveTextStateColor(item.text.color).Resolve(hovered, true, disabled, readableAccent)
             : (disabled ? readableAccent.WithAlphaF(theme.disabledOpacity) : readableAccent);
     } else {
         const Color baseInk = (hovered || pressed) ? pal.textPrimary : pal.textSecondary;
-        iconCol = item.label.color.HasAny()
-            ? theme.ResolveTextStateColor(item.label.color).Resolve(hovered, pressed, disabled, baseInk)
+        iconCol = item.text.color.HasAny()
+            ? theme.ResolveTextStateColor(item.text.color).Resolve(hovered, pressed, disabled, baseInk)
             : (disabled ? baseInk.WithAlphaF(theme.disabledOpacity) : baseInk);
     }
 
@@ -393,10 +393,10 @@ void detail::ActivityBar::RenderItem(
             iconSz
         );
         item.icon.Draw(canvas, iconRect, iconCol);
-    } else if (!item.label.empty()) {
-        const keel::f32 fontSize = theme.ResolveFontSize(item.label, TextRole::LabelLarge, size);
+    } else if (!item.text.empty()) {
+        const keel::f32 fontSize = theme.ResolveFontSize(item.text, TextRole::LabelLarge, size);
         const Rect monoRect(bounds.x + pressShift, bounds.y + pressShift, bounds.w, bounds.h);
-        canvas.DrawTextBox(item.label.text.substr(0, 1), monoRect, fontSize, iconCol, 0.5f, 0.5f);
+        canvas.DrawTextBox(item.text.text.substr(0, 1), monoRect, fontSize, iconCol, 0.5f, 0.5f);
     }
 
     // 3. Corner Badge (compact counter pill in the bottom-right corner with surface cutout border)

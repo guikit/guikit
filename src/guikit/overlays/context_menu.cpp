@@ -1468,7 +1468,7 @@ ContextMenuResponse detail::ContextMenu::Run(
                         continue;
                     }
                     if (item.isSectionHeader) {
-                        scope.Section(item.label, loc);
+                        scope.Section(item.text, loc);
                         continue;
                     }
                     MenuItemOptions mo{};
@@ -1482,11 +1482,11 @@ ContextMenuResponse detail::ContextMenu::Run(
                     mo.keepOpen = item.keepOpenOnClick;
 
                     if (!item.children.empty()) {
-                        if (auto sub = scope.SubMenu(item.label, mo, loc)) {
+                        if (auto sub = scope.SubMenu(item.text, mo, loc)) {
                             self(self, sub, item.children, false);
                         }
                     } else {
-                        const Response r = scope.Item(item.label, mo, loc);
+                        const Response r = scope.Item(item.text, mo, loc);
                         if (r.clicked) {
                             res.clicked = true;
                             res.changed = true;

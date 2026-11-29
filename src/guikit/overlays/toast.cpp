@@ -27,6 +27,7 @@ struct ToastEntry {
     bool closeHovered{false};
 };
 } // namespace detail
+using detail::EndFrameHook;
 using detail::ToastEntry;
 
 namespace {

@@ -1,8 +1,9 @@
 #include "guikit/controls/switch.hpp"
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
+#include "guikit/core/element.hpp"
 #include "guikit/style/style_painter.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/text_util.hpp"
 
 namespace guikit {
@@ -53,6 +54,36 @@ ControlSpec EffectiveSwitchControl(UiSize size, const UiTheme& theme) noexcept {
 }
 
 } // namespace
+
+Response detail::Switch::RunLabeled(
+    Context& ctx,
+    UiText label,
+    bool* value,
+    bool checkedState,
+    const SwitchOptions& opts,
+    keel::SourceLocation loc
+) {
+    ElementOptions elOpts{};
+    elOpts.label = keel::move(label);
+    elOpts.layout = ElementLayout::Trailing;
+    elOpts.width = SizeMode::Fit;
+    elOpts.size = opts.size;
+    elOpts.tooltip = opts.tooltip;
+    elOpts.disabled = opts.disabled;
+
+    SwitchOptions innerOpts = opts;
+    innerOpts.tooltip = {};
+
+    Response res{};
+    if (auto el = detail::Element::Open(ctx, elOpts, loc)) {
+        WidgetExecGuard guard(ctx);
+        res = detail::Switch::Run(ctx, value, checkedState, innerOpts, loc);
+        if (el.response.rect.w > 0.0f && el.response.rect.h > 0.0f) {
+            res.rect = el.response.rect;
+        }
+    }
+    return res;
+}
 
 Response detail::Switch::Run(
     Context& ctx,

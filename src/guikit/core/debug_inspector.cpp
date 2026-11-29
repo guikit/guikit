@@ -4,7 +4,7 @@
 #include "keel/format.h"
 #include "keel/math.h"
 
-namespace guikit {
+namespace guikit::detail {
 
 void DebugInspector::RenderDebugBounds(Node* root, ICanvas& canvas, const UiTheme& rootTheme) const {
     RenderDebugBoundsRecursive(root, root, canvas, rootTheme, m_debugBoundsEnabled);
@@ -268,4 +268,4 @@ void DebugInspector::RenderInspectOverlay(
     canvas.DrawTextBox(line3, Rect(bx + 10.0f, by + 37.0f, badgeW - 20.0f, 16.0f), fontSize, Color(148, 163, 184, 255), 0.0f, 0.5f);
 }
 
-} // namespace guikit
+} // namespace guikit::detail

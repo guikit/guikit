@@ -13,7 +13,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Configuration options for Carousel horizontal scroll container.
 struct CarouselOptions {

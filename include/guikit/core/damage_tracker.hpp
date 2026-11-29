@@ -13,6 +13,8 @@ namespace guikit {
 
 struct UiTheme;
 
+namespace detail {
+
 /// Per-widget visual fingerprint used by `DamageTracker` for frame-to-frame dirty rect diffing.
 struct WidgetSnapshot {
     Rect rect{};
@@ -112,5 +114,7 @@ private:
     bool m_forceFullRepaint{true};
     bool m_dirtyRectEnabled{true};
 };
+
+} // namespace detail
 
 } // namespace guikit

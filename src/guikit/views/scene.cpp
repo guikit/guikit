@@ -1,7 +1,7 @@
 #include "guikit/views/scene.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/scrollbar.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/core/text_util.hpp"
@@ -56,6 +56,7 @@ struct ScenePayload {
     SceneOptions opts{};
     SceneState* state{nullptr};
     Rect openViewport{};
+    keel::StringRef fitLabel{"Fit"};
     keel::ArenaArray<SceneDrawCmd> drawCmds{};
     keel::ArenaArray<SceneItemInfo> items{};
     keel::i32 activeItemIndex{-1};
@@ -224,7 +225,9 @@ HudLayout ComputeHudLayout(
     bool hasHScroll,
     bool hasVScroll,
     UiSize size,
-    bool showZoomPercent
+    bool showZoomPercent,
+    keel::StringRef fitLabel = "Fit",
+    ICanvas* canvas = nullptr
 ) noexcept {
     HudLayout hud{};
     const keel::f32 s = 1.0f;
@@ -232,9 +235,11 @@ HudLayout ComputeHudLayout(
     const keel::f32 marginX = 10.0f * s + (hasVScroll ? (sm.trackWidth + sm.margin) : 0.0f);
     const keel::f32 marginY = 10.0f * s + (hasHScroll ? (sm.trackWidth + sm.margin) : 0.0f);
 
+    const keel::f32 fs = theme.GetFontSize(TextRole::LabelSmall);
     const keel::f32 btnH = 24.0f * s;
     const keel::f32 sqW = 24.0f * s;
-    const keel::f32 fitW = 34.0f * s;
+    const keel::f32 measuredFitW = TextUtil::MeasureWidth(fitLabel, fs, canvas) + 12.0f * s;
+    const keel::f32 fitW = keel::max(34.0f * s, keel::ceil(measuredFitW));
     const keel::f32 oneW = showZoomPercent ? (40.0f * s) : 0.0f;
     const keel::f32 badgeW = showZoomPercent ? (46.0f * s) : 0.0f;
     const keel::f32 pad = 3.0f * s;
@@ -1034,7 +1039,7 @@ void UpdateSceneCameraTransform(
     bool hudConsumed = false;
     state.hoveredHudBtn = 0;
     if (opts.showControls && notOccluded) {
-        const HudLayout hud = ComputeHudLayout(vp, theme, showHScroll, showVScroll, node->uiSize, opts.showZoomPercent);
+        const HudLayout hud = ComputeHudLayout(vp, theme, showHScroll, showVScroll, node->uiSize, opts.showZoomPercent, payload->fitLabel, ctx.GetCanvas());
         if (hud.barRect.Contains(mousePos)) {
             hudConsumed = true;
             if (hud.minusBtn.Contains(mousePos)) state.hoveredHudBtn = 1;
@@ -1273,6 +1278,7 @@ SceneScope detail::Scene::OpenWithId(
     auto* payload = ctx.AllocPayload<ScenePayload>();
     payload->opts = optsCopy;
     payload->opts.tooltip = ctx.AllocText(optsCopy.tooltip);   // read in Update, after the caller's string is gone
+    payload->fitLabel = ctx.AllocString(ctx.GetStrings().fit.empty() ? keel::StringRef("Fit") : ctx.GetStrings().fit);
     payload->state = &state;
     payload->drawCmds.bind_arena(ctx.GetArena());
     payload->items.bind_arena(ctx.GetArena());
@@ -2051,7 +2057,7 @@ void detail::Scene::RenderOverlays(
     // 2. Render Floating Zoom HUD (Bottom-Right) and CAD Selection Inspector Pill (Bottom-Left or Top-Left)
     const keel::f32 minHudViewportW = opts.showZoomPercent ? (180.0f * s) : (110.0f * s);
     if (opts.showControls && vp.w > minHudViewportW && vp.h > 60.0f * s) {
-        const HudLayout hud = ComputeHudLayout(vp, theme, showHScroll, showVScroll, node->uiSize, opts.showZoomPercent);
+        const HudLayout hud = ComputeHudLayout(vp, theme, showHScroll, showVScroll, node->uiSize, opts.showZoomPercent, payload->fitLabel, &canvas);
         const Color hudBg = theme.palette.surfaceElevated.WithAlpha(235);
         const Color hudBorder = theme.palette.borderHover;
         canvas.DrawRoundRect(hud.barRect, 6.0f * s, hudBg, hudBorder, 1.0f);
@@ -2066,7 +2072,7 @@ void detail::Scene::RenderOverlays(
         };
 
         drawHudBtn(hud.minusBtn, "-", 1);
-        drawHudBtn(hud.fitBtn, "Fit", 2);
+        drawHudBtn(hud.fitBtn, payload->fitLabel, 2);
         if (opts.showZoomPercent) {
             drawHudBtn(hud.oneBtn, "100%", 3);
         }

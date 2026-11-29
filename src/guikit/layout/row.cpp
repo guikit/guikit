@@ -1,7 +1,7 @@
 #include "guikit/layout/row.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 
 namespace guikit {
 

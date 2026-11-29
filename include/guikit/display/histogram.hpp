@@ -125,13 +125,6 @@ struct HistogramData {
 
 /// Configuration options for the interactive `guikit::Histogram` widget.
 struct HistogramOptions {
-    // --- Sizing & Geometry ---
-    AxisSize width{};                     ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or `Fixed(dp)`)
-    AxisSize height{SizeMode::Fit};       ///< Vertical sizing policy (`Fit` -> 136 dp default, `Stretch`, or `Fixed(dp)`)
-    keel::Optional<keel::f32> minHeight{keel::kNullOpt}; ///< Minimum fallback height (nullopt = 96 dp)
-    StateColor background{};
-    Border border{};
-
     // --- Histogram Visualization & Interaction ---
     HistogramScaleMode scaleMode{HistogramScaleMode::Sqrt};
     HistogramChannel activeChannel{HistogramChannel::Master};
@@ -145,10 +138,15 @@ struct HistogramOptions {
     /// Optional per-channel transfer parameters (indices 1..3 = R, G, B) for multi-curve overlay in Master RGB view.
     keel::Optional<keel::StaticArray<ChannelTransferParams, 4>> multiChannelParams{keel::kNullOpt};
 
-    // --- State & Accessibility ---
-    UiSize size{UiSize::Md};
-    bool disabled{false};
+    // --- State, Geometry & Visuals ---
     UiText tooltip{};
+    bool disabled{false};
+    UiSize size{UiSize::Md};
+    AxisSize width{};                     ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or `Fixed(dp)`)
+    AxisSize height{SizeMode::Fit};       ///< Vertical sizing policy (`Fit` -> 136 dp default, `Stretch`, or `Fixed(dp)`)
+    keel::Optional<keel::f32> minHeight{keel::kNullOpt}; ///< Minimum fallback height (nullopt = 96 dp)
+    StateColor background{};
+    Border border{};
 };
 
 /// Extended telemetry and interaction response returned by `guikit::Histogram`.

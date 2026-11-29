@@ -41,12 +41,18 @@ int main(int, char*[]) {
 ### Rule 2: Unified Free-Function Widget API, `guikit::Element`, & Orthogonal Design System
 Never manually nest `Column` + `Row` + `Text` just to attach a label, description, icon, or badge to controls:
 - **Free-Function API**: All widgets, panels, and layouts are free functions taking `guikit::Context& ui` as the first argument (`guikit::Button(ui, ...)`, `guikit::Card(ui, ...)`, `guikit::InputField(ui, ...)`, `guikit::Row(ui, ...)`). Never add widget forwarding methods onto `guikit::Context`.
-- **Ergonomic Shorthands**:
+- **Ergonomic Shorthands & Unified `.text` / `.label` / `.title` Naming**:
   - `guikit::Button(ui, "Save", {.variant = UiVariant::Primary})`
   - `guikit::Checkbox(ui, "Enable Auto-Gain", autoGain)`
+  - `guikit::Switch(ui, "Enable Telemetry", telemetry)`
   - `guikit::Radio(ui, "Linear", mode, FilterMode::Linear)`
+  - `guikit::CanvasWidget(ui, Vec2{160.0f, 48.0f}, drawFn)`
   - `guikit::HBox(ui, opts)` / `guikit::VBox(ui, opts)` (flex-direction conveniences for `Box`)
   - `guikit::PopoverButton(ui, "Settings", opts)` & `guikit::ContextMenuOnRightClick(ui, resp, opts)` (zero external `bool open` state needed!)
+  - **Strict 3-Tier Text Field Rule**:
+    - `.text`: All interactive items, buttons, tabs, bars, menus, breadcrumbs, command palette items, and tree items (`ButtonOptions`, `TabItem`, `BreadcrumbItem`, `ActivityBarItem`, `ContextMenuItem`, `CommandPaletteItem`, `TreeItemOptions`, `ToolButtonOptions`, `SidebarMenuItemOptions`, `SegmentedOption`).
+    - `.label`: External form-field / section / channel wrappers (`ElementOptions`, `HeadingOptions`, `AccordionOptions`, `ReadoutChannel`, `ReadoutUnit`).
+    - `.title`: Windows, modals, panels, toasts, and table columns (`MainWindowConfig`, `ModalOptions`, `DockPanelOptions`, `TableColumn`, `ToastOptions`, `TextAreaOptions`).
 - **`guikit::Element(ui, ...)` & `guikit::FieldLabel(ui, ...)`**: `Element` is a `[[nodiscard]]` single-slot form-field wrapper (`Label + [Control Slot] + Description`) with 5 `ElementLayout` placements (`Stacked`, `Top`, `Bottom`, `Leading`, `Trailing`). For standalone control-less labels, call `guikit::FieldLabel(ui, opts)`.
 - **`guikit::Heading(ui, ...)`**: Standalone section header leaf widget (`HeadingLevel::H1`–`H6`, default `H3`, `HeadingLayout::Stacked`/`Overline`/`Inline`, `HeadingSeparator::None`/`Bottom`/`Trailing`).
 - **Orthogonal Design System (`style/` layer) — Zero Ad-Hoc Styling**:
@@ -97,7 +103,7 @@ if (auto zone = ui.Zone({
 ### Rule 4: `keel::format` (`{}`) Everywhere, `ui.Format(...)` for Per-Frame Strings, & `UiStrings` Localization
 - **All `.valueFormat` options across `Slider`, `RangeSlider`, `HybridSlider`, `Knob`, `SpinBox`, `ProgressBar`, and `Pagination` use `keel::format` (`"{:.1f} dB"`, `"{:.0f}%"`)** — never C `printf` (`%.1f`).
 - Use `ui.Format(fmt, args...)` and `ui.String(text)` for zero-heap per-frame strings allocated in the frame `keel::Arena`.
-- Localize built-in widget strings (`Search...`, `Expand`, `Collapse`, `Find`, `Replace`, `No results`) globally via `ui.SetStrings(UiStrings{...})`.
+- Localize built-in widget strings (`Search...`, `Expand`, `Collapse`, `Find`, `Replace`, `Copy`, `Copied`, `Today`, `Now`, `Done`, `Fit`, `Reset`, `Flip H`, `Flip V`, `Page {} of {}`, `No results`) globally via `ui.SetStrings(UiStrings{...})`.
 
 ```cpp
 guikit::Text(ui, ui.Format("FPS: {:.1f} | Nodes: {}", fps, nodeCount));
@@ -105,7 +111,7 @@ guikit::Text(ui, ui.Format("FPS: {:.1f} | Nodes: {}", fps, nodeCount));
 
 ### Rule 5: `UiText::Rich(...)`, `guikit::Markdown(...)`, Custom `CanvasWidget`, & `Image(PixelRef)`
 - All `UiText` parameters natively support cached inline Markdown (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `[link](url)`) via `UiText::Rich(...)`. For full GFM documents, call `guikit::Markdown(ui, source, opts)`.
-- For custom 2D vector drawing inside layouts without touching `Node` internals, use `guikit::CanvasWidget(ui, opts, drawFn)` (callback `(ICanvas&, Rect, const Response&, const UiTheme&)`) or `guikit::CanvasUnderlay` / `guikit::CanvasOverlay` inside any open container.
+- For custom 2D vector drawing inside layouts without touching `detail::Node` internals, use `guikit::CanvasWidget(ui, Vec2{w, h}, drawFn)` or `guikit::CanvasWidget(ui, opts, drawFn)` (callback `(ICanvas&, Rect, const Response&, const UiTheme&)`) or `guikit::CanvasUnderlay` / `guikit::CanvasOverlay` inside any open container.
 - For dynamic CPU pixel buffers or external GPU textures, call `guikit::Image(ui, pixelRef, {.contentVersion = rev})` or `guikit::Image(ui, textureId, naturalSize, opts)`.
 
 ### Rule 6: Semantic `UiVariant`, `StateColor`, & Automatic Loop / Dynamic List IDs (`IdScope`)
@@ -117,7 +123,7 @@ guikit::Text(ui, ui.Format("FPS: {:.1f} | Nodes: {}", fps, nodeCount));
   - Use `tree.Item(label, opts)` for collapsible branches (`operator bool()` is `true` **strictly when expanded** — true `O(0)` subtree culling; emit branch row cells via `if (auto cells = item.RowCells()) { ... }`).
   - Use `tree.Leaf(label, opts)` for leaves (`operator bool()` is `true` only for the ~30 rows inside the virtualized viewport, scaling to **50,000+ rows**).
 - **`Table`**:
-  - Use `table.TextCell(text, opts)` inside `if (auto row = table.Row(r))` for zero-Node high-throughput text cells, `.reorderableColumns = true` for interactive header drag reordering, and optional `TableViewState` for explicit state ownership.
+  - Iterate visible rows concisely via `while (auto row = table.NextRow()) { table.TextCell(items[row.Index()].name); }` (or random-access `table.Row(r)`), use `.reorderableColumns = true` for interactive header drag reordering, and optional `TableViewState` for explicit state ownership.
 - **Internal Drag-and-Drop (`guikit/core/drag_drop.hpp`)**:
   ```cpp
   const auto resp = guikit::Button(ui, item.name);
@@ -170,7 +176,7 @@ CHECK(saved);
 
 1. **Zero-STL Public Headers (`keel` only) & Encapsulation**:
    - Public headers in `include/guikit/` must **never** include `<cstdint>`, `<cstddef>`, `<cmath>`, or STL headers (`<string>`, `<vector>`, `<span>`, `<optional>`, `<functional>`, etc.) and must never use raw C integers (`int`, `unsigned`, `size_t`) — use `keel::i32`, `keel::u32`, `keel::usize`, `keel::f32`, `keel::f64`, `keel::StringRef`, `keel::ArrayRef<T>`, `keel::Optional<T>`, and `"keel/math.h"`.
-   - Internal widget payloads and persistent states live inside `.cpp` files or `namespace guikit::detail` — never leak internal `*Data` / `*Payload` / `*PersistState` structs into public `namespace guikit`.
+   - Internal widget payloads, persistent states, and low-level layout/engine subsystems (`Node`, `Solver`, `DamageTracker`, `HitTestTree`, `OverlayManager`, `FocusManager`, `StateStore`, `TextBuffer`, `DebugInspector`) live inside `.cpp` files or `namespace guikit::detail` — never leak internal `*Data` / `*Payload` / `*PersistState` or engine subsystem types into public `namespace guikit`.
    - Enforced automatically by CTest `guikit_header_purity_scan`, `guikit_style_architecture_guard`, and `doc_snippets`.
 2. **Symbol Naming**:
    - **Namespaces**: `snake_case` (`guikit`, `guikit::detail`).

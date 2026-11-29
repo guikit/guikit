@@ -19,10 +19,6 @@ class ICanvas;
 /// Configuration options for the Markdown document viewer widget.
 struct MarkdownOptions {
     Align align{Align::Start};
-    AxisSize width{};                                          ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or `Fixed(dp)`)
-    AxisSize height{SizeMode::Fit};                            ///< Vertical sizing policy (`Auto`/`Fit`, `Stretch`, or `Fixed(dp)`)
-    StateColor background{};                                   ///< Optional background fill color
-    Border border{};                                           ///< Optional border configuration (color, width, radius)
 
     // --- Smooth Zooming ---
     bool allowZoom{true};                                      ///< Allow Ctrl+MouseWheel & ZoomIn/ZoomOut/ZoomReset actions (0.5x .. 3.0x)
@@ -68,9 +64,14 @@ struct MarkdownOptions {
     keel::SmallFunction<void(keel::StringRef)> onLinkClick{};  ///< Optional callback invoked when a link [text](url) is clicked
     keel::SmallFunction<void(keel::i32, bool)> onTaskToggle{};       ///< Optional callback invoked when a task checkbox is toggled (taskIndex, checked)
 
+    // --- State, Geometry & Visuals ---
     UiText tooltip{};
-    UiSize size{UiSize::Md};
     bool disabled{false};
+    UiSize size{UiSize::Md};
+    AxisSize width{};                                          ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or `Fixed(dp)`)
+    AxisSize height{SizeMode::Fit};                            ///< Vertical sizing policy (`Auto`/`Fit`, `Stretch`, or `Fixed(dp)`)
+    StateColor background{};                                   ///< Optional background fill color
+    Border border{};                                           ///< Optional border configuration (color, width, radius)
 };
 
 /// Extended response returned by `guikit::Markdown(...)`.

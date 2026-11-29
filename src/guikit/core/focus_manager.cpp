@@ -1,6 +1,6 @@
 #include "guikit/core/focus_manager.hpp"
 
-namespace guikit {
+namespace guikit::detail {
 
 namespace {
 
@@ -118,4 +118,4 @@ bool FocusManager::IsInPrevFocusables(Id id) const noexcept {
     return ContainsId(m_prevFocusableIds, id);
 }
 
-} // namespace guikit
+} // namespace guikit::detail

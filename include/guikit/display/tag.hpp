@@ -13,7 +13,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Visual surface style for `Tag` / badge chips.
 enum class TagStyle : keel::u8 {
@@ -25,22 +24,22 @@ enum class TagStyle : keel::u8 {
 /// Configuration options for the atomic `Tag` (badge / chip) widget.
 struct TagOptions {
     Icon icon{};                                     ///< Optional leading icon
-    UiVariant variant{UiVariant::Default};           ///< Semantic color token (Default, Primary, Success, Warning, Danger, Info, Muted...)
-    TagStyle style{TagStyle::Soft};                  ///< Surface fill style (Soft, Outline, Solid)
-    UiSize size{UiSize::Sm};                         ///< Compact size token (default Sm)
     bool pill{false};                                ///< Full capsule corner radius (false = subtle rounded rectangle)
     bool clickable{false};                           ///< Enable hover/press feedback and click response
     bool closable{false};                            ///< Show trailing close ('x') icon; sets TagResponse::closed on click
-    bool disabled{false};                            ///< Non-interactive dimmed state
     UiText tooltip{};                                ///< Optional hover tooltip
-    StateColor color{};                              ///< Optional custom accent override
-    Border border{.width = 1.0f};                    ///< Border width, radius & color override
+    bool disabled{false};                            ///< Non-interactive dimmed state
+    UiSize size{UiSize::Sm};                         ///< Compact size token (default Sm)
     AxisSize width{};                                ///< Horizontal sizing (`Auto` -> `Fit`)
     AxisSize height{};                               ///< Vertical sizing (`Auto` -> `Fit`)
     keel::Optional<keel::f32> minWidth{keel::kNullOpt};
     keel::Optional<keel::f32> maxWidth{keel::kNullOpt};
     keel::Optional<keel::f32> minHeight{keel::kNullOpt};
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt};
+    TagStyle style{TagStyle::Soft};                  ///< Surface fill style (Soft, Outline, Solid)
+    UiVariant variant{UiVariant::Default};           ///< Semantic color token (Default, Primary, Success, Warning, Danger, Info, Muted...)
+    StateColor color{};                              ///< Optional custom accent override
+    Border border{.width = 1.0f};                    ///< Border width, radius & color override
 };
 
 /// Extended response returned by `guikit::Tag(...)`.

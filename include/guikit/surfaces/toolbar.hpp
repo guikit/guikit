@@ -17,7 +17,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Visual presentation and sizing mode for a Toolbar container.
 enum class ToolbarStyle : keel::u8 {
@@ -37,23 +36,23 @@ enum class ToolbarOverflow : keel::u8 {
 /// Configuration options for a ToolButton / Toolbar item.
 struct ToolButtonOptions {
     UiText text{};
-    UiText tooltip{};
     Icon icon{};
     Icon trailingIcon{};
-    keel::Optional<ButtonStyle> style{keel::kNullOpt}; ///< Optional per-button style override (nullopt = inherit ToolbarOptions::buttonStyle)
-    UiVariant variant{UiVariant::Default};
-    StateColor background{};
-    Border border{};
     Placement iconPlacement{Placement::Leading};
     Align align{Align::Center};                 ///< Content horizontal alignment (Start = left, Center, End = right)
-    AxisSize width{SizeMode::Fit};              ///< Horizontal sizing policy (`Fit`, `Stretch`, or explicit `dp`)
-    keel::Optional<keel::f32> minWidth{keel::kNullOpt};///< Minimum capsule width in logical dp
-    bool disabled{false};
     bool active{false};                         ///< Toggle active/selected highlight state
     bool square{false};                         ///< Force square (defaultHeight x defaultHeight) button geometry
     keel::Optional<Color> iconColor{keel::kNullOpt}; ///< Optional custom icon tint override
     UiText badge{};                             ///< Optional compact corner/trailing badge counter
+    UiText tooltip{};
+    bool disabled{false};
     keel::Optional<UiSize> size{keel::kNullOpt};///< Optional per-button size override (nullopt = inherit ToolbarOptions::size)
+    AxisSize width{SizeMode::Fit};              ///< Horizontal sizing policy (`Fit`, `Stretch`, or explicit `dp`)
+    keel::Optional<keel::f32> minWidth{keel::kNullOpt};///< Minimum capsule width in logical dp
+    keel::Optional<ButtonStyle> style{keel::kNullOpt}; ///< Optional per-button style override (nullopt = inherit ToolbarOptions::buttonStyle)
+    UiVariant variant{UiVariant::Default};
+    StateColor background{};
+    Border border{};
 };
 
 /// Configuration options for Toolbar container.
@@ -76,7 +75,7 @@ public:
     Response response{};
 
     ToolbarScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    ToolbarScope(Context* ctx, Node* node, Response res = {}, const ToolbarOptions& opts = {}) noexcept
+    ToolbarScope(Context* ctx, detail::Node* node, Response res = {}, const ToolbarOptions& opts = {}) noexcept
         : ContainerScope(ctx, node), response(res), m_opts(opts) {}
 
     /// Adds a separator line between tool groups (vertical in Horizontal toolbars, horizontal in Vertical toolbars).

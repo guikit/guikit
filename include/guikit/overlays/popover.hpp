@@ -12,7 +12,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 struct UiTheme;
 
 /// Preferred edge alignment of a floating `Popover` relative to its trigger `anchorRect`.
@@ -46,7 +45,7 @@ public:
 
     PopoverScope(
         Context* ctx,
-        Node* node,
+        detail::Node* node,
         bool* openPtr,
         Response res,
         bool closed = false

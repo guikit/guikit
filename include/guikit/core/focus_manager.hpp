@@ -9,6 +9,8 @@
 
 namespace guikit {
 
+namespace detail {
+
 /// Records a focusable widget owned by a specific Modal dialog for modal focus trapping.
 struct ModalFocusableEntry {
     Id modalId{Id::Null()};
@@ -75,5 +77,7 @@ private:
     keel::Array<ModalFocusableEntry> m_prevModalFocusables;
     keel::Array<ModalFocusableEntry> m_currModalFocusables;
 };
+
+} // namespace detail
 
 } // namespace guikit

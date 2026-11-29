@@ -15,10 +15,11 @@ class Context;
 /// Options for configuring a visual Box container.
 struct BoxOptions {
     FlexDirection direction{FlexDirection::Column};      ///< Child flow direction (`Column`, `Row`, or `Wrap`)
-    Alignment align{Alignment::Stretch};                 ///< Cross-axis child alignment (`Stretch`, `Start`, `Center`, `End`)
-    Justify justify{Justify::Start};                     ///< Main-axis child justification (`Start`, `Center`, `End`, `SpaceBetween`)
     keel::Optional<keel::f32> gap{keel::kNullOpt};        ///< Gap between children on the main axis (nullopt = from theme)
     keel::Optional<keel::f32> runGap{keel::kNullOpt};     ///< Cross-axis line gap when `direction == FlexDirection::Wrap` (nullopt = match `gap`)
+    keel::Optional<Padding> padding{keel::kNullOpt};   ///< Container padding (nullopt = zero)
+    Alignment align{Alignment::Stretch};                 ///< Cross-axis child alignment (`Stretch`, `Start`, `Center`, `End`)
+    Justify justify{Justify::Start};                     ///< Main-axis child justification (`Start`, `Center`, `End`, `SpaceBetween`)
     AxisSize width{SizeMode::Stretch};
     AxisSize height{SizeMode::Fit};
     keel::Optional<keel::f32> minWidth{keel::kNullOpt};
@@ -26,7 +27,6 @@ struct BoxOptions {
     keel::Optional<keel::f32> minHeight{keel::kNullOpt};
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt};
     keel::f32 flexGrow{1.0f};
-    keel::Optional<Padding> padding{keel::kNullOpt};   ///< Container padding (nullopt = zero)
     StateColor background{};
     Border border{};
     SurfaceRole surface{SurfaceRole::None};         ///< Optional visual surface role (`None`, `Flat`, `Sunken`, `Raised`)

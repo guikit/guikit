@@ -3,7 +3,7 @@
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/style/style_painter.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/text_util.hpp"
 #include "guikit/surfaces/carousel.hpp"
 
@@ -232,13 +232,13 @@ TabBarResponse RunTabBarImpl(
         Node* tabNode = ctx.CreateNode(NodeType::TabItem, tabId);
         auto* tData = ctx.AllocPayload<TabItemData>();
         tData->item = item;
-        tData->item.label = ctx.AllocText(item.label);
+        tData->item.text = ctx.AllocText(item.text);
         tData->item.badge = ctx.AllocText(item.badge);
         tData->item.tooltip = ctx.AllocText(item.tooltip);
         tData->item.icon = ctx.AllocIcon(item.icon);
         tData->barOpts = opts;
         tData->closeHovered = closeHovered;
-        tabNode->text = tData->item.label.text;
+        tabNode->text = tData->item.text.text;
         tabNode->SetPayload(tData);
         tabNode->visualHash = detail::HashArgs(
             opts.style,
@@ -250,7 +250,7 @@ TabBarResponse RunTabBarImpl(
             item.closable,
             closeHovered,
             tData->item.badge,
-            tData->item.label,
+            tData->item.text,
             keel::as<keel::u8>(tData->item.icon.GetType()),
             keel::as<keel::u8>(tData->item.icon.GetId()),
             tData->item.icon.GetPath()
@@ -481,7 +481,7 @@ TabContentScope detail::TabBar::RunScopedTab(
         }
     }
 
-    item.label = keel::move(label);
+    item.text = keel::move(label);
     const keel::u32 idx = bar.m_tabOrdinal++;
     const keel::i32 iIdx = keel::as<keel::i32>(idx);
 
@@ -535,13 +535,13 @@ TabContentScope detail::TabBar::RunScopedTab(
     Node* tabNode = ctx.CreateNode(NodeType::TabItem, tabId);
     auto* tData = ctx.AllocPayload<TabItemData>();
     tData->item = item;
-    tData->item.label = ctx.AllocText(item.label);
+    tData->item.text = ctx.AllocText(item.text);
     tData->item.badge = ctx.AllocText(item.badge);
     tData->item.tooltip = ctx.AllocText(item.tooltip);
     tData->item.icon = ctx.AllocIcon(item.icon);
     tData->barOpts = opts;
     tData->closeHovered = closeHovered;
-    tabNode->text = tData->item.label.text;
+    tabNode->text = tData->item.text.text;
     tabNode->SetPayload(tData);
     tabNode->visualHash = detail::HashArgs(
         opts.style,
@@ -553,7 +553,7 @@ TabContentScope detail::TabBar::RunScopedTab(
         item.closable,
         closeHovered,
         tData->item.badge,
-        tData->item.label,
+        tData->item.text,
         keel::as<keel::u8>(tData->item.icon.GetType()),
         keel::as<keel::u8>(tData->item.icon.GetId()),
         tData->item.icon.GetPath()
@@ -637,7 +637,7 @@ Vec2 detail::TabBar::MeasureTab(
     const UiTheme& theme
 ) {
     const ComponentMetrics& m = theme.GetMetrics(size);
-    const keel::f32 labelFont = theme.ResolveFontSize(item.label, TextRole::LabelLarge, size);
+    const keel::f32 labelFont = theme.ResolveFontSize(item.text, TextRole::LabelLarge, size);
     const keel::f32 badgeFontSize = theme.ResolveFontSize(item.badge, m.fontSize * 0.78f);
     keel::f32 contentW = 0.0f;
 
@@ -645,11 +645,11 @@ Vec2 detail::TabBar::MeasureTab(
         contentW += m.iconSize;
     }
 
-    if (item.label.HasContentOrReserve()) {
+    if (item.text.HasContentOrReserve()) {
         if (contentW > 0.0f) {
             contentW += 6.0f; // Gap between icon and text
         }
-        contentW += TextUtil::MeasureWidth(item.label, labelFont, canvas);
+        contentW += TextUtil::MeasureWidth(item.text, labelFont, canvas);
     }
 
     if (item.badge.HasContentOrReserve()) {
@@ -695,7 +695,7 @@ void detail::TabBar::RenderTab(
     (void)pressed;
     const ComponentMetrics& m = theme.GetMetrics(size);
     const auto& pal = theme.palette;
-    const keel::f32 labelFont = theme.ResolveFontSize(item.label, TextRole::LabelLarge, size);
+    const keel::f32 labelFont = theme.ResolveFontSize(item.text, TextRole::LabelLarge, size);
     const keel::f32 badgeFontSize = theme.ResolveFontSize(item.badge, m.fontSize * 0.78f);
 
     canvas.PushClip(bounds);
@@ -750,8 +750,8 @@ void detail::TabBar::RenderTab(
 
     // Determine foreground colors for text and icon
     Color fgCol;
-    if (item.label.color.HasAny()) {
-        fgCol = theme.ResolveTextStateColor(item.label.color).Resolve(hovered, active, disabled, pal.textSecondary, pal.textPrimary, pal.textPrimary, pal.textDisabled);
+    if (item.text.color.HasAny()) {
+        fgCol = theme.ResolveTextStateColor(item.text.color).Resolve(hovered, active, disabled, pal.textSecondary, pal.textPrimary, pal.textPrimary, pal.textDisabled);
     } else if (disabled) {
         fgCol = pal.textDisabled;
     } else if (active || hovered) {
@@ -767,7 +767,7 @@ void detail::TabBar::RenderTab(
     const keel::f32 padX = keel::min(m.paddingX, bounds.w * 0.12f);
     const keel::f32 innerW = keel::max(0.0f, bounds.w - padX * 2.0f - closeReserve);
     const bool hasIcon = item.icon.IsValid();
-    const bool hasLabel = item.label.HasContentOrReserve();
+    const bool hasLabel = item.text.HasContentOrReserve();
     keel::f32 badgeW = 0.0f;
     if (item.badge.HasContentOrReserve()) {
         badgeW = TextUtil::MeasureWidth(item.badge, badgeFontSize, &canvas) + 12.0f;
@@ -777,15 +777,15 @@ void detail::TabBar::RenderTab(
 
     const keel::f32 iconAndBadgeW = (hasIcon ? m.iconSize : 0.0f) + (showBadge ? badgeW + 6.0f : 0.0f);
     const keel::f32 availLabelW = keel::max(0.0f, innerW - iconAndBadgeW - ((hasIcon && hasLabel) ? 6.0f : 0.0f));
-    const bool showLabel = !item.label.empty() && (!hasIcon || availLabelW >= labelFont * 1.35f);
+    const bool showLabel = !item.text.empty() && (!hasIcon || availLabelW >= labelFont * 1.35f);
 
     keel::FixedString<256> truncatedLabel;
-    keel::StringRef displayLabel = item.label.text;
+    keel::StringRef displayLabel = item.text.text;
     keel::f32 labelW = 0.0f;
     if (showLabel) {
         labelW = canvas.MeasureText(displayLabel, labelFont).x;
         if (labelW > availLabelW + kTextSubpixelTolerance && availLabelW > 0.0f) {
-            truncatedLabel = TextUtil::TruncateWithEllipsis(item.label.text, availLabelW, labelFont, &canvas);
+            truncatedLabel = TextUtil::TruncateWithEllipsis(item.text.text, availLabelW, labelFont, &canvas);
             displayLabel = truncatedLabel;
             labelW = keel::min(availLabelW, canvas.MeasureText(displayLabel, labelFont).x);
         }

@@ -9,7 +9,7 @@
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
 #include "guikit/core/element.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/pixel_grid.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/core/text_util.hpp"
@@ -373,7 +373,7 @@ RowMetrics ComputeRowMetrics(
     const ComponentMetrics& cm = theme.GetMetrics(size);
 
     RowMetrics rm{};
-    rm.labelFont = theme.ResolveFontSize(p.opts.label, TextRole::LabelLarge, size);
+    rm.labelFont = theme.ResolveFontSize(p.opts.text, TextRole::LabelLarge, size);
     rm.descFont = theme.ResolveFontSize(p.opts.description, TextRole::LabelSmall, size);
     rm.detailFont = theme.ResolveFontSize(p.opts.detail, TextRole::LabelMedium, size);
     rm.badgeFont = theme.ResolveFontSize(p.opts.badge, TextRole::LabelSmall, size);
@@ -1714,7 +1714,7 @@ TreeItemScope detail::TreeView::OpenItem(
             selfMatches = true;
         } else {
             const keel::StringRef q = treePayload->activeFilter;
-            selfMatches = ContainsIgnoreCase(opts.label.text, q) ||
+            selfMatches = ContainsIgnoreCase(opts.text.text, q) ||
                           ContainsIgnoreCase(opts.description.text, q) ||
                           ContainsIgnoreCase(opts.detail.text, q) ||
                           ContainsIgnoreCase(opts.badge.text, q);
@@ -1771,7 +1771,7 @@ TreeItemScope detail::TreeView::OpenItem(
     payload->parentItem = parentPayload;
     payload->state = &st;
     payload->opts = opts;
-    payload->opts.label = ctx.AllocText(opts.label);
+    payload->opts.text = ctx.AllocText(opts.text);
     payload->opts.description = ctx.AllocText(opts.description);
     payload->opts.detail = ctx.AllocText(opts.detail);
     payload->opts.badge = ctx.AllocText(opts.badge);
@@ -1819,11 +1819,11 @@ TreeItemScope detail::TreeView::OpenItem(
 
     branchNode->SetPayload(payload);
     rowNode->SetPayload(payload);
-    rowNode->text = payload->opts.label.text;
+    rowNode->text = payload->opts.text.text;
 
     const bool chkVal = (opts.checked != nullptr) ? *opts.checked : false;
     rowNode->visualHash = detail::HashArgs(
-        payload->opts.label,
+        payload->opts.text,
         payload->opts.description,
         payload->opts.detail,
         payload->opts.badge,
@@ -1896,8 +1896,8 @@ Vec2 detail::TreeView::MeasureRow(
     }
 
     keel::f32 textW = 0.0f;
-    if (p->opts.label.HasContentOrReserve()) {
-        textW = TextUtil::MeasureWidth(p->opts.label, rm.labelFont, canvas);
+    if (p->opts.text.HasContentOrReserve()) {
+        textW = TextUtil::MeasureWidth(p->opts.text, rm.labelFont, canvas);
     }
     if (p->opts.description.HasContentOrReserve()) {
         textW = keel::max(textW, TextUtil::MeasureWidth(p->opts.description, rm.descFont, canvas));
@@ -2424,8 +2424,8 @@ void detail::TreeView::RenderRow(
         const keel::f32 iconY = bounds.y + (bounds.h - rm.iconSize) * 0.5f;
         Color iconCol = onSolidSel
             ? (disabled ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText)
-            : (selected ? accentCol : theme.ResolveTextColor(p->opts.label, UiVariant::Secondary, disabled, hovered, selected));
-        if (!p->opts.label.color.HasAny() && !selected) {
+            : (selected ? accentCol : theme.ResolveTextColor(p->opts.text, UiVariant::Secondary, disabled, hovered, selected));
+        if (!p->opts.text.color.HasAny() && !selected) {
             iconCol = hovered ? pal.textPrimary : pal.textSecondary;
             if (disabled) iconCol = iconCol.WithAlphaF(theme.disabledOpacity);
         }
@@ -2493,10 +2493,10 @@ void detail::TreeView::RenderRow(
     // 6. Primary Label + optional Description
     const keel::f32 availTextW = keel::max(0.0f, rightLimit - curX);
     if (availTextW > 2.0f) {
-        const Color labelCol = (onSolidSel && !p->opts.label.color.HasAny())
+        const Color labelCol = (onSolidSel && !p->opts.text.color.HasAny())
             ? (disabled ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText)
             : theme.ResolveTextColor(
-                p->opts.label,
+                p->opts.text,
                 UiVariant::Default,
                 disabled,
                 hovered,
@@ -2504,7 +2504,7 @@ void detail::TreeView::RenderRow(
             );
         const bool hasDesc = !p->opts.description.empty();
         if (!hasDesc) {
-            const auto displayLabel = TextUtil::TruncateWithEllipsis(p->opts.label.text, availTextW, rm.labelFont, &canvas);
+            const auto displayLabel = TextUtil::TruncateWithEllipsis(p->opts.text.text, availTextW, rm.labelFont, &canvas);
             canvas.DrawTextBox(displayLabel, Rect(curX, bounds.y, availTextW, bounds.h), rm.labelFont, labelCol, 0.0f, 0.5f);
         } else {
             const keel::f32 labelLineH = canvas.GetLineHeight(rm.labelFont);
@@ -2513,7 +2513,7 @@ void detail::TreeView::RenderRow(
             const keel::f32 totalTextH = labelLineH + lineGap + descLineH;
             const keel::f32 startY = bounds.y + (bounds.h - totalTextH) * 0.5f;
 
-            const auto displayLabel = TextUtil::TruncateWithEllipsis(p->opts.label.text, availTextW, rm.labelFont, &canvas);
+            const auto displayLabel = TextUtil::TruncateWithEllipsis(p->opts.text.text, availTextW, rm.labelFont, &canvas);
             canvas.DrawTextBox(displayLabel, Rect(curX, startY, availTextW, labelLineH), rm.labelFont, labelCol, 0.0f, 0.5f);
 
             const Color descCol = (onSolidSel && !p->opts.description.color.HasAny())

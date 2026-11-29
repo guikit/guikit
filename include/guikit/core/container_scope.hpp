@@ -6,12 +6,12 @@
 namespace guikit {
 
 class Context;
-struct Node;
+namespace detail { struct Node; }
 
 /// RAII Scope guard for hierarchical layout and visual containers.
 class [[nodiscard]] ContainerScope {
 public:
-    ContainerScope(Context* ctx, Node* node) noexcept
+    ContainerScope(Context* ctx, detail::Node* node) noexcept
         : m_ctx(ctx), m_node(node) {}
 
     ~ContainerScope();
@@ -35,7 +35,7 @@ public:
         return m_node != nullptr;
     }
 
-    [[nodiscard]] Node* GetNode() const noexcept {
+    [[nodiscard]] detail::Node* GetNode() const noexcept {
         return m_node;
     }
 
@@ -67,7 +67,7 @@ public:
 
 protected:
     Context* m_ctx{nullptr};
-    Node* m_node{nullptr};
+    detail::Node* m_node{nullptr};
 };
 
 } // namespace guikit

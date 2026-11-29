@@ -11,7 +11,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 struct UiTheme;
 
 /// Configuration options for the out-of-flow `Modal` overlay portal (backdrop, input/focus isolation, placement).
@@ -37,7 +36,7 @@ public:
 
     ModalScope(
         Context* ctx,
-        Node* node,
+        detail::Node* node,
         bool* openPtr,
         Response res,
         bool closed = false

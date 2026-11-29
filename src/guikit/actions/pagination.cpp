@@ -2,7 +2,7 @@
 #include <cstdio>
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/text_util.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/style_painter.hpp"
@@ -332,7 +332,8 @@ Vec2 detail::Pagination::Measure(
     ICanvas* canvas,
     const UiTheme& theme
 ) {
-    const Vec2 boxDims = MeasurePaginationNaturalBox(currentPage, totalPages, opts, size, canvas, theme);
+    const keel::StringRef effFmt = opts.pageOfFormat.empty() ? keel::StringRef("Page {} of {}") : opts.pageOfFormat;
+    const Vec2 boxDims = MeasurePaginationNaturalBox(currentPage, totalPages, opts, size, canvas, theme, effFmt);
     const ControlSpec ctrl = EffectivePaginationControl(opts, size, theme);
     return Control::Measure(boxDims, ctrl, theme);
 }
@@ -380,7 +381,10 @@ Response detail::Pagination::Run(
     keel::SmallArray<PageToken, 16> tokens;
     keel::SmallArray<Rect, 16> tokenRects;
     Rect infoRect{};
-    ComputePaginationLayout(innerBounds, curr, safeTotal, optsCopy, activeSize, canvas, theme, tokens, tokenRects, infoRect, ctx.GetStrings().pageOfFormat);
+    const keel::StringRef effPageFmt = optsCopy.pageOfFormat.empty()
+        ? ctx.GetStrings().pageOfFormat
+        : optsCopy.pageOfFormat;
+    ComputePaginationLayout(innerBounds, curr, safeTotal, optsCopy, activeSize, canvas, theme, tokens, tokenRects, infoRect, effPageFmt);
 
     keel::i32 hoveredToken = -1;
     keel::i32 pressedToken = -1;
@@ -466,7 +470,7 @@ Response detail::Pagination::Run(
     data->totalPages = safeTotal;
     data->hoveredToken = hoveredToken;
     data->pressedToken = pressedToken;
-    data->pageOfFormat = ctx.AllocString(ctx.GetStrings().pageOfFormat);
+    data->pageOfFormat = ctx.AllocString(effPageFmt);
 
     node->SetPayload(data);
     node->visualHash = detail::HashArgs(

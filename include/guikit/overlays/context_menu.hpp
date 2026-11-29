@@ -25,7 +25,7 @@ struct MenuTreeFrameSession;
 
 /// Single entry inside a declarative `ContextMenu` (or `MenuBar`) popup.
 struct ContextMenuItem {
-    UiText label{};
+    UiText text{};
     UiText shortcut{};                         ///< Right-aligned keyboard shortcut hint (e.g. "Ctrl+C")
     Icon icon{};                               ///< Optional leading icon
     UiVariant variant{UiVariant::Default};     ///< Semantic variant (e.g. UiVariant::Danger for "Delete")
@@ -48,7 +48,7 @@ struct ContextMenuItem {
 
     [[nodiscard]] static constexpr ContextMenuItem Section(UiText title) noexcept {
         ContextMenuItem item{};
-        item.label = title;
+        item.text = title;
         item.isSectionHeader = true;
         return item;
     }

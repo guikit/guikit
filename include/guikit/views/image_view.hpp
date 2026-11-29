@@ -213,13 +213,6 @@ struct ImageViewParams {
 
 /// Configuration options for the `guikit::ImageView` widget.
 struct ImageViewOptions {
-    // --- Sizing & Geometry ---
-    AxisSize width{};                     ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or `Fixed(dp)`)
-    AxisSize height{SizeMode::Fit};       ///< Vertical sizing policy (`Fit` -> 620 dp default, `Stretch`, or `Fixed(dp)`)
-    keel::Optional<keel::f32> minHeight{keel::kNullOpt}; ///< Minimum fallback height (nullopt = 360 dp)
-    StateColor background{};
-    Border border{};
-
     // --- Workstation Layout & Features ---
     bool showSidebar{true};             ///< Render built-in control sidebar (Histogram, W/L, Colormap, Auto Window, Transform)
     bool sidebarOnRight{false};         ///< False = Sidebar on Left (drs-xview style); True = Sidebar on Right
@@ -231,10 +224,15 @@ struct ImageViewOptions {
     bool enableLineProfile{true};       ///< Enable RMB cross-section Line Profile measurement tool
     bool enableCtrlWlDrag{true};        ///< Enable Ctrl + LMB drag on viewport for direct Window/Level adjustment
 
-    // --- State & Accessibility ---
-    UiSize size{UiSize::Md};
-    bool disabled{false};
+    // --- State, Geometry & Visuals ---
     UiText tooltip{};
+    bool disabled{false};
+    UiSize size{UiSize::Md};
+    AxisSize width{};                     ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or `Fixed(dp)`)
+    AxisSize height{SizeMode::Fit};       ///< Vertical sizing policy (`Fit` -> 620 dp default, `Stretch`, or `Fixed(dp)`)
+    keel::Optional<keel::f32> minHeight{keel::kNullOpt}; ///< Minimum fallback height (nullopt = 360 dp)
+    StateColor background{};
+    Border border{};
 };
 
 /// Telemetry and interaction response returned by `guikit::ImageView`.

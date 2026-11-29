@@ -16,7 +16,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Visual presentation style for SidebarMenu items.
 enum class SidebarMenuStyle : keel::u8 {
@@ -57,7 +56,7 @@ public:
     Response response{};
 
     SidebarMenuScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    SidebarMenuScope(Context* ctx, Node* node, Response res, const SidebarMenuOptions& opts) noexcept
+    SidebarMenuScope(Context* ctx, detail::Node* node, Response res, const SidebarMenuOptions& opts) noexcept
         : ContainerScope(ctx, node), response(res), m_opts(opts) {}
 
     /// Adds a section header (with automatic top spacing when preceded by other items).

@@ -12,6 +12,8 @@ namespace guikit {
 
 struct UiTheme;
 
+namespace detail {
+
 /// Retained Z-ordered hit-testing record captured at the end of each frame.
 struct HitNodeRecord {
     Id id{Id::Null()};
@@ -59,5 +61,7 @@ private:
     keel::Array<HitNodeRecord> m_currHitNodes;
     keel::HashMap<Id, keel::usize> m_prevHitNodeMap;
 };
+
+} // namespace detail
 
 } // namespace guikit

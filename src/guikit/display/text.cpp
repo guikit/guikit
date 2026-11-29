@@ -1,7 +1,7 @@
 #include "guikit/display/text.hpp"
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/rich_text.hpp"
 #include "guikit/core/text_util.hpp"
 #include "guikit/style/style_painter.hpp"

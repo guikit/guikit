@@ -14,7 +14,6 @@ namespace guikit {
 
 class Context;
 class ICanvas;
-struct Node;
 
 /// Configuration options for an Accordion collapsible section panel.
 struct AccordionOptions {
@@ -41,7 +40,7 @@ public:
     Response response{};
 
     AccordionScope() noexcept : ContainerScope(nullptr, nullptr), m_open(false) {}
-    AccordionScope(Context* ctx, Node* bodyNode, Response res, bool isOpen) noexcept
+    AccordionScope(Context* ctx, detail::Node* bodyNode, Response res, bool isOpen) noexcept
         : ContainerScope(ctx, bodyNode), response(res), m_open(isOpen) {}
 
     AccordionScope(AccordionScope&& other) noexcept

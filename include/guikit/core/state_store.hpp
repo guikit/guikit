@@ -99,8 +99,6 @@ struct StoredState {
     }
 };
 
-} // namespace detail
-
 /// Type-erased, zero-RTTI widget state store keyed by `(Id, keel::TypeId)`.
 /// Supports transient (GC'd after 600 frames / 10s idle) and persistent states, plus lazy cache trimming.
 class StateStore {
@@ -173,10 +171,12 @@ public:
     );
 
 private:
-    keel::HashMap<detail::StateKey, detail::StoredState, detail::StateKeyHash> m_states;
+    keel::HashMap<StateKey, StoredState, StateKeyHash> m_states;
     keel::f64 m_lastCacheTrimSweepSec{0.0};
     keel::f64 m_lastTransientPruneSec{0.0};
     bool m_hasUntrimmedInactive{false};
 };
+
+} // namespace detail
 
 } // namespace guikit

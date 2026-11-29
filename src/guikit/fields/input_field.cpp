@@ -4,7 +4,7 @@
 #include "guikit/context.hpp"
 #include "guikit/style/field_frame.hpp"
 #include "guikit/style/style_painter.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/text_util.hpp"
 #include "keel/core.h"
 #include "keel/utf8.h"

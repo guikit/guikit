@@ -5,7 +5,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/style/field_frame.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/core/text_util.hpp"
@@ -505,7 +505,8 @@ EditorLayoutRects ComputeEditorLayout(
     keel::Array<VisualLine>& fallbackExactBuf,
     keel::Array<keel::usize>& fallbackSmallPrefix,
     keel::Array<keel::usize>& fallbackChunkPrefix,
-    keel::f32 debugToolbarRatio = -1.0f
+    keel::f32 debugToolbarRatio = -1.0f,
+    const UiStrings* uiStrings = nullptr
 );
 
 /// Processes queued text input and keyboard commands directly against a TextDocument in O(log P).

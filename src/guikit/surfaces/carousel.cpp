@@ -1,7 +1,7 @@
 #include "guikit/surfaces/carousel.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
-#include "guikit/core/node.hpp"
+#include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/solver.hpp"
 #include "guikit/layout/scroll_area.hpp"
 #include "guikit/style/style_painter.hpp"

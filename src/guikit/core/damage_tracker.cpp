@@ -1,7 +1,7 @@
 #include "guikit/core/damage_tracker.hpp"
 #include "guikit/style/theme.hpp"
 
-namespace guikit {
+namespace guikit::detail {
 
 void DamageTracker::ComputeFrameDamage(
     Node* root,
@@ -253,4 +253,4 @@ void DamageTracker::ComputeFrameDamage(
     m_prevSnapshots = keel::move(currSnapshots);
 }
 
-} // namespace guikit
+} // namespace guikit::detail
