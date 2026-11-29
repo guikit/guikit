@@ -9,6 +9,18 @@
 
 namespace guikit {
 
+namespace detail {
+struct BreadcrumbData {
+    BreadcrumbOptions opts{};
+    keel::ArrayRef<BreadcrumbItem> items{};
+    keel::usize activeIndex{0};
+    bool popupOpen{false};
+    keel::i32 hoveredToken{-1};
+    keel::i32 pressedToken{-1};
+};
+} // namespace detail
+using detail::BreadcrumbData;
+
 namespace {
 
 struct BreadcrumbPersistentState {
@@ -349,14 +361,16 @@ void RenderBreadcrumbPopup(
         }
 
         if (!item.badge.empty()) {
-            const keel::f32 badgeW = canvas.MeasureText(item.badge, badgeFontSize).x + 10.0f;
+            const keel::f32 badgeW = TextUtil::MeasureWidth(item.badge, badgeFontSize, &canvas) + 10.0f;
             const keel::f32 badgeH = badgeFontSize + 5.0f;
             rightX -= badgeW;
             const Rect badgeR(rightX, centerY - badgeH * 0.5f, badgeW, badgeH);
             const Color badgeBg = isSelected ? accentColor.WithAlphaF(0.25f) : pal.surfaceHover;
-            const Color badgeFg = solidHighlight ? pal.accentText : (isSelected ? accentColor : pal.textSecondary);
+            const Color badgeFg = solidHighlight ? pal.accentText : (item.badge.color.HasAny()
+                ? theme.ResolveTextColor(item.badge, UiVariant::Secondary, false, isHovered, isSelected)
+                : (isSelected ? accentColor : pal.textSecondary));
             theme.Painter().DrawBadge(canvas, theme, badgeR, badgeBg, Color::Transparent(), 0.0f, 4.0f);
-            canvas.DrawTextBox(item.badge, badgeR, badgeFontSize, badgeFg, 0.5f, 0.5f);
+            canvas.DrawTextBox(item.badge.text, badgeR, badgeFontSize, badgeFg, 0.5f, 0.5f);
             rightX -= badgeGap;
         }
 
@@ -368,7 +382,10 @@ void RenderBreadcrumbPopup(
 
         if (!item.label.empty() && rightX > leftX) {
             const Rect textR(leftX, itemRect.y, rightX - leftX, itemRect.h);
-            canvas.DrawTextBox(item.label, textR, fontSize, solidHighlight ? pal.accentText : (isSelected ? accentColor : pal.textPrimary), 0.0f, 0.5f);
+            const Color lblFg = solidHighlight ? pal.accentText : (item.label.color.HasAny()
+                ? theme.ResolveTextColor(item.label, UiVariant::Default, false, isHovered, isSelected)
+                : (isSelected ? accentColor : pal.textPrimary));
+            canvas.DrawTextBox(item.label.text, textR, fontSize, lblFg, 0.0f, 0.5f);
         }
     }
 
@@ -742,8 +759,8 @@ Response detail::Breadcrumb::Run(
     keel::u64 itemsHash = 0;
     for (keel::usize i = 0; i < items.size(); ++i) {
         arenaItems[i] = items[i];
-        arenaItems[i].label = ctx.String(items[i].label);
-        arenaItems[i].badge = ctx.String(items[i].badge);
+        arenaItems[i].label = ctx.AllocText(items[i].label);
+        arenaItems[i].badge = ctx.AllocText(items[i].badge);
         if (!arenaItems[i].icon.GetPath().empty()) {
             arenaItems[i].icon = Icon::File(ctx.AllocString(arenaItems[i].icon.GetPath()));
         }
@@ -980,7 +997,7 @@ void detail::Breadcrumb::Render(
         const bool hasIcon = item.icon.IsValid() && (availW >= cm.iconSize * 0.85f);
         keel::f32 badgeW = 0.0f;
         if (!item.badge.empty()) {
-            badgeW = canvas.MeasureText(item.badge, badgeFontSize).x + 10.0f;
+            badgeW = TextUtil::MeasureWidth(item.badge, badgeFontSize, &canvas) + 10.0f;
         }
         const bool showBadge = !item.badge.empty() &&
             (availW >= (hasIcon ? cm.iconSize + iconGap : 0.0f) + badgeW + (!item.label.empty() ? fontSize * 1.8f + badgeGap : 0.0f));
@@ -993,8 +1010,8 @@ void detail::Breadcrumb::Render(
         keel::FixedString<256> truncatedLabel;
         keel::f32 labelW = 0.0f;
         if (showLabel) {
-            displayLabel = item.label;
-            labelW = canvas.MeasureText(displayLabel, fontSize).x;
+            displayLabel = item.label.text;
+            labelW = TextUtil::MeasureWidth(item.label, fontSize, &canvas);
             if (labelW > availLabelW + 0.5f && availLabelW > 0.0f) {
                 truncatedLabel = TextUtil::TruncateWithEllipsis(displayLabel, availLabelW, fontSize, &canvas);
                 displayLabel = truncatedLabel.as_ref();
@@ -1026,7 +1043,10 @@ void detail::Breadcrumb::Render(
 
         if (showLabel) {
             const Rect textR(curX, tr.y, labelW + 2.0f, tr.h);
-            theme.Painter().DrawControlText(canvas, theme, displayLabel, textR, fontSize, fgColor, disabled, 0.0f, 0.5f);
+            const Color effLblFg = item.label.color.HasAny()
+                ? theme.ResolveTextColor(item.label, UiVariant::Default, disabled, isHovered, isActiveItem)
+                : fgColor;
+            theme.Painter().DrawControlText(canvas, theme, displayLabel, textR, fontSize, effLblFg, disabled, 0.0f, 0.5f);
             curX += labelW;
         }
 
@@ -1035,9 +1055,11 @@ void detail::Breadcrumb::Render(
             const keel::f32 badgeH = badgeFontSize + 5.0f;
             const Rect badgeR(curX, centerY - badgeH * 0.5f, badgeW, badgeH);
             const Color badgeBg = isActiveItem ? accentColor.WithAlphaF(0.25f) : pal.surfaceHover;
-            const Color badgeFg = isActiveItem ? accentColor : pal.textSecondary;
+            const Color badgeFg = item.badge.color.HasAny()
+                ? theme.ResolveTextColor(item.badge, UiVariant::Secondary, disabled, isHovered, isActiveItem)
+                : (isActiveItem ? accentColor : pal.textSecondary);
             theme.Painter().DrawBadge(canvas, theme, badgeR, badgeBg, Color::Transparent(), 0.0f, 4.0f);
-            canvas.DrawTextBox(item.badge, badgeR, badgeFontSize, badgeFg, 0.5f, 0.5f);
+            canvas.DrawTextBox(item.badge.text, badgeR, badgeFontSize, badgeFg, 0.5f, 0.5f);
         }
     }
 

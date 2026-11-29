@@ -26,7 +26,7 @@ struct MarkdownOptions {
 
     // --- Smooth Zooming ---
     bool allowZoom{true};                                      ///< Allow Ctrl+MouseWheel & ZoomIn/ZoomOut/ZoomReset actions (0.5x .. 3.0x)
-    keel::f32* zoom{nullptr};                                      ///< Optional external two-way bound zoom multiplier (1.0f = 100%)
+    ValueSink<keel::f32> zoom{};                               ///< Optional external two-way bound zoom multiplier (1.0f = 100%)
 
     // --- Typography & Font Sizing ---
     keel::Optional<keel::f32> bodyFontSize{keel::kNullOpt};        ///< Base body font size override in points (unscaled)
@@ -73,7 +73,7 @@ struct MarkdownOptions {
     bool disabled{false};
 };
 
-/// Extended response returned by `ui.Markdown(...)`.
+/// Extended response returned by `guikit::Markdown(...)`.
 struct MarkdownResponse : public Response {
     keel::StringRef clickedLink{};                          ///< Non-empty on the frame a Markdown hyperlink was clicked
     keel::i32 copiedBlockIndex{-1};                               ///< >= 0 on the frame a code block's Copy button was clicked
@@ -115,11 +115,11 @@ public:
         keel::StringRef markdownText,
         const MarkdownOptions& opts,
         UiSize size,
-        Vec2 mousePos = {-1.0f, -1.0f},
-        keel::i32 hoveredCopyBlock = -1,
-        keel::i32 activeCopiedBlock = -1,
-        bool disabled = false,
-        const UiTheme& theme = UiTheme::Dark()
+        Vec2 mousePos,
+        keel::i32 hoveredCopyBlock,
+        keel::i32 activeCopiedBlock,
+        bool disabled,
+        const UiTheme& theme
     );
 };
 

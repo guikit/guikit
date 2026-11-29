@@ -81,7 +81,7 @@ struct ContextMenuOptions {
     bool autoFocusFirst{false};                         ///< Automatically highlight first enabled item when freshly opened
 };
 
-/// Extended response returned by `ui.ContextMenu(...)`.
+/// Extended response returned by `guikit::ContextMenu(...)`.
 struct ContextMenuResponse : public Response {
     keel::i32 clickedIndex{-1};         ///< Root-level index of the activated item (-1 if none or submenu leaf)
     keel::i32 clickedId{-1};            ///< `ContextMenuItem::id` of the activated item at any depth (-1 if unset/none)
@@ -122,24 +122,46 @@ public:
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
+    /// Unified bar/menu alias for `Checkbox`.
+    Response Toggle(
+        UiText label,
+        bool& value,
+        MenuItemOptions opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    ) {
+        return Checkbox(label, value, keel::move(opts), loc);
+    }
+
     /// Adds a mutually exclusive radio entry bound to `currentValue`.
     template <typename T>
     Response Radio(
         UiText label,
         T& currentValue,
-        T optionValue,
+        TypeIdentity<T> optionValue,
         MenuItemOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
         opts.hasCheck = true;
         opts.isRadio = true;
-        opts.checked = (currentValue == optionValue);
+        opts.checked = static_cast<bool>(currentValue == optionValue);
         Response r = Item(label, opts, loc);
-        if (r.clicked && currentValue != optionValue) {
+        if (r.clicked && !(currentValue == optionValue)) {
             currentValue = optionValue;
             r.changed = true;
         }
         return r;
+    }
+
+    /// Unified bar/menu alias for `Radio`.
+    template <typename T>
+    Response Option(
+        UiText label,
+        T& currentValue,
+        TypeIdentity<T> optionValue,
+        MenuItemOptions opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    ) {
+        return Radio(label, currentValue, optionValue, keel::move(opts), loc);
     }
 
     /// Adds a cascading submenu entry (`▸`). Returns a truthy child `MenuScope` only while expanded.
@@ -196,6 +218,21 @@ public:
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
+    /// Autonomous right-click context menu bound to a widget `Response` (stores `open` + `anchorPos` in `StateStore`).
+    [[nodiscard]] static MenuScope OpenOnRightClick(
+        Context& ctx,
+        const Response& target,
+        ContextMenuOptions opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Autonomous right-click context menu bound to the currently open container scope.
+    [[nodiscard]] static MenuScope OpenOnRightClick(
+        Context& ctx,
+        ContextMenuOptions opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
     /// Opens an RAII `MenuScope` with an explicit root ID (used internally by `MenuBar`).
     [[nodiscard]] static MenuScope OpenWithId(
         Context& ctx,
@@ -237,6 +274,25 @@ inline ContextMenuResponse ContextMenu(
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     return detail::ContextMenu::Run(ui, open, items, opts, loc);
+}
+
+/// Autonomous right-click context menu attached to `target` (`if (auto menu = guikit::ContextMenuOnRightClick(ui, btn))`).
+[[nodiscard]] inline MenuScope ContextMenuOnRightClick(
+    Context& ui,
+    const Response& target,
+    ContextMenuOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    return detail::ContextMenu::OpenOnRightClick(ui, target, keel::move(opts), loc);
+}
+
+/// Autonomous right-click context menu attached to the currently open container (`Card`, `Box`, `Row`, `ScrollArea`, etc.).
+[[nodiscard]] inline MenuScope ContextMenuOnRightClick(
+    Context& ui,
+    ContextMenuOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    return detail::ContextMenu::OpenOnRightClick(ui, keel::move(opts), loc);
 }
 
 } // namespace guikit

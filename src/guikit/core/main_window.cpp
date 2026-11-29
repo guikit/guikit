@@ -1,6 +1,7 @@
 #include "guikit/core/main_window.hpp"
 
 #include "guikit/backend/null_canvas.hpp"
+#include "guikit/core/assets.hpp"
 #include "guikit/layout/column.hpp"
 #include "keel/core.h"
 #include "keel/format.h"
@@ -134,8 +135,21 @@ bool MainWindow::Initialize() {
     desc.highDpi = m_config.highDpi;
     desc.vsync = m_config.vsync;
     desc.gpuShaders = m_config.gpuShaders;
-    desc.debugShortcuts = m_config.debugShortcuts;
     desc.graphicsApi = m_graphicsApi;
+
+    keel::Array<keel::u32> decodedIconPixels;
+    if (!m_config.iconPixels.Empty()) {
+        desc.iconPixels = m_config.iconPixels;
+    } else if (!m_config.iconAsset.empty()) {
+        if (const auto asset = Assets::Find(m_config.iconAsset); asset && !asset->Empty()) {
+            keel::u32 iconW = 0u;
+            keel::u32 iconH = 0u;
+            if (DecodeImageFromMemory(asset->Bytes(), iconW, iconH, decodedIconPixels) &&
+                iconW > 0u && iconH > 0u) {
+                desc.iconPixels = PixelRef(decodedIconPixels.as_ref(), iconW, iconH);
+            }
+        }
+    }
 
     if (!m_window->Create(desc, m_ui, keel::move(hostCallbacks))) {
         return false;
@@ -144,6 +158,7 @@ bool MainWindow::Initialize() {
     m_ui.SetWindowHostService(WindowHostService{
         .setTitle = [this](keel::StringRef title) { SetTitle(title); },
         .getTitle = [this]() -> keel::String { return keel::String::from(m_config.title.as_ref()); },
+        .setWindowIcon = [this](PixelRef pixels) { SetWindowIcon(pixels); },
         .minimize = [this]() { Minimize(); },
         .maximize = [this]() { Maximize(); },
         .restore = [this]() { Restore(); },
@@ -446,6 +461,13 @@ void MainWindow::RenderFrame() {
                 SetShellScale(1.0f);
             }
         }
+        if (m_config.debugShortcuts) {
+            if (m_ui.ConsumeAction(KeyAction::ToggleInspector)) {
+                m_ui.SetInspectMode(!m_ui.IsInspectMode());
+            } else if (m_ui.ConsumeAction(KeyAction::ToggleDebugBounds)) {
+                m_ui.SetDebugBounds(!m_ui.IsDebugBounds());
+            }
+        }
     }
     if (!IsDirtyRectAvailable() && m_ui.IsDirtyRectEnabled()) {
         m_ui.SetDirtyRectEnabled(false);
@@ -689,6 +711,34 @@ void MainWindow::SetTitle(keel::StringRef title) noexcept {
         m_window->SetTitle(title);
     }
     m_ui.InvalidateAll();
+}
+
+void MainWindow::SetWindowIcon(PixelRef pixels) noexcept {
+    m_config.iconPixels = pixels;
+    if (m_window && !pixels.Empty()) {
+        m_window->SetWindowIcon(pixels);
+    }
+}
+
+bool MainWindow::SetWindowIconAsset(keel::StringRef assetPath) {
+    m_config.iconAsset = assetPath;
+    if (assetPath.empty()) {
+        return false;
+    }
+    const auto asset = Assets::Find(assetPath);
+    if (!asset || asset->Empty()) {
+        return false;
+    }
+    keel::u32 iconW = 0u;
+    keel::u32 iconH = 0u;
+    keel::Array<keel::u32> rgba;
+    if (!DecodeImageFromMemory(asset->Bytes(), iconW, iconH, rgba) || iconW == 0u || iconH == 0u) {
+        return false;
+    }
+    if (m_window) {
+        m_window->SetWindowIcon(PixelRef(rgba.as_ref(), iconW, iconH));
+    }
+    return true;
 }
 
 void MainWindow::Minimize() noexcept {

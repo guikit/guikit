@@ -15,11 +15,16 @@ ContainerScope detail::Box::Open(
     const UiTheme& theme = node->GetTheme(ctx.GetTheme());
     const keel::f32 density = node->GetDensity();
     const bool activeDisabled = node->disabled;
-    node->direction = FlexDirection::Column;
+    node->direction = opts.direction;
+    node->align = opts.align;
+    node->justify = opts.justify;
     node->explicitGap = opts.gap.has_value() ? 1 : 0;
     node->explicitPadding = opts.padding.has_value() ? 1 : 0;
     node->isShell = opts.shell;
     node->gap = theme.ResolveGap(opts.gap, UiSize::Md, density);
+    if (opts.runGap.has_value()) {
+        node->runGap = (*opts.runGap) * density;
+    }
     node->padding = theme.ResolvePadding(opts.padding, UiSize::None, density);
     const auto& pal = theme.palette;
     const bool hasSurfaceRole = (opts.surface != SurfaceRole::None);
@@ -66,6 +71,9 @@ ContainerScope detail::Box::Open(
     node->uiSize = UiSize::Md;
     node->visualHash = detail::HashArgs(
         keel::as<keel::u8>(theme.shellStyle),
+        keel::as<keel::u8>(opts.direction),
+        keel::as<keel::u8>(opts.align),
+        keel::as<keel::u8>(opts.justify),
         opts.background,
         opts.border,
         keel::as<keel::u8>(opts.surface),

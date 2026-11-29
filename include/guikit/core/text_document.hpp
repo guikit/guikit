@@ -101,8 +101,9 @@ public:
     static constexpr keel::usize kMaxUndoBytes = 64u * 1024u * 1024u;
 
     /// RAII helper for grouping multiple edits into a single atomic Undo/Redo transaction.
-    class EditGroupScope {
+    class [[nodiscard]] EditGroupScope {
     public:
+        EditGroupScope() noexcept = default;
         explicit EditGroupScope(TextDocument& doc) noexcept : m_doc(&doc) {
             m_doc->BeginEditGroup();
         }
@@ -114,7 +115,14 @@ public:
         EditGroupScope(EditGroupScope&& other) noexcept : m_doc(other.m_doc) {
             other.m_doc = nullptr;
         }
-        EditGroupScope& operator=(EditGroupScope&&) = delete;
+        EditGroupScope& operator=(EditGroupScope&& other) noexcept {
+            if (this != &other) {
+                if (m_doc) m_doc->EndEditGroup();
+                m_doc = other.m_doc;
+                other.m_doc = nullptr;
+            }
+            return *this;
+        }
 
     private:
         TextDocument* m_doc{nullptr};

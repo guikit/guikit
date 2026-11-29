@@ -26,6 +26,7 @@ struct CarouselOptions {
     bool disabled{false};                           ///< Interaction suppression
 };
 
+namespace detail {
 /// Internal runtime state allocated in frame arena for Carousel container nodes.
 struct CarouselData {
     CarouselOptions opts{};
@@ -45,6 +46,7 @@ struct CarouselData {
     bool scrollToActiveTab{false};
     bool autoCompact{false};
 };
+} // namespace detail
 
 /// Deterministic 64-bit ID for Carousel left navigation arrow button.
 [[nodiscard]] inline constexpr Id GetCarouselLeftArrowId(Id carouselId) noexcept {
@@ -115,7 +117,7 @@ public:
         ICanvas& canvas,
         Node* node,
         UiSize size,
-        const UiTheme& theme = UiTheme::Dark()
+        const UiTheme& theme
     );
 };
 

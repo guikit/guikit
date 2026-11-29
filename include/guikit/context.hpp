@@ -15,6 +15,7 @@
 #include "guikit/backend/system_dialogs.hpp"
 #include "guikit/core/damage_tracker.hpp"
 #include "guikit/core/debug_inspector.hpp"
+#include "guikit/core/drag_drop.hpp"
 #include "guikit/core/focus_manager.hpp"
 #include "guikit/core/hit_test_tree.hpp"
 #include "guikit/core/id.hpp"
@@ -40,6 +41,7 @@ class Context;
 struct WindowHostService {
     keel::Function<void(keel::StringRef)> setTitle;
     keel::Function<keel::String()> getTitle;
+    keel::Function<void(PixelRef)> setWindowIcon;
     keel::Function<void()> minimize;
     keel::Function<void()> maximize;
     keel::Function<void()> restore;
@@ -67,6 +69,13 @@ public:
     Context(const Context&) = delete;
     Context& operator=(const Context&) = delete;
 
+    // =========================================================================
+    /// @name Public Application & Host API
+    /// Frame lifecycle, input routing, themes, localization, zones, ID scopes,
+    /// arena formatting, keyboard/mouse queries, clipboard, and time control.
+    /// @{
+    // =========================================================================
+
     // --- Frame Lifecycle ---
     /// Starts a frame and enters its root zone.
     ///
@@ -83,12 +92,14 @@ public:
     /// it is divided by the frame's pixels-per-dp factor to produce the dp mouse position, and is
     /// re-derived when that factor changes so the pointer stays under the cursor after a zoom.
     void OnMouseMove(Vec2 pos);
-    void OnMouseDown(keel::i32 button);
-    void OnMouseUp(keel::i32 button);
+    void OnMouseDown(MouseButton button);
+    void OnMouseUp(MouseButton button);
     void OnTextInput(keel::StringRef utf8Text);
     void OnTextComposition(keel::StringRef preeditText, keel::usize cursor = 0, keel::usize selectionLength = 0);
     void OnTextCompositionEnd(keel::StringRef committedText = {});
     void OnKeyDown(Key key, KeyModifiers mods = {});
+    void OnKeyUp(Key key, KeyModifiers mods = {}) noexcept;
+    void OnFocusLost() noexcept;
     void OnMouseWheel(keel::f32 x, keel::f32 y);
     void OnFilesDropped(keel::ArrayRef<keel::StringRef> paths, Vec2 posPx);
 
@@ -259,6 +270,17 @@ public:
     /// Explicitly invalidates a rectangular region to be repainted in the next frame.
     void InvalidateRect(Rect rect) noexcept;
 
+    /// Replaces the centralized UI localization table and marks the frame dirty if any string changed.
+    void SetStrings(const UiStrings& strings) noexcept {
+        if (m_strings != strings) {
+            m_strings = strings;
+            InvalidateAll();
+        }
+    }
+
+    /// Returns the active UI localization table used by built-in widget placeholders, buttons, and labels.
+    [[nodiscard]] const UiStrings& GetStrings() const noexcept { return m_strings; }
+
     // --- Environment Zone & Identity Scope Wrappers ---
     /// Opens a transparent environment scope overriding `theme`, `scale`, `density`, `debugBounds`, or `inspectMode`.
     [[nodiscard]] ZoneScope Zone(const ZoneOptions& opts = {});
@@ -348,6 +370,17 @@ public:
         return keel::format_arena(m_arena, fmt, args...);
     }
 
+    /// @}
+
+    // =========================================================================
+    /// @name Custom Widget Authoring & Internal Engine Plumbing
+    /// Low-level node graph construction, container stack, focus/overlay/modal
+    /// coordination, text edit buffer plumbing, and persistent state storage.
+    /// Application code should use free widget functions (`guikit::Button`, etc.)
+    /// rather than calling these engine primitives directly.
+    /// @{
+    // =========================================================================
+
     // --- Core Engine Services for Widgets ---
     Id MakeChildId(keel::SourceLocation loc);
     Id MakeChildIdForParent(Id parentId, keel::SourceLocation loc);
@@ -381,6 +414,19 @@ public:
     );
 
     [[nodiscard]] NodeGradients GetNodeGradients(const Node* node) const noexcept;
+
+    /// Optional per-node arena-backed custom container underlay/overlay paint hooks (zero bytes added to `sizeof(Node)`).
+    using CustomContainerPaintThunk = void (*)(const void* fnObj, ICanvas& canvas, Rect bounds, const UiTheme& theme);
+    struct NodeCustomPaint {
+        CustomContainerPaintThunk underlayThunk{nullptr};
+        const void* underlayObj{nullptr};
+        CustomContainerPaintThunk overlayThunk{nullptr};
+        const void* overlayObj{nullptr};
+    };
+
+    void AttachContainerUnderlay(Node* node, CustomContainerPaintThunk thunk, const void* fnObj, keel::u64 contentHash = 0);
+    void AttachContainerOverlay(Node* node, CustomContainerPaintThunk thunk, const void* fnObj, keel::u64 contentHash = 0);
+    [[nodiscard]] NodeCustomPaint GetNodeCustomPaint(const Node* node) const noexcept;
 
     void AdaptChildToContainer(Node* node);
     [[nodiscard]] Rect GetPrevFrameBounds(Id id) const;
@@ -436,6 +482,22 @@ public:
     void SetActiveId(Id id) noexcept { m_focus.SetActiveId(id); }
     [[nodiscard]] keel::u64 GetFrameIndex() const noexcept { return m_frameIndex; }
     [[nodiscard]] keel::usize GetCustomStateCount() const noexcept { return m_stateStore.Size(); }
+
+    // --- Internal Type-Safe Drag-and-Drop & Last-Item Tracking ---
+    [[nodiscard]] bool IsDraggingPayload() const noexcept { return m_dragDrop.IsDragging(); }
+    void CancelDrag() noexcept {
+        m_dragDrop.Cancel();
+        InvalidateAll();
+        RequestRepaint(2);
+    }
+    [[nodiscard]] detail::DragDropManager& GetDragDropManager() noexcept { return m_dragDrop; }
+    [[nodiscard]] const detail::DragDropManager& GetDragDropManager() const noexcept { return m_dragDrop; }
+    void SetLastItem(Id id, Rect rect) noexcept {
+        m_lastItemId = id;
+        m_lastItemRect = rect;
+    }
+    [[nodiscard]] Id GetLastItemId() const noexcept { return m_lastItemId; }
+    [[nodiscard]] Rect GetLastItemRect() const noexcept { return m_lastItemRect; }
 
     /// Enables or disables recording frame draw commands into the arena-backed `DrawList` before `ICanvas::Submit`.
     void SetDrawListEnabled(bool enabled) noexcept { m_drawListEnabled = enabled; }
@@ -655,7 +717,11 @@ public:
     void BeginModalScope(Id id, Rect backdropRect) noexcept;
     void EndModalScope(bool stillOpen = true, Id id = Id::Null()) noexcept;
     void ClearModalBlock(Id id = Id::Null()) noexcept;
+
+    void BeginPopoverScope(Id id) noexcept;
+    void EndPopoverScope(bool stillOpen = true, Id id = Id::Null()) noexcept;
     void ClearPopoverBlock(Id id) noexcept;
+    [[nodiscard]] bool IsTopPopover(Id id) const noexcept;
 
     [[nodiscard]] bool IsInModalScope() const noexcept { return m_overlays.IsInModalScope(); }
     [[nodiscard]] Id GetPrevFrameModalId() const noexcept { return m_overlays.GetPrevFrameModalId(); }
@@ -681,17 +747,47 @@ public:
     [[nodiscard]] Vec2 GetMousePos() const noexcept { return CurrentSpace().Invert(m_mousePos); }
     /// Mouse position at the moment the left button was pressed (stable even if the cursor moved later in the same frame).
     [[nodiscard]] Vec2 GetMousePressPos() const noexcept { return CurrentSpace().Invert(m_mousePressPos); }
-    [[nodiscard]] bool IsMouseDown() const noexcept { return m_mouseDown && !IsMouseBlockedForCurrentScope(); }
-    [[nodiscard]] bool IsMouseClicked() const noexcept { return m_mouseClicked && !IsMouseBlockedForCurrentScope(); }
-    [[nodiscard]] bool IsMouseReleased() const noexcept { return m_mouseReleased; }
+
+    [[nodiscard]] bool IsMouseDown(MouseButton button = MouseButton::Left) const noexcept {
+        const auto idx = keel::as<keel::usize>(button);
+        return idx < kMouseButtonCount && m_mouseDownButtons[idx] && !IsMouseBlockedForCurrentScope();
+    }
+    [[nodiscard]] bool IsMouseClicked(MouseButton button = MouseButton::Left) const noexcept {
+        const auto idx = keel::as<keel::usize>(button);
+        return idx < kMouseButtonCount && m_mouseClickedButtons[idx] && !IsMouseBlockedForCurrentScope();
+    }
+    [[nodiscard]] bool IsMouseReleased(MouseButton button = MouseButton::Left) const noexcept {
+        const auto idx = keel::as<keel::usize>(button);
+        return idx < kMouseButtonCount && m_mouseReleasedButtons[idx];
+    }
     [[nodiscard]] bool IsMouseDoubleClicked() const noexcept { return m_mouseDoubleClicked && !IsMouseBlockedForCurrentScope(); }
-    [[nodiscard]] bool IsRightMouseDown() const noexcept { return m_rightMouseDown && !IsMouseBlockedForCurrentScope(); }
-    [[nodiscard]] bool IsRightMouseClicked() const noexcept { return m_rightMouseClicked && !IsMouseBlockedForCurrentScope(); }
-    [[nodiscard]] bool IsRightMouseReleased() const noexcept { return m_rightMouseReleased; }
-    [[nodiscard]] bool IsMiddleMouseDown() const noexcept { return m_middleMouseDown && !IsMouseBlockedForCurrentScope(); }
-    [[nodiscard]] bool IsMiddleMouseClicked() const noexcept { return m_middleMouseClicked && !IsMouseBlockedForCurrentScope(); }
-    [[nodiscard]] bool IsMiddleMouseReleased() const noexcept { return m_middleMouseReleased; }
-    void ConsumeMouseClick() noexcept { m_mouseClicked = false; m_mouseReleased = false; m_mouseDoubleClicked = false; m_rightMouseClicked = false; m_rightMouseReleased = false; }
+
+    [[nodiscard]] bool IsRightMouseDown() const noexcept { return IsMouseDown(MouseButton::Right); }
+    [[nodiscard]] bool IsRightMouseClicked() const noexcept { return IsMouseClicked(MouseButton::Right); }
+    [[nodiscard]] bool IsRightMouseReleased() const noexcept { return IsMouseReleased(MouseButton::Right); }
+    [[nodiscard]] bool IsMiddleMouseDown() const noexcept { return IsMouseDown(MouseButton::Middle); }
+    [[nodiscard]] bool IsMiddleMouseClicked() const noexcept { return IsMouseClicked(MouseButton::Middle); }
+    [[nodiscard]] bool IsMiddleMouseReleased() const noexcept { return IsMouseReleased(MouseButton::Middle); }
+
+    void ConsumeMouseClick() noexcept {
+        m_mouseClickedButtons = {};
+        m_mouseReleasedButtons = {};
+        m_mouseDoubleClicked = false;
+    }
+
+    [[nodiscard]] bool IsKeyDown(Key key) const noexcept {
+        const auto idx = keel::as<keel::usize>(key);
+        return idx > 0u && idx < kKeyCount && m_keyDown[idx];
+    }
+    [[nodiscard]] bool IsKeyPressed(Key key) const noexcept {
+        const auto idx = keel::as<keel::usize>(key);
+        return idx > 0u && idx < kKeyCount && m_keyPressed[idx];
+    }
+    [[nodiscard]] bool IsKeyReleased(Key key) const noexcept {
+        const auto idx = keel::as<keel::usize>(key);
+        return idx > 0u && idx < kKeyCount && m_keyReleased[idx];
+    }
+
     void SetKeyModifiers(KeyModifiers mods) noexcept { m_keyMods = mods; }
     [[nodiscard]] KeyModifiers GetKeyModifiers() const noexcept { return m_keyMods; }
     [[nodiscard]] Vec2 GetViewportSize() const noexcept { return m_viewportSize; }
@@ -704,6 +800,7 @@ public:
     bool ConsumeNextKey(Key& outKey, KeyModifiers& outMods) noexcept;
     void ProcessPendingKeys(keel::FunctionRef<bool(Key, KeyModifiers)> handler);
     bool ConsumeShortcut(Key key, bool ctrl, bool shift = false, bool alt = false);
+    bool ConsumeShortcut(KeyChord chord);
 
     // --- Semantic Keymap & Action Routing ---
     [[nodiscard]] Keymap& GetKeymap() noexcept { return m_keymap; }
@@ -747,6 +844,8 @@ public:
         return m_stateStore.FindMutable<T>(id, m_frameIndex, m_currentTimeSec);
     }
 
+    /// @}
+
 private:
     friend class TableScope;
     friend class TableRowScope;
@@ -782,6 +881,9 @@ private:
     OverlayManager m_overlays;
     FocusManager m_focus;
     DebugInspector m_inspector;
+    detail::DragDropManager m_dragDrop;
+    Id m_lastItemId{Id::Null()};
+    Rect m_lastItemRect{};
 
     UiTheme m_theme{UiTheme::Dark()};
     Color m_clearColor{11, 15, 25, 255}; // Tailwind Slate-950 #0B0F19
@@ -812,24 +914,34 @@ private:
     bool m_manualTime{false};
 
     // Input state
+    [[nodiscard]] bool AnyMouseDownRaw() const noexcept {
+        for (bool down : m_mouseDownButtons) {
+            if (down) return true;
+        }
+        return false;
+    }
+    [[nodiscard]] bool AnyMouseClickedRaw() const noexcept {
+        for (bool clicked : m_mouseClickedButtons) {
+            if (clicked) return true;
+        }
+        return false;
+    }
+
     Vec2 m_mousePos{-10000.0f, -10000.0f};        ///< dp
     Vec2 m_mousePosPx{-10000.0f, -10000.0f};      ///< physical pixels, source of truth across scale changes
     Vec2 m_mousePressPos{-10000.0f, -10000.0f};   ///< dp at last left-button press
     Vec2 m_mousePressPosPx{-10000.0f, -10000.0f}; ///< physical pixels at last left-button press
-    bool m_mouseDown{false};
-    bool m_mouseClicked{false};
-    bool m_mouseReleased{false};
+    keel::StaticArray<bool, kMouseButtonCount> m_mouseDownButtons{};
+    keel::StaticArray<bool, kMouseButtonCount> m_mouseClickedButtons{};
+    keel::StaticArray<bool, kMouseButtonCount> m_mouseReleasedButtons{};
     bool m_mouseDoubleClicked{false};
     keel::f64 m_lastClickTimeSec{-1.0};
     Vec2 m_lastClickPos{-10000.0f, -10000.0f};
-    bool m_rightMouseDown{false};
-    bool m_rightMouseClicked{false};
-    bool m_rightMouseReleased{false};
-    bool m_middleMouseDown{false};
-    bool m_middleMouseClicked{false};
-    bool m_middleMouseReleased{false};
     Vec2 m_mouseWheel{0.0f, 0.0f};
     KeyModifiers m_keyMods{};
+    keel::StaticArray<bool, kKeyCount> m_keyDown{};
+    keel::StaticArray<bool, kKeyCount> m_keyPressed{};
+    keel::StaticArray<bool, kKeyCount> m_keyReleased{};
     Keymap m_keymap{Keymap::Default()};
     keel::i32 m_repaintFrames{3};
     keel::i32 m_idleHeartbeatMs{500};
@@ -841,6 +953,7 @@ private:
     WindowHostService m_windowHost{};
     keel::String m_clipboardText{};
     CursorType m_cursor{CursorType::Default};
+    UiStrings m_strings{};
 
     // Per-frame & retained Client-Side Decoration (CSD) window drag and control regions
     struct WindowControlRect {
@@ -889,6 +1002,7 @@ private:
     keel::HashMap<const char*, keel::u64> m_fileHashCache;
     keel::HashMap<keel::u64, keel::u32> m_childIdCounts;
     keel::HashMap<const Node*, NodeGradients> m_nodeGradients;
+    keel::HashMap<const Node*, NodeCustomPaint> m_nodeCustomPaint;
     keel::u64 m_frameIndex{0};
 };
 

@@ -1370,7 +1370,7 @@ Vec2 MeasureEditorBoxFromStats(
         n /= 10u;
     }
     const bool hasBpGutter = opts.breakpoints.has_target() || opts.enableBreakpoints ||
-        (opts.executionLine > 0u) || (opts.executionLinePtr != nullptr && *opts.executionLinePtr > 0u);
+        (opts.executionLine > 0u) || (opts.executionLineBinding.has_target() && *opts.executionLineBinding > 0u);
     const keel::f32 bpWidth = hasBpGutter ? keel::max(28.0f * effZoom, fm.spaceAdvance * 3.4f) : 0.0f;
     const keel::f32 foldWidth = opts.codeFolding ? keel::max(14.0f * effZoom, fm.spaceAdvance * 1.85f) : 0.0f;
     const keel::f32 gutterPadX = fm.spaceAdvance * 1.25f;
@@ -1471,7 +1471,7 @@ EditorLayoutRects ComputeEditorLayout(
     }
 
     const bool hasBpGutter = opts.breakpoints.has_target() || opts.enableBreakpoints ||
-        (opts.executionLine > 0u) || (opts.executionLinePtr != nullptr && *opts.executionLinePtr > 0u);
+        (opts.executionLine > 0u) || (opts.executionLineBinding.has_target() && *opts.executionLineBinding > 0u);
     L.bpColWidth = hasBpGutter ? keel::max(28.0f * effZoom, L.metrics.spaceAdvance * 3.4f) : 0.0f;
     L.foldColWidth = opts.codeFolding ? keel::max(14.0f * effZoom, L.metrics.spaceAdvance * 1.85f) : 0.0f;
     const keel::f32 gutterPadX = L.metrics.spaceAdvance * 1.25f;

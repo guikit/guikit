@@ -95,6 +95,7 @@ Response detail::ProgressBar::Run(
         data->opts.warningRatio,
         data->opts.dangerRatio,
         data->opts.trackHeight.value_or(0.0f),
+        keel::as<keel::u8>(data->opts.variant),
         data->opts.color,
         keel::as<keel::u8>(data->opts.valuePlacement),
         data->opts.width,
@@ -115,7 +116,7 @@ Response detail::ProgressBar::Run(
             d ? d->opts : ProgressBarOptions{},
             d ? d->value : 0.0,
             d ? d->min : 0.0,
-            d ? d->max : 100.0,
+            d ? d->max : 1.0,
             n->uiSize, canvas, theme, availableWidth
         );
     };
@@ -145,12 +146,19 @@ Vec2 detail::ProgressBar::Measure(
 ) {
     const keel::f64 rangeMin = keel::min(min, max);
     const keel::f64 rangeMax = keel::max(min, max);
-    const bool hasStaticLabel = !opts.valueFormat.text.empty() && opts.valueFormat.text.find('%') == keel::StringRef::npos;
+    const keel::f64 span = rangeMax - rangeMin;
+    const bool useDefaultPct = opts.valueFormat.text.empty();
+    const bool hasStaticLabel = !useDefaultPct && opts.valueFormat.text.find('{') == keel::StringRef::npos;
     const bool effShowVal = opts.showValue && (!opts.indeterminate || hasStaticLabel);
-    const keel::StringRef fmt = opts.valueFormat.text.empty() ? "%.0f %%" : opts.valueFormat.text;
+    const keel::StringRef fmt = useDefaultPct ? "{:.0f} %" : opts.valueFormat.text;
+    const keel::f64 fmtVal = useDefaultPct
+        ? ((span > 0.0) ? keel::clamp((value - rangeMin) / span, 0.0, 1.0) * 100.0 : 0.0)
+        : value;
+    const keel::f64 fmtMin = useDefaultPct ? 0.0 : rangeMin;
+    const keel::f64 fmtMax = useDefaultPct ? 100.0 : rangeMax;
     char valBuf[64]{};
     if (effShowVal) {
-        FormatSliderValue(valBuf, sizeof(valBuf), value, false, fmt);
+        FormatSliderValue(valBuf, sizeof(valBuf), fmtVal, false, fmt);
     }
 
     UiText fmtText = opts.valueFormat;
@@ -163,7 +171,7 @@ Vec2 detail::ProgressBar::Measure(
         opts.textLeft, opts.textRight, fmtText, valBuf,
         effShowVal, opts.valuePlacement, ctrl.width,
         0.0f, size, canvas, theme,
-        {}, !opts.indeterminate, rangeMin, rangeMax, false, opts.orientation
+        {}, !opts.indeterminate, fmtMin, fmtMax, false, opts.orientation
     );
     if (opts.trackHeight.has_value()) {
         const keel::f32 minThick = *opts.trackHeight + 4.0f;
@@ -214,14 +222,21 @@ void detail::ProgressBar::Render(
     const auto& pal = theme.palette;
     const keel::f64 rangeMin = keel::min(min, max);
     const keel::f64 rangeMax = keel::max(min, max);
+    const keel::f64 span = rangeMax - rangeMin;
     const bool vertical = IsVerticalSlider(opts.orientation);
-    const bool hasStaticLabel = !opts.valueFormat.text.empty() && opts.valueFormat.text.find('%') == keel::StringRef::npos;
+    const bool useDefaultPct = opts.valueFormat.text.empty();
+    const bool hasStaticLabel = !useDefaultPct && opts.valueFormat.text.find('{') == keel::StringRef::npos;
     const bool effShowVal = opts.showValue && (!opts.indeterminate || hasStaticLabel);
-    const keel::StringRef fmt = opts.valueFormat.text.empty() ? "%.0f %%" : opts.valueFormat.text;
+    const keel::StringRef fmt = useDefaultPct ? "{:.0f} %" : opts.valueFormat.text;
+    const keel::f64 fmtVal = useDefaultPct
+        ? ((span > 0.0) ? keel::clamp((value - rangeMin) / span, 0.0, 1.0) * 100.0 : 0.0)
+        : value;
+    const keel::f64 fmtMin = useDefaultPct ? 0.0 : rangeMin;
+    const keel::f64 fmtMax = useDefaultPct ? 100.0 : rangeMax;
 
     char valBuf[64]{};
     if (effShowVal) {
-        FormatSliderValue(valBuf, sizeof(valBuf), value, false, fmt);
+        FormatSliderValue(valBuf, sizeof(valBuf), fmtVal, false, fmt);
     }
 
     UiText fmtText = opts.valueFormat;
@@ -235,7 +250,7 @@ void detail::ProgressBar::Render(
         opts.textLeft, opts.textRight, fmtText, valBuf,
         effShowVal, opts.valuePlacement, ctrl.width,
         0.0f, size, &canvas, theme,
-        {}, !opts.indeterminate, rangeMin, rangeMax, false, opts.orientation
+        {}, !opts.indeterminate, fmtMin, fmtMax, false, opts.orientation
     );
     const keel::f32 barThick = opts.trackHeight.has_value()
         ? *opts.trackHeight
@@ -255,21 +270,22 @@ void detail::ProgressBar::Render(
         ? 0.0f
         : ((range > 0.0) ? keel::as<keel::f32>(keel::clamp((value - rangeMin) / range, 0.0, 1.0)) : 0.0f);
 
+    const StateColor effColor = StateColor::ResolveAccent(opts.color, opts.variant);
     auto resolveZoneColor = [&](keel::f32 normPos) -> Color {
         if (!opts.multiZoneColor) {
-            return ResolveSliderTrackColor(opts.color, disabled, theme);
+            return ResolveSliderTrackColor(effColor, disabled, theme);
         }
         Color col;
         if (normPos >= opts.dangerRatio) {
             col = theme.GetSemanticAccent(UiVariant::Danger);
         } else if (normPos >= opts.warningRatio) {
             col = theme.GetSemanticAccent(UiVariant::Warning);
-        } else if (!opts.color.HasAny() || opts.color.token == StateColorToken::Primary) {
+        } else if (!effColor.HasAny() || effColor.token == StateColorToken::Primary) {
             col = theme.GetSemanticAccent(UiVariant::Success);
-        } else if (opts.color.token == StateColorToken::Ghost || (opts.color.normal.has_value() && opts.color.normal->a == 0)) {
+        } else if (effColor.token == StateColorToken::Ghost || (effColor.normal.has_value() && effColor.normal->a == 0)) {
             col = pal.borderHover;
         } else {
-            col = theme.ResolveSemanticAccent(opts.color, UiVariant::Success, false, false, false);
+            col = theme.ResolveSemanticAccent(effColor, UiVariant::Success, false, false, false);
         }
         return disabled ? col.WithAlphaF(theme.disabledOpacity) : col;
     };
@@ -299,7 +315,7 @@ void detail::ProgressBar::Render(
             const keel::f32 pingPong = 1.0f - keel::abs(keel::fmod(animPhase * 2.0f, 2.0f) - 1.0f);
             const keel::f32 smoothT = pingPong * pingPong * (3.0f - 2.0f * pingPong);
             const keel::f32 shuttleY = trackTop + (1.0f - smoothT) * keel::max(0.0f, trackH - shuttleH);
-            canvas.DrawRoundRect(Rect(barX, shuttleY, barWInt, shuttleH), barWInt * 0.5f, ResolveSliderTrackColor(opts.color, disabled, theme));
+            canvas.DrawRoundRect(Rect(barX, shuttleY, barWInt, shuttleH), barWInt * 0.5f, ResolveSliderTrackColor(effColor, disabled, theme));
             return;
         }
 
@@ -389,7 +405,7 @@ void detail::ProgressBar::Render(
         const Color trackBorder = disabled ? pal.border.WithAlphaF(theme.disabledOpacity) : pal.border;
         theme.Painter().DrawProgressBar(
             canvas, theme, trackBgRect, 0.0f, false, true, animPhase,
-            trackBg, trackBorder, ResolveSliderTrackColor(opts.color, disabled, theme), m.cornerRadius, disabled
+            trackBg, trackBorder, ResolveSliderTrackColor(effColor, disabled, theme), m.cornerRadius, disabled
         );
         return;
     }

@@ -618,13 +618,18 @@ ContextMenuResponse MenuBarScope::Menu(
     return res;
 }
 
-void MenuBarScope::Spacer(keel::SourceLocation loc) {
+void MenuBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
     if (!m_ctx || !m_activeBar) return;
     m_seenSpacer = true;
-    guikit::detail::Spacer::Run(*m_ctx, 1.0f, loc);
+    guikit::detail::Spacer::Run(*m_ctx, flex, loc);
 }
 
-void MenuBarScope::Separator(keel::f32 heightRatio, keel::SourceLocation loc) {
+void MenuBarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
+    if (!m_ctx || !m_activeBar) return;
+    guikit::detail::Spacer::Gap(*m_ctx, dp, loc);
+}
+
+void MenuBarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
     if (!m_ctx || !m_activeBar) return;
     if (m_overflowEmitted && !m_seenSpacer) {
         if (m_overflowMenu) {
@@ -640,9 +645,9 @@ void MenuBarScope::Separator(keel::f32 heightRatio, keel::SourceLocation loc) {
     sep->fixedWidth = 9.0f;
     sep->heightMode = SizeMode::Fixed;
     sep->fixedHeight = m.itemHeight;
-    sep->SetPayload(ctx.AllocPayload<MenuBarSepPayload>(MenuBarSepPayload{.heightRatio = heightRatio}));
+    sep->SetPayload(ctx.AllocPayload<MenuBarSepPayload>(MenuBarSepPayload{.heightRatio = ratio}));
     sep->renderFn = &RenderMenuBarSeparator;
-    sep->visualHash = detail::HashArgs(heightRatio);
+    sep->visualHash = detail::HashArgs(ratio);
 }
 
 bool MenuBarScope::IsAnyMenuOpen() const noexcept {

@@ -36,15 +36,6 @@ struct PaginationOptions {
     StateColor color{};                              ///< Optional custom per-state accent color override
 };
 
-/// Internal runtime payload allocated in frame arena for Pagination nodes.
-struct PaginationData {
-    PaginationOptions opts{};
-    keel::usize currentPage{0};
-    keel::usize totalPages{1};
-    keel::i32 hoveredToken{-1};
-    keel::i32 pressedToken{-1};
-};
-
 /// Autonomous Pagination control widget (execution, measuring, and rendering).
 namespace detail {
 

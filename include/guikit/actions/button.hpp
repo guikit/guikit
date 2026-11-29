@@ -111,4 +111,18 @@ inline Response Button(
     return detail::Button::Run(ui, opts, loc);
 }
 
+/// Ergonomic shorthand: `guikit::Button(ui, "Save", {.variant = UiVariant::Primary})`.
+template <typename TextT>
+    requires (keel::IsConstructible<UiText, TextT> && !keel::IsSame<keel::RemoveCvRef<TextT>, ButtonOptions>)
+inline Response Button(
+    Context& ui,
+    TextT&& text,
+    ButtonOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    WidgetExecGuard guard(ui);
+    opts.text = UiText(keel::forward<TextT>(text));
+    return detail::Button::Run(ui, opts, loc);
+}
+
 } // namespace guikit

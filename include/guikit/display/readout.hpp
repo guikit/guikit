@@ -87,7 +87,7 @@ struct ReadoutOptions {
     keel::ArrayRef<UiText> precisionLabels{};      ///< Optional localized precision labels indexed by (precision - minPrecision)
 };
 
-/// Extended response returned by `ui.Readout(...)`.
+/// Extended response returned by `guikit::Readout(...)`.
 struct ReadoutResponse : public Response {
     bool channelChanged{false};    ///< True on the frame a new channel was selected from the header dropdown
     bool unitChanged{false};       ///< True on the frame a new display unit was selected from the unit dropdown

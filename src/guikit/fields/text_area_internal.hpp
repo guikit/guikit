@@ -23,6 +23,15 @@
 #include "keel/string.h"
 #include "keel/utf8.h"
 
+namespace guikit {
+using detail::TextAreaLogicalLine;
+using detail::TextAreaVisualLine;
+using detail::TextAreaFoldRegion;
+using detail::TextAreaSearchMatch;
+using detail::TextAreaState;
+using detail::TextAreaData;
+} // namespace guikit
+
 namespace guikit::detail::ta_impl {
 
 inline constexpr keel::usize kExactWrapMaxLines = 4096u;

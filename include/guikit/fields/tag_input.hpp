@@ -252,7 +252,7 @@ private:
 };
 
 struct TagInputOptions {
-    UiText placeholder{"Add tag..."};         ///< Placeholder text shown when empty or in trailing inline input
+    UiText placeholder{};                     ///< Placeholder text shown when empty or in trailing inline input (empty = `UiStrings::tagInputPlaceholder`)
     UiAffix prefix{};                         ///< Optional leading icon/text inside field on left
     UiVariant tagVariant{UiVariant::Primary}; ///< Default visual variant for tag pills
     keel::u32 maxTags{0};                     ///< Maximum allowed tags (0 = unlimited)

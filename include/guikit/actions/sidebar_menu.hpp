@@ -2,7 +2,6 @@
 
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
-#include <initializer_list>
 #include "guikit/core/container_scope.hpp"
 #include "guikit/core/response.hpp"
 #include "guikit/style/theme.hpp"
@@ -44,25 +43,22 @@ struct SidebarMenuOptions {
     bool collapsed{false};                          ///< Compact icon-only rail mode (hides text, badges, and section titles)
     UiVariant variant{UiVariant::Default};          ///< Default semantic highlight variant for active items (`Default` = theme Primary)
     StateColor color{};                             ///< Optional custom highlight color override for active items
-    keel::Optional<keel::f32> gap{4.0f};                ///< Vertical gap between consecutive menu items
-    keel::f32 sectionGap{8.0f};                         ///< Extra top spacing before a non-first Section header
-    keel::Optional<keel::f32> width{keel::kNullOpt};    ///< Optional explicit menu width (nullopt = Fit/Stretch to container)
+    keel::Optional<keel::f32> gap{4.0f};            ///< Vertical gap between consecutive menu items
+    keel::f32 sectionGap{8.0f};                     ///< Extra top spacing before a non-first Section header
+    AxisSize width{};                               ///< Horizontal sizing policy (`Auto` -> `Stretch` when expanded, `Fit` when collapsed, or fixed `dp`)
     Border border{};                                ///< Optional item border / corner rounding radius override
     UiSize size{UiSize::Md};                        ///< Component size scale
     bool disabled{false};
 };
 
-/// Internal runtime payload allocated in frame arena for SidebarItem leaf nodes.
-struct SidebarItemData {
-    SidebarMenuItem item{};
-    SidebarMenuOptions menuOpts{};
-};
-
-/// RAII scope for building a SidebarMenu declaratively with sections, items, separators, and spacers.
+/// RAII scope for building a SidebarMenu declaratively with sections, options, actions, toggles, separators, and spacers.
 class [[nodiscard]] SidebarMenuScope : public ContainerScope {
 public:
-    SidebarMenuScope(Context* ctx, Node* node, const SidebarMenuOptions& opts) noexcept
-        : ContainerScope(ctx, node), m_opts(opts) {}
+    Response response{};
+
+    SidebarMenuScope() noexcept : ContainerScope(nullptr, nullptr) {}
+    SidebarMenuScope(Context* ctx, Node* node, Response res, const SidebarMenuOptions& opts) noexcept
+        : ContainerScope(ctx, node), response(res), m_opts(opts) {}
 
     /// Adds a section header (with automatic top spacing when preceded by other items).
     void Section(
@@ -71,23 +67,39 @@ public:
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
-    /// Adds a clickable navigation item and returns its interaction Response.
-    Response Item(
+    /// Adds a stateless clickable navigation/command action item and returns its interaction Response.
+    Response Action(
         const SidebarMenuItem& item,
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
-    /// Adds a navigation item bound to a state variable (enum, int, size_t, etc.), updating it on click.
-    template <typename T>
-    Response Item(
-        T& selectedValue,
-        T itemValue,
+    /// Adds a stateful boolean toggle item bound to `active`.
+    Response Toggle(
+        bool& active,
         SidebarMenuItem item,
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
-        item.active = (selectedValue == itemValue);
-        Response res = Item(item, loc);
-        if (res.clicked && selectedValue != itemValue) {
+        item.active = active;
+        Response res = Action(item, loc);
+        if (res.clicked) {
+            active = !active;
+            res.changed = true;
+            InvalidateContext();
+        }
+        return res;
+    }
+
+    /// Adds a mutually exclusive navigation option bound to `selectedValue` (enum, int, size_t, etc.).
+    template <typename T>
+    Response Option(
+        T& selectedValue,
+        TypeIdentity<T> itemValue,
+        SidebarMenuItem item,
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    ) {
+        item.active = static_cast<bool>(selectedValue == itemValue);
+        Response res = Action(item, loc);
+        if (res.clicked && !(selectedValue == itemValue)) {
             selectedValue = itemValue;
             res.changed = true;
             InvalidateContext();
@@ -96,10 +108,16 @@ public:
     }
 
     /// Adds a horizontal separator line between menu groups.
-    void Separator(keel::SourceLocation loc = keel::SourceLocation::current());
+    void Separator(keel::f32 ratio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
 
     /// Adds a vertical expanding spacer pushing subsequent items to the bottom of the menu.
     void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+
+    /// Adds a fixed vertical gap in logical dp.
+    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
+    [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:
     void InvalidateContext() noexcept;
@@ -160,7 +178,7 @@ public:
         bool hovered,
         bool pressed,
         bool disabled,
-        const UiTheme& theme = UiTheme::Dark(),
+        const UiTheme& theme,
         bool focused = false
     );
 };

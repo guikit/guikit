@@ -26,7 +26,7 @@ struct LevelMeterOptions {
     bool showClipLed{true};                            ///< Show dedicated overload/clip indicator LED cap at max end (click meter to reset clip/peak latch)
     bool showScale{true};                              ///< Render calibrated dB/numeric scale ticks & labels alongside track
     bool showValue{true};                              ///< Display formatted numeric readout tag
-    UiText valueFormat{"%.1f dB"};                     ///< Format string for numeric value (e.g. "%.1f dB", "%.0f %%")
+    UiText valueFormat{"{:.1f} dB"};                   ///< Format string for numeric value (e.g. "{:.1f} dB", "{:.0f} %")
     keel::ArrayRef<keel::StringRef> channelLabels{};   ///< Optional per-channel labels (e.g. {"L", "R"} or {"CH1", "CH2"})
     keel::Optional<keel::f32> barThickness{keel::kNullOpt};///< Thickness of each channel bar in logical dp (nullopt = auto from UiSize)
     UiText tooltip{};                                  ///< Optional floating tooltip text on hover
@@ -38,6 +38,7 @@ struct LevelMeterOptions {
     keel::Optional<keel::f32> maxWidth{keel::kNullOpt};  ///< Optional maximum width in logical dp
     keel::Optional<keel::f32> minHeight{keel::kNullOpt}; ///< Optional minimum height in logical dp
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt}; ///< Optional maximum height in logical dp
+    UiVariant variant{UiVariant::Default};           ///< Semantic accent variant (`Default` = theme accent, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor color{};                              ///< Base zone semantic color override
 };
 

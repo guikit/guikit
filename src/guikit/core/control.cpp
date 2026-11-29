@@ -5,6 +5,8 @@
 
 namespace guikit {
 
+using detail::ElementPayload;
+
 SizeMode Control::ResolveWidthMode(
     const Context& ctx,
     AxisSize width,

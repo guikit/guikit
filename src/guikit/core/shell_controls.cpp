@@ -51,7 +51,7 @@ bool ShellControls::RenderSidebarCycleButton(
             ? ui.Format("{}: Compact Icons (Click to Collapse, Right-click to Expand)", sidebarTitle)
             : ui.Format("{}: Collapsed (Click to Expand)", sidebarTitle);
 
-    const auto btn = tb.ToolButton({
+    const auto btn = tb.Action({
         .text = label,
         .tooltip = tooltip,
         .icon = icon,
@@ -358,7 +358,7 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
                 .layout = ElementLayout::Leading
             })) {
                 if (guikit::Slider(ui, textCfg.contrast, 0.6f, 1.8f, {
-                    .valueFormat = "%.2f",
+                    .valueFormat = "{:.2f}",
                     .size = UiSize::Sm,
                     .width = 136.0f
                 })) {
@@ -371,7 +371,7 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
                 .layout = ElementLayout::Leading
             })) {
                 if (guikit::Slider(ui, textCfg.stemDarkening, 0.0f, 0.45f, {
-                    .valueFormat = "%.2f",
+                    .valueFormat = "{:.2f}",
                     .size = UiSize::Sm,
                     .width = 136.0f
                 })) {
@@ -390,7 +390,7 @@ void ShellControls::RenderTelemetryStatus(MainWindow& win, StatusBarScope& sb, b
     const UiTheme& theme = win.GetShellTheme();
     const FrameMetrics& metrics = win.GetMetrics();
     if (win.IsGpuShadersAvailable()) {
-        sb.Item({
+        sb.Segment({
             .text = {
                 gpuSceneActive ? "GPU Shaders: Active" : "GPU Shaders: Ready",
                 {"GPU Shaders: Active", "GPU Shaders: Ready"}
@@ -402,7 +402,7 @@ void ShellControls::RenderTelemetryStatus(MainWindow& win, StatusBarScope& sb, b
             .priority = -1
         });
     } else {
-        sb.Item({
+        sb.Segment({
             .text = "GPU Shaders: CPU Fallback",
             .dotColor = theme.GetSemanticAccent(UiVariant::Warning),
             .color = StateColor::Warning(),
@@ -411,25 +411,25 @@ void ShellControls::RenderTelemetryStatus(MainWindow& win, StatusBarScope& sb, b
     }
 
     sb.Separator();
-    sb.Item({
+    sb.Segment({
         .text = {metrics.GetFpsString(), {"0 FPS (Idle)", "999 FPS"}},
         .color = StateColor::Secondary(),
         .priority = -2
     });
     sb.Separator();
-    sb.Item({
+    sb.Segment({
         .text = {metrics.GetCpuString(), {"CPU: 99.99 ms (100.0%)"}},
         .color = StateColor::Secondary(),
         .priority = -3
     });
     sb.Separator();
-    sb.Item({
+    sb.Segment({
         .text = {metrics.GetGpuString(), {"GPU: 99.99 ms (100% budget)"}},
         .color = StateColor::Secondary(),
         .priority = -4
     });
     sb.Separator();
-    sb.Item({
+    sb.Segment({
         .text = {metrics.GetRamString(), {"RAM: 9999.9 MB"}},
         .color = StateColor::Secondary(),
         .priority = -5

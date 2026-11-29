@@ -90,7 +90,9 @@ void RenderMarkdownDocumentLayout(
     keel::i32 hoveredCopyBlock,
     keel::i32 activeCopiedBlock,
     keel::i32 hoveredTaskIndex,
-    const RenderOverlayState* overlay
+    const RenderOverlayState* overlay,
+    keel::StringRef copyLabel = "Copy",
+    keel::StringRef copiedLabel = "Copied"
 ) {
     const Vec2 docOrigin = outerBounds.Pos();
     const Vec2 localMouse = screenMousePos - docOrigin;
@@ -308,7 +310,7 @@ void RenderMarkdownDocumentLayout(
                         : (isHov ? theme.palette.accent : defaultCodeCol);
                     canvas.DrawRoundRect(copyBtnRect, 4.0f * s, btnBg, btnBorder, 1.0f);
                     canvas.DrawTextBox(
-                        isCopied ? "Copied" : "Copy",
+                        isCopied ? copiedLabel : copyLabel,
                         copyBtnRect,
                         lblFs,
                         btnText,
@@ -583,6 +585,7 @@ struct MarkdownPayload {
     keel::StringRef activeSearchQuery{};
     keel::i32 activeSearchMatch{-1};
     keel::i32 searchMatchCount{0};
+    UiStrings strings{};
     const keel::HashMap<keel::i32, bool>* taskOverrides{nullptr};
     const MarkdownDocumentLayout* layout{nullptr};
     mutable ICanvas* lastCanvas{nullptr};
@@ -956,6 +959,7 @@ MarkdownResponse detail::Markdown::Run(
     payload->activeSearchQuery = ctx.AllocString(effectiveQuery);
     payload->activeSearchMatch = res.activeSearchMatch;
     payload->searchMatchCount = res.searchMatchCount;
+    payload->strings = ctx.GetStrings();
     payload->taskOverrides = &state.taskOverrides;
     payload->layout = state.cachedLayout.get();
     payload->lastCanvas = ctx.GetCanvas();
@@ -1025,7 +1029,7 @@ MarkdownResponse detail::Markdown::Run(
             mOpts.width = SizeMode::Stretch;
         }
         keel::f32 z = p->zoom;
-        mOpts.zoom = &z;
+        mOpts.zoom = z;
         return detail::Markdown::Measure(p->text, mOpts, n->uiSize, canvas ? canvas : p->lastCanvas, th, availableWidth);
     };
     node->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& th) noexcept {
@@ -1101,7 +1105,9 @@ MarkdownResponse detail::Markdown::Run(
             p->hoveredCopyBlock,
             p->activeCopiedBlock,
             p->hoveredTaskIndex,
-            &overlay
+            &overlay,
+            p->strings.copy,
+            p->strings.copied
         );
 
         // Render floating in-document Search bar if open (pinned to visible viewport top-right)
@@ -1120,7 +1126,7 @@ MarkdownResponse detail::Markdown::Run(
             canvas.DrawRoundRect(barRect, 6.0f * s, th.palette.surfaceElevated, th.palette.accent, 1.2f);
             const keel::f32 fs = th.GetFontSize(TextRole::BodySmall);
             const keel::StringRef disp = p->activeSearchQuery.empty()
-                ? keel::StringRef("Find in document...")
+                ? p->strings.findInDocumentPlaceholder
                 : p->activeSearchQuery;
             canvas.DrawTextBox(
                 disp,

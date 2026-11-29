@@ -9,13 +9,21 @@
 
 namespace guikit {
 
+namespace detail {
+struct ActivityBarItemData {
+    ActivityBarItem item{};
+    ActivityBarOptions barOpts{};
+};
+} // namespace detail
+using detail::ActivityBarItemData;
+
 void ActivityBarScope::InvalidateContext() noexcept {
     if (m_ctx) {
         m_ctx->InvalidateAll();
     }
 }
 
-Response ActivityBarScope::Item(
+Response ActivityBarScope::Action(
     const ActivityBarItem& item,
     keel::SourceLocation loc
 ) {
@@ -23,9 +31,9 @@ Response ActivityBarScope::Item(
     return detail::ActivityBar::Item(*m_ctx, item, m_opts, loc);
 }
 
-void ActivityBarScope::Separator(keel::SourceLocation loc) {
+void ActivityBarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
     if (!m_ctx || !m_node) return;
-    guikit::detail::Separator::Run(*m_ctx, 0.0f, Color::Transparent(), loc);
+    guikit::detail::Separator::Run(*m_ctx, (ratio == 0.55f) ? 0.0f : ratio, Color::Transparent(), loc);
 }
 
 void ActivityBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
@@ -39,6 +47,15 @@ void ActivityBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
     spacer->measureFn = [](const Node*, keel::f32 /*availableWidth*/, ICanvas*, const UiTheme&) noexcept -> Vec2 {
         return {0.0f, 0.0f};
     };
+}
+
+void ActivityBarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
+    if (!m_ctx || !m_node) return;
+    const Id gapId = m_ctx->MakeChildId(loc);
+    Node* gapNode = m_ctx->CreateNode(NodeType::Box, gapId);
+    gapNode->widthMode = SizeMode::Stretch;
+    gapNode->heightMode = SizeMode::Fixed;
+    gapNode->fixedHeight = keel::max(0.0f, dp) * m_node->GetDensity();
 }
 
 ActivityBarScope detail::ActivityBar::Open(
@@ -135,7 +152,7 @@ Response detail::ActivityBar::Run(
     if (auto scope = Open(ctx, opts, loc)) {
         barRes = scope.response;
         for (keel::usize i = 0; i < items.size(); ++i) {
-            Response itemRes = scope.Item(activeIndex, keel::as<keel::i32>(i), items[i], loc);
+            Response itemRes = scope.Option(activeIndex, keel::as<keel::i32>(i), items[i], loc);
             if (itemRes.clicked) {
                 barRes.clicked = true;
             }

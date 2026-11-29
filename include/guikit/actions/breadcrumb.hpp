@@ -28,9 +28,9 @@ enum class BreadcrumbSeparator : keel::u8 {
 
 /// Individual path segment definition for Breadcrumb navigation widget.
 struct BreadcrumbItem {
-    keel::StringRef label{};
+    UiText label{};
     Icon icon{};
-    keel::StringRef badge{};
+    UiText badge{};
 };
 
 /// Configuration options for Breadcrumb navigation widget.
@@ -48,16 +48,6 @@ struct BreadcrumbOptions {
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt}; ///< Optional maximum height in logical dp
     UiVariant variant{UiVariant::Default};           ///< Semantic accent variant (`Default` = theme accent, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor color{};                              ///< Optional custom per-state accent color override
-};
-
-/// Internal runtime payload allocated in frame arena for Breadcrumb nodes.
-struct BreadcrumbData {
-    BreadcrumbOptions opts{};
-    keel::ArrayRef<BreadcrumbItem> items{};
-    keel::usize activeIndex{0};
-    bool popupOpen{false};
-    keel::i32 hoveredToken{-1};
-    keel::i32 pressedToken{-1};
 };
 
 /// Autonomous Breadcrumb path navigation widget (execution, measuring, and rendering).

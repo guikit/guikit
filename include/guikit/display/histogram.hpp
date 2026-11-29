@@ -123,7 +123,7 @@ struct HistogramData {
     }
 };
 
-/// Configuration options for the interactive `ui.Histogram` widget.
+/// Configuration options for the interactive `guikit::Histogram` widget.
 struct HistogramOptions {
     // --- Sizing & Geometry ---
     AxisSize width{};                     ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or `Fixed(dp)`)
@@ -151,7 +151,7 @@ struct HistogramOptions {
     UiText tooltip{};
 };
 
-/// Extended telemetry and interaction response returned by `ui.Histogram`.
+/// Extended telemetry and interaction response returned by `guikit::Histogram`.
 struct HistogramResponse : public Response {
     bool windowLevelChanged{false};             ///< True when window or level was modified by user drag or reset
     bool channelChanged{false};                 ///< True when activeChannel was switched via header pills

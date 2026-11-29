@@ -366,6 +366,9 @@ struct StateColor {
     [[nodiscard]] static constexpr StateColor Default() noexcept {
         return {};
     }
+    [[nodiscard]] static constexpr StateColor ResolveAccent(const StateColor& color, UiVariant variant) noexcept {
+        return color.HasAny() ? color : FromVariant(variant);
+    }
     [[nodiscard]] static constexpr StateColor FromColor(Color base) noexcept {
         return {
             .normal   = base,
@@ -1993,6 +1996,54 @@ struct SyntaxPalette {
             .gutterBg      = Color(246, 248, 250)  // #F6F8FA GitHub Light Subtle Gutter
         };
     }
+};
+
+/// Centralized POD localization table for built-in widget placeholders, buttons, hints, and calendar labels.
+struct UiStrings {
+    // Select / MultiSelect / TagInput
+    keel::StringRef selectPlaceholder{"Select..."};
+    keel::StringRef noMatchingItems{"No matching items"};
+    keel::StringRef tagInputPlaceholder{"Add tag..."};
+
+    // TreeView
+    keel::StringRef treeFilterPlaceholder{"Filter tree..."};
+    keel::StringRef expandAll{"Expand"};
+    keel::StringRef expandAllTooltip{"Expand all tree branches"};
+    keel::StringRef collapseAll{"Collapse"};
+    keel::StringRef collapseAllTooltip{"Collapse all tree branches"};
+
+    // CommandPalette
+    keel::StringRef commandPalettePlaceholder{"Type a command or search..."};
+    keel::StringRef noMatchingCommands{"No matching commands"};
+    keel::StringRef commandNavigate{"Navigate"};
+    keel::StringRef commandExecute{"Execute"};
+    keel::StringRef commandClose{"Close"};
+
+    // DatePicker
+    keel::StringRef today{"Today"};
+    keel::StringRef now{"Now"};
+    keel::StringRef done{"Done"};
+    keel::StaticArray<keel::StringRef, 12> months{{
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    }};
+    keel::StaticArray<keel::StringRef, 7> weekdaysShort{{
+        "Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"
+    }};
+
+    // Markdown & TextArea / CodeEditor
+    keel::StringRef copy{"Copy"};
+    keel::StringRef copied{"Copied"};
+    keel::StringRef findPlaceholder{"Find..."};
+    keel::StringRef findInDocumentPlaceholder{"Find in document..."};
+    keel::StringRef replacePlaceholder{"Replace..."};
+    keel::StringRef replaceAll{"All"};
+    keel::StringRef goToLineFormat{"Go to Line (1..{})..."};
+
+    // Pagination
+    keel::StringRef pageOfFormat{"Page {} of {}"};
+
+    [[nodiscard]] constexpr bool operator==(const UiStrings&) const noexcept = default;
 };
 
 } // namespace guikit

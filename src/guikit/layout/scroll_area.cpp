@@ -9,6 +9,8 @@
 
 namespace guikit {
 
+using detail::ScrollState;
+
 const PanelHooks* detail::ScrollArea::Hooks() noexcept {
     static constexpr PanelHooks kHooks{
         .contentClip = &detail::ScrollArea::GetContentClipRect,

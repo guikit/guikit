@@ -9,6 +9,16 @@
 
 namespace guikit {
 
+namespace detail {
+struct TabItemData {
+    TabItem item{};
+    TabBarOptions barOpts{};
+    bool closeHovered{false};
+};
+} // namespace detail
+using detail::TabItemData;
+using detail::CarouselData;
+
 namespace {
 
 Rect ComputeTabCloseButtonRect(Rect bounds, const ComponentMetrics& m) noexcept {
@@ -347,7 +357,233 @@ TabBarScope detail::TabBar::Open(
     }
 
     ctx.FinishContainer(barNode);
-    return TabBarScope(&ctx, barNode, res, opts);
+    TabBarScope scope(&ctx, barNode, res, opts);
+    scope.m_activeTabIdx = ctx.GetOrCreatePersistentState<keel::i32>(barId);
+    return scope;
+}
+
+void TabBarScope::PopHeaderScope() noexcept {
+    if (m_ctx && m_headerNode) {
+        m_ctx->PopContainer(m_headerNode);
+        m_headerNode = nullptr;
+    }
+}
+
+Response TabBarScope::Action(
+    TabBarActionOptions opts,
+    keel::SourceLocation loc
+) {
+    if (!m_ctx) return Response{};
+    return detail::TabBar::ActionButton(*m_ctx, opts, m_opts, loc);
+}
+
+TabContentScope detail::TabBar::RunScopedTab(
+    TabBarScope& bar,
+    UiText label,
+    TabItem item,
+    keel::SourceLocation loc
+) {
+    if (!bar.m_ctx || !bar.m_node) {
+        return TabContentScope{};
+    }
+    Context& ctx = *bar.m_ctx;
+    Node* outerNode = bar.m_node;
+    const TabBarOptions& opts = bar.m_opts;
+    const UiSize activeSize = opts.size;
+    const UiTheme& theme = outerNode->GetTheme(ctx.GetTheme());
+    const ComponentMetrics& m = theme.GetMetrics(activeSize);
+    const keel::f32 barDensity = outerNode->GetDensity();
+
+    // Lazily promote outerNode into Column[headerRowNode, bodyPaneNode] on the first `.Tab(...)` call!
+    if (bar.m_headerNode == nullptr) {
+        const TabBarResolvedChrome chrome = ResolveTabBarChrome(theme, opts, activeSize, barDensity, outerNode->disabled);
+
+        // Detach any leading widgets/actions already added before the first Tab() so they move into headerRowNode
+        Node* existingFirst = outerNode->firstChild;
+        Node* existingLast = outerNode->lastChild;
+        const keel::u32 existingCount = outerNode->childCount;
+        outerNode->firstChild = nullptr;
+        outerNode->lastChild = nullptr;
+        outerNode->childCount = 0;
+
+        outerNode->type = NodeType::Column;
+        outerNode->direction = FlexDirection::Column;
+        outerNode->align = Alignment::Stretch;
+        outerNode->gap = theme.GetGap(UiSize::Sm) * barDensity;
+        outerNode->padding = Padding{};
+        outerNode->heightMode = SizeMode::Fit;
+        outerNode->fixedHeight = 0.0f;
+        outerNode->backgroundColor = Color::Transparent();
+        outerNode->borderColor = Color::Transparent();
+        outerNode->borderWidth = 0.0f;
+        outerNode->cornerRadius = 0.0f;
+        outerNode->clipChildren = false;
+        outerNode->renderFn = nullptr;
+
+        const Id hdrId(detail::HashArgs(outerNode->id.value, keel::u64(0x5441425F484452ull)));
+        Node* hdrNode = ctx.CreateNode(NodeType::Row, hdrId, outerNode->disabled);
+        hdrNode->direction = FlexDirection::Row;
+        hdrNode->align = Alignment::Center;
+        hdrNode->gap = chrome.activeTabGap;
+        hdrNode->padding = chrome.resolvedPadding;
+        hdrNode->widthMode = SizeMode::Stretch;
+        hdrNode->heightMode = SizeMode::Fixed;
+        hdrNode->fixedHeight = chrome.fixedHeight;
+        hdrNode->uiSize = activeSize;
+        hdrNode->backgroundColor = chrome.resolvedBg;
+        hdrNode->borderColor = chrome.resolvedBorderCol;
+        hdrNode->borderWidth = chrome.effectiveBorderWidth;
+        hdrNode->explicitBorder = opts.border.HasExplicitStroke() ? 1 : 0;
+        hdrNode->explicitRadius = opts.border.radius.has_value() ? 1 : 0;
+        hdrNode->cornerRadius = chrome.resolvedRadius;
+        if (chrome.resolvedRadius > 0.0f) {
+            hdrNode->clipChildren = true;
+        }
+        if (chrome.hasBaselineSeparator) {
+            hdrNode->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& th) noexcept {
+                th.Painter().DrawTabBarBaseline(canvas, th, n->computedRect);
+            };
+        }
+        hdrNode->visualHash = outerNode->visualHash;
+
+        // Re-parent any pre-Tab leading widgets into hdrNode
+        if (existingFirst != nullptr) {
+            hdrNode->firstChild = existingFirst;
+            hdrNode->lastChild = existingLast;
+            hdrNode->childCount = existingCount;
+            keel::u32 idx = 0;
+            for (Node* ch = existingFirst; ch != nullptr; ch = ch->nextSibling) {
+                ch->parent = hdrNode;
+                ch->childIndex = idx++;
+            }
+        }
+
+        const Id bodyId(detail::HashArgs(outerNode->id.value, keel::u64(0x5441425F424459ull)));
+        Node* bodyNode = ctx.CreateNode(NodeType::Column, bodyId, outerNode->disabled);
+        bodyNode->direction = FlexDirection::Column;
+        bodyNode->align = Alignment::Stretch;
+        bodyNode->gap = theme.GetGap(UiSize::Sm) * barDensity;
+        bodyNode->widthMode = SizeMode::Stretch;
+        bodyNode->heightMode = SizeMode::Fit;
+
+        bar.m_headerNode = hdrNode;
+        bar.m_bodyNode = bodyNode;
+        // Keep headerRowNode as the active container for subsequent Tab(), Spacer(), Action(), and header widgets!
+        ctx.PushContainer(hdrNode);
+
+        if (bar.m_extIndexPtr != nullptr) {
+            ctx.GetOrCreatePersistentState<keel::i32>(outerNode->id) = bar.m_activeTabIdx;
+        } else {
+            bar.m_activeTabIdx = ctx.GetOrCreatePersistentState<keel::i32>(outerNode->id);
+        }
+        if (bar.m_activeTabIdx < 0) {
+            bar.m_activeTabIdx = 0;
+        }
+    }
+
+    item.label = keel::move(label);
+    const keel::u32 idx = bar.m_tabOrdinal++;
+    const keel::i32 iIdx = keel::as<keel::i32>(idx);
+
+    const Id tabId = MakeId(idx, loc, bar.m_headerNode->id);
+    const bool effectiveDisabled = outerNode->disabled || opts.disabled || item.disabled;
+
+    ctx.RegisterFocusable(tabId, effectiveDisabled);
+    Response tabRes = ctx.Interact(tabId);
+    bool closeHovered = false;
+    bool closeClicked = false;
+
+    if (effectiveDisabled) {
+        tabRes.clicked = false;
+        tabRes.hovered = false;
+        tabRes.pressed = false;
+    } else {
+        if (item.closable && tabRes.rect.w > 0.0f && (tabRes.hovered || tabRes.clicked || tabRes.pressed)) {
+            const Rect closeRect = ComputeTabCloseButtonRect(tabRes.rect, m);
+            if (closeRect.Contains(ctx.GetMousePos())) {
+                closeHovered = true;
+                if (tabRes.clicked) {
+                    closeClicked = true;
+                    tabRes.clicked = false;
+                }
+            }
+        }
+        if (tabRes.clicked) {
+            ctx.RequestFocus(tabId);
+        }
+        if (ctx.IsFocused(tabId) && (ctx.ConsumeKey(Key::Space) || ctx.ConsumeKey(Key::Enter))) {
+            tabRes.clicked = true;
+        }
+    }
+
+    if (tabRes.hovered && !closeHovered && !item.tooltip.empty()) {
+        ctx.SetTooltip(item.tooltip, tabRes.rect);
+    }
+
+    if (tabRes.clicked && !effectiveDisabled && bar.m_activeTabIdx != iIdx) {
+        bar.m_activeTabIdx = iIdx;
+        ctx.GetOrCreatePersistentState<keel::i32>(outerNode->id) = bar.m_activeTabIdx;
+        if (bar.m_extIndexPtr && bar.m_writeBackFn) {
+            bar.m_writeBackFn(bar.m_extIndexPtr, bar.m_activeTabIdx);
+        }
+        tabRes.changed = true;
+        bar.response.changed = true;
+        ctx.InvalidateAll();
+        ctx.RequestRepaint(2);
+    }
+
+    Node* tabNode = ctx.CreateNode(NodeType::TabItem, tabId);
+    auto* tData = ctx.AllocPayload<TabItemData>();
+    tData->item = item;
+    tData->item.label = ctx.AllocText(item.label);
+    tData->item.badge = ctx.AllocText(item.badge);
+    tData->item.tooltip = ctx.AllocText(item.tooltip);
+    tData->item.icon = ctx.AllocIcon(item.icon);
+    tData->barOpts = opts;
+    tData->closeHovered = closeHovered;
+    tabNode->text = tData->item.label.text;
+    tabNode->SetPayload(tData);
+    tabNode->visualHash = detail::HashArgs(
+        opts.style,
+        opts.showSeparator,
+        opts.variant,
+        opts.color,
+        opts.border.radius.value_or(-1.0f),
+        item.variant,
+        item.closable,
+        closeHovered,
+        tData->item.badge,
+        tData->item.label,
+        keel::as<keel::u8>(tData->item.icon.GetType()),
+        keel::as<keel::u8>(tData->item.icon.GetId()),
+        tData->item.icon.GetPath()
+    );
+    tabNode->measureFn = [](const Node* n, keel::f32, ICanvas* canvas, const UiTheme& th) noexcept -> Vec2 {
+        const auto* d = n->As<TabItemData>();
+        return detail::TabBar::MeasureTab(d ? d->item : TabItem{}, d ? d->barOpts : TabBarOptions{}, n->uiSize, canvas, th);
+    };
+    tabNode->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& th) noexcept {
+        const auto* d = n->As<TabItemData>();
+        detail::TabBar::RenderTab(
+            canvas, n->computedRect, d ? d->item : TabItem{}, d ? d->barOpts : TabBarOptions{},
+            n->uiSize, n->active, n->hovered, n->pressed, n->disabled, th, n->focused, d ? d->closeHovered : false
+        );
+    };
+    tabNode->active = (bar.m_activeTabIdx == iIdx);
+    tabNode->uiSize = activeSize;
+    tabNode->disabled = effectiveDisabled;
+    tabNode->hovered = tabRes.hovered;
+    tabNode->pressed = tabRes.pressed;
+    tabNode->focused = ctx.IsFocusVisible(tabId);
+    tabNode->widthMode = opts.fullWidth ? SizeMode::Stretch : SizeMode::Fit;
+    tabNode->heightMode = SizeMode::Stretch;
+
+    if (!bar.m_bodyEmitted && bar.m_activeTabIdx == iIdx && bar.m_bodyNode != nullptr) {
+        bar.m_bodyEmitted = true;
+        ctx.PushContainer(bar.m_bodyNode);
+        return TabContentScope(&ctx, bar.m_bodyNode, tabRes, closeClicked);
+    }
+    return TabContentScope(nullptr, nullptr, tabRes, closeClicked);
 }
 
 TabBarResponse detail::TabBar::Run(

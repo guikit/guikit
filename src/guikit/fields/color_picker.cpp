@@ -11,6 +11,31 @@
 
 namespace guikit {
 
+namespace detail {
+struct ColorPickerState {
+    keel::f32 h{210.0f};
+    keel::f32 s{0.75f};
+    keel::f32 v{0.90f};
+    Color lastSyncedColor{0, 0, 0, 0};
+    bool initialized{false};
+    keel::u8 dragTarget{0};
+    keel::i32 hoveredSwatch{-1};
+};
+
+struct ColorPickerData {
+    ColorPickerOptions opts{};
+    Color value{59, 130, 246, 255};
+    keel::f32 h{210.0f};
+    keel::f32 s{0.75f};
+    keel::f32 v{0.90f};
+    keel::StringRef hexText{};
+    keel::i32 hoveredSwatch{-1};
+    bool isOpen{false};
+};
+} // namespace detail
+using detail::ColorPickerState;
+using detail::ColorPickerData;
+
 namespace {
 
 constexpr keel::StaticArray<Color, 10> kDefaultPresets = {{

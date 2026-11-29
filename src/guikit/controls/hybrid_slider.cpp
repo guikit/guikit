@@ -538,6 +538,7 @@ Response detail::HybridSlider::Run(
         rangeMax,
         isInt,
         keel::as<keel::u8>(data->opts.orientation),
+        keel::as<keel::u8>(data->opts.variant),
         data->opts.color,
         keel::as<keel::u8>(data->opts.valuePlacement),
         data->opts.width,
@@ -687,11 +688,12 @@ void detail::HybridSlider::Render(
     }
 
     // 1. Single continuous full-length track groove + active fill via active style painter
-    const Color fillCol = ResolveSliderTrackColor(opts.color, disabled, theme);
+    const StateColor effColor = StateColor::ResolveAccent(opts.color, opts.variant);
+    const Color fillCol = ResolveSliderTrackColor(effColor, disabled, theme);
     const bool hasFill = (curMode > 0u) && (thumbTravel > 0.0f);
     RenderSliderTrack(
         canvas, layout, m, 0.0f, hasFill ? thumbTravel : 0.0f, hasFill,
-        fillCol, opts.color.HasAny(), disabled, theme
+        fillCol, effColor.HasAny(), disabled, theme
     );
 
     // 2. Discrete stop tick marks + subtle boundary tick at continuous `min` right on the track
@@ -721,7 +723,7 @@ void detail::HybridSlider::Render(
     }
 
     // 3. Thumb knob via active style painter (muted neutral on stop 0 "Off", semantic accent otherwise)
-    Color thumbAccent = active ? ResolveSliderActiveThumbColor(opts.color, theme) : fillCol;
+    Color thumbAccent = active ? ResolveSliderActiveThumbColor(effColor, theme) : fillCol;
     if (!isManual && curMode == 0u) {
         thumbAccent = disabled ? pal.textDisabled : pal.textSecondary;
     }

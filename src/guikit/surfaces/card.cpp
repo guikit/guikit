@@ -16,8 +16,13 @@ ContainerScope detail::Card::Open(
     const UiTheme& theme = outerNode->GetTheme(ctx.GetTheme());
     const keel::f32 density = outerNode->GetDensity();
     const bool activeDisabled = outerNode->disabled;
-    outerNode->direction = FlexDirection::Column;
+    outerNode->direction = opts.direction;
+    outerNode->align = opts.align;
+    outerNode->justify = opts.justify;
     outerNode->gap = theme.ResolveGap(opts.gap, UiSize::Md, density);
+    if (opts.runGap.has_value()) {
+        outerNode->runGap = (*opts.runGap) * density;
+    }
     if (opts.minWidth.has_value() && *opts.minWidth > 0.0f) {
         outerNode->minWidth = *opts.minWidth;
     }
@@ -77,7 +82,16 @@ ContainerScope detail::Card::Open(
         false,
         activeDisabled
     );
-    outerNode->visualHash = detail::HashArgs(keel::as<keel::u8>(theme.shellStyle), opts.background, opts.border, opts.surface, isHovered);
+    outerNode->visualHash = detail::HashArgs(
+        keel::as<keel::u8>(theme.shellStyle),
+        keel::as<keel::u8>(opts.direction),
+        keel::as<keel::u8>(opts.align),
+        keel::as<keel::u8>(opts.justify),
+        opts.background,
+        opts.border,
+        opts.surface,
+        isHovered
+    );
 
     ctx.FinishContainer(outerNode);
     return ContainerScope(&ctx, outerNode);

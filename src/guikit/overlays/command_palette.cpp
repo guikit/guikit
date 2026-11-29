@@ -463,7 +463,8 @@ void DrawCommandList(
     keel::usize totalFiltered,
     const ScrollbarGeometry& sbGeom,
     const ScrollbarState& sbState,
-    const ScrollbarMetrics& sbm
+    const ScrollbarMetrics& sbm,
+    const UiStrings& strs
 ) {
     const auto& pal = theme.palette;
     const Color primaryCol = theme.GetSemanticAccent(UiVariant::Primary);
@@ -482,7 +483,7 @@ void DrawCommandList(
     c.PushClip(l.listClipRect);
 
     if (totalFiltered == 0) {
-        c.DrawTextBox("No matching commands", l.listClipRect, l.labelFont, pal.textMuted, 0.5f, 0.5f);
+        c.DrawTextBox(strs.noMatchingCommands, l.listClipRect, l.labelFont, pal.textMuted, 0.5f, 0.5f);
     } else {
         for (const auto& row : drawRows) {
             const Rect& rr = row.rowRect;
@@ -605,7 +606,8 @@ void DrawFooter(
     ICanvas& c,
     const UiTheme& theme,
     const PaletteLayout& l,
-    keel::usize totalFiltered
+    keel::usize totalFiltered,
+    const UiStrings& strs
 ) {
     if (!l.showFooter || l.footerRect.h <= 0.0f) {
         return;
@@ -629,7 +631,7 @@ void DrawFooter(
     char countBuf[48]{};
     const keel::StringRef countLabel = (totalFiltered == 1)
         ? keel::StringRef("1 command")
-        : keel::format_buf(countBuf, "%zu commands", totalFiltered);
+        : keel::format_buf(countBuf, "{} commands", totalFiltered);
     const keel::f32 countW = c.MeasureText(countLabel, l.badgeFont).x;
     c.DrawTextBox(countLabel, footerInner, l.badgeFont, pal.textMuted, 1.0f, 0.5f);
 
@@ -637,10 +639,10 @@ void DrawFooter(
         keel::StringRef key;
         keel::StringRef action;
     };
-    static constexpr keel::StaticArray<FooterHint, 3> kHints = {{
-        {"↑↓",    "Navigate"},
-        {"Enter", "Execute"},
-        {"Esc",   "Close"}
+    const keel::StaticArray<FooterHint, 3> kHints = {{
+        {"↑↓",    strs.commandNavigate},
+        {"Enter", strs.commandExecute},
+        {"Esc",   strs.commandClose}
     }};
 
     keel::f32 hintX = footerInner.x;
@@ -768,8 +770,12 @@ CommandPaletteResponse detail::CommandPalette::Run(
     }
 
     ScrollbarMetrics sbm = theme.GetScrollbar(activeSize);
+    CommandPaletteOptions effOpts = opts;
+    if (effOpts.placeholder.empty() && effOpts.placeholder.variants.empty()) {
+        effOpts.placeholder.text = ctx.GetStrings().commandPalettePlaceholder;
+    }
     const PaletteLayout layout = ComputePaletteLayout(
-        theme, opts, backdropRect, items, filteredCount, ctx.GetCanvas(), sbm
+        theme, effOpts, backdropRect, items, filteredCount, ctx.GetCanvas(), sbm
     );
     sbm.scrollStep = keel::max(sbm.scrollStep, layout.rowH * 1.25f);
 
@@ -995,7 +1001,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
     const keel::ArrayRef<DrawRowItem> drawRows(arenaRows, drawRowCount);
 
     const keel::StringRef queryCopy = ctx.AllocString(st.query.as_ref());
-    const UiText placeholderCopy = ctx.AllocText(opts.placeholder);
+    const UiText placeholderCopy = ctx.AllocText(effOpts.placeholder);
     const keel::f32 backdropOpacity = opts.backdropOpacity;
     const keel::Optional<Color> backdropColor = opts.backdropColor;
     const StateColor bgOpt = opts.background;
@@ -1006,6 +1012,11 @@ CommandPaletteResponse detail::CommandPalette::Run(
         ctx.InvalidateAll();
     }
     const keel::usize totalFiltered = filtered.size();
+    UiStrings strs = ctx.GetStrings();
+    strs.noMatchingCommands = ctx.AllocString(strs.noMatchingCommands);
+    strs.commandNavigate = ctx.AllocString(strs.commandNavigate);
+    strs.commandExecute = ctx.AllocString(strs.commandExecute);
+    strs.commandClose = ctx.AllocString(strs.commandClose);
 
     ctx.MarkModalOverlayActive();
     ctx.RegisterOverlay([
@@ -1024,7 +1035,8 @@ CommandPaletteResponse detail::CommandPalette::Run(
         bgOpt,
         borderOpt,
         cursorVis,
-        theme
+        theme,
+        strs
     ](ICanvas& c) {
         const auto& pal = theme.palette;
 
@@ -1069,8 +1081,8 @@ CommandPaletteResponse detail::CommandPalette::Run(
 
         // 3. Search Bar, Command List, and Footer Hints
         DrawSearchBar(c, theme, layout, queryCopy, placeholderCopy, cursorVis, clearBtnHovered, escPillHovered);
-        DrawCommandList(c, theme, layout, drawRows, totalFiltered, sbGeom, sbStateCopy, sbm);
-        DrawFooter(c, theme, layout, totalFiltered);
+        DrawCommandList(c, theme, layout, drawRows, totalFiltered, sbGeom, sbStateCopy, sbm, strs);
+        DrawFooter(c, theme, layout, totalFiltered, strs);
     }, OverlayLayer::Portal);
 
     return res;

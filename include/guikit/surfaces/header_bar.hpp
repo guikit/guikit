@@ -6,6 +6,8 @@
 #include "guikit/core/types.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/tokens.hpp"
+#include "guikit/surfaces/status_bar.hpp"
+#include "guikit/surfaces/toolbar.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 
@@ -153,21 +155,67 @@ public:
         return *this;
     }
 
+    /// Renders a passive non-interactive status/metadata segment inside the header bar.
+    void Segment(
+        const StatusItemOptions& opts,
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Adds a stateless command action button inside the header bar.
+    Response Action(
+        ToolButtonOptions opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Adds a stateful boolean toggle button inside the header bar.
+    Response Toggle(
+        bool& active,
+        ToolButtonOptions opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Adds a mutually exclusive selector button inside the header bar.
+    template <typename T>
+    Response Option(
+        T& selectedValue,
+        TypeIdentity<T> itemValue,
+        ToolButtonOptions opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    ) {
+        const bool isSelected = static_cast<bool>(selectedValue == itemValue);
+        opts.active = isSelected;
+        if (!opts.style.has_value()) {
+            opts.style = isSelected ? ButtonStyle::Default : ButtonStyle::Ghost;
+        }
+        if (isSelected && opts.variant == UiVariant::Default && !opts.background.HasAny()) {
+            opts.variant = UiVariant::Primary;
+        }
+        Response res = Action(keel::move(opts), loc);
+        if (res.clicked && !isSelected) {
+            selectedValue = itemValue;
+            res.changed = true;
+            InvalidateContext();
+        }
+        return res;
+    }
+
     /// Inserts an elastic horizontal spacer pushing subsequent items toward the right edge.
-    void Spacer(keel::SourceLocation loc = keel::SourceLocation::current());
+    void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
 
     /// Inserts a fixed horizontal gap in logical dp.
-    void Gap(keel::f32 sizeDp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
 
     /// Renders a subtle vertical hairline divider inside the header bar.
-    void Separator(keel::f32 heightRatio = 0.52f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Separator(keel::f32 ratio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
 
     [[nodiscard]] constexpr bool IsMaximized() const noexcept { return m_maximized; }
     [[nodiscard]] constexpr bool IsWindowFocused() const noexcept { return m_focused; }
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:
     void CloseHeaderBar() noexcept;
+    void InvalidateContext() noexcept;
 
     HeaderBarOptions m_opts{};
     WindowControlsPlacement m_placement{WindowControlsPlacement::Right};

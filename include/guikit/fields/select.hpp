@@ -27,8 +27,8 @@ struct SelectItem {
 
 /// Clean configuration options for Select, ComboBox, and Autocomplete control widgets.
 struct SelectOptions {
-    UiText placeholder{"Select..."};                           ///< Placeholder text when no item is selected or input is empty
-    UiText emptyText{"No matching items"};                     ///< Text displayed inside popup when search filter yields no matches
+    UiText placeholder{};                                      ///< Placeholder text when no item is selected or input is empty (empty = `UiStrings::selectPlaceholder`)
+    UiText emptyText{};                                        ///< Text displayed inside popup when search filter yields no matches (empty = `UiStrings::noMatchingItems`)
     UiAffix prefix{};                                          ///< Optional default leading icon/text inside closed field
     UiAffix suffix{};                                          ///< Optional default trailing text/icon inside closed field
     keel::Optional<keel::u32> maxVisibleItems{keel::kNullOpt}; ///< Optional limit on visible items count before scrolling
@@ -50,37 +50,6 @@ struct SelectOptions {
     UiVariant status{UiVariant::Default};                      ///< Validation / semantic accent status (Default, Success, Warning, Danger, Info)
     StateColor background{};                                   ///< Optional background fill override (`{}` = theme default, `StateColor::None()` = transparent)
     Border border{};                                           ///< Optional border width, color, and radius override
-};
-
-/// Visual chip data stored inside frame arena for MultiSelect nodes.
-struct SelectChipVisual {
-    UiText text{};
-    UiAffix prefix{};
-    keel::usize itemIndex{0};
-    bool removeHovered{false};
-};
-
-/// Internal runtime state allocated in frame arena for Select / ComboBox / Autocomplete / MultiSelect nodes.
-struct SelectData {
-    static constexpr keel::usize kMaxChips = 16;
-
-    SelectOptions opts{};
-    UiText displayText{};
-    keel::usize cursor{0};
-    keel::usize selStart{0};
-    keel::usize selEnd{0};
-    keel::f32 scrollX{0.0f};
-    keel::f32 cursorWidth{1.5f};
-    keel::f32 naturalWidth{0.0f};
-    bool isEditing{false};
-    bool cursorVisible{false};
-    bool showClearBtn{false};
-    bool clearHovered{false};
-    bool chevronHovered{false};
-    bool isMulti{false};
-    keel::StaticArray<SelectChipVisual, kMaxChips> chips{};
-    keel::usize chipCount{0};
-    keel::usize totalSelectedCount{0};
 };
 
 /// Autonomous Select (dropdown combo box) widget logic.
@@ -150,8 +119,8 @@ public:
         Rect bounds,
         const SelectOptions& opts,
         UiSize size,
-        ICanvas* canvas = nullptr,
-        const UiTheme& theme = UiTheme::Dark()
+        ICanvas* canvas,
+        const UiTheme& theme
     );
 
     /// Renders the closed select frame with active text, prefix/suffix affixes, clear button, and chevron.
@@ -161,10 +130,10 @@ public:
         UiText currentText,
         const SelectOptions& opts,
         UiSize size,
-        bool hovered = false,
-        bool open = false,
-        bool disabled = false,
-        const UiTheme& theme = UiTheme::Dark(),
+        bool hovered,
+        bool open,
+        bool disabled,
+        const UiTheme& theme,
         bool focused = false,
         bool isEditing = false,
         keel::usize cursor = 0,
@@ -187,7 +156,7 @@ public:
         keel::i32 hoveredIndex,
         const SelectOptions& opts,
         UiSize size,
-        const UiTheme& theme = UiTheme::Dark(),
+        const UiTheme& theme,
         keel::f32 scrollY = 0.0f,
         bool scrollbarHovered = false,
         bool scrollbarActive = false,
@@ -203,7 +172,7 @@ public:
         keel::i32 hoveredIndex,
         const SelectOptions& opts,
         UiSize size,
-        const UiTheme& theme = UiTheme::Dark(),
+        const UiTheme& theme,
         keel::f32 scrollY = 0.0f,
         bool scrollbarHovered = false,
         bool scrollbarActive = false,

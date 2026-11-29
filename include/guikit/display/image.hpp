@@ -24,6 +24,7 @@ struct ImageOptions {
     Align alignY{Align::Center};       ///< Vertical alignment of fitted image inside control box
     bool checkerboard{false};          ///< Render transparency checkerboard pattern behind image
     keel::u8 opacity{255};             ///< Image opacity [0..255]
+    keel::u64 contentVersion{0};       ///< Optional monotonic version for `Image(ui, PixelRef)` (non-zero skips per-frame pixel hashing)
     UiText tooltip{};                  ///< Optional hover tooltip text
     bool disabled{false};                            ///< Interaction suppression
     UiSize size{UiSize::Md};                         ///< Control size token (`Xs`..`Xl`, `Dp(...)`, `Factor(...)`)
@@ -38,22 +39,32 @@ struct ImageOptions {
     Border border{};                                 ///< Optional border width, color, and radius override
 };
 
-/// Internal frame-arena payload for Image nodes.
-struct ImagePayload {
-    keel::StringRef source{};
-    ImageOptions opts{};
-    mutable ICanvas* lastCanvas{nullptr};
-};
-
-/// Stateless leaf Control widget for rendering vector (SVG) and raster (PNG, JPG) images.
+/// Stateless leaf Control widget for rendering vector (SVG), raster (PNG, JPG), `PixelRef`, and GPU texture images.
 namespace detail {
 
 class Image {
 public:
-    /// Immediate mode entry point for Image widget.
+    /// Immediate mode entry point for asset/file/SVG Image widget.
     static Response Run(
         Context& ctx,
         keel::StringRef source,
+        const ImageOptions& opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Immediate mode entry point for in-memory ABGR8888 `PixelRef` Image widget.
+    static Response RunPixels(
+        Context& ctx,
+        PixelRef pixels,
+        const ImageOptions& opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Immediate mode entry point for backend GPU `textureId` Image widget.
+    static Response RunTexture(
+        Context& ctx,
+        keel::u64 textureId,
+        Vec2 naturalSize,
         const ImageOptions& opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
@@ -82,9 +93,9 @@ public:
         keel::StringRef source,
         const ImageOptions& opts,
         UiSize size,
-        bool hovered = false,
-        bool disabled = false,
-        const UiTheme& theme = UiTheme::Dark()
+        bool hovered,
+        bool disabled,
+        const UiTheme& theme
     );
 
     /// Shared utility: draws a clipped transparency checkerboard grid inside `rect`.
@@ -116,6 +127,30 @@ inline Response Image(
 ) {
     WidgetExecGuard guard(ui);
     return detail::Image::Run(ui, opts.source, opts, loc);
+}
+
+/// Renders an in-memory 32-bit ABGR8888 `PixelRef` buffer directly as a fitted `Image` widget.
+/// Pass a non-zero `opts.contentVersion` when streaming dynamic video frames to skip full pixel hashing.
+inline Response Image(
+    Context& ui,
+    PixelRef pixels,
+    ImageOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    WidgetExecGuard guard(ui);
+    return detail::Image::RunPixels(ui, pixels, opts, loc);
+}
+
+/// Renders a backend GPU texture handle (`ICanvas::DrawTexture`) as a fitted `Image` widget.
+inline Response Image(
+    Context& ui,
+    keel::u64 textureId,
+    Vec2 naturalSize,
+    ImageOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    WidgetExecGuard guard(ui);
+    return detail::Image::RunTexture(ui, textureId, naturalSize, opts, loc);
 }
 
 } // namespace guikit

@@ -16,6 +16,7 @@
 #include "guikit/core/assets.hpp"
 #include "guikit/core/container_scope.hpp"
 #include "guikit/core/control.hpp"
+#include "guikit/core/drag_drop.hpp"
 #include "guikit/core/element.hpp"
 #include "guikit/core/frame_metrics.hpp"
 #include "guikit/core/id.hpp"
@@ -109,6 +110,7 @@
 #include "guikit/display/level_meter.hpp"
 #include "guikit/display/histogram.hpp"
 #include "guikit/display/image.hpp"
+#include "guikit/display/canvas_widget.hpp"
 
 // 8. Views (complex data views & canvases)
 #include "guikit/views/table.hpp"
@@ -116,3 +118,6 @@
 #include "guikit/views/markdown.hpp"
 #include "guikit/views/image_view.hpp"
 #include "guikit/views/scene.hpp"
+
+// 9. Headless Testing & UI Automation
+#include "guikit/testing/test_driver.hpp"

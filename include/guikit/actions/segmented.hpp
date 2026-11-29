@@ -44,17 +44,6 @@ struct SegmentedOptions {
     Border border{};                                 ///< Optional border width, color, and radius override
 };
 
-/// Internal runtime state allocated in frame arena for Segmented nodes.
-struct SegmentedData {
-    SegmentedOptions opts{};
-    keel::ArrayRef<SegmentedItem> items{};
-    keel::usize selectedIndex{keel::usize(-1)};
-    keel::u32 selectedMask{0};
-    bool multiSelect{false};
-    keel::i32 hoveredSegment{-1};
-    keel::i32 pressedSegment{-1};
-};
-
 /// Autonomous Segmented control widget logic (execution, measuring, and rendering).
 namespace detail {
 
@@ -111,8 +100,8 @@ public:
         keel::i32 pressedSegment,
         const SegmentedOptions& opts,
         UiSize size,
-        bool disabled = false,
-        const UiTheme& theme = UiTheme::Dark(),
+        bool disabled,
+        const UiTheme& theme,
         bool focused = false
     );
 };

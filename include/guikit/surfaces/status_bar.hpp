@@ -32,7 +32,7 @@ enum class StatusBarOverflow : keel::u8 {
 struct StatusBarOptions {
     StatusBarStyle style{StatusBarStyle::Surface};
     StatusBarOverflow overflow{StatusBarOverflow::Auto};       ///< Responsive overflow policy when width is constrained
-    keel::Optional<keel::f32> height{keel::kNullOpt};          ///< Explicit height in pixels (nullopt = auto compact height from theme, ~26px in Md)
+    AxisSize height{};                                         ///< Vertical sizing policy (`Auto` = compact height from theme ~26dp in Md, `Fit`, or fixed `dp`)
     keel::Optional<keel::f32> gap{keel::kNullOpt};             ///< Horizontal gap between status items (nullopt = auto compact gap)
     keel::Optional<Padding> padding{keel::kNullOpt};       ///< Internal bar padding (nullopt = auto compact padding)
     StateColor background{};
@@ -67,33 +67,60 @@ public:
     StatusBarScope(StatusBarScope&&) noexcept = default;
     StatusBarScope& operator=(StatusBarScope&&) noexcept = default;
 
-    /// Renders a non-interactive status segment (optional LED dot, icon, text, badge, and tooltip).
-    void Item(
+    /// Renders a passive non-interactive status segment (optional LED dot, icon, text, badge, and tooltip).
+    void Segment(
         const StatusItemOptions& opts,
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
-    /// Renders an interactive clickable status segment with hover/press feedback.
+    /// Renders an interactive clickable status command segment with hover/press feedback.
     Response Action(
         const StatusItemOptions& opts,
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
+    /// Renders a stateful boolean toggle status segment bound to `active`.
+    Response Toggle(
+        bool& active,
+        StatusItemOptions opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Renders a mutually exclusive status option bound to `selectedValue`.
+    template <typename T>
+    Response Option(
+        T& selectedValue,
+        TypeIdentity<T> itemValue,
+        StatusItemOptions opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    ) {
+        opts.active = static_cast<bool>(selectedValue == itemValue);
+        Response res = Action(opts, loc);
+        if (res.clicked && !(selectedValue == itemValue)) {
+            selectedValue = itemValue;
+            res.changed = true;
+            InvalidateContext();
+        }
+        return res;
+    }
+
     /// Renders a vertical divider line between status segments.
     void Separator(
-        keel::f32 heightRatio = 0.55f,
+        keel::f32 ratio = 0.55f,
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
     /// Inserts an elastic horizontal spacer to push subsequent items to the right edge.
-    void Spacer(keel::SourceLocation loc = keel::SourceLocation::current());
+    void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
 
     /// Inserts a fixed horizontal gap in logical dp.
-    void Gap(keel::f32 sizeDp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
 
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:
+    void InvalidateContext() noexcept;
     StatusBarOptions m_opts{};
 };
 

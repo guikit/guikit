@@ -8,6 +8,24 @@
 
 namespace guikit {
 
+namespace detail {
+struct KnobState {
+    bool dragging{false};
+    keel::f64 dragStartVal{0.0};
+    Vec2 dragStartMouse{};
+};
+
+struct KnobData {
+    KnobOptions opts{};
+    keel::f32 normalizedValue{0.0f};
+    keel::f32 normalizedOrigin{0.0f};
+    keel::StringRef valueText{};
+    bool active{false};
+};
+} // namespace detail
+using detail::KnobState;
+using detail::KnobData;
+
 namespace {
 
 constexpr keel::f32 kMinAngleRad = -1.25f * keel::kPiF; // -225 deg (7:30 o'clock)
@@ -274,6 +292,7 @@ Response detail::Knob::Run(
     node->SetPayload(data);
     node->text = data->valueText;
     node->visualHash = detail::HashArgs(
+        keel::as<keel::u8>(optsCopy.variant),
         optsCopy.color,
         optsCopy.showValue,
         keel::as<keel::u8>(optsCopy.valuePlacement),
@@ -455,7 +474,8 @@ void detail::Knob::Render(
     const keel::f32 outerR = keel::max(6.0f, dialDiameter * 0.5f - 1.5f);
 
     // Resolve colors (always use solid semantic accent so arc, ticks & needle stay visible in Outline/Soft fill styles)
-    Color accentCol = theme.ResolveSemanticAccent(opts.color, UiVariant::Primary, hovered, active, disabled);
+    const UiVariant fallbackVar = (opts.variant == UiVariant::Default) ? UiVariant::Primary : opts.variant;
+    Color accentCol = theme.ResolveSemanticAccent(opts.color, fallbackVar, hovered, active, disabled);
 
     Color trackCol = (hovered && !disabled) ? pal.controlTrackHover : pal.controlTrack;
     Color rotorFill = (active && !disabled) ? pal.surfaceHover : ((hovered && !disabled) ? pal.surfaceElevated : pal.surface);

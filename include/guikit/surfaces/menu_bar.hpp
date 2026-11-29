@@ -34,7 +34,7 @@ enum class MenuBarOverflow : keel::u8 {
     Clip        ///< Keep all triggers on the bar and clip cleanly to the bar viewport
 };
 
-/// Configuration options for `ui.MenuBar(...)`.
+/// Configuration options for `guikit::MenuBar(...)`.
 struct MenuBarOptions {
     MenuBarStyle style{MenuBarStyle::Header};
     MenuBarOverflow overflow{MenuBarOverflow::Auto};
@@ -46,7 +46,7 @@ struct MenuBarOptions {
     bool disabled{false};
 };
 
-/// RAII scope returned by `ui.MenuBar(...)`.
+/// RAII scope returned by `guikit::MenuBar(...)`.
 /// Hosts top-level menus with hover-scrubbing, keyboard Left/Right switching, `Spacer`, and `Separator`.
 class [[nodiscard]] MenuBarScope : public ContainerScope {
 public:
@@ -77,16 +77,22 @@ public:
     );
 
     /// Adds an elastic spacer pushing subsequent widgets/badges to the trailing edge of the MenuBar.
-    void Spacer(keel::SourceLocation loc = keel::SourceLocation::current());
+    void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+
+    /// Adds a fixed horizontal gap in logical dp.
+    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
 
     /// Adds a subtle vertical divider line between menu groups or trailing widgets.
-    void Separator(keel::f32 heightRatio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Separator(keel::f32 ratio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
 
     /// Returns true if any menu in this MenuBar is currently expanded.
     [[nodiscard]] bool IsAnyMenuOpen() const noexcept;
 
     /// Imperatively closes any currently open menu in this MenuBar.
     void CloseMenu() noexcept;
+
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
+    [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:
     friend class detail::MenuBar;

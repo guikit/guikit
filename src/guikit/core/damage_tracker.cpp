@@ -54,7 +54,9 @@ void DamageTracker::ComputeFrameDamage(
             Rect paddedNodeRect = n->IsLeaf() ? frameRect.Inset(-2.0f) : frameRect;
             if (n->type == NodeType::Sidebar || n->type == NodeType::BottomPanel) {
                 paddedNodeRect = frameRect.Inset(-16.0f);
-            } else if (n->type == NodeType::Card && n->renderFn != nullptr) {
+            } else if (n->type == NodeType::Card ||
+                       n->GetSurfaceRole() == SurfaceRole::Raised ||
+                       n->GetSurfaceRole() == SurfaceRole::Popup) {
                 paddedNodeRect = frameRect.Inset(-12.0f);
             } else if (n->type == NodeType::Modal) {
                 paddedNodeRect = frameRect.Inset(-16.0f);
@@ -81,13 +83,49 @@ void DamageTracker::ComputeFrameDamage(
             snap.borderColor = n->borderColor.ToUint32();
 
             const Vec2 scrollOff = n->GetScrollOffset();
+            const keel::u64 themeFingerprint = detail::HashArgs(
+                keel::as<keel::u8>(activeTheme.preset),
+                keel::as<keel::u8>(activeTheme.mode),
+                keel::as<keel::u8>(activeTheme.chromeStyle),
+                keel::as<keel::u8>(activeTheme.fillStyle),
+                keel::as<keel::u8>(activeTheme.shellStyle),
+                activeTheme.borderScale,
+                activeTheme.focusRingWidth,
+                activeTheme.lineHeightMultiplier,
+                activeTheme.shadowsEnabled,
+                activeTheme.palette.accent.ToUint32(),
+                activeTheme.palette.background.ToUint32(),
+                activeTheme.palette.surface.ToUint32(),
+                activeTheme.palette.surfaceElevated.ToUint32(),
+                activeTheme.palette.textPrimary.ToUint32(),
+                activeTheme.palette.border.ToUint32(),
+                activeTheme.metrics[3].cornerRadius,
+                activeTheme.metrics[3].defaultHeight,
+                activeTheme.metrics[3].fontSize,
+                keel::as<keel::u8>(activeTheme.chrome.frame),
+                keel::as<keel::u8>(activeTheme.chrome.field),
+                n->GetScale(),
+                n->GetDensity()
+            );
             keel::u64 h = n->visualHash != 0 ? n->visualHash : detail::HashStringView(n->text);
             h = detail::HashArgs(
                 h,
+                themeFingerprint,
                 n->computedRect.x,
                 n->computedRect.y,
                 n->computedRect.w,
                 n->computedRect.h,
+                n->borderWidth,
+                n->cornerRadius,
+                n->padding.left,
+                n->padding.top,
+                n->padding.right,
+                n->padding.bottom,
+                n->gap,
+                n->childCount,
+                keel::as<keel::u16>(n->surfaceRoleBits),
+                keel::as<keel::u8>(n->dockSeamBits),
+                keel::as<keel::u8>(n->dockFlags),
                 scrollOff.x,
                 scrollOff.y
             );

@@ -12,6 +12,28 @@
 
 namespace guikit {
 
+namespace detail {
+struct SpinBoxData {
+    SpinBoxOptions opts{};
+    keel::StringRef displayText{};
+    keel::f32 fillRatio{0.0f};
+    keel::usize cursor{0};
+    keel::usize selStart{0};
+    keel::usize selEnd{0};
+    keel::f32 scrollX{0.0f};
+    keel::f32 cursorWidth{1.5f};
+    bool cursorVisible{true};
+    bool showStepBtns{true};
+    bool stepMinusHovered{false};
+    bool stepPlusHovered{false};
+    bool stepMinusPressed{false};
+    bool stepPlusPressed{false};
+    bool stepMinusDisabled{false};
+    bool stepPlusDisabled{false};
+};
+} // namespace detail
+using detail::SpinBoxData;
+
 namespace {
 
 ControlSpec EffectiveSpinBoxControl(const SpinBoxOptions& opts, UiSize size, const UiTheme& theme) noexcept {
@@ -306,8 +328,7 @@ void FormatNumericValue(
         const keel::f64 dv = (floatValue != nullptr) ? keel::as<keel::f64>(*floatValue) : *doubleValue;
         keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{:.2f}" : rawFmt, dv);
     } else if (intValue != nullptr) {
-        const keel::StringRef fmt = (rawFmt.empty() || rawFmt == "%.2f") ? "{}" : rawFmt;
-        keel::format_buf(valBuf, bufSize, fmt, *intValue);
+        keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{}" : rawFmt, *intValue);
     }
 }
 

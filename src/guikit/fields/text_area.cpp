@@ -333,7 +333,7 @@ TextAreaResponse RunTextAreaCore(
     const bool hasAnyCodeMarkers =
         !opts.diagnostics.empty() || !opts.inlineValues.empty() ||
         opts.breakpoints.has_target() || opts.enableBreakpoints ||
-        opts.executionLine > 0u || (opts.executionLinePtr != nullptr && *opts.executionLinePtr > 0u);
+        opts.executionLine > 0u || (opts.executionLineBinding != nullptr && *opts.executionLineBinding > 0u);
 
     const keel::StringRef callerText = (!isDocMode)
         ? (stringValue.has_value() ? stringValue->as_ref() : displayFallback)
@@ -509,8 +509,8 @@ TextAreaResponse RunTextAreaCore(
                     };
                     keel::MutArrayRef<keel::usize> bpMut = activeBreakpoints.as_mut_ref();
                     for (keel::usize& bp : bpMut) mapLine1(bp);
-                    if (opts.executionLinePtr != nullptr && *opts.executionLinePtr > 0u) {
-                        mapLine1(*opts.executionLinePtr);
+                    if (opts.executionLineBinding != nullptr && *opts.executionLineBinding > 0u) {
+                        mapLine1(*opts.executionLineBinding);
                     }
                     for (keel::usize& fl : state.foldedLines) {
                         fl = keel::min(MapLineThroughEdit(fl, d), newLineCount - 1u);
@@ -547,8 +547,8 @@ TextAreaResponse RunTextAreaCore(
 
     auto resolveDebugAndDiagnosticMarkers = [&](const TextSourceView& src) {
         const keel::usize lineCnt = src.LineCount();
-        if (opts.executionLinePtr != nullptr) {
-            optsCopy.executionLine = *opts.executionLinePtr;
+        if (opts.executionLineBinding != nullptr) {
+            optsCopy.executionLine = *opts.executionLineBinding;
         } else if (!isDocMode && opts.executionLine > 0u &&
                    opts.executionLine < state.baselineToCurrentLine.size() &&
                    state.baselineToCurrentLine[opts.executionLine] > 0u) {
@@ -1778,10 +1778,10 @@ TextAreaResponse RunTextAreaCore(
                     for (keel::usize b = 1u; b < state.baselineToCurrentLine.size(); ++b) {
                         shiftLineNum(state.baselineToCurrentLine[b]);
                     }
-                    if (opts.executionLinePtr != nullptr && *opts.executionLinePtr > 0u) {
-                        shiftLineNum(*opts.executionLinePtr);
-                        optsCopy.executionLine = *opts.executionLinePtr;
-                        state.prevExecutionLine = *opts.executionLinePtr;
+                    if (opts.executionLineBinding != nullptr && *opts.executionLineBinding > 0u) {
+                        shiftLineNum(*opts.executionLineBinding);
+                        optsCopy.executionLine = *opts.executionLineBinding;
+                        state.prevExecutionLine = *opts.executionLineBinding;
                     }
                     res.lineDelta = keel::as<keel::i32>(diff);
                     res.editLine = (diff > 0) ? oldEditLine1 : newEditLine1;
@@ -2014,6 +2014,7 @@ TextAreaResponse RunTextAreaCore(
         data->wholeWord = state.wholeWord;
         data->activeMatchIdx = state.activeMatchIdx;
         data->searchMatchCount = state.searchMatchCount;
+        data->strings = ctx.GetStrings();
         data->searchMatchesCapped = state.searchMatchesCapped;
         data->hoveredOverlayBtn = hoveredOverlayBtn;
         data->foldedLines = arenaFolded;

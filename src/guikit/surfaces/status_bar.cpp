@@ -242,7 +242,13 @@ void RenderStatusSegment(
 
 } // namespace
 
-void StatusBarScope::Item(
+void StatusBarScope::InvalidateContext() noexcept {
+    if (m_ctx) {
+        m_ctx->InvalidateAll();
+    }
+}
+
+void StatusBarScope::Segment(
     const StatusItemOptions& opts,
     keel::SourceLocation loc
 ) {
@@ -258,29 +264,45 @@ Response StatusBarScope::Action(
     return detail::StatusBar::RenderSegment(*m_ctx, opts, m_opts.style, true, loc);
 }
 
-void StatusBarScope::Separator(keel::f32 heightRatio, keel::SourceLocation loc) {
+Response StatusBarScope::Toggle(
+    bool& active,
+    StatusItemOptions opts,
+    keel::SourceLocation loc
+) {
+    if (!m_ctx) return Response{};
+    opts.active = active;
+    Response res = detail::StatusBar::RenderSegment(*m_ctx, opts, m_opts.style, true, loc);
+    if (res.clicked) {
+        active = !active;
+        res.changed = true;
+        m_ctx->InvalidateAll();
+    }
+    return res;
+}
+
+void StatusBarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
     if (!m_ctx || !m_node) return;
     const Color col = (m_opts.style == StatusBarStyle::Accent)
         ? m_ctx->GetTheme().palette.accentText.WithAlphaF(0.3f)
         : m_node->borderColor;
-    guikit::detail::Separator::Run(*m_ctx, heightRatio, col, loc);
+    guikit::detail::Separator::Run(*m_ctx, ratio, col, loc);
 }
 
-void StatusBarScope::Spacer(keel::SourceLocation loc) {
+void StatusBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
     if (!m_ctx) return;
     const Id id = m_ctx->MakeChildId(loc);
     Node* spacer = m_ctx->CreateNode(NodeType::Spacer, id);
     spacer->widthMode = SizeMode::Stretch;
     spacer->isSpacer = true;
-    spacer->flexGrow = 1.0f;
+    spacer->flexGrow = flex;
     spacer->measureFn = [](const Node*, keel::f32 /*availableWidth*/, ICanvas*, const UiTheme&) noexcept -> Vec2 {
         return {0.0f, 0.0f};
     };
 }
 
-void StatusBarScope::Gap(keel::f32 sizeDp, keel::SourceLocation loc) {
+void StatusBarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
     if (!m_ctx) return;
-    guikit::detail::Spacer::Gap(*m_ctx, sizeDp, loc);
+    guikit::detail::Spacer::Gap(*m_ctx, dp, loc);
 }
 
 StatusBarScope detail::StatusBar::Open(
@@ -294,8 +316,8 @@ StatusBarScope detail::StatusBar::Open(
     const keel::f32 density = node->GetDensity();
     const UiSize activeSize = opts.size;
     const bool effectiveDisabled = node->disabled;
-    const keel::f32 barH = opts.height.has_value()
-        ? *opts.height
+    const keel::f32 barH = opts.height.IsFixed()
+        ? opts.height.Dp()
         : ResolveStatusBarHeight(theme, activeSize, 1.0f);
 
     Response res{};
@@ -317,8 +339,16 @@ StatusBarScope detail::StatusBar::Open(
     }
 
     node->widthMode = SizeMode::Stretch;
-    node->heightMode = SizeMode::Fixed;
-    node->fixedHeight = barH;
+    if (opts.height.IsFit()) {
+        node->heightMode = SizeMode::Fit;
+        node->fixedHeight = 0.0f;
+    } else if (opts.height.IsStretch()) {
+        node->heightMode = SizeMode::Stretch;
+        node->fixedHeight = 0.0f;
+    } else {
+        node->heightMode = SizeMode::Fixed;
+        node->fixedHeight = barH;
+    }
 
     const auto& pal = theme.palette;
     const Color styleBg = (opts.style == StatusBarStyle::Accent)

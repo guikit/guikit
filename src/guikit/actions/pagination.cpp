@@ -6,10 +6,23 @@
 #include "guikit/core/text_util.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/style_painter.hpp"
+#include "keel/format.h"
 #include "keel/math.h"
 #include "keel/small_array.h"
 
 namespace guikit {
+
+namespace detail {
+struct PaginationData {
+    PaginationOptions opts{};
+    keel::usize currentPage{0};
+    keel::usize totalPages{1};
+    keel::i32 hoveredToken{-1};
+    keel::i32 pressedToken{-1};
+    keel::StringRef pageOfFormat{"Page {} of {}"};
+};
+} // namespace detail
+using detail::PaginationData;
 
 namespace {
 
@@ -164,22 +177,34 @@ keel::f32 MeasureUniformSlotWidth(
     return keel::max(minBtnW, keel::ceil(textW + padX * 2.0f));
 }
 
-keel::StringRef FormatPageInfoText(keel::usize currentPage, keel::usize totalPages, char (&buf)[64]) noexcept {
+keel::StringRef FormatPageInfoText(
+    keel::usize currentPage,
+    keel::usize totalPages,
+    char (&buf)[64],
+    keel::StringRef fmt = "Page {} of {}"
+) noexcept {
     const keel::usize safeTotal = keel::max<keel::usize>(1, totalPages);
     const keel::usize curr = keel::min(currentPage, safeTotal - 1);
-    const keel::i32 n = std::snprintf(buf, sizeof(buf), "Page %zu of %zu", curr + 1, safeTotal);
-    return (n > 0) ? keel::StringRef(buf, keel::as<keel::usize>(keel::min<keel::i32>(n, keel::as<keel::i32>(sizeof(buf) - 1)))) : keel::StringRef{};
+    const keel::usize n = keel::format_buf(
+        buf,
+        sizeof(buf),
+        fmt.empty() ? keel::StringRef("Page {} of {}") : fmt,
+        curr + 1,
+        safeTotal
+    );
+    return keel::StringRef(buf, n);
 }
 
 keel::f32 MeasureReservedPageInfoWidth(
     keel::usize totalPages,
     UiSize size,
     ICanvas* canvas,
-    const UiTheme& theme
+    const UiTheme& theme,
+    keel::StringRef fmt = "Page {} of {}"
 ) noexcept {
     const keel::usize safeTotal = keel::max<keel::usize>(1, totalPages);
     char buf[64];
-    const keel::StringRef maxInfoStr = FormatPageInfoText(safeTotal - 1, safeTotal, buf);
+    const keel::StringRef maxInfoStr = FormatPageInfoText(safeTotal - 1, safeTotal, buf, fmt);
     const keel::f32 fontSize = theme.GetFontSize(TextRole::LabelMedium, size);
     return keel::ceil(TextUtil::MeasureWidth(maxInfoStr, fontSize, canvas) + 4.0f);
 }
@@ -190,7 +215,8 @@ Vec2 MeasurePaginationNaturalBox(
     const PaginationOptions& opts,
     UiSize size,
     ICanvas* canvas,
-    const UiTheme& theme
+    const UiTheme& theme,
+    keel::StringRef pageOfFormat = "Page {} of {}"
 ) {
     const ComponentMetrics& cm = theme.GetMetrics(size);
     keel::SmallArray<PageToken, 16> tokens;
@@ -204,7 +230,7 @@ Vec2 MeasurePaginationNaturalBox(
     }
 
     if (opts.showPageInfo) {
-        totalW += 10.0f + MeasureReservedPageInfoWidth(totalPages, size, canvas, theme);
+        totalW += 10.0f + MeasureReservedPageInfoWidth(totalPages, size, canvas, theme, pageOfFormat);
     }
 
     if (opts.width.IsFixed()) {
@@ -228,7 +254,8 @@ void ComputePaginationLayout(
     const UiTheme& theme,
     keel::SmallArray<PageToken, 16>& outTokens,
     keel::SmallArray<Rect, 16>& outTokenRects,
-    Rect& outInfoRect
+    Rect& outInfoRect,
+    keel::StringRef pageOfFormat = "Page {} of {}"
 ) {
     BuildPaginationTokens(currentPage, totalPages, opts, outTokens);
     outTokenRects.clear();
@@ -244,7 +271,7 @@ void ComputePaginationLayout(
     keel::f32 infoW = 0.0f;
     const keel::f32 infoGap = 10.0f;
     if (opts.showPageInfo) {
-        infoW = MeasureReservedPageInfoWidth(totalPages, size, canvas, theme);
+        infoW = MeasureReservedPageInfoWidth(totalPages, size, canvas, theme, pageOfFormat);
         totalW += infoGap + infoW;
     }
 
@@ -353,7 +380,7 @@ Response detail::Pagination::Run(
     keel::SmallArray<PageToken, 16> tokens;
     keel::SmallArray<Rect, 16> tokenRects;
     Rect infoRect{};
-    ComputePaginationLayout(innerBounds, curr, safeTotal, optsCopy, activeSize, canvas, theme, tokens, tokenRects, infoRect);
+    ComputePaginationLayout(innerBounds, curr, safeTotal, optsCopy, activeSize, canvas, theme, tokens, tokenRects, infoRect, ctx.GetStrings().pageOfFormat);
 
     keel::i32 hoveredToken = -1;
     keel::i32 pressedToken = -1;
@@ -439,6 +466,7 @@ Response detail::Pagination::Run(
     data->totalPages = safeTotal;
     data->hoveredToken = hoveredToken;
     data->pressedToken = pressedToken;
+    data->pageOfFormat = ctx.AllocString(ctx.GetStrings().pageOfFormat);
 
     node->SetPayload(data);
     node->visualHash = detail::HashArgs(
@@ -446,6 +474,7 @@ Response detail::Pagination::Run(
         safeTotal,
         hoveredToken,
         pressedToken,
+        data->pageOfFormat,
         optsCopy.siblingCount,
         optsCopy.showFirstLast,
         optsCopy.showPrevNext,
@@ -464,7 +493,9 @@ Response detail::Pagination::Run(
     node->measureFn = [](const Node* n, keel::f32 /*availableWidth*/, ICanvas* c, const UiTheme& t) noexcept -> Vec2 {
         const auto* d = n->As<PaginationData>();
         if (!d) return {0.0f, 0.0f};
-        return detail::Pagination::Measure(d->currentPage, d->totalPages, d->opts, n->uiSize, c, t);
+        const Vec2 boxDims = MeasurePaginationNaturalBox(d->currentPage, d->totalPages, d->opts, n->uiSize, c, t, d->pageOfFormat);
+        const ControlSpec cs = EffectivePaginationControl(d->opts, n->uiSize, t);
+        return Control::Measure(boxDims, cs, t);
     };
     node->renderFn = &detail::Pagination::Render;
     node->uiSize = activeSize;
@@ -502,7 +533,7 @@ void detail::Pagination::Render(
     keel::SmallArray<PageToken, 16> tokens;
     keel::SmallArray<Rect, 16> tokenRects;
     Rect infoRect{};
-    ComputePaginationLayout(innerRect, d->currentPage, d->totalPages, d->opts, size, &canvas, theme, tokens, tokenRects, infoRect);
+    ComputePaginationLayout(innerRect, d->currentPage, d->totalPages, d->opts, size, &canvas, theme, tokens, tokenRects, infoRect, d->pageOfFormat);
 
     const keel::f32 fontSize = theme.GetFontSize(TextRole::LabelMedium, size);
     const keel::f32 pillRadius = keel::max(4.0f, cm.cornerRadius);
@@ -630,7 +661,7 @@ void detail::Pagination::Render(
 
     if (d->opts.showPageInfo && infoRect.w > 0.0f) {
         char infoBuf[64];
-        const keel::StringRef infoStr = FormatPageInfoText(d->currentPage, d->totalPages, infoBuf);
+        const keel::StringRef infoStr = FormatPageInfoText(d->currentPage, d->totalPages, infoBuf, d->pageOfFormat);
         const Color infoCol = disabled ? pal.textDisabled : pal.textSecondary;
         canvas.DrawTextBox(infoStr, infoRect, fontSize, infoCol, 0.0f, 0.5f);
     }

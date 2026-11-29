@@ -9,6 +9,19 @@
 
 namespace guikit {
 
+namespace detail {
+struct SegmentedData {
+    SegmentedOptions opts{};
+    keel::ArrayRef<SegmentedItem> items{};
+    keel::usize selectedIndex{keel::Limits<keel::usize>::kMax};
+    keel::u32 selectedMask{0};
+    bool multiSelect{false};
+    keel::i32 hoveredSegment{-1};
+    keel::i32 pressedSegment{-1};
+};
+} // namespace detail
+using detail::SegmentedData;
+
 namespace {
 
 ControlSpec EffectiveSegmentedControl(const SegmentedOptions& opts, UiSize size, const UiTheme& theme) noexcept {

@@ -24,18 +24,33 @@ void detail::Separator::Render(
     Color color,
     const UiTheme& theme,
     Orientation orientation,
-    keel::f32 insetRatio
+    keel::f32 insetRatio,
+    keel::f32 thickness
 ) noexcept {
     const Color stroke = color.a > 0 ? color : theme.palette.borderSubtle;
+    const keel::f32 effThick = keel::max(1.0f, thickness);
     if (orientation == Orientation::Vertical) {
         const keel::f32 midY = bounds.Center().y;
         const keel::f32 padX = keel::max(2.0f, bounds.w * insetRatio);
-        theme.Painter().DrawDivider(canvas, theme, Vec2(bounds.x + padX, midY), Vec2(bounds.Right() - padX, midY), stroke, 1.0f);
+        theme.Painter().DrawDivider(canvas, theme, Vec2(bounds.x + padX, midY), Vec2(bounds.Right() - padX, midY), stroke, effThick);
     } else {
         const keel::f32 midX = bounds.Center().x;
         const keel::f32 padY = keel::max(2.0f, bounds.h * insetRatio);
-        theme.Painter().DrawDivider(canvas, theme, Vec2(midX, bounds.y + padY), Vec2(midX, bounds.Bottom() - padY), stroke, 1.0f);
+        theme.Painter().DrawDivider(canvas, theme, Vec2(midX, bounds.y + padY), Vec2(midX, bounds.Bottom() - padY), stroke, effThick);
     }
+}
+
+void detail::Separator::Run(
+    Context& ctx,
+    const SeparatorOptions& opts,
+    keel::SourceLocation loc
+) {
+    Color resolvedColor = Color::Transparent();
+    if (opts.color.HasAny()) {
+        const UiTheme& theme = ctx.GetTheme();
+        resolvedColor = theme.ResolveColor(opts.color, false, false, ctx.IsDisabled(), theme.palette.borderSubtle);
+    }
+    Run(ctx, opts.extentRatio, resolvedColor, loc, opts.orientation, opts.thickness);
 }
 
 void detail::Separator::Run(
@@ -43,7 +58,8 @@ void detail::Separator::Run(
     keel::f32 extentRatio,
     Color colorOverride,
     keel::SourceLocation loc,
-    keel::Optional<Orientation> lineOrientationOverride
+    keel::Optional<Orientation> lineOrientationOverride,
+    keel::f32 thickness
 ) {
     const Id id = ctx.MakeChildId(loc);
     Node* parent = ctx.GetCurrentContainer();
@@ -59,13 +75,15 @@ void detail::Separator::Run(
     } else {
         sep->borderColor = ctx.GetTheme().palette.borderSubtle;
     }
+    const keel::f32 effThick = keel::max(1.0f, thickness);
+    sep->borderWidth = effThick;
     const keel::f32 clampedExtent = (extentRatio > 0.0f) ? keel::clamp(extentRatio, 0.05f, 1.0f) : 0.0f;
-    sep->visualHash = detail::HashArgs(sep->borderColor, drawVerticalLine, clampedExtent);
+    sep->visualHash = detail::HashArgs(sep->borderColor, drawVerticalLine, clampedExtent, effThick);
 
     if (drawVerticalLine) {
         const bool isStatusBar = (parent != nullptr && parent->type == NodeType::StatusBar);
         sep->widthMode = SizeMode::Fixed;
-        sep->fixedWidth = isStatusBar ? 8.0f : 10.0f;
+        sep->fixedWidth = isStatusBar ? 8.0f : keel::max(10.0f, effThick + 8.0f);
         if ((parent != nullptr && (parent->fixedHeight > 0.0f || parent->type == NodeType::Toolbar)) || clampedExtent > 0.0f || isStatusBar) {
             const keel::f32 minR = isStatusBar ? 0.2f : 0.1f;
             const keel::f32 maxR = isStatusBar ? 0.9f : 1.0f;
@@ -88,6 +106,7 @@ void detail::Separator::Run(
             };
         };
         sep->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& theme) noexcept {
+            const keel::f32 strokeW = keel::max(1.0f, n->borderWidth);
             if (n->parent != nullptr && n->parent->type == NodeType::StatusBar) {
                 const Color stroke = n->borderColor.a > 0 ? n->borderColor : theme.palette.borderSubtle;
                 const keel::f32 midX = n->computedRect.Center().x;
@@ -99,11 +118,11 @@ void detail::Separator::Run(
                     Vec2(midX, centerY - halfH),
                     Vec2(midX, centerY + halfH),
                     stroke,
-                    1.0f
+                    strokeW
                 );
                 return;
             }
-            detail::Separator::Render(canvas, n->computedRect, n->borderColor, theme, Orientation::Horizontal, 0.20f);
+            detail::Separator::Render(canvas, n->computedRect, n->borderColor, theme, Orientation::Horizontal, 0.20f, strokeW);
         };
     } else {
         sep->widthMode = SizeMode::Stretch;
@@ -111,7 +130,7 @@ void detail::Separator::Run(
             sep->fixedWidth = clampedExtent;
         }
         sep->heightMode = SizeMode::Fixed;
-        sep->fixedHeight = 8.0f;
+        sep->fixedHeight = keel::max(8.0f, effThick + 6.0f);
         sep->measureFn = [](const Node* n, keel::f32 /*availableWidth*/, ICanvas* /*canvas*/, const UiTheme& /*theme*/) noexcept -> Vec2 {
             const bool inToolbar = (n->parent != nullptr && n->parent->type == NodeType::Toolbar);
             return {
@@ -122,6 +141,7 @@ void detail::Separator::Run(
         sep->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& theme) noexcept {
             const keel::f32 y = n->computedRect.Center().y;
             const Color stroke = n->borderColor.a > 0 ? n->borderColor : theme.palette.borderSubtle;
+            const keel::f32 strokeW = keel::max(1.0f, n->borderWidth);
             keel::f32 padX = 2.0f;
             if (n->fixedWidth > 0.0f && n->fixedWidth < 1.0f) {
                 padX = keel::max(0.0f, n->computedRect.w * (1.0f - n->fixedWidth) * 0.5f);
@@ -136,7 +156,7 @@ void detail::Separator::Run(
                 Vec2(n->computedRect.x + padX, y),
                 Vec2(n->computedRect.Right() - padX, y),
                 stroke,
-                1.0f
+                strokeW
             );
         };
     }

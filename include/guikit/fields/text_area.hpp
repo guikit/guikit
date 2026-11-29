@@ -253,8 +253,8 @@ struct TextAreaOptions {
     // --- Debugger & Diagnostics Interface ---
     bool enableBreakpoints{false};                      ///< Enable gutter breakpoint toggling even if breakpoints == nullptr
     IndexListSink breakpoints{};                        ///< Optional external 1-based breakpoint line numbers
-    keel::usize executionLine{0};                            ///< Active debugger instruction pointer (1-based line, 0 = none)
-    keel::usize* executionLinePtr{nullptr};                  ///< Optional pointer to external executionLine shifted automatically on edits
+    keel::usize executionLine{0};                       ///< Active debugger instruction pointer (1-based line, 0 = none)
+    ValueSink<keel::usize> executionLineBinding{};      ///< Optional bound external executionLine shifted automatically on edits
     bool showDebugToolbar{false};                       ///< Show floating debugger toolbar (Continue, Step Over/Into/Out, Stop)
     Align debugToolbarAlign{Align::Center};             ///< Horizontal placement of floating debug toolbar (Start=Left, Center, End=Right)
     keel::Optional<UiSize> toolbarSize{keel::kNullOpt}; ///< Optional UiSize override for floating debug/search/action toolbars (nullopt = inherit editor size)
@@ -262,6 +262,8 @@ struct TextAreaOptions {
     keel::ArrayRef<CodeInlineValue> inlineValues{};     ///< Live debugger inline variable values at end of lines
     keel::ArrayRef<CodeDebugVar> debugVariables{};      ///< Live variables for hover DataTip inspection over identifiers
 };
+
+namespace detail {
 
 struct TextAreaLogicalLine {
     keel::usize startOffset{0};
@@ -337,6 +339,7 @@ struct TextAreaState {
     bool wholeWord{false};
     keel::usize activeMatchIdx{0};
     keel::usize searchMatchCount{0};
+    UiStrings strings{};
     bool searchMatchesCapped{false};
 
     // Code folding & debugger state
@@ -463,6 +466,7 @@ struct TextAreaData {
     bool wholeWord{false};
     keel::usize activeMatchIdx{0};
     keel::usize searchMatchCount{0};
+    UiStrings strings{};
     bool searchMatchesCapped{false};
     keel::i32 hoveredOverlayBtn{-1};
 
@@ -494,8 +498,6 @@ struct TextAreaData {
 };
 
 /// Autonomous high-performance TextArea / Code Editor widget logic (execution, measuring, and virtualized rendering).
-namespace detail {
-
 class TextArea {
 public:
     /// Primary immediate mode entry point for TextArea backed by StringSink / StringRef (editable or read-only).
@@ -554,13 +556,13 @@ public:
         keel::StringRef text,
         const TextAreaOptions& opts,
         UiSize size,
-        bool hovered = false,
-        bool focused = false,
-        keel::usize cursor = 0,
-        bool disabled = false,
-        bool cursorVisible = true,
-        keel::f32 scrollY = 0.0f,
-        const UiTheme& theme = UiTheme::Dark(),
+        bool hovered,
+        bool focused,
+        keel::usize cursor,
+        bool disabled,
+        bool cursorVisible,
+        keel::f32 scrollY,
+        const UiTheme& theme,
         const TextAreaData* extData = nullptr
     );
 

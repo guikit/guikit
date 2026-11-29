@@ -307,6 +307,7 @@ void detail::Tag::Render(const Node* node, ICanvas& canvas, const UiTheme& theme
         .explicitBorder = opts.border.HasExplicitStroke(),
         .hovered = data->hovered,
         .pressed = data->pressed,
+        .focused = node->focused,
         .disabled = node->disabled,
         .bgGradient = bgGrad.has_value() ? &(*bgGrad) : nullptr,
         .borderGradient = bdrGrad.has_value() ? &(*bdrGrad) : nullptr
@@ -359,6 +360,11 @@ TagResponse detail::Tag::Run(
     const UiTheme& theme = ctx.GetTheme();
     const TagMetrics m = ComputeTagMetrics(activeSize, theme);
 
+    const bool isInteractive = opts.clickable || opts.closable;
+    if (isInteractive) {
+        ctx.RegisterFocusable(id, effectiveDisabled);
+    }
+
     TagResponse res{};
     res.id = id;
     res.ctx = &ctx;
@@ -400,6 +406,7 @@ TagResponse detail::Tag::Run(
                 if (ctx.IsMouseClicked()) {
                     res.clicked = true;
                     res.changed = true;
+                    ctx.RequestFocus(id, FocusReason::Pointer);
                     ctx.ConsumeMouseClick();
                     ctx.InvalidateAll();
                 }
@@ -408,6 +415,25 @@ TagResponse detail::Tag::Run(
             if (!opts.tooltip.empty()) {
                 ctx.SetTooltip(opts.tooltip, prevRect);
             }
+        }
+    }
+
+    if (!effectiveDisabled && isInteractive && ctx.IsFocused(id)) {
+        res.focused = true;
+        if (opts.closable &&
+            (ctx.ConsumeAction(KeyAction::DeletePrevChar) || ctx.ConsumeAction(KeyAction::DeleteNextChar))) {
+            res.closed = true;
+            res.changed = true;
+            ctx.InvalidateAll();
+        } else if (ctx.ConsumeKey(Key::Space) || ctx.ConsumeAction(KeyAction::Confirm)) {
+            if (opts.clickable) {
+                res.clicked = true;
+                res.changed = true;
+            } else if (opts.closable) {
+                res.closed = true;
+                res.changed = true;
+            }
+            ctx.InvalidateAll();
         }
     }
 
@@ -428,6 +454,7 @@ TagResponse detail::Tag::Run(
     node->disabled = effectiveDisabled;
     node->hovered = hovered;
     node->pressed = pressed;
+    node->focused = isInteractive && ctx.IsFocusVisible(id);
 
     auto* data = ctx.AllocPayload<TagData>();
     data->text = ctx.AllocText(text);

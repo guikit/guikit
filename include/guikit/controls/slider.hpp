@@ -25,7 +25,7 @@ struct SliderOptions {
     Orientation orientation{Orientation::Horizontal}; ///< Horizontal (min at left) or Vertical (min at bottom); Both = Horizontal
     UiText textLeft{};                                ///< Optional companion text inside control on the left of the track (below it when Vertical)
     UiText textRight{};                               ///< Optional companion text inside control on the right of the track (above it when Vertical)
-    UiText valueFormat{};                             ///< Format string and style for value (e.g. "%.1f %%", {"%.1f dB", StateColor::Info()}, or static text; empty text = default numeric format)
+    UiText valueFormat{};                             ///< Format string and style for value (e.g. "{:.1f} %", {"{:.1f} dB", StateColor::Info()}, or static text; empty text = default numeric format)
     keel::Optional<keel::f64> step{keel::kNullOpt};      ///< Step quantization (defaults to 1.0 for integers, continuous for float)
     bool showValue{true};                             ///< Whether to display current formatted value text inside control
     Placement valuePlacement{Placement::Trailing};    ///< Value position relative to track: Leading, Trailing, Top, Bottom, Thumb
@@ -38,6 +38,7 @@ struct SliderOptions {
     keel::Optional<keel::f32> maxWidth{keel::kNullOpt};   ///< Optional maximum width in logical dp
     keel::Optional<keel::f32> minHeight{keel::kNullOpt};  ///< Optional minimum height in logical dp
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt};  ///< Optional maximum height in logical dp
+    UiVariant variant{UiVariant::Default};            ///< Semantic accent variant (`Default` = theme accent, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor color{};                               ///< Per-state semantic accent color for active track and thumb
 };
 
@@ -65,6 +66,7 @@ struct StepSliderOptions {
     keel::Optional<keel::f32> maxWidth{keel::kNullOpt};   ///< Optional maximum width in logical dp
     keel::Optional<keel::f32> minHeight{keel::kNullOpt};  ///< Optional minimum height in logical dp
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt};  ///< Optional maximum height in logical dp
+    UiVariant variant{UiVariant::Default};            ///< Semantic accent variant (`Default` = theme accent, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor color{};                               ///< Per-state semantic accent color for active track and thumb
 };
 
@@ -76,7 +78,7 @@ struct RangeSliderOptions {
     Orientation orientation{Orientation::Horizontal}; ///< Horizontal (min at left) or Vertical (min at bottom); Both = Horizontal
     UiText textLeft{};                                ///< Optional companion text inside control on the left of the track (below it when Vertical)
     UiText textRight{};                               ///< Optional companion text inside control on the right of the track (above it when Vertical)
-    UiText valueFormat{};                             ///< Format string for range values (e.g. "%.0f .. %.0f Hz" or "%.1f %%")
+    UiText valueFormat{};                             ///< Format string for range values (e.g. "{:.0f} .. {:.0f} Hz" or "{:.1f} %")
     keel::Optional<keel::f64> step{keel::kNullOpt};      ///< Step quantization (defaults to 1.0 for integers, continuous for float)
     keel::f64 minSpan{0.0};                              ///< Minimum separation between low and high values
     bool showValue{true};                             ///< Whether to display current formatted range text inside control
@@ -90,6 +92,7 @@ struct RangeSliderOptions {
     keel::Optional<keel::f32> maxWidth{keel::kNullOpt};   ///< Optional maximum width in logical dp
     keel::Optional<keel::f32> minHeight{keel::kNullOpt};  ///< Optional minimum height in logical dp
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt};  ///< Optional maximum height in logical dp
+    UiVariant variant{UiVariant::Default};            ///< Semantic accent variant (`Default` = theme accent, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor color{};                               ///< Per-state semantic accent color for active interval and thumbs
 };
 
@@ -109,7 +112,7 @@ struct HybridSliderOptions {
     UiText textLeft{};                                ///< Optional companion text on the start end (below track when Vertical)
     UiText textRight{};                               ///< Optional companion text on the max end (above track when Vertical)
     keel::ArrayRef<keel::StringRef> stops{};          ///< Discrete leading stop labels (empty -> {"Off"})
-    UiText valueFormat{};                             ///< Format string and style for manual value (e.g. "%.0f dp", "%.1f %%")
+    UiText valueFormat{};                             ///< Format string and style for manual value (e.g. "{:.0f} dp", "{:.1f} %")
     keel::Optional<keel::f64> step{keel::kNullOpt};   ///< Continuous range step quantization (defaults to 1.0 for integers, continuous for float)
     bool showTicks{true};                             ///< Whether to render discrete stop tick marks
     bool showStopLabels{true};                        ///< Whether to render stop labels below ticks (right of them when Vertical)
@@ -124,14 +127,8 @@ struct HybridSliderOptions {
     keel::Optional<keel::f32> maxWidth{keel::kNullOpt};   ///< Optional maximum width in logical dp
     keel::Optional<keel::f32> minHeight{keel::kNullOpt};  ///< Optional minimum height in logical dp
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt};  ///< Optional maximum height in logical dp
+    UiVariant variant{UiVariant::Default};            ///< Semantic accent variant (`Default` = theme accent, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor color{};                               ///< Per-state semantic accent color for active track and thumb
-};
-
-/// Internal runtime interaction state stored per-widget ID.
-struct SliderState {
-    bool dragging{false};
-    keel::f64 dragStartVal{0.0};
-    Vec2 dragStartMouse{};
 };
 
 /// Autonomous Slider widget logic.
@@ -369,8 +366,8 @@ template <SliderNumeric T>
 Response Slider(
     Context& ui,
     T& value,
-    T min,
-    T max,
+    TypeIdentity<T> min,
+    TypeIdentity<T> max,
     SliderOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -394,8 +391,8 @@ Response RangeSlider(
     Context& ui,
     T& lowValue,
     T& highValue,
-    T min,
-    T max,
+    TypeIdentity<T> min,
+    TypeIdentity<T> max,
     RangeSliderOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -474,8 +471,8 @@ Response HybridSlider(
     Context& ui,
     bool& enabled,
     T& value,
-    T min,
-    T max,
+    TypeIdentity<T> min,
+    TypeIdentity<T> max,
     HybridSliderOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -505,8 +502,8 @@ template <SliderNumeric T>
 Response HybridSlider(
     Context& ui,
     keel::Optional<T>& value,
-    T min,
-    T max,
+    TypeIdentity<T> min,
+    TypeIdentity<T> max,
     HybridSliderOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -543,8 +540,8 @@ Response HybridSlider(
     Context& ui,
     IndexT& mode,
     T& value,
-    T min,
-    T max,
+    TypeIdentity<T> min,
+    TypeIdentity<T> max,
     keel::ArrayRef<keel::StringRef> stops,
     HybridSliderOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()

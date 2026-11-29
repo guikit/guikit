@@ -1,5 +1,6 @@
 #pragma once
 
+#include "guikit/actions/button.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/container_scope.hpp"
 #include "guikit/core/response.hpp"
@@ -24,7 +25,7 @@ enum class PopoverPlacement : keel::u8 {
 };
 
 /// Configuration options for a non-modal out-of-flow `Popover` portal anchored to `anchorRect`.
-/// Popover does not render a surface card or style children; place a `ui.Card(...)`, `ui.Box(...)`, or widget inside it.
+/// Popover does not render a surface card or style children; place a `guikit::Card(...)`, `guikit::Box(...)`, or widget inside it.
 struct PopoverOptions {
     Rect anchorRect{};                                  ///< Trigger bounds in current coordinates
     PopoverPlacement placement{PopoverPlacement::Auto}; ///< Preferred placement relative to anchorRect
@@ -35,7 +36,7 @@ struct PopoverOptions {
     bool consumeOutsideClick{false};                    ///< If true, consumes the mouse click that closes the popover
 };
 
-/// RAII scope guard returned by `ui.Popover(...)`.
+/// RAII scope guard returned by `guikit::Popover(...)`.
 class [[nodiscard]] PopoverScope : public ContainerScope {
 public:
     Response response{};
@@ -87,6 +88,7 @@ public:
 
     /// Returns the portal interaction response snapshot for this popover frame.
     [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
+    [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
     /// Imperatively closes the popover from inside its scope (e.g. when a confirmation action is clicked).
     void Close() noexcept;
@@ -107,6 +109,14 @@ public:
         Context& ctx,
         bool& open,
         const PopoverOptions& opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Autonomous button trigger that owns its open/anchor state in `StateStore` and opens a `PopoverScope`.
+    [[nodiscard]] static PopoverScope OpenButton(
+        Context& ctx,
+        ButtonOptions triggerOpts,
+        PopoverOptions popoverOpts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
@@ -141,6 +151,30 @@ public:
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     return detail::Popover::Open(ui, open, opts, loc);
+}
+
+/// Renders a trigger button and opens an attached non-modal `PopoverScope` when clicked.
+/// Open state and `anchorRect` are managed autonomously in `StateStore`.
+[[nodiscard]] inline PopoverScope PopoverButton(
+    Context& ui,
+    ButtonOptions triggerOpts,
+    PopoverOptions popoverOpts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    return detail::Popover::OpenButton(ui, keel::move(triggerOpts), keel::move(popoverOpts), loc);
+}
+
+template <typename TextT>
+    requires (keel::IsConstructible<UiText, TextT> && !keel::IsSame<keel::RemoveCvRef<TextT>, ButtonOptions>)
+[[nodiscard]] inline PopoverScope PopoverButton(
+    Context& ui,
+    TextT&& text,
+    ButtonOptions triggerOpts = {},
+    PopoverOptions popoverOpts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    triggerOpts.text = UiText(keel::forward<TextT>(text));
+    return detail::Popover::OpenButton(ui, keel::move(triggerOpts), keel::move(popoverOpts), loc);
 }
 
 } // namespace guikit

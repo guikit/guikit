@@ -27,7 +27,7 @@ enum class SpinBoxStepStyle : keel::u8 {
 struct SpinBoxOptions {
     UiAffix prefix{};                                          ///< Leading icon and/or symbol/text inside field on left (e.g. "$", "X:")
     UiAffix suffix{};                                          ///< Trailing unit/symbol/text and/or icon inside field on right (e.g. "MHz", "mm", "%")
-    UiText valueFormat{"%.2f"};                                ///< Format string for numeric values and/or candidate width variants
+    UiText valueFormat{};                                      ///< Format string for numeric values (e.g. "{:.2f}", "{:04d}"; empty = "{:.2f}" for float, "{}" for int) and/or candidate width variants
     keel::Optional<CursorBlinkMode> cursorMode{keel::kNullOpt}; ///< Cursor blink override when editing text
     keel::Optional<keel::f64> min{keel::kNullOpt};                ///< Optional minimum numeric value constraint
     keel::Optional<keel::f64> max{keel::kNullOpt};                ///< Optional maximum numeric value constraint
@@ -51,26 +51,6 @@ struct SpinBoxOptions {
     UiVariant status{UiVariant::Default};                      ///< Validation / semantic accent status (Default, Success, Warning, Danger, Info)
     StateColor background{};                                   ///< Optional background fill override (`{}` = theme default, `StateColor::None()` = transparent)
     Border border{};                                           ///< Optional border width, color, and radius override
-};
-
-/// Internal runtime state allocated in frame arena for SpinBox nodes.
-struct SpinBoxData {
-    SpinBoxOptions opts{};
-    keel::StringRef displayText{};
-    keel::f32 fillRatio{0.0f};
-    keel::usize cursor{0};
-    keel::usize selStart{0};
-    keel::usize selEnd{0};
-    keel::f32 scrollX{0.0f};
-    keel::f32 cursorWidth{1.5f};
-    bool cursorVisible{true};
-    bool showStepBtns{true};
-    bool stepMinusHovered{false};
-    bool stepPlusHovered{false};
-    bool stepMinusPressed{false};
-    bool stepPlusPressed{false};
-    bool stepMinusDisabled{false};
-    bool stepPlusDisabled{false};
 };
 
 /// Autonomous SpinBox widget logic (execution, measuring, and rendering).
@@ -112,13 +92,13 @@ public:
         keel::StringRef displayText,
         const SpinBoxOptions& opts,
         UiSize size,
-        bool hovered = false,
-        bool focused = false,
-        keel::usize cursor = 0,
-        bool disabled = false,
-        bool cursorVisible = true,
-        keel::f32 cursorWidth = 1.5f,
-        const UiTheme& theme = UiTheme::Dark(),
+        bool hovered,
+        bool focused,
+        keel::usize cursor,
+        bool disabled,
+        bool cursorVisible,
+        keel::f32 cursorWidth,
+        const UiTheme& theme,
         keel::usize selStart = 0,
         keel::usize selEnd = 0,
         keel::f32 scrollX = 0.0f,

@@ -37,29 +37,6 @@ struct ColorPickerOptions {
     Border border{};                                 ///< Optional border width, color, and radius override
 };
 
-/// Internal runtime state stored per-widget ID for ColorPicker HSV continuity and drag tracking.
-struct ColorPickerState {
-    keel::f32 h{210.0f};        ///< Hue in degrees [0..360)
-    keel::f32 s{0.75f};         ///< Saturation [0..1]
-    keel::f32 v{0.90f};         ///< Value / Brightness [0..1]
-    Color lastSyncedColor{0, 0, 0, 0};
-    bool initialized{false};
-    keel::u8 dragTarget{0};  ///< 0 = none, 1 = SV square, 2 = Hue bar, 3 = Alpha bar
-    keel::i32 hoveredSwatch{-1};
-};
-
-/// Internal runtime payload allocated in frame arena for ColorPicker nodes.
-struct ColorPickerData {
-    ColorPickerOptions opts{};
-    Color value{59, 130, 246, 255};
-    keel::f32 h{210.0f};
-    keel::f32 s{0.75f};
-    keel::f32 v{0.90f};
-    keel::StringRef hexText{};
-    keel::i32 hoveredSwatch{-1};
-    bool isOpen{false};
-};
-
 /// Autonomous ColorPicker widget logic (execution, HSV conversion, measuring, and rendering).
 namespace detail {
 
@@ -106,10 +83,10 @@ public:
         keel::i32 hoveredSwatch,
         const ColorPickerOptions& opts,
         UiSize size,
-        bool hovered = false,
-        bool open = false,
-        bool disabled = false,
-        const UiTheme& theme = UiTheme::Dark(),
+        bool hovered,
+        bool open,
+        bool disabled,
+        const UiTheme& theme,
         bool focused = false
     );
 
@@ -126,8 +103,8 @@ public:
         const ColorPickerOptions& opts,
         UiSize size,
         bool isFloatingPopup,
-        bool disabled = false,
-        const UiTheme& theme = UiTheme::Dark()
+        bool disabled,
+        const UiTheme& theme
     );
 };
 

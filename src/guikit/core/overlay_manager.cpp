@@ -56,7 +56,10 @@ void OverlayManager::BeginFrame() noexcept {
     m_openPopupVisualHash = 0;
     m_currFrameModals.clear();
     m_activeModalStack.clear();
+    m_currFramePopovers.clear();
+    m_activePopoverStack.clear();
     m_modalClosedThisFrame = false;
+    m_popoverClosedThisFrame = false;
     m_popupDismissedThisFrame = false;
     m_activeTooltip = {};
     m_activeTooltipAnchor = {};
@@ -306,6 +309,77 @@ Id OverlayManager::FindModalIdInPrevOrCurr(Id id) const noexcept {
     return Id::Null();
 }
 
+void OverlayManager::PushPopover(Id id) noexcept {
+    if (!id.IsValid()) return;
+    m_activePopoverStack.push_back(id);
+    for (const Id existing : m_currFramePopovers) {
+        if (existing == id) {
+            return;
+        }
+    }
+    m_currFramePopovers.push_back(id);
+}
+
+Id OverlayManager::PopPopover(bool stillOpen, Id id) noexcept {
+    Id closedId = id;
+    if (!m_activePopoverStack.empty()) {
+        if (!closedId.IsValid()) {
+            closedId = m_activePopoverStack.back();
+        }
+        m_activePopoverStack.pop_back();
+    }
+    if (!stillOpen) {
+        m_popoverClosedThisFrame = true;
+        ClearPopoverStack(closedId);
+    }
+    return closedId;
+}
+
+void OverlayManager::ClearPopoverStack(Id id) noexcept {
+    if (!id.IsValid()) {
+        m_currFramePopovers.clear();
+        m_prevFramePopovers.clear();
+        return;
+    }
+    for (keel::usize i = 0; i < m_currFramePopovers.size(); ) {
+        if (m_currFramePopovers[i] == id) {
+            m_currFramePopovers.remove_at(i);
+        } else {
+            ++i;
+        }
+    }
+    for (keel::usize i = 0; i < m_prevFramePopovers.size(); ) {
+        if (m_prevFramePopovers[i] == id) {
+            m_prevFramePopovers.remove_at(i);
+        } else {
+            ++i;
+        }
+    }
+}
+
+bool OverlayManager::HasPrevFramePopover(Id id) const noexcept {
+    if (!id.IsValid()) return false;
+    for (const Id p : m_prevFramePopovers) {
+        if (p == id) return true;
+    }
+    return false;
+}
+
+bool OverlayManager::IsTopPopover(Id id) const noexcept {
+    if (!id.IsValid()) return false;
+    for (keel::usize i = 0; i < m_prevFramePopovers.size(); ++i) {
+        if (m_prevFramePopovers[i] == id) {
+            return (i + 1 == m_prevFramePopovers.size());
+        }
+    }
+    for (keel::usize i = 0; i < m_currFramePopovers.size(); ++i) {
+        if (m_currFramePopovers[i] == id) {
+            return (i + 1 == m_currFramePopovers.size());
+        }
+    }
+    return true;
+}
+
 void OverlayManager::SetTooltip(UiText tooltip, Rect frameAnchor, Rect frameViewport) noexcept {
     if (!tooltip.empty()) {
         m_activeTooltip = tooltip;
@@ -439,9 +513,9 @@ OverlayDamageSummary OverlayManager::FinalizeFrameState(const Context& ctx, Vec2
 
     summary.hasTooltip = hasTooltip;
     summary.anyOverlayStateChanged =
-        modalChanged || hookContentChanged || modalOverlayChanged || tooltipChanged;
+        modalChanged || m_popoverClosedThisFrame || hookContentChanged || modalOverlayChanged || tooltipChanged;
     summary.hasActiveFullRepaintOverlay =
-        hasModal || hasHookContent || m_currFrameModalOverlay || hasTooltip;
+        hasModal || hookContentChanged || hasHookContent || m_currFrameModalOverlay || hasTooltip;
 
     m_hadTooltipLastFrame = hasTooltip;
     m_prevTooltipHash = tooltipHash;
@@ -450,6 +524,8 @@ OverlayDamageSummary OverlayManager::FinalizeFrameState(const Context& ctx, Vec2
     m_hadModalOverlayLastFrame = m_currFrameModalOverlay;
     m_prevFrameModals = keel::move(m_currFrameModals);
     m_currFrameModals.clear();
+    m_prevFramePopovers = keel::move(m_currFramePopovers);
+    m_currFramePopovers.clear();
 
     return summary;
 }

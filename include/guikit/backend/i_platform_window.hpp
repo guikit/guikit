@@ -45,8 +45,8 @@ struct PlatformWindowDesc {
     bool highDpi{true};
     bool vsync{true};
     bool gpuShaders{true};
-    bool debugShortcuts{true};
     GraphicsApi graphicsApi{GraphicsApi::OpenGLES3};
+    PixelRef iconPixels{}; ///< Optional initial RGBA8888 window icon (`0xAABBGGRR` / `[R,G,B,A]` bytes)
 };
 
 /// Function pointer signature for resolving OpenGL / OpenGL ES entry points from a live context.
@@ -148,6 +148,7 @@ public:
 
     // --- Window Management & Client-Side Decorations (CSD) ---
     virtual void SetTitle(keel::StringRef /*title*/) noexcept {}
+    virtual void SetWindowIcon(PixelRef /*pixels*/) noexcept {}
     virtual void Minimize() noexcept {}
     virtual void Maximize() noexcept {}
     virtual void Restore() noexcept {}

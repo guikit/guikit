@@ -53,24 +53,6 @@ struct InputFieldOptions {
     Border border{};                                           ///< Optional border width, color, and radius override
 };
 
-/// Internal runtime state allocated in frame arena for InputField nodes.
-struct InputFieldData {
-    InputFieldOptions opts{};
-    keel::StringRef displayText{};
-    keel::StringRef imePreedit{};
-    keel::usize cursor{0};
-    keel::usize selStart{0};
-    keel::usize selEnd{0};
-    keel::f32 scrollX{0.0f};
-    keel::f32 cursorWidth{1.5f};
-    bool cursorVisible{true};
-    bool showClearBtn{false};
-    bool clearHovered{false};
-    bool showRevealBtn{false};
-    bool revealHovered{false};
-    bool passwordRevealed{false};
-};
-
 /// Autonomous text InputField widget logic (execution, measuring, and rendering).
 namespace detail {
 
@@ -109,13 +91,13 @@ public:
         keel::StringRef displayText,
         const InputFieldOptions& opts,
         UiSize size,
-        bool hovered = false,
-        bool focused = false,
-        keel::usize cursor = 0,
-        bool disabled = false,
-        bool cursorVisible = true,
-        keel::f32 cursorWidth = 1.5f,
-        const UiTheme& theme = UiTheme::Dark(),
+        bool hovered,
+        bool focused,
+        keel::usize cursor,
+        bool disabled,
+        bool cursorVisible,
+        keel::f32 cursorWidth,
+        const UiTheme& theme,
         keel::usize selStart = 0,
         keel::usize selEnd = 0,
         keel::f32 scrollX = 0.0f,

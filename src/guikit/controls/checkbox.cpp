@@ -1,6 +1,7 @@
 #include "guikit/controls/checkbox.hpp"
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
+#include "guikit/core/element.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/core/node.hpp"
 
@@ -23,6 +24,36 @@ ControlSpec EffectiveCheckboxControl(UiSize size, const UiTheme& theme) noexcept
 }
 
 } // namespace
+
+Response detail::Checkbox::RunLabeled(
+    Context& ctx,
+    UiText label,
+    bool* value,
+    bool checkedState,
+    const CheckboxOptions& opts,
+    keel::SourceLocation loc
+) {
+    ElementOptions elOpts{};
+    elOpts.label = keel::move(label);
+    elOpts.layout = ElementLayout::Trailing;
+    elOpts.width = SizeMode::Fit;
+    elOpts.size = opts.size;
+    elOpts.tooltip = opts.tooltip;
+    elOpts.disabled = opts.disabled;
+
+    CheckboxOptions innerOpts = opts;
+    innerOpts.tooltip = {};
+
+    Response res{};
+    if (auto el = detail::Element::Open(ctx, elOpts, loc)) {
+        WidgetExecGuard guard(ctx);
+        res = detail::Checkbox::Run(ctx, value, checkedState, innerOpts, loc);
+        if (el.response.rect.w > 0.0f && el.response.rect.h > 0.0f) {
+            res.rect = el.response.rect;
+        }
+    }
+    return res;
+}
 
 Response detail::Checkbox::Run(
     Context& ctx,
@@ -76,6 +107,7 @@ Response detail::Checkbox::Run(
     Node* node = ctx.CreateNode(NodeType::Checkbox, id);
     node->SetPayload(ctx.AllocPayload<CheckboxOptions>(optsCopy));
     node->visualHash = detail::HashArgs(
+        keel::as<keel::u8>(optsCopy.variant),
         optsCopy.color,
         optsCopy.indeterminate,
         currentChecked
@@ -170,7 +202,8 @@ void detail::Checkbox::Render(
     const bool isActive = checked || opts.indeterminate;
 
     if (isActive) {
-        const VariantColors& v = theme.GetVariant(UiVariant::Primary);
+        const UiVariant activeVar = (opts.variant == UiVariant::Default) ? UiVariant::Primary : opts.variant;
+        const VariantColors& v = theme.GetVariant(activeVar);
         if (!opts.color.HasAny()) {
             boxFill = (hovered && !disabled) ? v.bgHover : v.bg;
             boxStroke = (v.borderWidth > 0.0f) ? v.border : boxFill;

@@ -15,7 +15,7 @@ struct Node;
 struct UiTheme;
 
 /// Configuration options for the out-of-flow `Modal` overlay portal (backdrop, input/focus isolation, placement).
-/// Modal does not render a surface card or style children; place a `ui.Card(...)`, `ui.Box(...)`, or widget inside it.
+/// Modal does not render a surface card or style children; place a `guikit::Card(...)`, `guikit::Box(...)`, or widget inside it.
 struct ModalOptions {
     keel::f32 backdropOpacity{0.55f};                        ///< Dimmed backdrop alpha (0.0..1.0) when `backdropColor` is unset
     keel::Optional<Color> backdropColor{keel::kNullOpt}; ///< Explicit backdrop fill override
@@ -27,7 +27,7 @@ struct ModalOptions {
     Alignment verticalAlign{Alignment::Center};          ///< Vertical placement of child content within padded backdrop bounds
 };
 
-/// RAII scope guard returned by `ui.Modal(...)`.
+/// RAII scope guard returned by `guikit::Modal(...)`.
 class [[nodiscard]] ModalScope : public ContainerScope {
 public:
     Response response{};
@@ -79,6 +79,7 @@ public:
 
     /// Returns the portal interaction response snapshot for this modal frame.
     [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
+    [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
     /// Imperatively closes the modal from inside its scope (e.g. when a Confirm/Cancel button is clicked).
     void Close() noexcept;

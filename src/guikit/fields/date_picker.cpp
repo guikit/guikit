@@ -20,6 +20,17 @@
 
 namespace guikit {
 
+namespace detail {
+struct DatePickerData {
+    DateTime value{};
+    DatePickerOptions opts{};
+    UiText formattedText{};
+    bool isOpen{false};
+    bool chevronHovered{false};
+};
+} // namespace detail
+using detail::DatePickerData;
+
 DateTime DateTime::Today() noexcept {
     const keel::CalendarTime now = keel::local_time();
     return DateTime{
@@ -495,12 +506,17 @@ Response detail::DatePicker::Run(
         }
         return keel::ArrayRef<keel::StringRef>(arr, src.size());
     };
-    optsCopy.labels.monthNames = copyLabelList(opts.labels.monthNames);
-    optsCopy.labels.weekdayNames = copyLabelList(opts.labels.weekdayNames);
+    const UiStrings& uiStrs = ctx.GetStrings();
+    optsCopy.labels.monthNames = opts.labels.monthNames.empty()
+        ? copyLabelList(uiStrs.months.as_ref())
+        : copyLabelList(opts.labels.monthNames);
+    optsCopy.labels.weekdayNames = opts.labels.weekdayNames.empty()
+        ? copyLabelList(uiStrs.weekdaysShort.as_ref())
+        : copyLabelList(opts.labels.weekdayNames);
     optsCopy.labels.timeSuffixes = copyLabelList(opts.labels.timeSuffixes);
-    optsCopy.labels.today = ctx.AllocString(opts.labels.today);
-    optsCopy.labels.now = ctx.AllocString(opts.labels.now);
-    optsCopy.labels.done = ctx.AllocString(opts.labels.done);
+    optsCopy.labels.today = ctx.AllocString(opts.labels.today.empty() ? uiStrs.today : opts.labels.today);
+    optsCopy.labels.now = ctx.AllocString(opts.labels.now.empty() ? uiStrs.now : opts.labels.now);
+    optsCopy.labels.done = ctx.AllocString(opts.labels.done.empty() ? uiStrs.done : opts.labels.done);
 
     const Vec2 intrinsicDims = detail::DatePicker::Measure(value, optsCopy, activeSize, canvas, theme);
 

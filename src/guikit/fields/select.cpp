@@ -2,6 +2,9 @@
 
 namespace guikit {
 
+using detail::select_impl::SelectChipVisual;
+using detail::select_impl::SelectData;
+
 namespace detail::select_impl {
 
 ControlSpec EffectiveSelectControl(const SelectOptions& opts, UiSize size, const UiTheme& theme) noexcept {
@@ -247,6 +250,12 @@ Response detail::Select::Run(
     ICanvas* canvas = ctx.GetCanvas();
 
     SelectOptions optsCopy = opts;
+    if (optsCopy.placeholder.empty() && optsCopy.placeholder.variants.empty()) {
+        optsCopy.placeholder.text = ctx.GetStrings().selectPlaceholder;
+    }
+    if (optsCopy.emptyText.empty() && optsCopy.emptyText.variants.empty()) {
+        optsCopy.emptyText.text = ctx.GetStrings().noMatchingItems;
+    }
     const SizeMode effWidthMode = Control::ResolveWidthMode(ctx, opts.width, SizeMode::Stretch);
     if (optsCopy.width.IsAuto()) {
         optsCopy.width = effWidthMode;
@@ -1053,7 +1062,7 @@ Response detail::Select::Run(
         } else if (selectedStringView != nullptr && !selectedStringView->empty()) {
             currentDisplayText = *selectedStringView;
         } else {
-            currentDisplayText = opts.placeholder;
+            currentDisplayText = optsCopy.placeholder;
         }
     }
 
@@ -1121,8 +1130,8 @@ Response detail::Select::Run(
             detail::HashStringView(highlightQueryStr)
         ));
 
-        SelectOptions popupOpts = opts;
-        popupOpts.emptyText = ctx.AllocText(opts.emptyText);
+        SelectOptions popupOpts = optsCopy;
+        popupOpts.emptyText = ctx.AllocText(optsCopy.emptyText);
 
         ctx.RegisterOverlay([currentPopupRect, popupItemsSpan, filteredSelectedIndex, effectiveHoveredIdx, popupOpts, activeSize, theme, popupScrollY, sbHovered, sbActive, highlightQueryStr](ICanvas& canvas) {
             detail::Select::RenderPopup(

@@ -87,7 +87,7 @@ void TestImmediateApiWorkflow() {
     ui.EndFrame(canvas);
 
     // Frame 3: Mouse down on Button A
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     CHECK(b1.pressed);
@@ -95,7 +95,7 @@ void TestImmediateApiWorkflow() {
     ui.EndFrame(canvas);
 
     // Frame 4: Mouse up on Button A -> Triggers .clicked == true!
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     CHECK(b1.clicked);
@@ -426,8 +426,8 @@ void TestTwoLevelDisabledWorkflow() {
     // Frame 2: Mouse click over the disabled button
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     ui.OnMouseMove(btnDirectDisabled.rect.Center());
-    ui.OnMouseDown(1);
-    ui.OnMouseUp(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderUI();
     ui.EndFrame(canvas);
 
@@ -437,8 +437,8 @@ void TestTwoLevelDisabledWorkflow() {
     // Click over scoped disabled button
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     ui.OnMouseMove(btnScopedDisabled.rect.Center());
-    ui.OnMouseDown(1);
-    ui.OnMouseUp(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderUI();
     ui.EndFrame(canvas);
 
@@ -448,12 +448,12 @@ void TestTwoLevelDisabledWorkflow() {
     // Click over active button
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     ui.OnMouseMove(btnEnabled.rect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderUI();
     ui.EndFrame(canvas);
 
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderUI();
     ui.EndFrame(canvas);
 
@@ -607,7 +607,7 @@ void TestUiStringAndContextFormatting() {
             guikit::ToolButton(ui, {.text = "Tool", .icon = Icon::File(tempIconPath)});
         }
         if (auto sb = guikit::StatusBar(ui)) {
-            sb.Item({.text = "Status", .icon = Icon::File(tempIconPath)});
+            sb.Segment({.text = "Status", .icon = Icon::File(tempIconPath)});
         }
         bool paletteOpen = true;
         const CommandPaletteItem cmdItems[] = {
@@ -738,14 +738,14 @@ void TestAutonomousTextWidgetAndTypographyRoles() {
     CHECK(rDisp.hovered);
 
     // Mouse press
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(rDisp.pressed);
 
     // Mouse release completes click
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -896,13 +896,13 @@ void TestSwitchAndCheckboxWidgets() {
 
     // 3. Click Switch to toggle value
     ui.OnMouseMove({rSwitch.rect.x + 5.0f, rSwitch.rect.y + 5.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(rSwitch.pressed);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -914,13 +914,13 @@ void TestSwitchAndCheckboxWidgets() {
 
     // 4. Click Checkbox to toggle value
     ui.OnMouseMove({rCheck.rect.x + 5.0f, rCheck.rect.y + 5.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(rCheck.pressed);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -932,13 +932,13 @@ void TestSwitchAndCheckboxWidgets() {
 
     // 5. Click Switch with description to toggle value
     ui.OnMouseMove({rDesc.rect.x + 10.0f, rDesc.rect.y + 10.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(rDesc.pressed);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -950,13 +950,13 @@ void TestSwitchAndCheckboxWidgets() {
 
     // 6. Click Stacked Switch to toggle value
     ui.OnMouseMove({rStacked.rect.x + 10.0f, rStacked.rect.y + 10.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(rStacked.pressed);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -970,12 +970,12 @@ void TestSwitchAndCheckboxWidgets() {
     CHECK(rOptSwitch.rect.w > 0.0f);
     CHECK(!optSwitchState);
     ui.OnMouseMove({rOptSwitch.rect.x + 5.0f, rOptSwitch.rect.y + 5.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -986,12 +986,12 @@ void TestSwitchAndCheckboxWidgets() {
     CHECK(rOptCheck.rect.w > 0.0f);
     CHECK(!optCheckState);
     ui.OnMouseMove({rOptCheck.rect.x + 5.0f, rOptCheck.rect.y + 5.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1033,7 +1033,7 @@ void TestInputFieldWidget() {
                 elSpeed = el.response;
                 rSpeed = guikit::SpinBox(ui, speedDrop, {
                     .suffix = "%",
-                    .valueFormat = "%.0f",
+                    .valueFormat = "{:.0f}",
                     .stepButtons = false
                 });
             }
@@ -1093,12 +1093,12 @@ void TestInputFieldWidget() {
 
     // 1. Click speed field to focus (click past end of "50" so cursor is placed at end)
     ui.OnMouseMove({rSpeed.rect.x + 100.0f, rSpeed.rect.y + 18.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1128,12 +1128,12 @@ void TestInputFieldWidget() {
 
     // 4. Click name field (past end of "Specimen-A") and edit string
     ui.OnMouseMove({rName.rect.x + 150.0f, rName.rect.y + 18.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1150,11 +1150,11 @@ void TestInputFieldWidget() {
 
     // 4a. LMB click at the very start of the text (x + 12.0f -> index 0) and insert prefix
     ui.OnMouseMove({rName.rect.x + 12.0f, rName.rect.y + 18.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.OnTextInput("ID:");
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
@@ -1213,7 +1213,7 @@ void TestInputFieldWidget() {
     // 4c. LMB drag selection: press inside the left padding (before the first glyph) and drag to the right
     // (x + 200) to select all, then replace
     ui.OnMouseMove({rName.rect.x + 2.0f, rName.rect.y + rName.rect.h * 0.5f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1228,7 +1228,7 @@ void TestInputFieldWidget() {
     CHECK(selS == 0);
     CHECK(selE == sampleName.size());
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.OnTextInput("Specimen-A-X");
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
@@ -1238,21 +1238,21 @@ void TestInputFieldWidget() {
     // 4d. Double-click word selection on "Specimen" (near start at x + 20.0f)
     ui.SetCurrentTime(10.0);
     ui.OnMouseMove({rName.rect.x + 20.0f, rName.rect.y + 18.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
     ui.AdvanceTime(0.10); // within 0.35s double-click threshold
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1271,11 +1271,11 @@ void TestInputFieldWidget() {
     // Focus and place cursor at end of "Привет мир"
     ui.AdvanceTime(1.0);
     ui.OnMouseMove({rName.rect.x + 200.0f, rName.rect.y + 18.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
 
     // Backspace deletes single 2-byte UTF-8 character 'р' -> "Привет ми"
     ui.OnKeyDown(Key::Backspace);
@@ -1296,12 +1296,12 @@ void TestInputFieldWidget() {
 
     // 5. Click outside (e.g. at 5, 5 in padding) to blur focus
     ui.OnMouseMove({5.0f, 5.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1377,12 +1377,12 @@ void TestSelectWidget() {
 
     // 1. Click Baud Rate select box to open dropdown popup
     ui.OnMouseMove({rBaud.rect.x + 20.0f, rBaud.rect.y + 18.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1397,12 +1397,12 @@ void TestSelectWidget() {
     const keel::f32 selectItemH = ui.GetTheme().selects[UiSize::Md.TableIndex()].itemHeight;
     const keel::f32 item3Y = popupRect.y + 4.0f + 3.0f * selectItemH + selectItemH * 0.5f;
     ui.OnMouseMove({popupRect.x + 30.0f, item3Y});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1413,36 +1413,36 @@ void TestSelectWidget() {
 
     // 3. Toggle open and close on clicking the select box again
     ui.OnMouseMove({rBaud.rect.x + 20.0f, rBaud.rect.y + 18.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(ui.IsPopupOpen(rBaud.id));
 
     // Click select box again
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(!ui.IsPopupOpen(rBaud.id)); // Closed on toggle
 
     // 4. Open popup and close via Escape key
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1455,12 +1455,12 @@ void TestSelectWidget() {
     CHECK(!ui.IsPopupOpen(rBaud.id)); // Closed on Escape
 
     // 5. Open popup and close via outside click
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1468,12 +1468,12 @@ void TestSelectWidget() {
 
     // Click at outside position (5, 5)
     ui.OnMouseMove({5.0f, 5.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1481,12 +1481,12 @@ void TestSelectWidget() {
 
     // 6. Keyboard navigation with Down / Up / Enter
     ui.OnMouseMove({rBaud.rect.x + 20.0f, rBaud.rect.y + 18.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1510,12 +1510,12 @@ void TestSelectWidget() {
 
     // 7. String-based selection with Profile
     ui.OnMouseMove({rProfile.rect.x + 20.0f, rProfile.rect.y + 15.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1525,12 +1525,12 @@ void TestSelectWidget() {
     // Item 3 in Profile is "Extreme" (index 3)
     const keel::f32 extremeY = popupRect.y + 4.0f + 3.0f * selectItemH + selectItemH * 0.5f;
     ui.OnMouseMove({popupRect.x + 30.0f, extremeY});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1542,12 +1542,12 @@ void TestSelectWidget() {
     // 8. Disabled mode suppresses interaction
     disabledMode = true;
     ui.OnMouseMove({rMode.rect.x + 20.0f, rMode.rect.y + 15.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1576,12 +1576,12 @@ void TestSelectWidget() {
     ui.EndFrame(canvas);
 
     ui.OnMouseMove({rLim.rect.x + 10.0f, rLim.rect.y + 10.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderLimited();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderLimited();
     ui.EndFrame(canvas);
@@ -1736,14 +1736,14 @@ void TestGridAndCardLayout() {
 
     // Frame 3: Mouse down on Switch inside Cell6
     ui.OnMouseMove({bSw1.x + 10.0f, bSw1.y + 10.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(sw1Res.pressed);
 
     // Frame 4: Mouse up on Switch -> click fired and boolean toggled
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1813,14 +1813,14 @@ void TestScrollAreaImmediateMode() {
 
     // Frame 3: Click on Button 3
     ui.OnMouseMove({bBtn3.Center().x, bBtn3.Center().y});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(btn3Res.pressed);
 
     // Frame 4: Release mouse -> clicked event
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -1899,7 +1899,7 @@ void TestScrollAreaImmediateMode() {
         const keel::f32 thumbY = sm.margin + (wheelScrollY / maxScroll) * travel + thumbLen * 0.5f;
 
         ui.OnMouseMove({sbX, thumbY});
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({600.0f, 220.0f});
         renderMdScroll();
         ui.EndFrame(canvas);
@@ -1917,7 +1917,7 @@ void TestScrollAreaImmediateMode() {
             CHECK_NEAR(scrollNode->firstChild->computedRect.y, 8.0f - scrollNode->GetScrollOffset().y, 0.5f);
         }
 
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({600.0f, 220.0f});
         renderMdScroll();
         ui.EndFrame(canvas);
@@ -2077,7 +2077,7 @@ void TestReactiveEventLoop() {
     CHECK(!ui.NeedsRepaint());
 
     // Holding mouse button down prevents sleeping
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     CHECK(ui.IsMouseDown());
     CHECK(ui.NeedsRepaint());
 
@@ -2089,7 +2089,7 @@ void TestReactiveEventLoop() {
     CHECK(ui.NeedsRepaint());
 
     // Releasing mouse button queues 3 settle frames
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     CHECK(!ui.IsMouseDown());
     CHECK(ui.GetRepaintFramesLeft() == 3);
 
@@ -2285,7 +2285,7 @@ void TestDirtyRectDamageTracking() {
     // Mouse down on slider produces dirty damage
     const keel::f32 sliderMidY = sliderRes.rect.Center().y;
     ui.OnMouseMove({sliderRes.rect.x + sliderRes.rect.w * 0.5f, sliderMidY});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderSlider();
     ui.EndFrame(canvas);
@@ -2300,7 +2300,7 @@ void TestDirtyRectDamageTracking() {
     CHECK(ui.HasDirtyDamage());
     CHECK(!ui.IsFullRepaint());
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderSlider();
     ui.EndFrame(canvas);
@@ -2346,12 +2346,12 @@ void TestTabBarWidgetWorkflow() {
     // Tab 0 is approx x=20..130, Tab 1 is approx x=136..260.
     // Move mouse over Tab 1 ("Telemetry") and click
     ui.OnMouseMove({180.0f, 36.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -2368,8 +2368,8 @@ void TestTabBarWidgetWorkflow() {
 
     // Frame: Clicking on Tab 2 (disabled, approx x=270..350) should NOT change active index
     ui.OnMouseMove({300.0f, 36.0f});
-    ui.OnMouseDown(1);
-    ui.OnMouseUp(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -2422,12 +2422,12 @@ void TestTabBarWidgetWorkflow() {
 
     // Click on "Third" tab (index 2, right third of 800px fullWidth bar -> x ~ 650, y ~ 28)
     ui.OnMouseMove({650.0f, 28.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderStyledTabBar();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderStyledTabBar();
     ui.EndFrame(canvas);
@@ -2521,9 +2521,9 @@ void TestTabBarWidgetWorkflow() {
 
         // Clicking trailing Action fires clicked without altering active tab
         scopeUi.OnMouseMove(closeRect.Center());
-        scopeUi.OnMouseDown(1);
+        scopeUi.OnMouseDown(guikit::MouseButton::Left);
         renderScopeBar();
-        scopeUi.OnMouseUp(1);
+        scopeUi.OnMouseUp(guikit::MouseButton::Left);
         renderScopeBar();
         CHECK(closeClicked == true);
         CHECK(tabIdx == 0u);
@@ -2546,12 +2546,12 @@ void TestToolbarWidgetWorkflow() {
 
     auto renderToolbar = [&]() {
         if (auto tb = guikit::Toolbar(ui, {.padding = UiSize::Sm, .size = UiSize::Md})) {
-            btnNew = tb.ToolButton({.text = "New", .icon = Icon::Plus()});
-            btnSave = tb.ToolButton({.text = "Save", .icon = Icon::Check(), .disabled = true});
+            btnNew = tb.Action({.text = "New", .icon = Icon::Plus()});
+            btnSave = tb.Action({.text = "Save", .icon = Icon::Check(), .disabled = true});
             tb.Separator();
-            btnSettings = tb.ToolButton({.icon = Icon::Settings(), .active = toolSettingsActive});
+            btnSettings = tb.Action({.icon = Icon::Settings(), .active = toolSettingsActive});
             tb.Spacer();
-            tb.ToolButton({.text = "Status", .icon = Icon::Eye()});
+            tb.Action({.text = "Status", .icon = Icon::Eye()});
         }
     };
 
@@ -2573,13 +2573,13 @@ void TestToolbarWidgetWorkflow() {
     ui.EndFrame(canvas);
 
     // Frame 3: Mouse down & up to click "New" button
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderToolbar();
     CHECK(btnNew.pressed);
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderToolbar();
     CHECK(btnNew.clicked);
@@ -2588,8 +2588,8 @@ void TestToolbarWidgetWorkflow() {
     // Frame 4: Disabled button cannot be clicked
     // btnSave is at x ~ 90..130
     ui.OnMouseMove({90.0f, 20.0f});
-    ui.OnMouseDown(1);
-    ui.OnMouseUp(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderToolbar();
     CHECK(!btnSave.clicked);
@@ -2607,13 +2607,13 @@ void TestToolbarWidgetWorkflow() {
         ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
         if (auto tb = guikit::Toolbar(ui, {.style = ToolbarStyle::Floating})) {
             floatingTbId = tb.response.id;
-            tb.Item(activeTool, 0, {.text = "Select"});
-            item1Rect = tb.Item(activeTool, 1, {.text = "Pan", .badge = "2"}).rect;
+            tb.Option(activeTool, 0, {.text = "Select"});
+            item1Rect = tb.Option(activeTool, 1, {.text = "Pan", .badge = "2"}).rect;
             tb.Separator();
             toggleRect = tb.Toggle(snapActive, {.text = "Snap"}).rect;
         }
         if (auto vtb = guikit::Toolbar(ui, {.style = ToolbarStyle::Surface, .orientation = Orientation::Vertical})) {
-            vtb.Item(activeTool, 0, {.text = "V0", .square = true});
+            vtb.Option(activeTool, 0, {.text = "V0", .square = true});
             vtb.Separator();
             vtb.Spacer();
             vtb.Action({.text = "V1", .square = true});
@@ -2631,17 +2631,17 @@ void TestToolbarWidgetWorkflow() {
 
     // Click item1 ("Pan") -> activeTool changes to 1
     ui.OnMouseMove(item1Rect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderAdvancedToolbar();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderAdvancedToolbar();
     CHECK(activeTool == 1);
 
     // Click toggle ("Snap") -> snapActive flips to true
     ui.OnMouseMove(toggleRect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderAdvancedToolbar();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderAdvancedToolbar();
     CHECK(snapActive == true);
 
@@ -2669,11 +2669,11 @@ void TestToolbarWidgetWorkflow() {
     // 6a. Clicking the left main zone toggles trigActive without opening the dropdown
     const Vec2 mainClickPos{splitRes.rect.x + 12.0f, splitRes.rect.Center().y};
     ui.OnMouseMove(mainClickPos);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderSplitToolbar();
     CHECK(splitRes.pressed);
     CHECK(!splitRes.isOpen);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderSplitToolbar();
     CHECK(splitRes.clicked);
     CHECK(splitRes.toggled);
@@ -2683,13 +2683,13 @@ void TestToolbarWidgetWorkflow() {
     // 6b. Pressing on the main zone, dragging into the chevron zone, and releasing cancels the click cleanly
     const Vec2 chevClickPos{splitRes.rect.Right() - 8.0f, splitRes.rect.Center().y};
     ui.OnMouseMove(mainClickPos);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderSplitToolbar();
     CHECK(ui.GetActiveId() == splitRes.id);
     ui.OnMouseMove(chevClickPos);
     renderSplitToolbar();
     CHECK(!splitRes.hovered);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderSplitToolbar();
     CHECK(!splitRes.clicked);
     CHECK(trigActive == true);
@@ -2697,9 +2697,9 @@ void TestToolbarWidgetWorkflow() {
 
     // 6c. Clicking the right chevron opens the dropdown menu and selecting item 2 updates trigMode
     ui.OnMouseMove(chevClickPos);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderSplitToolbar();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderSplitToolbar();
     CHECK(splitRes.isOpen);
     CHECK(!splitRes.clicked);
@@ -2752,10 +2752,10 @@ void TestToolbarWidgetWorkflow() {
                 .style = ToolbarStyle::Surface,
                 .buttonStyle = ButtonStyle::Default
             })) {
-                rSel = tb.Item(sel, 0, {.text = "Select", .variant = UiVariant::Primary});
-                rPan = tb.Item(sel, 1, {.text = "Pan", .variant = UiVariant::Primary});
-                rAct = tb.ToolButton({.text = "Act"});
-                rGhost = tb.ToolButton({.text = "Flat", .style = ButtonStyle::Ghost});
+                rSel = tb.Option(sel, 0, {.text = "Select", .variant = UiVariant::Primary});
+                rPan = tb.Option(sel, 1, {.text = "Pan", .variant = UiVariant::Primary});
+                rAct = tb.Action({.text = "Act"});
+                rGhost = tb.Action({.text = "Flat", .style = ButtonStyle::Ghost});
             }
             btnUi.EndFrame(spy);
         };
@@ -2821,9 +2821,9 @@ void TestToolbarWidgetWorkflow() {
             .orientation = Orientation::Horizontal,
             .overflow = ToolbarOverflow::Wrap
         })) {
-            tb.ToolButton({.text = "A"});
+            tb.Action({.text = "A"});
             tb.Separator();
-            tb.ToolButton({.text = "B"});
+            tb.Action({.text = "B"});
         }
         wrapUi.EndFrame(sepSpy);
 
@@ -2865,7 +2865,7 @@ void TestToolbarWidgetWorkflow() {
                     })) {
                         tbId = tb.response.id;
                         tbNode = tb.GetNode();
-                        tb.ToolButton({.text = "A", .square = true});
+                        tb.Action({.text = "A", .square = true});
                     }
                     if (auto card = guikit::Card(shellUi, {
                         .width = SizeMode::Stretch,
@@ -2884,7 +2884,7 @@ void TestToolbarWidgetWorkflow() {
                     if (auto tb = guikit::Toolbar(shellUi, {.style = ToolbarStyle::Surface})) {
                         tbId = tb.response.id;
                         tbNode = tb.GetNode();
-                        tb.ToolButton({.text = "A"});
+                        tb.Action({.text = "A"});
                     }
                     if (auto card = guikit::Card(shellUi, {
                         .width = SizeMode::Stretch,
@@ -2900,11 +2900,11 @@ void TestToolbarWidgetWorkflow() {
                             if (auto etb = guikit::Toolbar(shellUi, {.style = ToolbarStyle::Surface})) {
                                 embeddedTbId = etb.response.id;
                                 embNode = etb.GetNode();
-                                etb.ToolButton({.text = "Inner"});
+                                etb.Action({.text = "Inner"});
                             }
                             if (auto htb = guikit::Toolbar(shellUi, {.style = ToolbarStyle::Header})) {
                                 hdrNode = htb.GetNode();
-                                htb.ToolButton({.text = "Header"});
+                                htb.Action({.text = "Header"});
                             }
                         }
                     }
@@ -3010,7 +3010,7 @@ void TestLabelVariantsStableSizing() {
         static constexpr keel::StaticArray<keel::StringRef, 2> autoPxVars = {"Auto", "%.0f px"};
         SliderOptions slOpts{.valueFormat = {"Auto", autoPxVars}, .showValue = true, .width = SizeMode::Fit};
         const Vec2 szAuto = detail::Slider::Measure(slOpts, 0.0, 0.0, 400.0, UiSize::Md, &canvas, ui.GetTheme());
-        slOpts.valueFormat = {"%.0f px", autoPxVars};
+        slOpts.valueFormat = {"{:.0f} px", autoPxVars};
         const Vec2 szPx = detail::Slider::Measure(slOpts, 400.0, 0.0, 400.0, UiSize::Md, &canvas, ui.GetTheme());
         CHECK_NEAR(szAuto.x, szPx.x, 0.001f);
 
@@ -3033,7 +3033,7 @@ void TestLabelVariantsStableSizing() {
         InputFieldOptions inShortOpts{
             .placeholder = "Very long placeholder hint that must not inflate compact box width...",
             .suffix = "%",
-            .valueFormat = {"%.0f", shortNumVars},
+            .valueFormat = {"{:.0f}", shortNumVars},
             .width = SizeMode::Fit
         };
         InputFieldOptions inLongOpts{
@@ -3313,9 +3313,9 @@ void TestLeafWidgetSizeOverrides() {
 
             // Toolbar ToolButtons: Inherited (Md), Local override Xl, Local override Xs
             if (auto tb = guikit::Toolbar(ui)) {
-                toolInherit = tb.ToolButton({.text = "Inherit", .icon = Icon::Play()});
-                toolXl = tb.ToolButton({.text = "Large", .icon = Icon::Play(), .size = UiSize::Xl});
-                toolXs = tb.ToolButton({.text = "Small", .icon = Icon::Play(), .size = UiSize::Xs});
+                toolInherit = tb.Action({.text = "Inherit", .icon = Icon::Play()});
+                toolXl = tb.Action({.text = "Large", .icon = Icon::Play(), .size = UiSize::Xl});
+                toolXs = tb.Action({.text = "Small", .icon = Icon::Play(), .size = UiSize::Xs});
             }
         }
     };
@@ -3376,12 +3376,13 @@ void TestHeadingWidgetWorkflow() {
 
     // 1. Standalone Heading::Measure tests (default level = H3, independent of UiSize)
     HeadingOptions optsTitleOnly{.label = "System Configuration"};
-    Vec2 sizeTitleOnly = detail::Heading::Measure(optsTitleOnly);
+    const UiTheme headingTheme = UiTheme::Dark();
+    Vec2 sizeTitleOnly = detail::Heading::Measure(optsTitleOnly, nullptr, headingTheme);
     CHECK(sizeTitleOnly.x > 0.0f);
     CHECK(sizeTitleOnly.y > 0.0f);
 
     HeadingOptions optsWithSub{.label = "System Configuration", .description = "Hardware line supervision & failsafes"};
-    Vec2 sizeWithSub = detail::Heading::Measure(optsWithSub);
+    Vec2 sizeWithSub = detail::Heading::Measure(optsWithSub, nullptr, headingTheme);
     CHECK(sizeWithSub.x >= sizeTitleOnly.x);
     // Heading with subtitle must be taller than title-only
     CHECK(sizeWithSub.y > sizeTitleOnly.y);
@@ -3391,7 +3392,7 @@ void TestHeadingWidgetWorkflow() {
         .description = "1000 samples/sec",
         .icon = Icon::Check()
     };
-    Vec2 sizeWithBadgeIcon = detail::Heading::Measure(optsWithBadgeIcon);
+    Vec2 sizeWithBadgeIcon = detail::Heading::Measure(optsWithBadgeIcon, nullptr, headingTheme);
     CHECK(sizeWithBadgeIcon.x > sizeTitleOnly.x);
 
     // HeadingLevel hierarchy scaling (H6 < H3 default < H1)
@@ -3399,9 +3400,9 @@ void TestHeadingWidgetWorkflow() {
     optsH6.level = HeadingLevel::H6;
     HeadingOptions optsH1 = optsWithBadgeIcon;
     optsH1.level = HeadingLevel::H1;
-    Vec2 sizeH6 = detail::Heading::Measure(optsH6);
-    Vec2 sizeH3 = detail::Heading::Measure(optsWithBadgeIcon);
-    Vec2 sizeH1 = detail::Heading::Measure(optsH1);
+    Vec2 sizeH6 = detail::Heading::Measure(optsH6, nullptr, headingTheme);
+    Vec2 sizeH3 = detail::Heading::Measure(optsWithBadgeIcon, nullptr, headingTheme);
+    Vec2 sizeH1 = detail::Heading::Measure(optsH1, nullptr, headingTheme);
     CHECK(sizeH1.y > sizeH3.y);
     CHECK(sizeH3.y > sizeH6.y);
     CHECK(sizeH1.x > sizeH3.x);
@@ -3748,7 +3749,7 @@ void TestFrameScaleIsUniformAndKeepsPointer() {
                     out.toggle = guikit::Switch(ui, enabled).rect;
                 }
                 if (auto el = guikit::Element(ui, {.label = "Gain", .badge = "dB"})) {
-                    out.slider = guikit::Slider(ui, gain, -60.0f, 12.0f, {.valueFormat = "%.1f dB"}).rect;
+                    out.slider = guikit::Slider(ui, gain, -60.0f, 12.0f, {.valueFormat = "{:.1f} dB"}).rect;
                 }
                 out.input = guikit::InputField(ui, name).rect;
                 out.button = guikit::Button(ui, {.text = "Apply"}).rect;
@@ -4319,11 +4320,11 @@ void TestIndustrialDashboardNoBlackLines() {
                 }
 
                 if (auto tb = guikit::Toolbar(ui)) {
-                    tb.ToolButton({.text = "Density: Standard"});
+                    tb.Action({.text = "Density: Standard"});
                     tb.Separator();
-                    tb.ToolButton({.text = "Scale: 100%"});
+                    tb.Action({.text = "Scale: 100%"});
                     tb.Separator();
-                    tb.ToolButton({.text = "Theme: Dark"});
+                    tb.Action({.text = "Theme: Dark"});
                 }
 
                 const TabItem navTabs[] = {
@@ -4351,12 +4352,12 @@ void TestIndustrialDashboardNoBlackLines() {
                                         }
                                         if (auto c = grid1.Cell6()) {
                                             if (auto el = guikit::Element(ui, {.label = "Max Travel"})) {
-                                                guikit::SpinBox(ui, maxTravel, {.suffix = "mm", .valueFormat = "%.1f"});
+                                                guikit::SpinBox(ui, maxTravel, {.suffix = "mm", .valueFormat = "{:.1f}"});
                                             }
                                         }
                                         if (auto c = grid1.Cell6()) {
                                             if (auto el = guikit::Element(ui, {.label = "Max Velocity"})) {
-                                                guikit::SpinBox(ui, maxVelocity, {.suffix = "mm/s", .valueFormat = "%.1f"});
+                                                guikit::SpinBox(ui, maxVelocity, {.suffix = "mm/s", .valueFormat = "{:.1f}"});
                                             }
                                         }
                                         if (auto c = grid1.Cell12()) {
@@ -4397,7 +4398,7 @@ void TestIndustrialDashboardNoBlackLines() {
                                         }
                                         if (auto c = grid2.Cell6()) {
                                             if (auto el = guikit::Element(ui, {.label = "Ramp Duration"})) {
-                                                guikit::SpinBox(ui, rampDown, {.suffix = "ms", .valueFormat = "%.0f"});
+                                                guikit::SpinBox(ui, rampDown, {.suffix = "ms", .valueFormat = "{:.0f}"});
                                             }
                                         }
                                     }
@@ -4510,7 +4511,7 @@ void TestCarouselWidgetAndTabBarOverflow() {
     // At offset 0: left arrow hidden, right arrow visible
     CHECK(carouselNode != nullptr);
     if (carouselNode) {
-        auto* cData = carouselNode->As<CarouselData>();
+        auto* cData = carouselNode->As<detail::CarouselData>();
         CHECK(cData != nullptr);
         if (cData) {
             CHECK(!cData->showLeftArrow);
@@ -4523,12 +4524,12 @@ void TestCarouselWidgetAndTabBarOverflow() {
     // Initial offset is 0, so right arrow is visible at the right edge (x ~ 268..300, y ~ 0..36)
     // Click near right edge: x = 285, y = 18
     ui.OnMouseMove({285.0f, 18.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderCarousel();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderCarousel();
     ui.EndFrame(canvas);
@@ -4544,7 +4545,7 @@ void TestCarouselWidgetAndTabBarOverflow() {
 
     // Scrolled: left arrow should now be visible!
     if (carouselNode) {
-        auto* cData = carouselNode->As<CarouselData>();
+        auto* cData = carouselNode->As<detail::CarouselData>();
         CHECK(cData != nullptr);
         if (cData) {
             CHECK(cData->showLeftArrow);
@@ -5005,7 +5006,7 @@ void TestScopedThemeAndScaleOverrides() {
         if (auto shellCol = guikit::Column(ui)) {
             const keel::usize depth = ui.GetContainerDepth();
             if (auto tb = guikit::Toolbar(ui)) {
-                tb.ToolButton({.text = "Action"});
+                tb.Action({.text = "Action"});
             }
             CHECK(ui.GetContainerDepth() == depth);
         }
@@ -5095,10 +5096,10 @@ void TestSliderAndStepSliderWidgets() {
     auto renderUI = [&]() {
         if (auto col = guikit::Column(ui)) {
             if (auto el = guikit::Element(ui, {.label = "Gain"})) {
-                r1 = guikit::Slider(ui, floatVal, 0.0f, 10.0f, {.valueFormat = "%.1f dB"});
+                r1 = guikit::Slider(ui, floatVal, 0.0f, 10.0f, {.valueFormat = "{:.1f} dB"});
             }
             if (auto el = guikit::Element(ui, {.label = "Columns"})) {
-                r2 = guikit::Slider(ui, intVal, 1, 8, {.valueFormat = "%d ch"});
+                r2 = guikit::Slider(ui, intVal, 1, 8, {.valueFormat = "{} ch"});
             }
             if (auto el = guikit::Element(ui, {.label = "Preset"})) {
                 r3 = guikit::StepSlider(ui, stepIndex, stepLabels);
@@ -5130,7 +5131,7 @@ void TestSliderAndStepSliderWidgets() {
     // Mouse clicked on first slider at roughly 80% of width
     const Vec2 clickPos = {r1Bounds.x + r1Bounds.w * 0.8f, r1Bounds.Center().y};
     ui.OnMouseMove(clickPos);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
 
     ui.BeginFrame({400.0f, 600.0f});
     renderUI();
@@ -5139,7 +5140,7 @@ void TestSliderAndStepSliderWidgets() {
     CHECK(r1.changed == true);
     CHECK(floatVal > 6.0f); // Was moved towards 80%
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
 
     // Frame 3: Mouse wheel on integer slider (r2)
     const Rect r2Bounds = ui.GetPrevFrameBounds(r2.id);
@@ -5162,14 +5163,14 @@ void TestSliderAndStepSliderWidgets() {
     // Click near right edge of step slider track (index 2 of 3)
     const Vec2 stepClickPos = {r3Bounds.x + r3Bounds.w * 0.95f, r3Bounds.Center().y};
     ui.OnMouseMove(stepClickPos);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({400.0f, 600.0f});
     renderUI();
     ui.EndFrame(canvas);
 
     CHECK(r3.changed == true);
     CHECK(stepIndex == 2);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
 
     // Frame 5: StepSlider for UiSize
     activeSize = UiSize::Lg;
@@ -5211,7 +5212,7 @@ void TestVerticalSlider() {
         // Value above the track adds height, not width beyond the readout
         const SliderOptions vVal{
                                  .orientation = Orientation::Vertical,
-                                 .valueFormat = "%.0f dB",
+                                 .valueFormat = "{:.0f} dB",
                                  .height = SizeMode::Fit
 };
         const Vec2 vValSize = detail::Slider::Measure(vVal, 50.0, 0.0, 100.0, UiSize::Md, &canvas, theme);
@@ -5231,7 +5232,7 @@ void TestVerticalSlider() {
     Response r;
     auto renderUI = [&]() {
         if (auto col = guikit::Column(ui)) {
-            r = guikit::Slider(ui, gain, 0.0, 80.0, {.orientation = Orientation::Vertical, .valueFormat = "%.0f dB",
+            r = guikit::Slider(ui, gain, 0.0, 80.0, {.orientation = Orientation::Vertical, .valueFormat = "{:.0f} dB",
                                             .step = 1.0});
         }
     };
@@ -5248,7 +5249,7 @@ void TestVerticalSlider() {
 
     // 3. Pointer: press near the top -> near max, drag near the bottom -> near min
     ui.OnMouseMove({b.Center().x, b.y + b.h * 0.08f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({400.0f, 600.0f});
     renderUI();
     ui.EndFrame(canvas);
@@ -5260,7 +5261,7 @@ void TestVerticalSlider() {
     renderUI();
     ui.EndFrame(canvas);
     CHECK(gain < 2.0);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({400.0f, 600.0f});
     renderUI();
     ui.EndFrame(canvas);
@@ -5382,7 +5383,7 @@ void TestSceneContentDamageAndItemDrag() {
 
     // 4. Press, drag, release: the item follows the pointer with its grab offset, no panning
     const Vec2 start = handle;
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     frame();
     CHECK(drag.started && drag.active);
     ui.OnMouseMove(handleScreen + Vec2{40.0f, 20.0f});
@@ -5391,7 +5392,7 @@ void TestSceneContentDamageAndItemDrag() {
     CHECK_NEAR(handle.x, start.x + 40.0f / worldScale, 0.5f);
     CHECK_NEAR(handle.y, start.y + 20.0f / worldScale, 0.5f);
     CHECK(ui.GetActiveTooltip().text.empty());   // no tooltip while dragging
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     frame();
     CHECK(drag.ended && !drag.canceled && !drag.active);
     CHECK_NEAR(handle.x, start.x + 40.0f / worldScale, 0.5f);
@@ -5403,7 +5404,7 @@ void TestSceneContentDamageAndItemDrag() {
     ui.OnMouseMove(handleScreen);
     frame();
     frame();
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     frame();
     ui.OnMouseMove(handleScreen + Vec2{-60.0f, 30.0f});
     frame();
@@ -5413,7 +5414,7 @@ void TestSceneContentDamageAndItemDrag() {
     CHECK(drag.ended && drag.canceled);
     CHECK_NEAR(handle.x, committed.x, 0.01f);
     CHECK_NEAR(handle.y, committed.y, 0.01f);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     frame();
     CHECK(!drag.active);
 
@@ -5421,9 +5422,9 @@ void TestSceneContentDamageAndItemDrag() {
     ui.OnMouseMove(handleScreen);
     frame();
     frame();
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     frame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     frame();
     frame();
     CHECK(clicked);
@@ -5505,14 +5506,14 @@ void TestVerticalStepAndRangeSliders() {
     // 2. StepSlider: press near the top -> last step, drag to the bottom -> first step
     const keel::f32 trackX = sb.x + keel::max(m.defaultHeight, m.thumbSize) * 0.5f;
     ui.OnMouseMove({trackX, sb.y + 4.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     frame();
     CHECK(rs.changed);
     CHECK(stepIdx == 3);
     ui.OnMouseMove({trackX, sb.y + sb.h - 4.0f});
     frame();
     CHECK(stepIdx == 0);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     frame();
 
     // Wheel up: next step
@@ -5531,34 +5532,34 @@ void TestVerticalStepAndRangeSliders() {
 
     // Press just below the low thumb -> drags the low thumb (not the high one)
     ui.OnMouseMove({rx, yOf(15.0)});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     frame();
     CHECK(rr.changed);
     CHECK(lo < 20.0 && lo > 10.0);
     CHECK_NEAR(hi, 60.0, 1e-9);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     frame();
 
     // Press above the high thumb -> drags the high thumb
     ui.OnMouseMove({rx, yOf(70.0)});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     frame();
     CHECK(hi > 65.0);
     const keel::f64 loBefore = lo;
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     frame();
 
     // Press inside the interval and drag up by 10 units -> both move up together
     const keel::f64 span = hi - lo;
     const keel::f64 mid = (lo + hi) * 0.5;
     ui.OnMouseMove({rx, yOf(mid)});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     frame();
     ui.OnMouseMove({rx, yOf(mid + 10.0)});
     frame();
     CHECK_NEAR(lo, loBefore + 10.0, 1.0);
     CHECK_NEAR(hi - lo, span, 1.0);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     frame();
 }
 
@@ -5693,8 +5694,8 @@ void TestTextWrappingAndBackendIndependence() {
         .description = {"Sensory tripwire thresholds & limits for automated closed-loop machinery", TextWrap::SingleLine()}
     };
 
-    const keel::f32 hNoWrap = detail::Heading::Measure(optsNoWrap, 150.0f).y;
-    const keel::f32 hWrap = detail::Heading::Measure(optsWrap, 150.0f).y;
+    const keel::f32 hNoWrap = detail::Heading::Measure(optsNoWrap, 150.0f, nullptr, UiTheme::Dark()).y;
+    const keel::f32 hWrap = detail::Heading::Measure(optsWrap, 150.0f, nullptr, UiTheme::Dark()).y;
     // Multi-line wrapped heading in narrow width must be taller than single-line heading!
     CHECK(hWrap > hNoWrap);
 
@@ -5871,11 +5872,11 @@ void TestTextAreaWidgetWorkflow() {
     // Click inside editor to focus & place cursor
     const Vec2 clickPt(editRes.rect.x + 80.0f, editRes.rect.y + 20.0f);
     ui.OnMouseMove(clickPt);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderEditor();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
 
     CHECK(ui.GetFocusedId() == editRes.id);
 
@@ -5940,11 +5941,11 @@ void TestTextAreaWidgetWorkflow() {
     // Click right after the 2nd 'B' on line 1 (column 2) and insert 'X'
     const Vec2 line1Col2Pt(textStartX + charW * 2.0f, line1CenterY);
     ui.OnMouseMove(line1Col2Pt);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderCoordEditor();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
 
     ui.OnTextInput("X");
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
@@ -5970,9 +5971,9 @@ void TestTextAreaWidgetWorkflow() {
         prevSubZoomH = measured.y;
     }
 
-    // 6. Verify Ctrl+Plus and Ctrl+0 keyboard zoom shortcuts on focused editor
+    // 6. Verify Ctrl+Equal/+ and Ctrl+0 keyboard zoom shortcuts on focused editor
     const keel::f32 hAt1x = coordRes.rect.h;
-    ui.OnKeyDown(Key::Plus, {.ctrl = true});
+    ui.OnKeyDown(Key::Equal, {.ctrl = true});
     for (keel::i32 f = 0; f < 2; ++f) {
         ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
         renderCoordEditor();
@@ -5980,7 +5981,7 @@ void TestTextAreaWidgetWorkflow() {
     }
     CHECK(coordRes.rect.h > hAt1x);
 
-    ui.OnKeyDown(Key::Zero, {.ctrl = true});
+    ui.OnKeyDown(Key::Digit0, {.ctrl = true});
     for (keel::i32 f = 0; f < 2; ++f) {
         ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
         renderCoordEditor();
@@ -7135,7 +7136,7 @@ void TestUiTextAndControlCompanionText() {
         SliderOptions opts{
             .textLeft = "0%",
             .textRight = "100%",
-            .valueFormat = "%.0f%%",
+            .valueFormat = "{:.0f}%",
             .showValue = true,
             .valuePlacement = vp,
             .color = StateColor::Danger() // Even with Danger color, value readout defaults to neutral Secondary!
@@ -7182,7 +7183,7 @@ void TestUiTextAndControlCompanionText() {
     {
         recCanvas.Reset();
         SliderOptions opts{
-            .valueFormat = {"%.1f C", UiVariant::Warning},
+            .valueFormat = {"{:.1f} C", UiVariant::Warning},
             .showValue = true
         };
         detail::Slider::Render(recCanvas, Rect(20.0f, 20.0f, 300.0f, 60.0f), 36.6, 0.0, 100.0, opts, UiSize::Md, false, false, false, darkTheme);
@@ -7321,8 +7322,8 @@ void TestSidebarAndSidebarMenuWorkflow() {
                     .size = UiSize::Sm
                 })) {
                     menu.Section("NAVIGATION");
-                    item0Res = menu.Item(activeMenuVal, 0, {.text = "Dashboard", .icon = Icon::Settings(), .badge = "4"});
-                    item1Res = menu.Item(activeMenuVal, 1, {.text = "Analytics", .icon = Icon::Search()});
+                    item0Res = menu.Option(activeMenuVal, 0, {.text = "Dashboard", .icon = Icon::Settings(), .badge = "4"});
+                    item1Res = menu.Option(activeMenuVal, 1, {.text = "Analytics", .icon = Icon::Search()});
                     menu.Separator();
                 }
             }
@@ -7344,12 +7345,12 @@ void TestSidebarAndSidebarMenuWorkflow() {
 
     // Click second menu item ("Analytics")
     ui.OnMouseMove(item1Bounds.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderAutoFitMenu();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderAutoFitMenu();
     ui.EndFrame(canvas);
@@ -7735,13 +7736,13 @@ void TestSelectItemsAndUnifiedAffixes() {
         // Click to open popup
         const Rect selBounds = ui.GetPrevFrameBounds(selRes.id);
         ui.OnMouseMove(selBounds.Center());
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({500.0f, 400.0f});
         renderSelect();
         ui.EndFrame(recCanvas);
 
         recCanvas.Reset();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({500.0f, 400.0f});
         renderSelect();
         ui.EndFrame(recCanvas);
@@ -7784,12 +7785,12 @@ void TestSelectItemsAndUnifiedAffixes() {
         const keel::f32 itemH = darkTheme.GetSelect(UiSize::Md).itemHeight;
         const Vec2 item2Center(popupRect.x + popupRect.w * 0.5f, popupRect.y + 4.0f + 2.5f * itemH);
         ui.OnMouseMove(item2Center);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({500.0f, 400.0f});
         renderSelect();
         ui.EndFrame(recCanvas);
 
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({500.0f, 400.0f});
         renderSelect();
         ui.EndFrame(recCanvas);
@@ -7887,13 +7888,13 @@ void TestSelectPopupScrollingWithMaxVisibleItems() {
 
         // Open the Select popup
         ui.OnMouseMove(selRes.rect.Center());
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({500.0f, 300.0f});
         renderScene();
         ui.EndFrame(recCanvas);
 
         recCanvas.Reset();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({500.0f, 300.0f});
         renderScene();
         ui.EndFrame(recCanvas);
@@ -7955,7 +7956,7 @@ void TestSelectPopupScrollingWithMaxVisibleItems() {
         const keel::f32 bottomThumbY = popupRect.Bottom() - 4.0f - sm.margin - sm.minThumbLength * 0.5f;
 
         ui.OnMouseMove({trackX, bottomThumbY});
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({500.0f, 300.0f});
         renderScene();
         ui.EndFrame(recCanvas);
@@ -7967,7 +7968,7 @@ void TestSelectPopupScrollingWithMaxVisibleItems() {
         ui.EndFrame(recCanvas);
 
         recCanvas.Reset();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({500.0f, 300.0f});
         renderScene();
         ui.EndFrame(recCanvas);
@@ -7986,12 +7987,12 @@ void TestSelectPopupScrollingWithMaxVisibleItems() {
 
         const Vec2 lastVisibleRowCenter(popupRect.x + popupRect.w * 0.4f, popupRect.Bottom() - 4.0f - itemH * 0.5f);
         ui.OnMouseMove(lastVisibleRowCenter);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({500.0f, 300.0f});
         renderScene();
         ui.EndFrame(recCanvas);
 
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({500.0f, 300.0f});
         renderScene();
         ui.EndFrame(recCanvas);
@@ -8018,7 +8019,7 @@ void TestBaseElementsAllInOneEnhancements() {
         n.SetPayload(&bOpts);
         CHECK(n.As<ButtonOptions>() == &bOpts);
         CHECK(n.As<SwitchOptions>() == nullptr);
-        CHECK(n.As<InputFieldData>() == nullptr);
+        CHECK(n.As<InputFieldOptions>() == nullptr);
     }
 
     // 2. Intrinsic glyph controls (Switch, Checkbox) stay Fit while ElementOptions::width controls row width
@@ -8208,22 +8209,22 @@ void TestBaseElementsAllInOneEnhancements() {
         const Vec2 revealBtnPos(pwdRes.rect.Right() - im.paddingX - im.iconSize * 0.5f, pwdRes.rect.Bottom() - im.defaultHeight * 0.5f);
         recCanvas.Reset();
         ui.OnMouseMove(revealBtnPos);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({400.0f, 300.0f});
         renderInputs();
         ui.EndFrame(recCanvas);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
 
         CHECK(recCanvas.FindTextBox("secret") != nullptr);
 
         // Click on the clear ('X') button on the right side of searchRes box -> clears searchText!
         const Vec2 clearBtnPos(searchRes.rect.Right() - im.paddingX - im.iconSize * 0.5f, searchRes.rect.Bottom() - im.defaultHeight * 0.5f);
         ui.OnMouseMove(clearBtnPos);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({400.0f, 300.0f});
         renderInputs();
         ui.EndFrame(recCanvas);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
 
         CHECK(searchText.empty());
         CHECK(searchRes.changed);
@@ -8456,12 +8457,12 @@ void TestImageSceneAndMarkdownWidgets() {
 
     // 3c. Hover and click on R1 in screen space -> selects R1
     ui.OnMouseMove(itemR1ScreenCenter);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -8566,7 +8567,7 @@ void TestUnifiedElementHeaderDecorationsAcrossWidgets() {
                 .icon = Icon::Edit(),
                 .separator = HeadingSeparator::Bottom
             });
-            guikit::Element(ui, {
+            guikit::FieldLabel(ui, {
                 .label = "An element",
                 .description = "This is an element",
                 .icon = Icon::Settings(),
@@ -8677,7 +8678,7 @@ void TestRangeSliderProgressBarSpinBoxAndRadioButton() {
                 .layout = ElementLayout::Stacked
             })) {
                 rRange = guikit::RangeSlider(ui, lowFreq, highFreq, 0.0f, 100.0f, {
-                    .valueFormat = "%.0f .. %.0f MHz",
+                    .valueFormat = "{:.0f} .. {:.0f} MHz",
                     .step = 1.0,
                     .minSpan = 5.0,
                     .showValue = true
@@ -8689,7 +8690,7 @@ void TestRangeSliderProgressBarSpinBoxAndRadioButton() {
                 .layout = ElementLayout::Stacked
             })) {
                 rProg = guikit::ProgressBar(ui, progressVal, 0.0f, 100.0f, {
-                    .valueFormat = "%.0f %%",
+                    .valueFormat = "{:.0f} %",
                     .showValue = true
                 });
             }
@@ -8699,7 +8700,7 @@ void TestRangeSliderProgressBarSpinBoxAndRadioButton() {
                 .layout = ElementLayout::Stacked
             })) {
                 rVu = guikit::ProgressBar(ui, vuLevel, 0.0f, 100.0f, {
-                    .valueFormat = "%.0f dBuV",
+                    .valueFormat = "{:.0f} dBuV",
                     .peakHoldValue = 90.0,
                     .segments = 24,
                     .showValue = true,
@@ -8750,12 +8751,12 @@ void TestRangeSliderProgressBarSpinBoxAndRadioButton() {
 
     // 1. Test RadioButton selection: click rRadio2 to select mode 2
     ui.OnMouseMove({rRadio2.rect.x + 10.0f, rRadio2.rect.y + 8.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -8770,28 +8771,28 @@ void TestRangeSliderProgressBarSpinBoxAndRadioButton() {
     const keel::f32 minusBtnX = rSpin.rect.x + rSpin.rect.w - 31.5f; // centre of the [-] stepper to its left
 
     ui.OnMouseMove({plusBtnX, spinBoxBottomY});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(rSpin.changed);
     CHECK(spinVal == 12);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
     // Click [-] button to decrement back to 10
     ui.OnMouseMove({minusBtnX, spinBoxBottomY});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(rSpin.changed);
     CHECK(spinVal == 10);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -8800,7 +8801,7 @@ void TestRangeSliderProgressBarSpinBoxAndRadioButton() {
     const keel::f32 rangeTrackY = rRange.rect.y + rRange.rect.h - 10.0f;
     const keel::f32 spanCenterX = rRange.rect.x + rRange.rect.w * 0.40f;
     ui.OnMouseMove({spanCenterX, rangeTrackY});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -8811,7 +8812,7 @@ void TestRangeSliderProgressBarSpinBoxAndRadioButton() {
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -8860,9 +8861,9 @@ void TestTableVirtualizedDataGridWorkflow() {
         if (auto col = guikit::Column(ui, {.padding = Padding::All(16.0f), .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
             if (auto table = guikit::Table(ui, cols, {
                 .totalRows = kTotalRows,
-                .selectedRow = &selectedRow,
-                .sortColumn = &sortCol,
-                .sortDirection = &sortDir,
+                .selectedRow = selectedRow,
+                .sortColumn = sortCol,
+                .sortDirection = sortDir,
                 .showRowNumbers = true,
                 .showFooter = true,
                 .height = 360.0f
@@ -8892,7 +8893,7 @@ void TestTableVirtualizedDataGridWorkflow() {
                         if (r == 50000) {
                             firstProgressRect = rProg.rect;
                         }
-                        guikit::Element(ui, {.badge = {"LOCKED", UiVariant::Success}, .width = SizeMode::Fit});
+                        guikit::FieldLabel(ui, {.badge = {"LOCKED", UiVariant::Success}, .width = SizeMode::Fit});
                     }
                 }
             }
@@ -8916,12 +8917,12 @@ void TestTableVirtualizedDataGridWorkflow() {
 
     // 2. Click embedded Checkbox inside Row 0 Cell 0
     ui.OnMouseMove({row0CheckRect.x + 5.0f, row0CheckRect.y + 5.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -8930,14 +8931,14 @@ void TestTableVirtualizedDataGridWorkflow() {
     // 3. Click row 3 in the table body to select it
     const keel::f32 row3Y = row0CheckRect.y + 3.0f * 32.0f;
     ui.OnMouseMove({300.0f, row3Y});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
     CHECK(selectedRow == 3);
     CHECK(selChanged == true);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -8979,7 +8980,7 @@ void TestTableVirtualizedDataGridWorkflow() {
     const keel::f32 headerCenterY = row0CheckRect.y - 20.0f;
 
     ui.OnMouseMove({col3RightDivX, headerCenterY});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -9004,7 +9005,7 @@ void TestTableVirtualizedDataGridWorkflow() {
     CHECK(keel::abs(firstProgressRect.x - initialProgX) < 2.0f);
     CHECK(keel::abs(firstProgressRect.w - (initialProgW + 45.0f)) < 3.0f);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -9081,9 +9082,9 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
             .showWhitespace = true,
             .codeFolding = true,
             .enableBreakpoints = true,
-            .breakpoints = &breakpoints,
+            .breakpoints = breakpoints,
             .executionLine = execLine,
-            .executionLinePtr = &execLine,
+            .executionLineBinding = execLine,
             .showDebugToolbar = true,
             .diagnostics = diagnostics,
             .inlineValues = inlineValues,
@@ -9105,11 +9106,11 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     // Click inside editor to focus it
     const Vec2 editorCenter(lastResp.rect.x + 180.0f, lastResp.rect.y + 90.0f);
     ui.OnMouseMove(editorCenter);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIde();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
 
     // 3. Test multi-step Undo (Ctrl+Z) & Redo (Ctrl+Y) and auto-closing brackets at EOL
     ui.OnKeyDown(Key::End, {});
@@ -9192,7 +9193,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     CHECK(lastResp.lineDelta == 1);
     CHECK(execLine == 4);
     CHECK(!breakpoints.empty() && breakpoints[0] == 4);
-    if (const auto* st = ui.FindState<TextAreaState>(lastResp.id)) {
+    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
         CHECK(st->resolvedInlineValues.size() == 1);
         CHECK(st->resolvedInlineValues[0].line == 4);
         CHECK(st->resolvedDiagnostics.size() == 1);
@@ -9207,7 +9208,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     CHECK(lastResp.lineDelta == -1);
     CHECK(execLine == 3);
     CHECK(!breakpoints.empty() && breakpoints[0] == 3);
-    if (const auto* st = ui.FindState<TextAreaState>(lastResp.id)) {
+    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
         CHECK(st->resolvedInlineValues.size() == 1);
         CHECK(st->resolvedInlineValues[0].line == 3);
     }
@@ -9224,7 +9225,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIde();
     ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<TextAreaState>(lastResp.id)) {
+    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
         CHECK(st->resolvedInlineValues.empty());
     }
 
@@ -9233,7 +9234,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIde();
     ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<TextAreaState>(lastResp.id)) {
+    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
         CHECK(st->resolvedInlineValues.size() == 1);
         CHECK(st->resolvedInlineValues[0].line == 3);
     }
@@ -9291,9 +9292,9 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
             .showWhitespace = true,
             .codeFolding = true,
             .enableBreakpoints = true,
-            .breakpoints = &breakpoints,
+            .breakpoints = breakpoints,
             .executionLine = execLine,
-            .executionLinePtr = &execLine,
+            .executionLineBinding = execLine,
             .showDebugToolbar = true,
             .debugToolbarAlign = dbgAlign,
             .diagnostics = diagnostics,
@@ -9305,7 +9306,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
     ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<TextAreaState>(lastResp.id)) {
+    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
         CHECK(st->lastDebugToolbarAlign == Align::Start);
         CHECK(st->debugToolbarRatio < 0.0f);
     }
@@ -9320,11 +9321,11 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     const keel::f32 gripX = lastResp.rect.x + lastResp.rect.w * 0.5f - 66.0f;
     const keel::f32 gripY = lastResp.rect.y + 14.0f;
     ui.OnMouseMove({gripX, gripY});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
     ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<TextAreaState>(lastResp.id)) {
+    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
         CHECK(st->draggingDebugToolbar);
     }
 
@@ -9333,16 +9334,16 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
     ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<TextAreaState>(lastResp.id)) {
+    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
         CHECK(st->draggingDebugToolbar);
         CHECK(st->debugToolbarRatio > 0.5f);
     }
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
     ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<TextAreaState>(lastResp.id)) {
+    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
         CHECK(!st->draggingDebugToolbar);
         CHECK(st->debugToolbarRatio > 0.5f);
     }
@@ -9352,7 +9353,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
     ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<TextAreaState>(lastResp.id)) {
+    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
         CHECK(st->lastDebugToolbarAlign == Align::End);
         CHECK(st->debugToolbarRatio < 0.0f);
     }
@@ -9406,7 +9407,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
                 oUi.EndFrame(spy);
             };
             frame();
-            oUi.GetOrCreateState<TextAreaState>(taResp.id).searchOpen = true;
+            oUi.GetOrCreateState<detail::TextAreaState>(taResp.id).searchOpen = true;
             spy.roundedPanelCalls = 0;
             spy.sharpElevatedRects = 0;
             spy.shadowCalls = 0;
@@ -9448,8 +9449,13 @@ void TestKeymapAndMarkdownTopTierFeatures() {
     CHECK(km.Matches(Action::SelectRight, Key::Right, {.shift = true}));
     CHECK(km.Matches(Action::MoveWordLeft, Key::Left, {.ctrl = true}));
     CHECK(km.Matches(Action::SelectWordRight, Key::Right, {.ctrl = true, .shift = true}));
-    CHECK(km.Matches(Action::ZoomIn, Key::Plus, {.ctrl = true}));
+    CHECK(km.Matches(Action::ZoomIn, Key::Equal, {.ctrl = true}));
+    CHECK(km.Matches(Action::ZoomIn, Key::Equal, {.ctrl = true, .shift = true}));
+    CHECK(km.Matches(Action::ZoomIn, Key::NumpadAdd, {.ctrl = true}));
     CHECK(km.Matches(Action::ZoomOut, Key::Minus, {.ctrl = true}));
+    CHECK(km.Matches(Action::ZoomOut, Key::NumpadSubtract, {.ctrl = true}));
+    CHECK(km.Matches(Action::ZoomReset, Key::Digit0, {.ctrl = true}));
+    CHECK(km.Matches(Action::ZoomReset, Key::Numpad0, {.ctrl = true}));
 
     // Verify custom rebinding
     km.Bind(Action::Copy, KeyChord{Key::K, {.ctrl = true, .alt = true}});
@@ -9497,7 +9503,7 @@ void TestKeymapAndMarkdownTopTierFeatures() {
             scrollId = sa.GetNode()->id;
             mdRes = guikit::Markdown(ui, mdDoc, {
                 .allowZoom = true,
-                .zoom = &zoom,
+                .zoom = zoom,
                 .bodyFontSize = 14.0f,
                 .headingScale = 1.1f,
                 .codeFontSize = 13.0f,
@@ -9539,17 +9545,17 @@ void TestKeymapAndMarkdownTopTierFeatures() {
     ui.SetKeyModifiers({});
     CHECK_NEAR(zoom, 1.1f, 0.001f);
     CHECK_NEAR(mdRes.currentZoom, 1.1f, 0.001f);
-    const auto* saState = ui.FindState<ScrollState>(scrollId);
+    const auto* saState = ui.FindState<detail::ScrollState>(scrollId);
     CHECK(saState != nullptr);
     CHECK_NEAR(saState->offset.y, 0.0f, 0.001f);
 
     // Click inside Markdown to focus it, then test SelectAll (Ctrl+A) and Copy (Ctrl+C) via KeyAction
     ui.OnMouseMove({100.0f, 40.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderMd();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderMd();
     ui.EndFrame(canvas);
@@ -9703,7 +9709,7 @@ void TestUnifiedColormapHistogramAndImageView() {
 
     // Frame 4: Test RMB Line Profile drag on the RGB viewport (x=600, y=250 -> x=700, y=300)
     ui.OnMouseMove({600.0f, 250.0f});
-    ui.OnMouseDown(3); // RMB
+    ui.OnMouseDown(guikit::MouseButton::Right); // RMB
     ui.BeginFrame({keel::as<keel::f32>(W), keel::as<keel::f32>(H)});
     renderFrame(true);
     ui.EndFrame(canvas);
@@ -9715,7 +9721,7 @@ void TestUnifiedColormapHistogramAndImageView() {
     CHECK(rgbResp.profileActive);
     CHECK(rgbResp.profileSampleCount >= 2u);
 
-    ui.OnMouseUp(3);
+    ui.OnMouseUp(guikit::MouseButton::Right);
     ui.BeginFrame({keel::as<keel::f32>(W), keel::as<keel::f32>(H)});
     renderFrame(true);
     ui.EndFrame(canvas);
@@ -9981,14 +9987,14 @@ void TestAccordionWidgetWorkflow() {
 
     // Frame 2: Click on acc1 header to collapse it
     ui.OnMouseMove({r1.x + r1.w * 0.5f, r1.y + r1.h * 0.5f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderAccordions();
     ui.EndFrame(canvas);
 
     bodyExecutedCount1 = 0;
     bodyExecutedCount2 = 0;
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderAccordions();
     ui.EndFrame(canvas);
@@ -10002,14 +10008,14 @@ void TestAccordionWidgetWorkflow() {
     const Rect r2AfterCollapse = ui.GetPrevFrameBounds(acc2Res.id);
     CHECK(r2AfterCollapse.y < r2.y);
     ui.OnMouseMove({r2AfterCollapse.x + r2AfterCollapse.w * 0.5f, r2AfterCollapse.y + r2AfterCollapse.h * 0.5f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderAccordions();
     ui.EndFrame(canvas);
 
     bodyExecutedCount1 = 0;
     bodyExecutedCount2 = 0;
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderAccordions();
     ui.EndFrame(canvas);
@@ -10116,15 +10122,15 @@ void TestTreeViewAndTreeItemWorkflow() {
                 .title = "TEST TREE",
                 .guides = TreeGuides::Connected,
                 .searchable = true,
-                .filterText = &filterQuery,
+                .filterText = filterQuery,
                 .showToolbar = true,
-                .selectedIndex = &selectedIndex,
-                .selectedId = &selectedId
+                .selectedIndex = selectedIndex,
+                .selectedId = selectedId
             })) {
                 if (auto r1 = guikit::TreeItem(ui, rootOpen, {
                     .label = "Root Branch",
                     .icon = Icon::Folder(),
-                    .checked = &chkRoot
+                    .checked = chkRoot
                 })) {
                     rootRowRes = r1.response;
                     if (r1.checkChanged) {
@@ -10135,23 +10141,25 @@ void TestTreeViewAndTreeItemWorkflow() {
                     if (auto c1 = guikit::TreeItem(ui, "Alpha Leaf", {
                         .detail = "12 KB",
                         .badge = "OK",
-                        .checked = &chkLeafA
+                        .checked = chkLeafA
                     })) {
                         leafARowRes = c1.response;
                         guikit::Slider(ui, leafSlider, 0.0f, 1.0f, {.width = 100.0f});
                     }
                 }
 
-                // Collapsed branch: its embedded Switch must STILL be laid out & interactive,
-                // while its child TreeItem is not instantiated (yet auto-detected as a branch!)
-                if (auto r2 = guikit::TreeItem(ui, collapsedBranchOpen, {
+                // Collapsed branch: its embedded Switch via RowCells() must STILL be laid out & interactive,
+                // while `if (r2)` returns false (`O(0)` subtree culling) and still renders its branch chevron!
+                auto r2 = tree.Item(collapsedBranchOpen, {
                     .label = "Collapsed Branch",
                     .icon = Icon::Folder()
-                })) {
-                    collapsedBranchRowRes = r2.response;
+                });
+                collapsedBranchRowRes = r2.response;
+                if (auto cells = r2.RowCells()) {
                     collapsedSwitchRes = guikit::Switch(ui, collapsedBranchSwitch);
-
-                    if (auto hiddenChild = guikit::TreeItem(ui, "Deep Hidden Target")) {
+                }
+                if (r2) {
+                    if (auto hiddenChild = tree.Leaf("Deep Hidden Target")) {
                         leafInsideCollapsedRes = hiddenChild.response;
                     }
                 }
@@ -10188,8 +10196,8 @@ void TestTreeViewAndTreeItemWorkflow() {
         collapsedSwitchRes.rect.y + collapsedSwitchRes.rect.h * 0.5f
     };
     ui.OnMouseMove(swCenter);
-    ui.OnMouseDown(1);
-    ui.OnMouseUp(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -10204,8 +10212,8 @@ void TestTreeViewAndTreeItemWorkflow() {
         leafARowRes.rect.y + leafARowRes.rect.h * 0.5f
     };
     ui.OnMouseMove(leafBodyPos);
-    ui.OnMouseDown(1);
-    ui.OnMouseUp(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -10225,8 +10233,8 @@ void TestTreeViewAndTreeItemWorkflow() {
         rootRowRes.rect.y + rootRowRes.rect.h * 0.5f
     };
     ui.OnMouseMove(rootCheckboxPos);
-    ui.OnMouseDown(1);
-    ui.OnMouseUp(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderUI();
     ui.EndFrame(canvas);
@@ -10270,10 +10278,10 @@ void TestTreeViewAndTreeItemWorkflow() {
             .stickyHeader = true,
             .resizableColumns = true,
             .gridLines = true,
-            .selectedIndex = &multiColSelected,
+            .selectedIndex = multiColSelected,
         })) {
             if (auto item = guikit::TreeItem(ui, {.label = "Row With Multi-Widget Cell"})) {
-                guikit::Element(ui, {.badge = "ACTIVE", .width = SizeMode::Fit});
+                guikit::FieldLabel(ui, {.badge = "ACTIVE", .width = SizeMode::Fit});
                 if (auto cell = item.Cell()) {
                     cellSwRect = guikit::Switch(ui, cellSwitchVal).rect;
                     auto btn = guikit::Button(ui, {.text = "Act"});
@@ -10301,8 +10309,8 @@ void TestTreeViewAndTreeItemWorkflow() {
     // Clicking the Switch inside item.Cell() should toggle cellSwitchVal WITHOUT selecting the row
     const Vec2 cellSwPos = {cellSwRect.x + cellSwRect.w * 0.5f, cellSwRect.y + cellSwRect.h * 0.5f};
     ui.OnMouseMove(cellSwPos);
-    ui.OnMouseDown(1);
-    ui.OnMouseUp(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderMultiColTree();
     ui.EndFrame(canvas);
@@ -10313,8 +10321,8 @@ void TestTreeViewAndTreeItemWorkflow() {
     // Clicking the Button inside item.Cell() should fire clicked WITHOUT selecting the row
     const Vec2 cellBtnPos = {cellBtnRect.x + cellBtnRect.w * 0.5f, cellBtnRect.y + cellBtnRect.h * 0.5f};
     ui.OnMouseMove(cellBtnPos);
-    ui.OnMouseDown(1);
-    ui.OnMouseUp(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderMultiColTree();
     ui.EndFrame(canvas);
@@ -10325,8 +10333,8 @@ void TestTreeViewAndTreeItemWorkflow() {
     // Clicking the CellBadge in column 1 (non-interactive) SHOULD select the row
     const Vec2 badgeColPos = {multiColRowRes.rect.x + 260.0f, multiColRowRes.rect.y + multiColRowRes.rect.h * 0.5f};
     ui.OnMouseMove(badgeColPos);
-    ui.OnMouseDown(1);
-    ui.OnMouseUp(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderMultiColTree();
     ui.EndFrame(canvas);
@@ -10359,7 +10367,7 @@ void TestTreeViewAndTreeItemWorkflow() {
                 .columns = keel::ArrayRef<TableColumn>(win98Cols),
                 .searchable = true,
                 .showToolbar = true,
-                .selectedIndex = &win98Selected,
+                .selectedIndex = win98Selected,
                 .width = 480.0f,
                 .height = 240.0f,
             })) {
@@ -10367,15 +10375,15 @@ void TestTreeViewAndTreeItemWorkflow() {
                     .label = "Scene Root",
                     .description = "Selected on solid accent",
                     .badge = "2 nodes",
-                    .checked = &win98RootChecked,
+                    .checked = win98RootChecked,
                     .indeterminate = true,
                 })) {
                     guikit::Text(ui, "Viewport");
-                    guikit::Element(ui, {.badge = {"5 nodes", UiVariant::Primary}, .width = SizeMode::Fit});
+                    guikit::FieldLabel(ui, {.badge = {"5 nodes", UiVariant::Primary}, .width = SizeMode::Fit});
                     win98RootRes = root.response;
                     if (auto child = guikit::TreeItem(ui, {
                         .label = "Child Node",
-                        .checked = &win98ChildChecked,
+                        .checked = win98ChildChecked,
                     })) {
                         guikit::Text(ui, "6500K");
                         win98ChildRes = child.response;
@@ -10459,7 +10467,7 @@ void TestKnobSpinBoxAndRadioElements() {
             if (auto row = guikit::Row(ui, {.gap = 16.0f})) {
                 if (auto el = guikit::Element(ui, {.label = "Rotary Gain", .layout = ElementLayout::Top, .width = SizeMode::Fit})) {
                     rKnobGain = guikit::Knob(ui, knobGain, 0.0f, 100.0f, {
-                        .valueFormat = "%.1f %%",
+                        .valueFormat = "{:.1f} %",
                         .step = 5.0,
                         .defaultValue = 25.0,
                         .tickCount = 11,
@@ -10472,7 +10480,7 @@ void TestKnobSpinBoxAndRadioElements() {
                 }
                 if (auto el = guikit::Element(ui, {.label = "Stereo Pan", .layout = ElementLayout::Top, .width = SizeMode::Fit})) {
                     rKnobPan = guikit::Knob(ui, knobPan, -50.0f, 50.0f, {
-                        .valueFormat = "%+.0f",
+                        .valueFormat = "{:+.0f}",
                         .step = 2.0,
                         .defaultValue = 0.0,
                         .bipolar = true,
@@ -10484,7 +10492,7 @@ void TestKnobSpinBoxAndRadioElements() {
             if (auto el = guikit::Element(ui, {.label = "Center Frequency"})) {
                 rSpinFreq = guikit::SpinBox(ui, spinFreq, {
                     .suffix = "MHz",
-                    .valueFormat = "%.1f",
+                    .valueFormat = "{:.1f}",
                     .min = 0.0,
                     .max = 500.0,
                     .step = 10.0,
@@ -10524,7 +10532,7 @@ void TestKnobSpinBoxAndRadioElements() {
     // 1. Test Knob vertical drag: press at center, drag upward by 45px -> value increases
     const Vec2 knobCenter = {rKnobGain.rect.x + rKnobGain.rect.w * 0.5f, rKnobGain.rect.y + 24.0f};
     ui.OnMouseMove(knobCenter);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10537,7 +10545,7 @@ void TestKnobSpinBoxAndRadioElements() {
     CHECK(rKnobGain.changed);
     CHECK(knobGain > 60.0f);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10557,7 +10565,7 @@ void TestKnobSpinBoxAndRadioElements() {
     //    and holding down the '+' button triggers typematic auto-repeat stepping.
     const Vec2 spinCenter = {rSpinFreq.rect.x + rSpinFreq.rect.w * 0.5f, rSpinFreq.rect.y + rSpinFreq.rect.h * 0.5f};
     ui.OnMouseMove(spinCenter);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10570,7 +10578,7 @@ void TestKnobSpinBoxAndRadioElements() {
     CHECK(!rSpinFreq.changed);
     CHECK(keel::abs(spinFreq - 100.0f) < 0.01f);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10580,7 +10588,7 @@ void TestKnobSpinBoxAndRadioElements() {
     const Vec2 spinPlusPt = {rSpinFreq.rect.Right() - 14.0f, rSpinFreq.rect.Bottom() - 16.0f};
     ui.OnMouseMove(spinPlusPt);
     ui.SetCurrentTime(10.0);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10611,18 +10619,18 @@ void TestKnobSpinBoxAndRadioElements() {
     CHECK(rSpinFreq.changed);
     CHECK_NEAR(spinFreq, 130.0f, 0.01f);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
 
     // 4. Test standalone Radio group and single Radio toggle
     ui.OnMouseMove({rRadio0.rect.x + 8.0f, rRadio0.rect.y + 8.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10631,11 +10639,11 @@ void TestKnobSpinBoxAndRadioElements() {
     CHECK(radioGroup == 0);
 
     ui.OnMouseMove({rSingleRadio.rect.x + 8.0f, rSingleRadio.rect.y + 8.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10715,11 +10723,11 @@ void TestSegmentedAndColorPickerElements() {
     const keel::f32 seg2X = rSeg.rect.x + rSeg.rect.w * 0.625f;
     const keel::f32 seg2Y = rSeg.rect.y + rSeg.rect.h * 0.5f;
     ui.OnMouseMove({seg2X, seg2Y});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10731,11 +10739,11 @@ void TestSegmentedAndColorPickerElements() {
     const keel::f32 mask1X = rSegMask.rect.x + rSegMask.rect.w * 0.375f;
     const keel::f32 mask1Y = rSegMask.rect.y + rSegMask.rect.h * 0.5f;
     ui.OnMouseMove({mask1X, mask1Y});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10755,7 +10763,7 @@ void TestSegmentedAndColorPickerElements() {
     // 4. Drag inside inline ColorPicker SV square to change color
     const Vec2 svPt = {rColorInline.rect.x + 40.0f, rColorInline.rect.y + 30.0f};
     ui.OnMouseMove(svPt);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10767,7 +10775,7 @@ void TestSegmentedAndColorPickerElements() {
 
     CHECK(rColorInline.changed);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10809,8 +10817,8 @@ void TestSidebarResizableCompactAndCollapsedModes() {
                 sbNode = sb.GetNode();
                 if (auto menu = guikit::SidebarMenu(ui)) {
                     menu.Section("MAIN");
-                    menu.Item(selectedNav, 0, {.text = "Dashboard", .icon = Icon::Folder()});
-                    menu.Item(selectedNav, 1, {.text = "Settings", .icon = Icon::Settings()});
+                    menu.Option(selectedNav, 0, {.text = "Dashboard", .icon = Icon::Folder()});
+                    menu.Option(selectedNav, 1, {.text = "Settings", .icon = Icon::Settings()});
                 }
             }
             if (auto content = guikit::Box(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
@@ -10835,7 +10843,7 @@ void TestSidebarResizableCompactAndCollapsedModes() {
 
     // 1. Drag inner sash at x=200, y=100 (above center toggle button) to x=280 -> expands width to 280px
     ui.OnMouseMove({200.0f, 100.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10848,14 +10856,14 @@ void TestSidebarResizableCompactAndCollapsedModes() {
     CHECK(sbMode == SidebarMode::Expanded);
     CHECK(keel::abs(sbNode->computedRect.w - 280.0f) < 1.0f);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
 
     // 2. Drag sash from 280px inward to x=60 -> snaps to Compact (icons only), preserving 280px as lastExpandedWidth
     ui.OnMouseMove({280.0f, 100.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10878,19 +10886,19 @@ void TestSidebarResizableCompactAndCollapsedModes() {
     CHECK(sbMode == SidebarMode::Collapsed);
     CHECK(bodyExecuted == false);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
 
     // 4. Click edge toggle button at x=6, y=250 -> restores to Expanded with the 280px width preserved!
     ui.OnMouseMove({6.0f, 250.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
 
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderScene();
     ui.EndFrame(canvas);
@@ -10986,17 +10994,17 @@ void TestModalContextMenuAndToastWorkflow() {
     CHECK(bgBtnRect.w > 20.0f);
 
     ui.OnMouseMove(bgBtnRect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderScene();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderScene();
     CHECK(bgClicked == true);
 
     // 2. Right-click (button 3) on background button to open ContextMenu
     ui.OnMouseMove(bgBtnRect.Center());
-    ui.OnMouseDown(3);
+    ui.OnMouseDown(guikit::MouseButton::Right);
     renderScene();
-    ui.OnMouseUp(3);
+    ui.OnMouseUp(guikit::MouseButton::Right);
     renderScene();
     CHECK(ctxResp.isOpen == true);
 
@@ -11020,11 +11028,11 @@ void TestModalContextMenuAndToastWorkflow() {
 
     // Try clicking background button (at top-left 20,20, outside centered modal dialog)
     ui.OnMouseMove({bgBtnRect.x + 5.0f, bgBtnRect.y + 5.0f});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderScene();
     CHECK(bgClicked == false);
     CHECK(modalOpen == false);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderScene();
 
     // 4. Re-open Modal and click the Confirm button inside the modal body
@@ -11035,9 +11043,9 @@ void TestModalContextMenuAndToastWorkflow() {
     CHECK(modalConfirmRect.w > 20.0f);
 
     ui.OnMouseMove(modalConfirmRect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderScene();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderScene();
     CHECK(modalConfirmClicked == true);
     CHECK(modalOpen == false);
@@ -11120,11 +11128,11 @@ void TestActivityBarAndLinkedSidebarWorkflow() {
                 .style = ActivityBarStyle::Indicator
             })) {
                 barId = bar.response.id;
-                item0Rect = bar.Item(activeTool, 0, {
+                item0Rect = bar.Option(activeTool, 0, {
                     .icon = Icon::Folder(),
                     .label = "Explorer"
                 }).rect;
-                item1Rect = bar.Item(activeTool, 1, {
+                item1Rect = bar.Option(activeTool, 1, {
                     .icon = Icon::Search(),
                     .label = "Search",
                     .badge = "5"
@@ -11177,18 +11185,18 @@ void TestActivityBarAndLinkedSidebarWorkflow() {
 
     // 2. Click already-active item0 (Explorer) -> toggles linked Sidebar from Expanded to Collapsed!
     ui.OnMouseMove(item0Rect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderWorkbench();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderWorkbench();
     CHECK(activeTool == 0);
     CHECK(sbMode == SidebarMode::Collapsed);
 
     // 3. Click active item0 (Explorer) again while Sidebar is Collapsed -> expands Sidebar back to Expanded!
     ui.OnMouseMove(item0Rect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderWorkbench();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderWorkbench();
     CHECK(activeTool == 0);
     CHECK(sbMode == SidebarMode::Expanded);
@@ -11197,18 +11205,18 @@ void TestActivityBarAndLinkedSidebarWorkflow() {
     sbMode = SidebarMode::Collapsed;
     renderWorkbench();
     ui.OnMouseMove(item1Rect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderWorkbench();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderWorkbench();
     CHECK(activeTool == 1);
     CHECK(sbMode == SidebarMode::Expanded);
 
     // 5. Click stateless bottom Action button (Settings) -> triggers actionClicked without altering activeTool or sbMode
     ui.OnMouseMove(actionRect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderWorkbench();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderWorkbench();
     CHECK(actionClicked == true);
     CHECK(activeTool == 1);
@@ -11253,8 +11261,8 @@ void TestActivityBarAndLinkedSidebarWorkflow() {
                 .buttonStyle = ButtonStyle::Default,
                 .color = StateColor::Success()
             })) {
-                rActive = bar.Item(sel, 0, {.icon = Icon::Folder(), .label = "Explorer"}).rect;
-                rInactive = bar.Item(sel, 1, {.icon = Icon::Search(), .label = "Search"}).rect;
+                rActive = bar.Option(sel, 0, {.icon = Icon::Folder(), .label = "Explorer"}).rect;
+                rInactive = bar.Option(sel, 1, {.icon = Icon::Search(), .label = "Search"}).rect;
                 rGhostOverride = bar.Action({
                     .icon = Icon::Settings(),
                     .label = "Flat",
@@ -11340,8 +11348,8 @@ void TestBottomPanelAndStatusBarWorkflow() {
             })) {
                 reportedPanelH = bp.Height();
                 if (auto tb = guikit::Toolbar(ui, {.style = ToolbarStyle::Header})) {
-                    tb.Item(activeTab, 0, {.text = "Output"});
-                    tb.Item(activeTab, 1, {.text = "Slice 2D"});
+                    tb.Option(activeTab, 0, {.text = "Output"});
+                    tb.Option(activeTab, 1, {.text = "Slice 2D"});
                 }
                 guikit::Text(ui, "Bottom Panel Body");
                 panelRect = bp.response.rect;
@@ -11351,7 +11359,7 @@ void TestBottomPanelAndStatusBarWorkflow() {
             }
 
             if (auto sb = guikit::StatusBar(ui, {.style = StatusBarStyle::Surface})) {
-                sb.Item({.text = "CUDA Ready", .dotColor = Color(34, 197, 94, 255), .badge = "GPU"});
+                sb.Segment({.text = "CUDA Ready", .dotColor = Color(34, 197, 94, 255), .badge = "GPU"});
                 guikit::Separator(ui);
                 guikit::Spacer(ui);
                 Response act = sb.Action({
@@ -11383,11 +11391,11 @@ void TestBottomPanelAndStatusBarWorkflow() {
     // 1. Drag top sash of BottomPanel UP by 60px -> height increases from 180px to 240px
     const Vec2 sashPos(panelRect.Center().x, panelRect.y);
     ui.OnMouseMove(sashPos);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderWorkbench();
     ui.OnMouseMove({sashPos.x, sashPos.y - 60.0f});
     renderWorkbench();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderWorkbench();
 
     CHECK(showPanel == true);
@@ -11397,11 +11405,11 @@ void TestBottomPanelAndStatusBarWorkflow() {
     // 2. Drag top sash all the way DOWN past collapse threshold -> snaps to Collapsed (showPanel == false, height == 0)
     const Vec2 sashPos2(panelRect.Center().x, panelRect.y);
     ui.OnMouseMove(sashPos2);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderWorkbench();
     ui.OnMouseMove({sashPos2.x, sashPos2.y + 230.0f});
     renderWorkbench();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderWorkbench();
 
     CHECK(showPanel == false);
@@ -11412,11 +11420,11 @@ void TestBottomPanelAndStatusBarWorkflow() {
     // 3. Drag the collapsed BottomPanel edge UP by 150px -> pulls panel open to 150px
     const Vec2 collapsedEdgePos(panelRect.Center().x, panelRect.y - 2.0f);
     ui.OnMouseMove(collapsedEdgePos);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderWorkbench();
     ui.OnMouseMove({collapsedEdgePos.x, collapsedEdgePos.y - 150.0f});
     renderWorkbench();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderWorkbench();
     renderWorkbench();
 
@@ -11426,17 +11434,17 @@ void TestBottomPanelAndStatusBarWorkflow() {
 
     // 4. Click StatusBar Action ("Toggle Panel") -> collapses and then re-opens BottomPanel
     ui.OnMouseMove(statusActionRect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderWorkbench();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderWorkbench();
     CHECK(statusActionClicked == true);
     CHECK(showPanel == false);
 
     ui.OnMouseMove(statusActionRect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderWorkbench();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderWorkbench();
     CHECK(showPanel == true);
 
@@ -11643,9 +11651,9 @@ void TestBottomPanelAndStatusBarWorkflow() {
 
     // Click button to open menu
     ui.OnMouseMove(btnRect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderRightMenu();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderRightMenu();
     CHECK(menuResp.isOpen == true);
     CHECK(menuOpen == true);
@@ -11664,9 +11672,9 @@ void TestBottomPanelAndStatusBarWorkflow() {
 
     // Re-click the anchor button -> must toggle menuOpen cleanly back to false without reopening
     ui.OnMouseMove(btnRect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderRightMenu();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderRightMenu();
     CHECK(menuOpen == false);
     CHECK(menuResp.isOpen == false);
@@ -11985,6 +11993,12 @@ void TestPopoverOccludesPanelSashesAndRendersAboveThem();
 void TestUnifiedOverlayLayersNestedModalsAndModalSplitView();
 void TestTagAndReadoutWidgets();
 void TestMenuBarAndCascadingMenus();
+void TestPhase1InputAndWindowStack();
+void TestPhase2FocusOverlayAndScopes();
+void TestPhase3UnificationAndLocalization();
+void TestPhase4ErgonomicsImageAndCanvasWidget();
+void TestPhase5DragDropTreeVirtualizationAndTable();
+void TestPhase6EncapsulationAndDamageTracking();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -12278,25 +12292,25 @@ int main() {
         const guikit::Vec2 minusPt{rDetached.rect.Right() - h - 4.0f - h * 0.5f, rDetached.rect.Center().y};
 
         ui.OnMouseMove(plusPt);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({600.0f, 240.0f});
         renderSpin();
         ui.EndFrame(canvas);
         CHECK(rDetached.changed);
         CHECK_NEAR(valDetached, 131.5f, 0.01f);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({600.0f, 240.0f});
         renderSpin();
         ui.EndFrame(canvas);
 
         ui.OnMouseMove(minusPt);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({600.0f, 240.0f});
         renderSpin();
         ui.EndFrame(canvas);
         CHECK(rDetached.changed);
         CHECK_NEAR(valDetached, 129.0f, 0.01f);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({600.0f, 240.0f});
         renderSpin();
         ui.EndFrame(canvas);
@@ -12305,7 +12319,7 @@ int main() {
         // and the '+' square button is at the right edge of rSplit.rect
         const guikit::Vec2 splitMinusPt{rSplit.rect.x + rSplit.rect.h * 0.5f, rSplit.rect.Center().y};
         ui.OnMouseMove(splitMinusPt);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({600.0f, 240.0f});
         renderSpin();
         ui.EndFrame(canvas);
@@ -12348,11 +12362,11 @@ int main() {
 
         // 1. Click ComboBox to open searchable popup
         ui.OnMouseMove({rCombo.rect.x + 20.0f, rCombo.rect.Center().y});
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 400.0f});
         renderComboUI();
         ui.EndFrame(canvas);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 400.0f});
         renderComboUI();
         ui.EndFrame(canvas);
@@ -12378,24 +12392,24 @@ int main() {
         const guikit::SelectMetrics& sm = ui.GetTheme().GetSelect(guikit::UiSize::Md);
         const keel::f32 clearBtnCenterX = rCombo.rect.Right() - sm.paddingX - sm.iconSize - 6.0f - (sm.iconSize + 4.0f) * 0.5f;
         ui.OnMouseMove({clearBtnCenterX, rCombo.rect.Center().y});
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 400.0f});
         renderComboUI();
         ui.EndFrame(canvas);
         CHECK(rCombo.changed);
         CHECK(comboIdx == keel::usize(-1));
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 400.0f});
         renderComboUI();
         ui.EndFrame(canvas);
 
         // 3. Focus Autocomplete, type "del" -> filters to "Delta", press Enter to autocomplete "Delta"
         ui.OnMouseMove({rAuto.rect.x + 20.0f, rAuto.rect.Center().y});
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 400.0f});
         renderComboUI();
         ui.EndFrame(canvas);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 400.0f});
         renderComboUI();
         ui.EndFrame(canvas);
@@ -12539,11 +12553,11 @@ int main() {
 
         // 1. MultiSelect: click to open popup, press Backspace when filter is empty -> removes last selected chip (2)
         ui.OnMouseMove({rMulti.rect.Right() - 12.0f, rMulti.rect.Center().y});
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 600.0f});
         renderAllFive();
         ui.EndFrame(canvas);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 600.0f});
         renderAllFive();
         ui.EndFrame(canvas);
@@ -12641,11 +12655,11 @@ int main() {
 
             // Frame 3: click first visible row in scrolled viewport -> must select item >= 4 (scrolled down!)
             scrollCpUi.OnMouseMove({rScroll.rect.x + 80.0f, rScroll.rect.y + 66.0f});
-            scrollCpUi.OnMouseDown(1);
+            scrollCpUi.OnMouseDown(guikit::MouseButton::Left);
             scrollCpUi.BeginFrame({800.0f, 600.0f});
             renderScrollCp();
             scrollCpUi.EndFrame(canvas);
-            scrollCpUi.OnMouseUp(1);
+            scrollCpUi.OnMouseUp(guikit::MouseButton::Left);
             CHECK(!openScroll);
             CHECK(rScroll.changed);
             CHECK(rScroll.selectedIndex >= 4);
@@ -12660,7 +12674,7 @@ int main() {
             const keel::f32 sbX = rScroll.rect.Right() - 6.0f;
             const keel::f32 sbStartY = rScroll.rect.y + 60.0f;
             scrollCpUi.OnMouseMove({sbX, sbStartY});
-            scrollCpUi.OnMouseDown(1);
+            scrollCpUi.OnMouseDown(guikit::MouseButton::Left);
             scrollCpUi.BeginFrame({800.0f, 600.0f});
             renderScrollCp();
             scrollCpUi.EndFrame(canvas);
@@ -12670,7 +12684,7 @@ int main() {
             scrollCpUi.BeginFrame({800.0f, 600.0f});
             renderScrollCp();
             scrollCpUi.EndFrame(canvas);
-            scrollCpUi.OnMouseUp(1);
+            scrollCpUi.OnMouseUp(guikit::MouseButton::Left);
             scrollCpUi.BeginFrame({800.0f, 600.0f});
             renderScrollCp();
             scrollCpUi.EndFrame(canvas);
@@ -12678,11 +12692,11 @@ int main() {
 
             // Click first visible row after dragging scrollbar to bottom -> must select item >= 4
             scrollCpUi.OnMouseMove({rScroll.rect.x + 80.0f, rScroll.rect.y + 66.0f});
-            scrollCpUi.OnMouseDown(1);
+            scrollCpUi.OnMouseDown(guikit::MouseButton::Left);
             scrollCpUi.BeginFrame({800.0f, 600.0f});
             renderScrollCp();
             scrollCpUi.EndFrame(canvas);
-            scrollCpUi.OnMouseUp(1);
+            scrollCpUi.OnMouseUp(guikit::MouseButton::Left);
             CHECK(!openScroll);
             CHECK(rScroll.selectedIndex >= 4);
 
@@ -12744,11 +12758,11 @@ int main() {
 
                 // Click [ESC] 3D push button at top-right of the palette -> closes palette
                 w98Ui.OnMouseMove({rW98.rect.Right() - 20.0f, rW98.rect.y + 20.0f});
-                w98Ui.OnMouseDown(1);
+                w98Ui.OnMouseDown(guikit::MouseButton::Left);
                 w98Ui.BeginFrame({800.0f, 600.0f});
                 (void)guikit::CommandPalette(w98Ui, w98Open, kW98Cmds);
                 w98Ui.EndFrame(spy);
-                w98Ui.OnMouseUp(1);
+                w98Ui.OnMouseUp(guikit::MouseButton::Left);
                 CHECK(!w98Open);
             }
 
@@ -12816,9 +12830,9 @@ int main() {
 
                 // Frame 3: click Select in toolbar (outside confined CommandPalette backdrop) -> opens Select above palette
                 zUi.OnMouseMove(selRes.rect.Center());
-                zUi.OnMouseDown(1);
+                zUi.OnMouseDown(guikit::MouseButton::Left);
                 renderStageWithToolbar();
-                zUi.OnMouseUp(1);
+                zUi.OnMouseUp(guikit::MouseButton::Left);
                 renderStageWithToolbar();
                 CHECK(palOpen);
                 CHECK(zUi.GetOpenPopupId().IsValid());
@@ -12834,9 +12848,9 @@ int main() {
 
                 // Frame 6: reopen Select, then close & reopen CommandPalette -> CommandPalette must close the stale Select
                 zUi.OnMouseMove(selRes.rect.Center());
-                zUi.OnMouseDown(1);
+                zUi.OnMouseDown(guikit::MouseButton::Left);
                 renderStageWithToolbar();
-                zUi.OnMouseUp(1);
+                zUi.OnMouseUp(guikit::MouseButton::Left);
                 renderStageWithToolbar();
                 CHECK(zUi.GetOpenPopupId().IsValid());
 
@@ -12923,7 +12937,7 @@ int main() {
                     guikit::Checkbox(outUi, cbVal, {.color = guikit::StateColor::Success()});
                     guikit::Switch(outUi, swVal, {.color = guikit::StateColor::Success()});
                     if (auto tb = guikit::Toolbar(outUi)) {
-                        tb.ToolButton({.text = "Live", .variant = guikit::UiVariant::Success, .badge = "LIVE"});
+                        tb.Action({.text = "Live", .variant = guikit::UiVariant::Success, .badge = "LIVE"});
                     }
                 }
                 outUi.EndFrame(ctrlSpy);
@@ -12946,11 +12960,11 @@ int main() {
 
             // Click first item ("Home") in Breadcrumb -> changes crumbIdx from 1 to 0
             ui.OnMouseMove({rCrumb.rect.x + 18.0f, rCrumb.rect.Center().y});
-            ui.OnMouseDown(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderAllFive();
             ui.EndFrame(canvas);
-            ui.OnMouseUp(1);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderAllFive();
             ui.EndFrame(canvas);
@@ -12959,11 +12973,11 @@ int main() {
 
             // Click first button ('«' First page) in Pagination -> changes pageIdx from 2 to 0
             ui.OnMouseMove({rPage.rect.x + 12.0f, rPage.rect.Center().y});
-            ui.OnMouseDown(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderAllFive();
             ui.EndFrame(canvas);
-            ui.OnMouseUp(1);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderAllFive();
             ui.EndFrame(canvas);
@@ -12988,11 +13002,11 @@ int main() {
 
             // Drag rNoNone to the leftmost edge -> must land on XS (not None) without changing step count
             ui.OnMouseMove({rNoNone.rect.x + 2.0f, rNoNone.rect.y + 8.0f});
-            ui.OnMouseDown(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderSizeSliders();
             ui.EndFrame(canvas);
-            ui.OnMouseUp(1);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderSizeSliders();
             ui.EndFrame(canvas);
@@ -13000,7 +13014,7 @@ int main() {
 
             // Drag rAuto to the second tick (1/5 of track) -> Xs, then back to leftmost edge -> None ('A')
             ui.OnMouseMove({rAuto.rect.x + rAuto.rect.w * 0.2f, rAuto.rect.y + 8.0f});
-            ui.OnMouseDown(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderSizeSliders();
             ui.EndFrame(canvas);
@@ -13010,7 +13024,7 @@ int main() {
             ui.BeginFrame({800.0f, 600.0f});
             renderSizeSliders();
             ui.EndFrame(canvas);
-            ui.OnMouseUp(1);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             CHECK(szAuto == guikit::UiSize::None);
 
             // Collapsed Breadcrumb '...' pill opens dropdown popup instead of inline expansion
@@ -13034,11 +13048,11 @@ int main() {
 
             // Click '...' pill (located right after first item "Workspace" + separator)
             ui.OnMouseMove({rColBc.rect.x + rColBc.rect.w * 0.48f, rColBc.rect.Center().y});
-            ui.OnMouseDown(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderCollapsedBc();
             ui.EndFrame(canvas);
-            ui.OnMouseUp(1);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderCollapsedBc();
             ui.EndFrame(canvas);
@@ -13083,11 +13097,11 @@ int main() {
             // Slot 3 center out of 11 uniform slots: (3 + 0.5) / 11.0
             const keel::f32 leftEllipsisX = rPgMode.rect.x + rPgMode.rect.w * (3.5f / 11.0f);
             ui.OnMouseMove({leftEllipsisX, rPgMode.rect.Center().y});
-            ui.OnMouseDown(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderPgMode();
             ui.EndFrame(canvas);
-            ui.OnMouseUp(1);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderPgMode();
             ui.EndFrame(canvas);
@@ -13102,11 +13116,11 @@ int main() {
                 ui.EndFrame(canvas);
             }
             ui.OnMouseMove({leftEllipsisX, rPgMode.rect.Center().y});
-            ui.OnMouseDown(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderPgMode();
             ui.EndFrame(canvas);
-            ui.OnMouseUp(1);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             ui.BeginFrame({800.0f, 600.0f});
             renderPgMode();
             ui.EndFrame(canvas);
@@ -13254,11 +13268,11 @@ int main() {
 
         // Click stereo LevelMeter to reset peak/clip latch
         ui.OnMouseMove(rStereo.rect.Center());
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 600.0f});
         renderMetersAndTags();
         ui.EndFrame(canvas);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 600.0f});
         renderMetersAndTags();
         ui.EndFrame(canvas);
@@ -13266,11 +13280,11 @@ int main() {
 
         // Focus TagInput by clicking inside it (away from chip 'x' and clear button)
         ui.OnMouseMove({rTags.rect.Center().x, rTags.rect.Center().y});
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 600.0f});
         renderMetersAndTags();
         ui.EndFrame(canvas);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({800.0f, 600.0f});
         renderMetersAndTags();
         ui.EndFrame(canvas);
@@ -13338,7 +13352,7 @@ int main() {
                         barNode = bar.GetNode();
                         barId = barNode->id;
                         keel::i32 tool = 0;
-                        bar.Item(tool, 0, {.icon = Icon::Folder(), .label = "Explorer"});
+                        bar.Option(tool, 0, {.icon = Icon::Folder(), .label = "Explorer"});
                     }
                     if (auto sb = guikit::Sidebar(ui, sbMode, {.width = 180.0f})) {
                         sbNode = sb.GetNode();
@@ -13358,7 +13372,7 @@ int main() {
                 if (auto st = guikit::StatusBar(ui)) {
                     statusNode = st.GetNode();
                     statusId = statusNode->id;
-                    st.Item({.text = "Ready"});
+                    st.Segment({.text = "Ready"});
                 }
             }
             ui.EndFrame(canvas);
@@ -13463,8 +13477,8 @@ int main() {
         ui.OnMouseMove({250.0f, 200.0f});
         ui.OnMouseWheel(0.0f, -1.0f);
         render2D();
-        const auto& innerState1 = ui.GetOrCreateState<ScrollState>(innerId);
-        const auto& outerState1 = ui.GetOrCreateState<ScrollState>(outerId);
+        const auto& innerState1 = ui.GetOrCreateState<detail::ScrollState>(innerId);
+        const auto& outerState1 = ui.GetOrCreateState<detail::ScrollState>(outerId);
         CHECK(innerState1.offset.y > 0.0f);
         CHECK_NEAR(outerState1.offset.y, 0.0f, 0.01f);
 
@@ -13473,7 +13487,7 @@ int main() {
         render2D();
         ui.OnMouseWheel(0.0f, -1.0f);
         render2D();
-        const auto& outerState2 = ui.GetOrCreateState<ScrollState>(outerId);
+        const auto& outerState2 = ui.GetOrCreateState<detail::ScrollState>(outerId);
         CHECK(outerState2.offset.y > 0.0f);
     }
 
@@ -13499,8 +13513,8 @@ int main() {
 
         // 1. Click button to open floating ColorPicker popup
         ui.OnMouseMove(btnRect.Center());
-        ui.OnMouseDown(1);
-        ui.OnMouseUp(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderCp();
         CHECK(ui.IsPopupOpen(cpRes.id));
 
@@ -13508,10 +13522,10 @@ int main() {
         const Rect popRect = ui.GetOpenPopupRect();
         CHECK(popRect.w > 0.0f);
         ui.OnMouseMove({popRect.x + 24.0f, popRect.y + 24.0f});
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderCp();
         CHECK(cpRes.changed);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderCp();
     }
 
@@ -13627,8 +13641,8 @@ int main() {
 
         // Click DatePicker to open its calendar popover
         ui.OnMouseMove(frameCenter(datePickerId));
-        ui.OnMouseDown(1);
-        ui.OnMouseUp(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({1400.0f, 900.0f}, 1.0f);
         renderSimulatedPhoneLandscape();
         ui.EndFrame(thorCanvas);
@@ -13644,8 +13658,8 @@ int main() {
         // Click ColorPicker to open its color popover
         ui.ClosePopup();
         ui.OnMouseMove(frameCenter(colorPickerId));
-        ui.OnMouseDown(1);
-        ui.OnMouseUp(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({1400.0f, 900.0f}, 1.0f);
         renderSimulatedPhoneLandscape();
         ui.EndFrame(thorCanvas);
@@ -13661,8 +13675,8 @@ int main() {
         // Click Select to open its dropdown list
         ui.ClosePopup();
         ui.OnMouseMove(frameCenter(selectId));
-        ui.OnMouseDown(1);
-        ui.OnMouseUp(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         ui.BeginFrame({1400.0f, 900.0f}, 1.0f);
         renderSimulatedPhoneLandscape();
         ui.EndFrame(thorCanvas);
@@ -13690,8 +13704,8 @@ int main() {
             }
             // Open ColorPicker at previewZoom = 2.49f
             ui.OnMouseMove(frameCenter(colorPickerId));
-            ui.OnMouseDown(1);
-            ui.OnMouseUp(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             ui.BeginFrame({2400.0f, 1400.0f}, 1.0f);
             renderSimulatedPhoneLandscape(2.49f);
             ui.EndFrame(thorCanvas);
@@ -13733,9 +13747,9 @@ int main() {
                     if (auto tb = guikit::Toolbar(tbUi, {.style = ToolbarStyle::Surface, .overflow = policy})) {
                         tbId = tb.response.id;
                         tbRect = tb.response.rect;
-                        rSelect  = tb.Item(activeTool, 0, {.text = "Select",  .icon = Icon::Check()});
-                        rPan     = tb.Item(activeTool, 1, {.text = "Pan",     .icon = Icon::Folder()});
-                        rMeasure = tb.Item(activeTool, 2, {.text = "Measure", .icon = Icon::Search()});
+                        rSelect  = tb.Option(activeTool, 0, {.text = "Select",  .icon = Icon::Check()});
+                        rPan     = tb.Option(activeTool, 1, {.text = "Pan",     .icon = Icon::Folder()});
+                        rMeasure = tb.Option(activeTool, 2, {.text = "Measure", .icon = Icon::Search()});
                         tb.Separator();
                         tb.Toggle(snap, {.text = "Snap",    .icon = Icon::Settings()});
                         tb.Toggle(cap,  {.text = "Capture", .icon = Icon::Play()});
@@ -13789,12 +13803,12 @@ int main() {
 
             // Click right arrow '>' -> starts smooth animation toward item boundary
             tbUi.OnMouseMove(rightArrowRect.Center());
-            tbUi.OnMouseDown(1);
+            tbUi.OnMouseDown(guikit::MouseButton::Left);
             tbUi.BeginFrame({320.0f, 200.0f});
             renderTb();
             tbUi.EndFrame(tbCanvas);
 
-            tbUi.OnMouseUp(1);
+            tbUi.OnMouseUp(guikit::MouseButton::Left);
             tbUi.AdvanceTime(0.016);
             tbUi.BeginFrame({320.0f, 200.0f});
             renderTb();
@@ -14008,7 +14022,7 @@ int main() {
 
                 // (a) Drag Sidebar Slider across the Sidebar left splitter sash into workspace, then back into Sidebar
                 dragUi.OnMouseMove(sbSliderRect.Center());
-                dragUi.OnMouseDown(1);
+                dragUi.OnMouseDown(guikit::MouseButton::Left);
                 runDragWorkbench();
                 CHECK(dragUi.GetActiveId().IsValid());
 
@@ -14032,13 +14046,13 @@ int main() {
                 runDragWorkbench();
                 CHECK(sbSliderVal > 60.0f && sbSliderVal < 90.0f);
 
-                dragUi.OnMouseUp(1);
+                dragUi.OnMouseUp(guikit::MouseButton::Left);
                 runDragWorkbench();
                 CHECK(!dragUi.GetActiveId().IsValid());
 
                 // (b) Drag Workspace Slider across Sidebar splitter sash and over Sidebar button, then return
                 dragUi.OnMouseMove(wsSliderRect.Center());
-                dragUi.OnMouseDown(1);
+                dragUi.OnMouseDown(guikit::MouseButton::Left);
                 runDragWorkbench();
                 CHECK(dragUi.GetActiveId().IsValid());
 
@@ -14060,13 +14074,13 @@ int main() {
                 runDragWorkbench();
                 CHECK(wsSliderVal > 10.0f && wsSliderVal < 40.0f);
 
-                dragUi.OnMouseUp(1);
+                dragUi.OnMouseUp(guikit::MouseButton::Left);
                 runDragWorkbench();
                 CHECK(!dragUi.GetActiveId().IsValid());
 
                 // (c) Drag custom workspace resize grip (PreviewWindow resize simulation) across Sidebar sash & into Sidebar
                 dragUi.OnMouseMove({425.0f, 150.0f});
-                dragUi.OnMouseDown(1);
+                dragUi.OnMouseDown(guikit::MouseButton::Left);
                 runDragWorkbench();
                 CHECK(customGripDragging == true);
                 CHECK(dragUi.GetActiveId() == customGripId);
@@ -14090,7 +14104,7 @@ int main() {
                 CHECK_NEAR(customGripWidth, 510.0f, 0.5f);
 
                 // Release LMB -> EndFrame automatically clears m_activeId even if custom grip doesn't call SetActiveId(Null)
-                dragUi.OnMouseUp(1);
+                dragUi.OnMouseUp(guikit::MouseButton::Left);
                 runDragWorkbench();
                 CHECK(customGripDragging == false);
                 CHECK(!dragUi.GetActiveId().IsValid());
@@ -14156,9 +14170,9 @@ int main() {
 
                 // Click inside Markdown to focus it, then trigger SelectAll (Ctrl+A)
                 mdUi.OnMouseMove({60.0f, 60.0f});
-                mdUi.OnMouseDown(1);
+                mdUi.OnMouseDown(guikit::MouseButton::Left);
                 runMdFrame();
-                mdUi.OnMouseUp(1);
+                mdUi.OnMouseUp(guikit::MouseButton::Left);
                 runMdFrame();
 
                 mdUi.OnKeyDown(Key::A, {.ctrl = true});
@@ -14404,9 +14418,9 @@ int main() {
 
                     // Click the interior "Cancel" button (triggers modal.Close() inside the ModalScope body)
                     modalUi.OnMouseMove(cancelBtnRes.rect.Center());
-                    modalUi.OnMouseDown(1);
+                    modalUi.OnMouseDown(guikit::MouseButton::Left);
                     runModalStage();
-                    modalUi.OnMouseUp(1);
+                    modalUi.OnMouseUp(guikit::MouseButton::Left);
                     runModalStage(); // Frame N: Cancel clicked -> modal.Close() called
 
                     CHECK(modalOpen == false);
@@ -14644,7 +14658,7 @@ int main() {
                                     }
                                 }
                                 if (auto stBar = guikit::StatusBar(idleUi)) {
-                                    stBar.Item({.text = statusLabel});
+                                    stBar.Segment({.text = statusLabel});
                                 }
                             }
                             idleUi.EndFrame(idleCanvas);
@@ -14749,9 +14763,9 @@ int main() {
 
                         // Clicking a loading button must be suppressed
                         auditUi.OnMouseMove(loadBtn.rect.Center());
-                        auditUi.OnMouseDown(1);
+                        auditUi.OnMouseDown(guikit::MouseButton::Left);
                         runVisualAudit();
-                        auditUi.OnMouseUp(1);
+                        auditUi.OnMouseUp(guikit::MouseButton::Left);
                         runVisualAudit();
                         CHECK(!loadClicked);
 
@@ -14784,9 +14798,9 @@ int main() {
 
                         // Click middle segment ("BP") -> updates strongly-typed enum to BandPass!
                         auditUi.OnMouseMove(segResp.rect.Center());
-                        auditUi.OnMouseDown(1);
+                        auditUi.OnMouseDown(guikit::MouseButton::Left);
                         runEnumAndTabs(TabBarStyle::Card);
-                        auditUi.OnMouseUp(1);
+                        auditUi.OnMouseUp(guikit::MouseButton::Left);
                         runEnumAndTabs(TabBarStyle::Card);
                         CHECK(stage == FilterStage::BandPass);
 
@@ -14801,9 +14815,9 @@ int main() {
                             tabResp.rect.Center().y
                         };
                         auditUi.OnMouseMove(tab1ClosePt);
-                        auditUi.OnMouseDown(1);
+                        auditUi.OnMouseDown(guikit::MouseButton::Left);
                         runEnumAndTabs(TabBarStyle::Card);
-                        auditUi.OnMouseUp(1);
+                        auditUi.OnMouseUp(guikit::MouseButton::Left);
                         runEnumAndTabs(TabBarStyle::Card);
                         CHECK(tabResp.closedIndex.has_value());
                         if (tabResp.closedIndex.has_value()) {
@@ -14851,54 +14865,54 @@ int main() {
 
                         // Focus keelShort (`selectAllOnFocus = true`) and type "New" -> replaces entire "InitVal"!
                         auditUi.OnMouseMove(selAllIn.rect.Center());
-                        auditUi.OnMouseDown(1);
+                        auditUi.OnMouseDown(guikit::MouseButton::Left);
                         runInputsAndKeel();
-                        auditUi.OnMouseUp(1);
+                        auditUi.OnMouseUp(guikit::MouseButton::Left);
                         auditUi.OnTextInput("New");
                         runInputsAndKeel();
                         CHECK(keelShort.as_ref() == "New");
 
                         // Focus intIn (`InputFilter::Integer`) and type "-42a.9" -> "-429"
                         auditUi.OnMouseMove(intIn.rect.Center());
-                        auditUi.OnMouseDown(1);
+                        auditUi.OnMouseDown(guikit::MouseButton::Left);
                         runInputsAndKeel();
-                        auditUi.OnMouseUp(1);
+                        auditUi.OnMouseUp(guikit::MouseButton::Left);
                         auditUi.OnTextInput("-42a.9");
                         runInputsAndKeel();
                         CHECK(keelIntStr.as_ref() == "-429");
 
                         // Focus hexIn (`InputFilter::Hex`) and type "#1fG9z" -> "#1f9"
                         auditUi.OnMouseMove(hexIn.rect.Center());
-                        auditUi.OnMouseDown(1);
+                        auditUi.OnMouseDown(guikit::MouseButton::Left);
                         runInputsAndKeel();
-                        auditUi.OnMouseUp(1);
+                        auditUi.OnMouseUp(guikit::MouseButton::Left);
                         auditUi.OnTextInput("#1fG9z");
                         runInputsAndKeel();
                         CHECK(keelHexStr.as_ref() == "#1f9");
 
                         // Focus maxIn (`maxLength = 4`) and type "ABCDEF" -> "ABCD"
                         auditUi.OnMouseMove(maxIn.rect.Center());
-                        auditUi.OnMouseDown(1);
+                        auditUi.OnMouseDown(guikit::MouseButton::Left);
                         runInputsAndKeel();
-                        auditUi.OnMouseUp(1);
+                        auditUi.OnMouseUp(guikit::MouseButton::Left);
                         auditUi.OnTextInput("ABCDEF");
                         runInputsAndKeel();
                         CHECK(maxLenStr == "ABCD");
 
                         // Click '+' stepper on int64_t SpinBox (> INT32_MAX): right edge minus 10px
                         auditUi.OnMouseMove({bigSpinResp.rect.Right() - 10.0f, bigSpinResp.rect.Center().y});
-                        auditUi.OnMouseDown(1);
+                        auditUi.OnMouseDown(guikit::MouseButton::Left);
                         runInputsAndKeel();
-                        auditUi.OnMouseUp(1);
+                        auditUi.OnMouseUp(guikit::MouseButton::Left);
                         runInputsAndKeel();
                         CHECK(bigCounter == 5000001000LL);
 
                         // CodeEditor with rows = 4 has positive height and accepts Tab -> 2 spaces
                         CHECK(codeResp.rect.h > 50.0f);
                         auditUi.OnMouseMove({codeResp.rect.x + 60.0f, codeResp.rect.y + 14.0f});
-                        auditUi.OnMouseDown(1);
+                        auditUi.OnMouseDown(guikit::MouseButton::Left);
                         runInputsAndKeel();
-                        auditUi.OnMouseUp(1);
+                        auditUi.OnMouseUp(guikit::MouseButton::Left);
                         auditUi.OnKeyDown(Key::Home);
                         auditUi.OnKeyDown(Key::Tab);
                         runInputsAndKeel();
@@ -15028,6 +15042,12 @@ int main() {
     TestUnifiedOverlayLayersNestedModalsAndModalSplitView();
     TestTagAndReadoutWidgets();
     TestMenuBarAndCascadingMenus();
+    TestPhase1InputAndWindowStack();
+    TestPhase2FocusOverlayAndScopes();
+    TestPhase3UnificationAndLocalization();
+    TestPhase4ErgonomicsImageAndCanvasWidget();
+    TestPhase5DragDropTreeVirtualizationAndTable();
+    TestPhase6EncapsulationAndDamageTracking();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -15112,7 +15132,7 @@ void TestKeelZeroCopyWidgetBindings() {
                     .showLineNumbers = true,
                     .width = 420.0f,
                     .enableBreakpoints = true,
-                    .breakpoints = &bpSmallArray
+                    .breakpoints = bpSmallArray
                 });
                 rFixedArea = guikit::TextArea(ui, fixedArea, {
                     .rows = 4,
@@ -15219,9 +15239,9 @@ void TestKeelZeroCopyWidgetBindings() {
     // --- 3a. Select bound to FixedString<32> and String ---
     auto clickWidget = [&](const Response& r) {
         ui.OnMouseMove({r.rect.x + 20.0f, r.rect.Center().y});
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderFrame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderFrame();
     };
 
@@ -15275,9 +15295,9 @@ void TestKeelZeroCopyWidgetBindings() {
 
     // --- 3d. MultiSelect bound to SmallArray<size_t, 8> and Array<size_t> ---
     ui.OnMouseMove({rMultiSmall.rect.Right() - 12.0f, rMultiSmall.rect.Center().y});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(ui.IsPopupOpen(rMultiSmall.id));
     ui.OnKeyDown(Key::Backspace);
@@ -15287,9 +15307,9 @@ void TestKeelZeroCopyWidgetBindings() {
     renderFrame();
 
     ui.OnMouseMove({rMultiHeap.rect.Right() - 12.0f, rMultiHeap.rect.Center().y});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(ui.IsPopupOpen(rMultiHeap.id));
     ui.OnKeyDown(Key::Backspace);
@@ -15401,7 +15421,7 @@ void TestExternalStlDuckTypedInterop() {
                 .rows = 4,
                 .showLineNumbers = true,
                 .enableBreakpoints = true,
-                .breakpoints = &stdBreakpoints
+                .breakpoints = stdBreakpoints
             });
             if (auto row = guikit::Row(ui, {.gap = 8.0f})) {
                 rSelStr  = guikit::Select(ui, stdSelStr, stdSelectSpan, {.width = 200.0f});
@@ -15445,9 +15465,9 @@ void TestExternalStlDuckTypedInterop() {
 
     // 3. Mutate std::string and std::string_view via ui.Select + std::span<const SelectItem>
     ui.OnMouseMove({rSelStr.rect.x + 20.0f, rSelStr.rect.Center().y});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderStlFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderStlFrame();
     CHECK(ui.IsPopupOpen(rSelStr.id));
     ui.OnKeyDown(Key::Down);
@@ -15457,9 +15477,9 @@ void TestExternalStlDuckTypedInterop() {
     renderStlFrame();
 
     ui.OnMouseMove({rSelView.rect.x + 20.0f, rSelView.rect.Center().y});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderStlFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderStlFrame();
     CHECK(ui.IsPopupOpen(rSelView.id));
     ui.OnKeyDown(Key::Down);
@@ -15470,9 +15490,9 @@ void TestExternalStlDuckTypedInterop() {
 
     // 4. Mutate std::vector<size_t> via ui.MultiSelect
     ui.OnMouseMove({rMulti.rect.Right() - 12.0f, rMulti.rect.Center().y});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderStlFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderStlFrame();
     CHECK(ui.IsPopupOpen(rMulti.id));
     ui.OnKeyDown(Key::Backspace);
@@ -15689,7 +15709,7 @@ void TestBoundedCachesAndInactiveStateTrimming() {
         CHECK(editorId.IsValid());
         CHECK(initialMdHeight > 20.0f);
         {
-            const auto* edSt = ui.FindState<TextAreaState>(editorId);
+            const auto* edSt = ui.FindState<detail::TextAreaState>(editorId);
             CHECK(edSt != nullptr);
             if (edSt) {
                 CHECK(!edSt->cachedLogicalLines.empty());
@@ -15717,7 +15737,7 @@ void TestBoundedCachesAndInactiveStateTrimming() {
             ui.EndFrame(canvas);
         }
         {
-            const auto* edSt = ui.FindState<TextAreaState>(editorId);
+            const auto* edSt = ui.FindState<detail::TextAreaState>(editorId);
             CHECK(edSt != nullptr);
             if (edSt) {
                 CHECK(edSt->cachedLogicalLines.capacity() == 0u);
@@ -16139,9 +16159,9 @@ void TestPopoverComponent() {
     // Click trigger button -> opens popover on same frame without immediately self-dismissing
     const Vec2 trigCenter = triggerRes.rect.Center();
     ui.OnMouseMove(trigCenter);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(open);
 
@@ -16157,18 +16177,18 @@ void TestPopoverComponent() {
     // Clicking switches inside popover toggles state AND keeps popover open
     const Vec2 swACenter = switchARes.rect.Center();
     ui.OnMouseMove(swACenter);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(open);
     CHECK(!flagA);
 
     const Vec2 swBCenter = switchBRes.rect.Center();
     ui.OnMouseMove(swBCenter);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(open);
     CHECK(flagB);
@@ -16176,9 +16196,9 @@ void TestPopoverComponent() {
     // Opening Select dropdown inside Popover and pressing Escape closes Select first, keeping Popover open!
     const Vec2 selCenter = selectRes.rect.Center();
     ui.OnMouseMove(selCenter);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(open);
     CHECK(ui.GetOpenPopupId().IsValid());
@@ -16195,32 +16215,32 @@ void TestPopoverComponent() {
 
     // Re-open by clicking trigger, then click trigger again to close
     ui.OnMouseMove(trigCenter);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(open);
 
     ui.OnMouseMove(trigCenter);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(!open);
 
     // Re-open, then click outside popover (and outside anchor) -> closes popover
     ui.OnMouseMove(trigCenter);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(open);
 
     const Vec2 outsidePos{24.0f, 360.0f};
     ui.OnMouseMove(outsidePos);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(!open);
 
@@ -16389,18 +16409,18 @@ void TestApiPolish() {
 
         // Clicking inside a child button must NOT trigger the parent container's Click
         ui.OnMouseMove(childBtnRect.Center());
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderZone();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderZone();
         CHECK(zoneClickCount == 0);
 
         // Clicking empty background of the container DOES trigger InteractionTrigger::Click
         const Vec2 emptySpot{zoneRect.x + 12.0f, zoneRect.Bottom() - 12.0f};
         ui.OnMouseMove(emptySpot);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderZone();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderZone();
         CHECK(zoneClickCount == 1);
 
@@ -16408,18 +16428,18 @@ void TestApiPolish() {
         const Vec2 spotA{zoneRect.x + 20.0f, zoneRect.Bottom() - 15.0f};
         const Vec2 spotB{zoneRect.Right() - 25.0f, zoneRect.Bottom() - 15.0f};
         ui.OnMouseMove(spotA);
-        ui.OnMouseDown(3);
+        ui.OnMouseDown(guikit::MouseButton::Right);
         renderZone();
-        ui.OnMouseUp(3);
+        ui.OnMouseUp(guikit::MouseButton::Right);
         renderZone();
         CHECK(zoneOpen == true);
         CHECK(zoneMenuRes.isOpen == true);
         const Rect rectAtA = zoneMenuRes.rect;
 
         ui.OnMouseMove(spotB);
-        ui.OnMouseDown(3);
+        ui.OnMouseDown(guikit::MouseButton::Right);
         renderZone();
-        ui.OnMouseUp(3);
+        ui.OnMouseUp(guikit::MouseButton::Right);
         renderZone();
         CHECK(zoneOpen == true);
         CHECK(zoneMenuRes.isOpen == true);
@@ -16427,9 +16447,9 @@ void TestApiPolish() {
 
         // Right-clicking completely outside the zone closes the menu cleanly
         ui.OnMouseMove({750.0f, 550.0f});
-        ui.OnMouseDown(3);
+        ui.OnMouseDown(guikit::MouseButton::Right);
         renderZone();
-        ui.OnMouseUp(3);
+        ui.OnMouseUp(guikit::MouseButton::Right);
         renderZone();
         CHECK(zoneOpen == false);
         CHECK(zoneMenuRes.isOpen == false);
@@ -16459,9 +16479,9 @@ void TestApiPolish() {
         renderDp();
         renderDp();
         ui.OnMouseMove(dpRes.rect.Center());
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderDp();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderDp();
         CHECK(ui.GetOpenPopupId() == dpRes.id);
         CHECK(ui.GetOpenPopupRect().w > 220.0f);
@@ -16954,9 +16974,9 @@ void TestFocusVisibleModalityAndTabBarFocusRing() {
     // 1. Click "Second" tab with mouse -> tab activates, logical focus moves, but :focus-visible stays false (Pointer modality)
     const Vec2 secondTabPt{tabResp.rect.x + tabResp.rect.w * 0.5f, tabResp.rect.Center().y};
     ui.OnMouseMove(secondTabPt);
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
 
     CHECK(activeTab == 1);
@@ -16974,9 +16994,9 @@ void TestFocusVisibleModalityAndTabBarFocusRing() {
     // 2. Click Button with mouse -> logical focus is on button (Space still activates it), but focus ring is NOT visible
     btnClickedBySpace = false;
     ui.OnMouseMove(btnResp.rect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
 
     CHECK(ui.IsFocused(btnResp.id));
@@ -16999,9 +17019,9 @@ void TestFocusVisibleModalityAndTabBarFocusRing() {
 
     // 4. Clicking InputField with mouse switches modality to Pointer, while InputField keeps logical focus
     ui.OnMouseMove(inputResp.rect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(ui.IsFocused(inputResp.id));
     CHECK(ui.GetInputModality() == InputModality::Pointer);
@@ -17392,10 +17412,10 @@ void TestPopoverOccludesPanelSashesAndRendersAboveThem() {
     CHECK(popBtnHoveredLast);
 
     // 2. Clicking that Button right on the BottomPanel sash line triggers the Button (NOT sash drag or popover close).
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
     CHECK(ui.GetCursor() != CursorType::ResizeNS);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(popoverOpen);
     CHECK(popBtnClickedAny);
@@ -17513,9 +17533,9 @@ void TestUnifiedOverlayLayersNestedModalsAndModalSplitView() {
 
         // Clicking Modal B's button works!
         ui.OnMouseMove(btnBRes.rect.Center());
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderNestedModals();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderNestedModals();
         CHECK(btnBClicked);
         CHECK(!btnAClicked);
@@ -17529,9 +17549,9 @@ void TestUnifiedOverlayLayersNestedModalsAndModalSplitView() {
 
         // Modal A's button is immediately interactive again after Modal B closes
         ui.OnMouseMove(btnARes.rect.Center());
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderNestedModals();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderNestedModals();
         CHECK(btnAClicked);
         CHECK(modalAOpen);
@@ -17604,11 +17624,11 @@ void TestUnifiedOverlayLayersNestedModalsAndModalSplitView() {
         renderModalSplit();
         CHECK(ui.GetCursor() == CursorType::ResizeEW);
 
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderModalSplit();
         ui.OnMouseMove({sashPos.x + 40.0f, sashPos.y});
         renderModalSplit();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderModalSplit();
         CHECK(splitRatio > 0.55f);
         CHECK(!sceneClickedInLeftPane);
@@ -17628,9 +17648,9 @@ void TestUnifiedOverlayLayersNestedModalsAndModalSplitView() {
         renderModalSplit();
         CHECK(ui.GetCursor() != CursorType::ResizeEW);
 
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderModalSplit();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderModalSplit();
         CHECK(popBtnClicked);
         CHECK(modalOpen && popOpen);
@@ -17731,29 +17751,29 @@ void TestTagAndReadoutWidgets() {
 
         // Click on clickable tag
         ui.OnMouseMove(tagClickRes.rect.Center());
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderTags();
         CHECK(tagClickRes.clicked);
         CHECK(!tagClickRes.closed);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderTags();
 
         // Click on trailing close 'x' button of closable tag
         const Vec2 closePt{tagCloseRes.rect.Right() - 8.0f, tagCloseRes.rect.Center().y};
         ui.OnMouseMove(closePt);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderTags();
         CHECK(tagCloseRes.closed);
         CHECK(!tagCloseRes.clicked);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderTags();
 
         // Disabled tag ignores clicks
         ui.OnMouseMove(tagDisabledRes.rect.Center());
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderTags();
         CHECK(!tagDisabledRes.clicked && !tagDisabledRes.closed);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderTags();
     }
 
@@ -17862,11 +17882,11 @@ void TestTagAndReadoutWidgets() {
         static_assert(![]<typename T = ReadoutChannel>() { return requires(T c) { c.actionActive; }; }());
         const Vec2 tarePt{lastRes.rect.Right() - 24.0f, lastRes.rect.Bottom() - 24.0f};
         ui.OnMouseMove(tarePt);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderReadout();
         CHECK(lastRes.actionClicked);
         CHECK(lastRes.pressed);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderReadout();
         CHECK(!lastRes.actionClicked);
         CHECK(!lastRes.pressed);
@@ -17874,9 +17894,9 @@ void TestTagAndReadoutWidgets() {
         // 3b. Click value area -> opens Precision menu, select 4th item (precision = 3)
         const Vec2 valPt{lastRes.rect.x + 36.0f, lastRes.rect.Bottom() - 22.0f};
         ui.OnMouseMove(valPt);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderReadout();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderReadout();
         const Rect precPopup = ui.GetOpenPopupRect();
         CHECK(precPopup.w > 120.0f && precPopup.h > 100.0f);
@@ -17885,9 +17905,9 @@ void TestTagAndReadoutWidgets() {
         const keel::f32 valMeasureW = canvas.MeasureTextStyled("12.35", 28.0f, FontStyle::Bold).x;
         const Vec2 unitPt{lastRes.rect.x + 10.0f + valMeasureW + 12.0f, lastRes.rect.Bottom() - 20.0f};
         ui.OnMouseMove(unitPt);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderReadout();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderReadout();
         const Rect unitPopup = ui.GetOpenPopupRect();
         CHECK(unitPopup.w > 120.0f && unitPopup.h > 80.0f);
@@ -17896,50 +17916,50 @@ void TestTagAndReadoutWidgets() {
         // Select 1st item ("N") in unit menu (below header + divider)
         const Vec2 firstUnitItem{unitPopup.Center().x, unitPopup.y + 52.0f};
         ui.OnMouseMove(firstUnitItem);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderReadout();
         CHECK(lastRes.unitChanged);
         CHECK(st.unitIndex == 0);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderReadout();
         CHECK_NEAR(lastRes.displayedValue, 12345.0, 1e-6);
 
         // 3d. Click header ("LOAD") -> opens Channel menu, select 2nd item ("Crosshead Displacement")
         const Vec2 headerPt{lastRes.rect.x + 26.0f, lastRes.rect.y + 18.0f};
         ui.OnMouseMove(headerPt);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderReadout();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderReadout();
         const Rect chPopup = ui.GetOpenPopupRect();
         CHECK(chPopup.w > 140.0f && chPopup.h > 80.0f);
 
         const Vec2 secondChItem{chPopup.Center().x, chPopup.y + 84.0f};
         ui.OnMouseMove(secondChItem);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderReadout();
         CHECK(lastRes.channelChanged);
         CHECK(st.channelIndex == 1);
         CHECK(st.unitIndex == 0);
         CHECK(st.precision == 3);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderReadout();
 
         // 3e. Click value area on channel 1 and pick precision 4 (5th item)
         ui.OnMouseMove(valPt);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderReadout();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderReadout();
         const Rect precPopup2 = ui.GetOpenPopupRect();
         CHECK(precPopup2.w > 120.0f);
         const Vec2 fifthPrecItem{precPopup2.Center().x, precPopup2.Bottom() - 18.0f};
         ui.OnMouseMove(fifthPrecItem);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderReadout();
         CHECK(lastRes.precisionChanged);
         CHECK(st.precision == 4);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderReadout();
 
         // 3f. Switch to channel 2 (NaN value) and verify graceful rendering without crash
@@ -17952,10 +17972,10 @@ void TestTagAndReadoutWidgets() {
         zeroDisabled = true;
         renderReadout();
         ui.OnMouseMove(tarePt);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderReadout();
         CHECK(!lastRes.actionClicked);
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderReadout();
     }
 
@@ -18056,9 +18076,9 @@ void TestMenuBarAndCascadingMenus() {
         // 1a. Click "File" trigger -> opens File menu
         const Vec2 fileTrig{24.0f, barRect.Center().y};
         ui.OnMouseMove(fileTrig);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderBar();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderBar();
         CHECK(anyMenuOpen);
         const Rect filePopup = ui.GetOpenPopupRect();
@@ -18084,9 +18104,9 @@ void TestMenuBarAndCascadingMenus() {
 
         // 1d. Reopen File, navigate with Down -> Down to "Export" submenu, Right opens cascading submenu, Down -> Enter activates "SVG Vector"!
         ui.OnMouseMove(fileTrig);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderBar();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderBar();
         CHECK(anyMenuOpen);
 
@@ -18107,9 +18127,9 @@ void TestMenuBarAndCascadingMenus() {
 
         // 1e. Open View via File -> Right -> Right (MenuBar keyboard root switching!), test Checkbox(keepOpen) & Radio!
         ui.OnMouseMove(fileTrig);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderBar();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderBar();
         ui.OnKeyDown(Key::Right); // File -> Edit
         renderBar();
@@ -18221,9 +18241,9 @@ void TestMenuBarAndCascadingMenus() {
         // Click "Tools" trigger near left edge of MenuBar
         const Vec2 clickPt(barRect.x + 24.0f, barRect.y + barRect.h * 0.5f);
         ui.OnMouseMove(clickPt);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderShortBar();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderShortBar();
         renderShortBar();
 
@@ -18391,10 +18411,10 @@ void TestNullCanvasHeadlessWorkflow() {
     CHECK(canvas.GetStats().drawTextCount > 0u);
 
     ui.OnMouseMove(btn.rect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderUi();
     CHECK(btn.hovered && btn.pressed);
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderUi();
     CHECK(btn.clicked);
 
@@ -18830,9 +18850,9 @@ void TestPopupDismissOutsidePassesClickThrough() {
 
     auto clickAt = [&](Vec2 pos) {
         ui.OnMouseMove(pos);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         runFrame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         runFrame();
     };
 
@@ -18892,9 +18912,9 @@ void TestPopupDismissOutsidePassesClickThrough() {
     };
     auto clickModalAt = [&](Vec2 pos) {
         ui.OnMouseMove(pos);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         runModalFrame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         runModalFrame();
     };
     runModalFrame();
@@ -18973,9 +18993,9 @@ void TestSelectPopupSelectedVsHoverStability() {
 
     // Open Select popup
     ui.OnMouseMove(selRes.rect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     runFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     runFrame();
     CHECK(ui.GetOpenPopupId() == selRes.id);
 
@@ -19041,9 +19061,9 @@ void TestSelectPopupSelectedVsHoverStability() {
     runComboFrame();
     runComboFrame();
     ui.OnMouseMove(comboRes.rect.Center());
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     runComboFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     runComboFrame();
     CHECK(ui.GetOpenPopupId() == comboRes.id);
 
@@ -19112,9 +19132,9 @@ void TestSelectPopupSelectedVsHoverStability() {
     runMultiFrame();
     runMultiFrame();
     ui.OnMouseMove({multiRes.rect.Right() - 12.0f, multiRes.rect.Center().y});
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     runMultiFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     runMultiFrame();
     CHECK(ui.GetOpenPopupId() == multiRes.id);
 
@@ -19195,9 +19215,9 @@ void TestDatePickerPopoverWidgets() {
 
     auto clickAt = [&](Vec2 pos) {
         ui.OnMouseMove(pos);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         runFrame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         runFrame();
     };
 
@@ -19316,7 +19336,7 @@ void TestTableUnlimitedColumnsAndSelection() {
         if (auto scroll = guikit::ScrollArea(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
             if (auto table = guikit::Table(ui, wideCols, {
                 .totalRows = 20,
-                .selectedRow = &selectedRow,
+                .selectedRow = selectedRow,
                 .showRowNumbers = false,
                 .height = SizeMode::Stretch
             })) {
@@ -19479,8 +19499,8 @@ void TestTableProductionFeatures() {
             ui.BeginFrame({500.0f, 240.0f});
             if (auto table = guikit::Table(ui, kCols, {
                 .totalRows = rowCount,
-                .sortColumn = &sortCol,
-                .sortDirection = &sortDir,
+                .sortColumn = sortCol,
+                .sortDirection = sortDir,
                 .stickyHeader = true,
                 .frozenColumns = 1,
                 .showRowNumbers = true,
@@ -19634,9 +19654,9 @@ void TestTableProductionFeatures() {
                 .totalRows = 10,
                 .rowHeight = 30.0f,
                 .headerHeight = 30.0f,
-                .selectedRow = &primaryRow,
+                .selectedRow = primaryRow,
                 .multiSelect = true,
-                .selectedRows = &extSelected,
+                .selectedRows = extSelected,
                 .stickyHeader = true,
                 .showFooter = false,
                 .height = 340.0f
@@ -19663,9 +19683,9 @@ void TestTableProductionFeatures() {
             const Vec2 pos(tableRect.x + 120.0f, tableRect.y + 30.0f + keel::as<keel::f32>(r) * 30.0f + 15.0f);
             ui.SetKeyModifiers(mods);
             ui.OnMouseMove(pos);
-            ui.OnMouseDown(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
             runMultiFrame();
-            ui.OnMouseUp(1);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             runMultiFrame();
             ui.SetKeyModifiers({});
         };
@@ -19750,7 +19770,7 @@ void TestTableProductionFeatures() {
             ui.BeginFrame({480.0f, 240.0f});
             if (auto table = guikit::Table(ui, kCols, {
                 .totalRows = 2,
-                .selectedRow = &selRow,
+                .selectedRow = selRow,
                 .stickyHeader = true,
                 .showFooter = false,
                 .height = 180.0f
@@ -19776,9 +19796,9 @@ void TestTableProductionFeatures() {
 
         // Click Checkbox on row 1 -> selects row 1 AND checks row1Done
         ui.OnMouseMove(row1CheckRect.Center());
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         runWin98Frame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         runWin98Frame();
         CHECK(selRow == 1);
         CHECK(row1Done == true);
@@ -20192,23 +20212,23 @@ void TestDockAreaInteractiveWorkflow() {
         ui.AdvanceTime(0.5); // avoid accidental double-click from previous test step
         ui.OnMouseMove(pt);
         runFrame();
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         runFrame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         runFrame();
     };
     auto doubleClickAt = [&](Vec2 pt) {
         ui.AdvanceTime(0.5);
         ui.OnMouseMove(pt);
         runFrame();
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         runFrame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         runFrame();
         ui.AdvanceTime(0.08);
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         runFrame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         runFrame();
     };
 
@@ -20217,11 +20237,11 @@ void TestDockAreaInteractiveWorkflow() {
     ui.AdvanceTime(0.5);
     ui.OnMouseMove(sashMid);
     runFrame();
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     runFrame();
     ui.OnMouseMove({280.0f, 250.0f});
     runFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     runFrame();
     runFrame();
     CHECK(filesBounds.w < 300.0f);
@@ -20231,11 +20251,11 @@ void TestDockAreaInteractiveWorkflow() {
     ui.AdvanceTime(0.5);
     ui.OnMouseMove({filesBounds.Right() + 3.0f, 250.0f});
     runFrame();
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     runFrame();
     ui.OnMouseMove({10.0f, 250.0f});
     runFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     runFrame();
     runFrame();
     CHECK(filesBounds.w >= 115.0f);
@@ -20257,13 +20277,13 @@ void TestDockAreaInteractiveWorkflow() {
     ui.AdvanceTime(0.5);
     ui.OnMouseMove(previewTabPos);
     runFrame();
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     runFrame();
     ui.OnMouseMove({200.0f, 250.0f}); // center of left group
     runFrame();
     ui.OnKeyDown(Key::Escape);
     runFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     runFrame();
     // Escape cancelled: preview still in right group
     CHECK(layout.FindPanelNode("preview") == layout.FindPanelNode("editor"));
@@ -20272,11 +20292,11 @@ void TestDockAreaInteractiveWorkflow() {
     ui.AdvanceTime(0.5);
     ui.OnMouseMove(previewTabPos);
     runFrame();
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     runFrame();
     ui.OnMouseMove(filesBounds.Center());
     runFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     runFrame();
     runFrame();
     CHECK(layout.FindPanelNode("preview") == layout.FindPanelNode("files"));
@@ -20292,12 +20312,12 @@ void TestDockAreaInteractiveWorkflow() {
     ui.AdvanceTime(0.5);
     ui.OnMouseMove(previewInLeftTabPos);
     runFrame();
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     runFrame();
     // Right compass tile sits 1 tile + gap (~34dp) right of editorBounds.Center()
     ui.OnMouseMove({editorBounds.Center().x + 34.0f, editorBounds.Center().y});
     runFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     runFrame();
     runFrame();
     CHECK(layout.FindPanelNode("preview") != layout.FindPanelNode("files"));
@@ -20308,11 +20328,11 @@ void TestDockAreaInteractiveWorkflow() {
     ui.AdvanceTime(0.5);
     ui.OnMouseMove(previewSoloTabPos);
     runFrame();
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     runFrame();
     ui.OnMouseMove({-40.0f, -40.0f}); // outside DockArea -> tear into floating card!
     runFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     runFrame();
     runFrame();
     CHECK(layout.IsPanelFloating("preview"));
@@ -20337,11 +20357,11 @@ void TestDockAreaInteractiveWorkflow() {
     ui.AdvanceTime(0.5);
     ui.OnMouseMove(floatTitlePos);
     runFrame();
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     runFrame();
     ui.OnMouseMove({floatTitlePos.x - 30.0f, floatTitlePos.y});
     runFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     runFrame();
     fc = layout.FindFloatCard("preview");
     CHECK(fc != nullptr);
@@ -20359,11 +20379,11 @@ void TestDockAreaInteractiveWorkflow() {
     ui.AdvanceTime(0.5);
     ui.OnMouseMove({edTabX, 16.0f});
     runFrame();
-    ui.OnMouseDown(2); // middle click closes closable tab
+    ui.OnMouseDown(guikit::MouseButton::Middle); // middle click closes closable tab
     runFrame();
     CHECK(editorClosedSeen);
     CHECK(lastClosedId == "editor");
-    ui.OnMouseUp(2);
+    ui.OnMouseUp(guikit::MouseButton::Middle);
     runFrame();
     CHECK(layout.IsPanelClosed("editor"));
     CHECK(!layout.HasPanel("editor"));
@@ -20447,12 +20467,12 @@ void TestDockAreaInteractiveWorkflow() {
         ui2.AdvanceTime(0.5);
         ui2.OnMouseMove({40.0f, 16.0f});
         frame2();
-        ui2.OnMouseDown(1);
+        ui2.OnMouseDown(guikit::MouseButton::Left);
         frame2();
         // Top compass tile sits ~24dp above trimmed compass center at x = botContent.Center().x
         ui2.OnMouseMove({botContent.Center().x, botCompassCenterY - 24.0f});
         frame2();
-        ui2.OnMouseUp(1);
+        ui2.OnMouseUp(guikit::MouseButton::Left);
         frame2();
         frame2();
         CHECK(l2.FindPanelNode("top") != l2.FindPanelNode("botA"));
@@ -20465,11 +20485,11 @@ void TestDockAreaInteractiveWorkflow() {
         ui2.AdvanceTime(0.5);
         ui2.OnMouseMove({30.0f, botContent.y - 12.0f}); // botA tab
         frame2();
-        ui2.OnMouseDown(1);
+        ui2.OnMouseDown(guikit::MouseButton::Left);
         frame2();
         ui2.OnMouseMove({botContent.Center().x - 24.0f, botCompassCenterY}); // own group's Left compass tile
         frame2();
-        ui2.OnMouseUp(1);
+        ui2.OnMouseUp(guikit::MouseButton::Left);
         frame2();
         frame2();
         CHECK(l2.HasDockedPanel("botA"));
@@ -20484,11 +20504,11 @@ void TestDockAreaInteractiveWorkflow() {
         ui2.AdvanceTime(0.5);
         ui2.OnMouseMove({30.0f, botContent.y - 12.0f});
         frame2();
-        ui2.OnMouseDown(1);
+        ui2.OnMouseDown(guikit::MouseButton::Left);
         frame2();
         ui2.OnMouseMove({120.0f, 488.0f}); // inside DockArea away from tiles -> safe cancel (NOT TearFloat, NOT RootEdge)
         frame2();
-        ui2.OnMouseUp(1);
+        ui2.OnMouseUp(guikit::MouseButton::Left);
         frame2();
         frame2();
         CHECK(!l2.IsPanelFloating("botA"));
@@ -20497,11 +20517,11 @@ void TestDockAreaInteractiveWorkflow() {
         ui2.AdvanceTime(0.5);
         ui2.OnMouseMove({30.0f, botContent.y - 12.0f});
         frame2();
-        ui2.OnMouseDown(1);
+        ui2.OnMouseDown(guikit::MouseButton::Left);
         frame2();
         ui2.OnMouseMove({botContent.Center().x, botCompassCenterY}); // own group's Center ("Keep") tile -> stays in place
         frame2();
-        ui2.OnMouseUp(1);
+        ui2.OnMouseUp(guikit::MouseButton::Left);
         frame2();
         frame2();
         CHECK(!l2.IsPanelFloating("botA"));
@@ -20514,11 +20534,11 @@ void TestDockAreaInteractiveWorkflow() {
         ui2.AdvanceTime(0.5);
         ui2.OnMouseMove({40.0f, 16.0f});
         frame2();
-        ui2.OnMouseDown(1);
+        ui2.OnMouseDown(guikit::MouseButton::Left);
         frame2();
         ui2.OnMouseMove({400.0f, 500.0f - 6.0f - 13.0f}); // exact center of outer.bottom tile
         frame2();
-        ui2.OnMouseUp(1);
+        ui2.OnMouseUp(guikit::MouseButton::Left);
         frame2();
         frame2();
         CHECK(l2.HasDockedPanel("top"));
@@ -20531,11 +20551,11 @@ void TestDockAreaInteractiveWorkflow() {
         ui2.AdvanceTime(0.5);
         ui2.OnMouseMove({40.0f, 16.0f});
         frame2();
-        ui2.OnMouseDown(1);
+        ui2.OnMouseDown(guikit::MouseButton::Left);
         frame2();
         ui2.OnMouseMove({8.0f, botContent.y - 12.0f}); // left edge of bottom tab bar
         frame2();
-        ui2.OnMouseUp(1);
+        ui2.OnMouseUp(guikit::MouseButton::Left);
         frame2();
         frame2();
         const keel::u32 mergedNode = l2.FindPanelNode("top");
@@ -20574,9 +20594,9 @@ void TestDockAreaInteractiveWorkflow() {
         ui2.AdvanceTime(0.5);
         ui2.OnMouseMove({208.0f, 16.0f});
         frame3();
-        ui2.OnMouseDown(1);
+        ui2.OnMouseDown(guikit::MouseButton::Left);
         frame3();
-        ui2.OnMouseUp(1);
+        ui2.OnMouseUp(guikit::MouseButton::Left);
         frame3();
         CHECK(ui2.GetOpenPopupId().IsValid());
         // Click 6th item ("Sixth Tab") in the open overflow dropdown menu
@@ -20585,9 +20605,9 @@ void TestDockAreaInteractiveWorkflow() {
         ui2.AdvanceTime(0.5);
         ui2.OnMouseMove({popR.Center().x, popR.Bottom() - 14.0f});
         frame3();
-        ui2.OnMouseDown(1);
+        ui2.OnMouseDown(guikit::MouseButton::Left);
         frame3();
-        ui2.OnMouseUp(1);
+        ui2.OnMouseUp(guikit::MouseButton::Left);
         frame3();
         CHECK(l3.IsPanelActive("t6"));
         CHECK(!ui2.GetOpenPopupId().IsValid());
@@ -20636,23 +20656,23 @@ void TestDockAreaInteractiveWorkflow() {
                 ui4.AdvanceTime(0.5);
                 ui4.OnMouseMove(pt);
                 frame4();
-                ui4.OnMouseDown(1);
+                ui4.OnMouseDown(guikit::MouseButton::Left);
                 frame4();
-                ui4.OnMouseUp(1);
+                ui4.OnMouseUp(guikit::MouseButton::Left);
                 frame4();
             };
             auto dblClick4 = [&](Vec2 pt) {
                 ui4.AdvanceTime(0.5);
                 ui4.OnMouseMove(pt);
                 frame4();
-                ui4.OnMouseDown(1);
+                ui4.OnMouseDown(guikit::MouseButton::Left);
                 frame4();
-                ui4.OnMouseUp(1);
+                ui4.OnMouseUp(guikit::MouseButton::Left);
                 frame4();
                 ui4.AdvanceTime(0.08);
-                ui4.OnMouseDown(1);
+                ui4.OnMouseDown(guikit::MouseButton::Left);
                 frame4();
-                ui4.OnMouseUp(1);
+                ui4.OnMouseUp(guikit::MouseButton::Left);
                 frame4();
             };
 
@@ -20735,7 +20755,7 @@ void TestHybridSliderWorkflow() {
             ui.BeginFrame({320.0f, 120.0f}, 1.0f);
             if (auto col = guikit::Column(ui, {.padding = Padding::All(16.0f)})) {
                 lastRes = guikit::HybridSlider(ui, enabled, val, 1.0f, 100.0f, {
-                    .valueFormat = "%.0f %%",
+                    .valueFormat = "{:.0f} %",
                     .width = AxisSize::Fixed(240.0f)
                 });
             }
@@ -20757,7 +20777,7 @@ void TestHybridSliderWorkflow() {
         const keel::f32 midY = lastRes.rect.y + 12.0f;
         ui.OnMouseMove({lastRes.rect.x + 170.0f, midY});
         frame();
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         frame();
         CHECK(enabled);
         CHECK(val > 50.0f && val < 95.0f);
@@ -20775,7 +20795,7 @@ void TestHybridSliderWorkflow() {
         const keel::f32 preservedVal = val;
 
         // Release mouse, then push keyboard Right -> enters continuous mode at min (1.0)
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         frame();
         ui.OnKeyDown(Key::Right);
         frame();
@@ -20822,7 +20842,7 @@ void TestHybridSliderWorkflow() {
             if (auto col = guikit::Column(ui, {.padding = Padding::All(16.0f)})) {
                 lastRes = guikit::HybridSlider(ui, optWidth, 4.0f, 24.0f, {
                     .stops = kAuto,
-                    .valueFormat = "%.0f dp",
+                    .valueFormat = "{:.0f} dp",
                     .step = 1.0,
                     .width = AxisSize::Fixed(240.0f)
                 });
@@ -20836,9 +20856,9 @@ void TestHybridSliderWorkflow() {
         // Click on continuous region -> engages optional
         ui.OnMouseMove({lastRes.rect.x + 160.0f, lastRes.rect.y + 12.0f});
         frame();
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         frame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         frame();
         CHECK(optWidth.has_value());
         CHECK(*optWidth >= 4.0f && *optWidth <= 24.0f);
@@ -20846,9 +20866,9 @@ void TestHybridSliderWorkflow() {
         // Click back on Auto stop -> resets to kNullOpt
         ui.OnMouseMove({lastRes.rect.x + 6.0f, lastRes.rect.y + 12.0f});
         frame();
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         frame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         frame();
         CHECK(!optWidth.has_value());
     }
@@ -20865,13 +20885,13 @@ void TestHybridSliderWorkflow() {
             ui.BeginFrame({360.0f, 240.0f}, 1.0f);
             if (auto row = guikit::Row(ui, {.gap = 16.0f, .padding = Padding::All(16.0f)})) {
                 lastRes = guikit::HybridSlider(ui, mode, gain, 1.0f, 100.0f, kStops, {
-                    .valueFormat = "%.0f %%",
+                    .valueFormat = "{:.0f} %",
                     .width = AxisSize::Fixed(240.0f)
                 });
                 // Vertical fader orientation smoke test
                 guikit::HybridSlider(ui, mode, gain, 1.0f, 100.0f, kStops, {
                     .orientation = Orientation::Vertical,
-                    .valueFormat = "%.0f %%",
+                    .valueFormat = "{:.0f} %",
                     .height = AxisSize::Fixed(160.0f)
                 });
             }
@@ -20883,9 +20903,9 @@ void TestHybridSliderWorkflow() {
         // Click on Off to focus, then step Right: Off -> Auto -> Manual(1.0) -> Manual(>1.0)
         ui.OnMouseMove({lastRes.rect.x + 6.0f, lastRes.rect.y + 12.0f});
         frame();
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         frame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         frame();
         CHECK(mode == GainMode::Off);
 
@@ -20975,7 +20995,7 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
         });
 
         // Simulate held LMB before invoking blocking dialog -> must be reset afterward
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         CHECK(ui.IsMouseDown());
         const FileDialogResult openRes = guikit::ShowOpenFileDialog(ui, {.title = "Open C++"});
         CHECK(openRes.supported && openRes.accepted);
@@ -21078,9 +21098,9 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
             ui.AdvanceTime(0.5);
             ui.OnMouseMove(pt);
             frame();
-            ui.OnMouseDown(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
             frame();
-            ui.OnMouseUp(1);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             frame();
         };
 
@@ -21186,7 +21206,7 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
             mpUi.BeginFrame({400.0f, 300.0f}, 1.0f);
             mpUi.EndFrame(canvas);
             mpUi.OnMouseMove({120.0f, 80.0f});
-            mpUi.OnMouseDown(1);
+            mpUi.OnMouseDown(guikit::MouseButton::Left);
             mpUi.OnMouseMove({145.0f, 95.0f}); // Coalesced drag movement in same frame
             mpUi.BeginFrame({400.0f, 300.0f}, 1.0f);
             CHECK(mpUi.IsMouseClicked());
@@ -21211,7 +21231,7 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
                     guikit::Spacer(zUi);
                     if (auto sb = guikit::StatusBar(zUi, {.size = UiSize::Sm})) {
                         sbRect = sb.response.rect;
-                        sb.Item({.text = "Contrast 18.5:1"});
+                        sb.Segment({.text = "Contrast 18.5:1"});
                     }
                 }
                 zUi.EndFrame(canvas);
@@ -21220,11 +21240,11 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
             runZ();
             CHECK(sbRect.w > 100.0f && sbRect.h > 10.0f);
             zUi.OnMouseMove({sbRect.Right() - 4.0f, sbRect.Bottom() - 4.0f});
-            zUi.OnMouseDown(1);
+            zUi.OnMouseDown(guikit::MouseButton::Left);
             runZ();
             CHECK(parentSawClick);
             CHECK(parentSawDown);
-            zUi.OnMouseUp(1);
+            zUi.OnMouseUp(guikit::MouseButton::Left);
             runZ();
         }
         CHECK(win98.ResolveWindowCorners() == WindowCornerStyle::Square);
@@ -21262,15 +21282,15 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
                 if (auto col = guikit::Column(sbUi, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
                     guikit::Spacer(sbUi);
                     if (auto sb = guikit::StatusBar(sbUi)) {
-                        sb.Item({.text = "GPU Shaders: Ready", .dotColor = Color::Hex(0x006666FF), .priority = -1});
+                        sb.Segment({.text = "GPU Shaders: Ready", .dotColor = Color::Hex(0x006666FF), .priority = -1});
                         sb.Separator();
-                        sb.Item({.text = "94 FPS", .priority = -2});
+                        sb.Segment({.text = "94 FPS", .priority = -2});
                         sb.Separator();
-                        sb.Item({.text = "CPU: 0.85 ms (0.9%)", .priority = -3});
+                        sb.Segment({.text = "CPU: 0.85 ms (0.9%)", .priority = -3});
                         sb.Separator();
-                        sb.Item({.text = "GPU: 0.54 ms (3% budget)", .priority = -4});
+                        sb.Segment({.text = "GPU: 0.54 ms (3% budget)", .priority = -4});
                         sb.Separator();
-                        sb.Item({.text = "RAM: 299.8 MB", .priority = -5});
+                        sb.Segment({.text = "RAM: 299.8 MB", .priority = -5});
                         sb.Spacer();
                         cmdRect = sb.Action({.text = "Command Palette", .icon = Icon::Search()}).rect;
                         codeRect = sb.Action({.text = "C++ Code", .icon = Icon::Eye()}).rect;
@@ -21347,7 +21367,7 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
                 if (auto col = guikit::Column(sUi, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
                     guikit::Spacer(sUi);
                     if (auto sb = guikit::StatusBar(sUi)) {
-                        sb.Item({.text = "GPU Shaders: CPU Fallback Mode Active"});
+                        sb.Segment({.text = "GPU Shaders: CPU Fallback Mode Active"});
                     }
                 }
                 sUi.EndFrame(spy);
@@ -21426,9 +21446,9 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
 
             // Click `»` trigger -> opens overflow popup, keyboard Down -> Right -> Enter activates first overflowed submenu item!
             mbUi.OnMouseMove(ovBtnRect.Center());
-            mbUi.OnMouseDown(1);
+            mbUi.OnMouseDown(guikit::MouseButton::Left);
             runMb(220.0f);
-            mbUi.OnMouseUp(1);
+            mbUi.OnMouseUp(guikit::MouseButton::Left);
             runMb(220.0f);
             CHECK(anyOpen);
             CHECK(mbUi.GetOpenPopupRect().w > 80.0f);
@@ -21452,6 +21472,1218 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
     }
 
     keel::println("  [PASS] TestHeaderBarAndSystemDialogsWorkflow completed");
+}
+
+void TestPhase1InputAndWindowStack() {
+    using namespace guikit;
+    keel::println("  -> TestPhase1InputAndWindowStack...");
+
+    Context ui;
+    NullCanvas canvas;
+
+    // 1. Full Key enum, KeyUp/IsKeyDown/IsKeyPressed/IsKeyReleased lifecycle
+    CHECK(!ui.IsKeyDown(Key::W));
+    CHECK(!ui.IsKeyPressed(Key::W));
+    CHECK(!ui.IsKeyReleased(Key::W));
+
+    ui.OnKeyDown(Key::W, {.shift = true});
+    ui.OnKeyDown(Key::F2);
+    ui.OnKeyDown(Key::Numpad5);
+    CHECK(ui.IsKeyDown(Key::W));
+    CHECK(ui.IsKeyPressed(Key::W));
+    CHECK(ui.IsKeyDown(Key::F2));
+    CHECK(ui.IsKeyDown(Key::Numpad5));
+
+    ui.BeginFrame({400.0f, 300.0f});
+    CHECK(ui.IsKeyDown(Key::W));
+    CHECK(ui.IsKeyPressed(Key::W));
+    CHECK(ui.ConsumeAction(KeyAction::Rename)); // F2
+    ui.EndFrame(canvas);
+
+    // Next frame: still held down, but impulse `IsKeyPressed` is reset
+    ui.BeginFrame({400.0f, 300.0f});
+    CHECK(ui.IsKeyDown(Key::W));
+    CHECK(!ui.IsKeyPressed(Key::W));
+    CHECK(!ui.IsKeyReleased(Key::W));
+    ui.EndFrame(canvas);
+
+    // Release Key::W -> `IsKeyReleased` true for 1 frame, `IsKeyDown` false
+    ui.OnKeyUp(Key::W, {});
+    ui.BeginFrame({400.0f, 300.0f});
+    CHECK(!ui.IsKeyDown(Key::W));
+    CHECK(ui.IsKeyReleased(Key::W));
+    CHECK(ui.IsKeyDown(Key::F2));
+    ui.EndFrame(canvas);
+
+    ui.BeginFrame({400.0f, 300.0f});
+    CHECK(!ui.IsKeyReleased(Key::W));
+    ui.EndFrame(canvas);
+
+    // 2. Typed MouseButton (Left, Middle, Right, Back, Forward) + OnFocusLost cleanup
+    ui.OnMouseMove({50.0f, 50.0f});
+    ui.OnMouseDown(MouseButton::Back);
+    ui.OnMouseDown(MouseButton::Forward);
+    CHECK(ui.IsMouseDown(MouseButton::Back));
+    CHECK(ui.IsMouseClicked(MouseButton::Back));
+    CHECK(ui.IsMouseDown(MouseButton::Forward));
+
+    // Window focus loss releases all held keys and mouse buttons cleanly
+    ui.OnFocusLost();
+    CHECK(!ui.IsKeyDown(Key::F2));
+    CHECK(!ui.IsKeyDown(Key::Numpad5));
+    CHECK(ui.IsKeyReleased(Key::F2));
+    CHECK(!ui.IsMouseDown(MouseButton::Back));
+    CHECK(ui.IsMouseReleased(MouseButton::Back));
+    CHECK(!ui.GetKeyModifiers().Any());
+
+    ui.BeginFrame({400.0f, 300.0f});
+    ui.EndFrame(canvas);
+
+    // 3. KeyModifiers::super, KeyChord::Primary, and new KeyAction bindings
+    const Keymap km = Keymap::Default();
+    CHECK(km.Matches(KeyAction::New, KeyChord::Primary(Key::N).key, KeyChord::Primary(Key::N).mods));
+    CHECK(km.Matches(KeyAction::Open, KeyChord::Primary(Key::O).key, KeyChord::Primary(Key::O).mods));
+    CHECK(km.Matches(KeyAction::Save, KeyChord::Primary(Key::S).key, KeyChord::Primary(Key::S).mods));
+    CHECK(km.Matches(KeyAction::SaveAs, KeyChord::Primary(Key::S, true).key, KeyChord::Primary(Key::S, true).mods));
+    CHECK(km.Matches(KeyAction::CloseTab, KeyChord::Primary(Key::W).key, KeyChord::Primary(Key::W).mods));
+    CHECK(km.Matches(KeyAction::QuickOpen, KeyChord::Primary(Key::P).key, KeyChord::Primary(Key::P).mods));
+    CHECK(km.Matches(KeyAction::CommandPalette, KeyChord::Primary(Key::K).key, KeyChord::Primary(Key::K).mods));
+    CHECK(km.Matches(KeyAction::CommandPalette, KeyChord::Primary(Key::P, true).key, KeyChord::Primary(Key::P, true).mods));
+    CHECK(km.Matches(KeyAction::ToggleDebugBounds, KeyChord::Primary(Key::B).key, KeyChord::Primary(Key::B).mods));
+    CHECK(km.Matches(KeyAction::ToggleInspector, KeyChord::Primary(Key::I).key, KeyChord::Primary(Key::I).mods));
+    CHECK(km.Matches(KeyAction::ToggleInspector, KeyChord::Primary(Key::C, true).key, KeyChord::Primary(Key::C, true).mods));
+    CHECK(km.Matches(KeyAction::Confirm, Key::NumpadEnter, {}));
+
+    ui.OnKeyDown(Key::S, {.super = true});
+    ui.BeginFrame({400.0f, 300.0f});
+    CHECK(!ui.ConsumeShortcut(Key::S, /*ctrl=*/true)); // Super != Ctrl on non-Apple
+    CHECK(ui.ConsumeShortcut(KeyChord(Key::S, KeyModifiers{.super = true})));
+    ui.SetCursor(CursorType::Grabbing);
+    CHECK(ui.GetCursor() == CursorType::Grabbing);
+    ui.SetCursor(CursorType::Hidden);
+    CHECK(ui.GetCursor() == CursorType::Hidden);
+    ui.EndFrame(canvas);
+
+    keel::println("  [PASS] TestPhase1InputAndWindowStack completed");
+}
+
+void TestPhase2FocusOverlayAndScopes() {
+    using namespace guikit;
+    keel::println("  -> TestPhase2FocusOverlayAndScopes...");
+
+    // 1. Table & TreeView MUST NOT hijack Up/Down/Home/End while merely hovered when another widget (e.g. InputField) owns focus
+    {
+        Context ui;
+        NullCanvas canvas;
+        keel::String filterText = keel::String::from("abc");
+        keel::i32 tableSel = 0;
+        keel::i32 treeSel = 0;
+        Rect inputRect{};
+        Rect tableRect{};
+        Rect treeRect{};
+
+        static const keel::StaticArray<TableColumn, 1> cols = {{ {.title = "Name", .flex = 1.0f} }};
+
+        auto renderFrame = [&]() {
+            ui.BeginFrame({600.0f, 500.0f});
+            if (auto col = guikit::Column(ui, {.gap = 8.0f})) {
+                inputRect = guikit::InputField(ui, filterText).rect;
+                if (auto tbl = guikit::Table(ui, cols, {.totalRows = 5, .selectedRow = tableSel, .height = 120.0f})) {
+                    tableRect = tbl.GetNode() ? tbl.GetNode()->computedRect : Rect{};
+                    for (keel::usize r = tbl.FirstVisibleRow(); r < tbl.EndVisibleRow(); ++r) {
+                        if (auto row = tbl.Row(r)) {
+                            guikit::Text(ui, ui.Format("Row {}", r));
+                        }
+                    }
+                }
+                if (auto tv = guikit::TreeView(ui, {.selectedIndex = treeSel, .height = 120.0f})) {
+                    treeRect = tv.GetBounds();
+                    (void)guikit::TreeItem(ui, "Node 0");
+                    (void)guikit::TreeItem(ui, "Node 1");
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderFrame();
+        ui.InvalidateAll();
+        renderFrame();
+
+        // Click InputField to focus it
+        ui.OnMouseMove(inputRect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        renderFrame();
+        ui.OnMouseUp(MouseButton::Left);
+        renderFrame();
+        CHECK(ui.WantsTextInput());
+
+        // Move mouse over Table WITHOUT clicking, then press Down & Home: Table selection MUST stay 0!
+        ui.OnMouseMove({100.0f, inputRect.Bottom() + 40.0f});
+        renderFrame();
+        ui.OnKeyDown(Key::Down);
+        ui.OnKeyDown(Key::End);
+        renderFrame();
+        CHECK(tableSel == 0);
+
+        // Move mouse over TreeView WITHOUT clicking, then press Down: TreeView selection MUST stay 0!
+        ui.OnMouseMove(treeRect.Center());
+        renderFrame();
+        ui.OnKeyDown(Key::Down);
+        renderFrame();
+        CHECK(treeSel == 0);
+    }
+
+    // 2. Interactive Tag keyboard focus, Space/Enter activation, and Delete/Backspace close
+    {
+        Context ui;
+        NullCanvas canvas;
+        bool tagClicked = false;
+        bool tagClosed = false;
+
+        auto renderTags = [&]() {
+            ui.BeginFrame({400.0f, 200.0f});
+            if (auto row = guikit::Row(ui, {.gap = 8.0f})) {
+                const TagResponse r = guikit::Tag(ui, "Filter: DSP", {.clickable = true, .closable = true});
+                if (r.clicked) tagClicked = true;
+                if (r.closed) tagClosed = true;
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderTags();
+        renderTags();
+
+        ui.OnKeyDown(Key::Tab); // Focus interactive Tag
+        renderTags();
+
+        ui.OnKeyDown(Key::Enter);
+        renderTags();
+        CHECK(tagClicked);
+        CHECK(!tagClosed);
+
+        ui.OnKeyDown(Key::Delete);
+        renderTags();
+        CHECK(tagClosed);
+    }
+
+    // 3. Nested Popover stack: Escape peels inner Popover B first, leaving outer Popover A open;
+    //    clicking inside inner Popover B (outside Popover A's rect) does NOT dismiss Popover A!
+    {
+        Context ui;
+        NullCanvas canvas;
+        bool openA = true;
+        bool openB = true;
+        bool innerBtnClicked = false;
+        Rect popARect{};
+        Rect popBRect{};
+        Rect innerBtnRect{};
+
+        auto renderPopovers = [&]() {
+            ui.BeginFrame({600.0f, 400.0f});
+            if (auto pA = guikit::Popover(ui, openA, {
+                .anchorRect = Rect(20.0f, 20.0f, 60.0f, 28.0f),
+                .placement = PopoverPlacement::BottomStart
+            })) {
+                popARect = pA->rect;
+                if (auto boxA = guikit::Card(ui, {.width = 160.0f, .padding = Padding::All(8.0f)})) {
+                    guikit::Text(ui, "Outer Popover A");
+                    if (auto pB = guikit::Popover(ui, openB, {
+                        .anchorRect = Rect(300.0f, 200.0f, 60.0f, 28.0f),
+                        .placement = PopoverPlacement::BottomStart
+                    })) {
+                        popBRect = pB->rect;
+                        if (auto boxB = guikit::Card(ui, {.width = 160.0f, .padding = Padding::All(8.0f)})) {
+                            const Response b = guikit::Button(ui, {.text = "Inner Action"});
+                            innerBtnRect = b.rect;
+                            if (b.clicked) innerBtnClicked = true;
+                        }
+                    }
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderPopovers();
+        renderPopovers();
+        renderPopovers();
+        CHECK(openA && openB);
+        CHECK(!popARect.Contains(innerBtnRect.Center()));
+
+        // Click button inside Popover B (located outside Popover A's bounds!) -> Popover A & B stay open, button fires!
+        ui.OnMouseMove(innerBtnRect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        renderPopovers();
+        ui.OnMouseUp(MouseButton::Left);
+        renderPopovers();
+        CHECK(innerBtnClicked);
+        CHECK(openA);
+        CHECK(openB);
+
+        // First Escape closes ONLY inner Popover B!
+        ui.OnKeyDown(Key::Escape);
+        renderPopovers();
+        CHECK(openA);
+        CHECK(!openB);
+
+        // Second Escape closes outer Popover A!
+        ui.OnKeyDown(Key::Escape);
+        renderPopovers();
+        CHECK(!openA);
+    }
+
+    keel::println("  [PASS] TestPhase2FocusOverlayAndScopes completed");
+}
+
+void TestPhase3UnificationAndLocalization() {
+    using namespace guikit;
+    keel::println("  -> TestPhase3UnificationAndLocalization...");
+
+    // Capturing canvas to verify rendered text strings (keel::format, ProgressBar [0..1], UiStrings)
+    class TextSpyCanvas final : public NullCanvas {
+    public:
+        keel::Array<keel::String> drawnTexts{};
+
+        void Reset() { drawnTexts.clear(); }
+
+        void DrawText(keel::StringRef text, Vec2, keel::f32, Color) override {
+            drawnTexts.push_back(keel::String::from(text));
+        }
+        void DrawTextStyled(keel::StringRef text, Vec2, keel::f32, Color, FontStyle, keel::f32 = 0.0f) override {
+            drawnTexts.push_back(keel::String::from(text));
+        }
+        void DrawTextBox(keel::StringRef text, Rect, keel::f32, Color, keel::f32, keel::f32) override {
+            drawnTexts.push_back(keel::String::from(text));
+        }
+        void DrawTextBoxStyled(keel::StringRef text, Rect, keel::f32, Color, FontStyle, keel::f32, keel::f32) override {
+            drawnTexts.push_back(keel::String::from(text));
+        }
+        [[nodiscard]] bool ContainsSubstring(keel::StringRef needle) const {
+            for (const auto& s : drawnTexts) {
+                if (s.as_ref().find(needle) != keel::StringRef::npos) return true;
+            }
+            return false;
+        }
+    };
+
+    // 1. keel::format valueFormat, TypeIdentity<T>, UiVariant on controls/indicators, ProgressBar [0..1], SeparatorOptions, Breadcrumb UiText
+    {
+        Context ui;
+        TextSpyCanvas canvas;
+
+        keel::f32 gainDb = -3.5f;
+        keel::f32 loMhz = 24.0f;
+        keel::f32 hiMhz = 88.0f;
+        keel::i32 radioMode = 0;
+        bool chk = true;
+        bool sw = false;
+        keel::f64 spinVal = 12.34;
+        keel::usize crumbIdx = 1;
+
+        auto renderControls = [&]() {
+            canvas.Reset();
+            ui.BeginFrame({800.0f, 600.0f});
+            if (auto col = guikit::Column(ui, {.gap = 6.0f, .padding = Padding::All(12.0f)})) {
+                // TypeIdentity<T>: integer literals (-60, 12) deduce cleanly with float variable!
+                guikit::Slider(ui, gainDb, -60, 12, {
+                    .valueFormat = "{:+.1f} dB",
+                    .variant = UiVariant::Info
+                });
+                guikit::RangeSlider(ui, loMhz, hiMhz, 0, 100, {
+                    .valueFormat = "{:.0f} .. {:.0f} MHz",
+                    .variant = UiVariant::Success
+                });
+                guikit::Radio(ui, radioMode, 0, {.variant = UiVariant::Primary});
+                guikit::Checkbox(ui, chk, {.variant = UiVariant::Success});
+                guikit::Switch(ui, sw, {.variant = UiVariant::Warning});
+                guikit::SpinBox(ui, spinVal, {.valueFormat = "{:.1f} V"});
+                // 2-arg ProgressBar normalized [0..1] -> 75 %
+                guikit::ProgressBar(ui, 0.75f, {.variant = UiVariant::Success});
+                guikit::LevelMeter(ui, -12.4f, -60.0f, 0.0f, {
+                    .showValue = true,
+                    .valueFormat = "{:.1f} dBFS",
+                    .variant = UiVariant::Danger
+                });
+                guikit::Separator(ui, {
+                    .orientation = Orientation::Horizontal,
+                    .extentRatio = 0.8f,
+                    .thickness = 2.0f,
+                    .color = StateColor::Primary()
+                });
+                static const keel::StaticArray<BreadcrumbItem, 2> kCrumbs = {{
+                    {.label = {"Workspace", UiVariant::Secondary}},
+                    {.label = {"Release", UiVariant::Primary}, .badge = {"v1.0", UiVariant::Success}}
+                }};
+                guikit::Breadcrumb(ui, crumbIdx, kCrumbs);
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderControls();
+        ui.InvalidateAll();
+        renderControls();
+
+        CHECK(canvas.ContainsSubstring("-3.5 dB"));
+        CHECK(canvas.ContainsSubstring("24 .. 88 MHz"));
+        CHECK(canvas.ContainsSubstring("12.3 V"));
+        CHECK(canvas.ContainsSubstring("75 %"));
+        CHECK(canvas.ContainsSubstring("-12.4 dBFS"));
+        CHECK(canvas.ContainsSubstring("Workspace"));
+        CHECK(canvas.ContainsSubstring("v1.0"));
+    }
+
+    // 2. SplitViewScope: Second() before First() order-independence + O(0) collapsed pane culling
+    {
+        Context ui;
+        NullCanvas canvas;
+        keel::f32 ratio = 0.25f;
+        Rect firstBounds{};
+        Rect secondBounds{};
+        bool firstEntered = false;
+        bool secondEntered = false;
+
+        auto renderSplit = [&]() {
+            firstEntered = false;
+            secondEntered = false;
+            ui.BeginFrame({400.0f, 200.0f});
+            if (auto sv = guikit::SplitView(ui, ratio, {
+                .orientation = Orientation::Horizontal,
+                .minFirstSize = 40.0f,
+                .minSecondSize = 40.0f,
+                .sashSize = 0.0f,
+                .collapsible = true,
+                .width = 400.0f,
+                .height = 200.0f
+            })) {
+                // Intentionally emit Second() BEFORE First()!
+                if (auto p2 = sv.Second()) {
+                    secondEntered = true;
+                    secondBounds = guikit::Button(ui, {.text = "Right", .width = SizeMode::Stretch}).rect;
+                }
+                if (auto p1 = sv.First()) {
+                    firstEntered = true;
+                    firstBounds = guikit::Button(ui, {.text = "Left", .width = SizeMode::Stretch}).rect;
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderSplit();
+        renderSplit();
+        CHECK(firstEntered && secondEntered);
+        CHECK(firstBounds.x < secondBounds.x);
+        CHECK_NEAR(firstBounds.w, 100.0f, 2.0f);
+        CHECK_NEAR(secondBounds.w, 300.0f, 2.0f);
+
+        // Collapse first pane -> First() returns false (O(0) child culling), Second() stays active!
+        ratio = 0.0f;
+        renderSplit();
+        CHECK(!firstEntered);
+        CHECK(secondEntered);
+    }
+
+    // 3. Accordion with keel::Optional<keel::i32>& collapses back to kNullOpt when clicking open header
+    {
+        Context ui;
+        NullCanvas canvas;
+        keel::Optional<keel::i32> activeSec = 1;
+        Rect hdr1Rect{};
+
+        auto renderAcc = [&]() {
+            ui.BeginFrame({400.0f, 300.0f});
+            if (auto col = guikit::Column(ui, {.padding = Padding::All(10.0f)})) {
+                auto a1 = guikit::Accordion(ui, activeSec, 1, {.label = "Section One"});
+                hdr1Rect = a1->rect;
+                if (a1) {
+                    guikit::Text(ui, "Body 1");
+                }
+                if (auto a2 = guikit::Accordion(ui, activeSec, 2, {.label = "Section Two"})) {
+                    guikit::Text(ui, "Body 2");
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderAcc();
+        renderAcc();
+        CHECK(activeSec.has_value() && *activeSec == 1);
+        CHECK(hdr1Rect.w > 50.0f);
+
+        // Click open Section One header -> collapses to kNullOpt!
+        ui.OnMouseMove({hdr1Rect.x + 24.0f, hdr1Rect.y + 14.0f});
+        ui.OnMouseDown(MouseButton::Left);
+        renderAcc();
+        ui.OnMouseUp(MouseButton::Left);
+        renderAcc();
+        CHECK(!activeSec.has_value());
+
+        // Click again -> re-opens Section One!
+        ui.OnMouseDown(MouseButton::Left);
+        renderAcc();
+        ui.OnMouseUp(MouseButton::Left);
+        renderAcc();
+        CHECK(activeSec.has_value() && *activeSec == 1);
+    }
+
+    // 4. TableViewState + allowUnsorted 3-step sort cycle + Unified Bar Scopes + UiStrings localization
+    {
+        Context ui;
+        UiStrings ruStrings{};
+        ruStrings.selectPlaceholder = "Выберите...";
+        ruStrings.tagInputPlaceholder = "Добавить тег...";
+        ruStrings.pageOfFormat = "Стр. {} из {}";
+        ui.SetStrings(ruStrings);
+
+        TextSpyCanvas canvas;
+        TableViewState tblState{};
+        keel::usize selIdx = keel::usize(-1);
+        keel::SmallArray<keel::FixedString<24>, 4> tags{};
+        keel::usize page = 1;
+        bool barToggle = false;
+        keel::i32 barOpt = 0;
+
+        static const keel::StaticArray<TableColumn, 2> kCols = {{
+            {.title = "Name", .flex = 1.0f, .sortable = true},
+            {.title = "Score", .width = 80.0f, .sortable = true}
+        }};
+        static constexpr keel::StaticArray<keel::StringRef, 2> kSelectItems = {"Alpha", "Beta"};
+
+        Rect tableRect{};
+        auto renderFrame = [&]() {
+            canvas.Reset();
+            ui.BeginFrame({640.0f, 480.0f});
+            if (auto hb = guikit::HeaderBar(ui, {.title = "App"})) {
+                CHECK(hb.GetResponse().id.IsValid() || hb->rect.w >= 0.0f);
+                hb.Segment({.text = "LIVE"});
+                hb.Toggle(barToggle, {.text = "Pin"});
+                hb.Option(barOpt, 0, {.text = "Edit"});
+                hb.Spacer();
+                hb.Gap(4.0f);
+                hb.Separator();
+                hb.Action({.text = "Run"});
+            }
+            if (auto tb = guikit::Toolbar(ui)) {
+                tb.Option(barOpt, 0, {.text = "Select"});
+                tb.Toggle(barToggle, {.text = "Snap"});
+                tb.Action({.text = "Reset"});
+            }
+            if (auto tbl = guikit::Table(ui, kCols, tblState, {
+                .totalRows = 3,
+                .headerHeight = 28.0f,
+                .allowUnsorted = true,
+                .height = 120.0f
+            })) {
+                tableRect = tbl->rect;
+                for (keel::usize r = tbl.FirstVisibleRow(); r < tbl.EndVisibleRow(); ++r) {
+                    if (auto row = tbl.Row(r)) {
+                        guikit::Text(ui, "Item");
+                        guikit::Text(ui, "100");
+                    }
+                }
+            }
+            guikit::Select(ui, selIdx, kSelectItems);
+            guikit::TagInput(ui, tags);
+            guikit::Pagination(ui, page, 5u, {.showPageInfo = true});
+            if (auto sb = guikit::StatusBar(ui)) {
+                sb.Segment({.text = "Ready"});
+                sb.Toggle(barToggle, {.text = "Sync"});
+                sb.Option(barOpt, 0, {.text = "UTF-8"});
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderFrame();
+        ui.InvalidateAll();
+        renderFrame();
+
+        CHECK(canvas.ContainsSubstring("Выберите..."));
+        CHECK(canvas.ContainsSubstring("Добавить тег..."));
+        CHECK(canvas.ContainsSubstring("Стр. 2 из 5"));
+
+        // Click first sortable column header 3 times: None -> Ascending -> Descending -> None!
+        const Vec2 col0HdrCenter{tableRect.x + 40.0f, tableRect.y + 14.0f};
+        auto clickHeader = [&]() {
+            ui.OnMouseMove(col0HdrCenter);
+            ui.OnMouseDown(MouseButton::Left);
+            renderFrame();
+            ui.OnMouseUp(MouseButton::Left);
+            renderFrame();
+        };
+
+        CHECK(tblState.sortColumn == -1);
+        CHECK(tblState.sortDirection == TableSortDirection::None);
+
+        clickHeader();
+        CHECK(tblState.sortColumn == 0);
+        CHECK(tblState.sortDirection == TableSortDirection::Ascending);
+
+        clickHeader();
+        CHECK(tblState.sortColumn == 0);
+        CHECK(tblState.sortDirection == TableSortDirection::Descending);
+
+        clickHeader();
+        CHECK(tblState.sortColumn == -1);
+        CHECK(tblState.sortDirection == TableSortDirection::None);
+    }
+
+    keel::println("  [PASS] TestPhase3UnificationAndLocalization completed");
+}
+
+void TestPhase4ErgonomicsImageAndCanvasWidget() {
+    using namespace guikit;
+    keel::println("  -> TestPhase4ErgonomicsImageAndCanvasWidget...");
+
+    // 1. Box / Card flex layout (.direction, .align, .justify, .runGap), HBox, VBox + shorthand Button / Checkbox / Radio
+    {
+        Context ui;
+        NullCanvas canvas;
+
+        bool snapEnabled = false;
+        keel::i32 radioMode = 0;
+        keel::i32 saveClicks = 0;
+        Rect leftRect{};
+        Rect rightRect{};
+        Rect chkRect{};
+        Rect rad1Rect{};
+        Rect saveRect{};
+
+        auto renderControls = [&]() {
+            ui.BeginFrame({640.0f, 480.0f});
+            if (auto vbox = guikit::VBox(ui, {.gap = 8.0f, .width = SizeMode::Stretch, .padding = Padding::All(12.0f)})) {
+                if (auto hbox = guikit::HBox(ui, {.align = Alignment::Center, .justify = Justify::SpaceBetween, .gap = 10.0f})) {
+                    leftRect = guikit::Button(ui, "Left").rect;
+                    rightRect = guikit::Button(ui, "Right", {.variant = UiVariant::Secondary}).rect;
+                }
+                if (auto card = guikit::Card(ui, {
+                    .direction = FlexDirection::Row,
+                    .align = Alignment::Center,
+                    .justify = Justify::SpaceBetween,
+                    .gap = 12.0f,
+                    .padding = Padding::All(10.0f)
+                })) {
+                    chkRect = guikit::Checkbox(ui, "Enable Snap", snapEnabled, {.variant = UiVariant::Success}).rect;
+                    rad1Rect = guikit::Radio(ui, "Mode B", radioMode, 1, {.variant = UiVariant::Primary}).rect;
+                    const Response saveResp = guikit::Button(ui, "Save", {.variant = UiVariant::Primary});
+                    saveRect = saveResp.rect;
+                    if (saveResp.clicked) {
+                        ++saveClicks;
+                    }
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderControls();
+        renderControls();
+        CHECK(leftRect.x < rightRect.x);
+        CHECK(rightRect.x > leftRect.Right() + 50.0f); // SpaceBetween in HBox!
+        CHECK(chkRect.w > 40.0f);
+        CHECK(rad1Rect.w > 40.0f);
+        CHECK(saveRect.w > 20.0f);
+
+        auto clickPos = [&](Vec2 p) {
+            ui.OnMouseMove(p);
+            ui.OnMouseDown(MouseButton::Left);
+            renderControls();
+            ui.OnMouseUp(MouseButton::Left);
+            renderControls();
+        };
+
+        // Click on the trailing text portion of labeled Checkbox -> toggles snapEnabled!
+        clickPos({chkRect.Right() - 6.0f, chkRect.Center().y});
+        CHECK(snapEnabled);
+
+        // Click on the trailing text portion of labeled Radio -> selects 1!
+        clickPos({rad1Rect.Right() - 6.0f, rad1Rect.Center().y});
+        CHECK(radioMode == 1);
+
+        // Click shorthand Button(ui, "Save", ...)
+        clickPos(saveRect.Center());
+        CHECK(saveClicks == 1);
+    }
+
+    // 2. Autonomous PopoverButton + ContextMenuOnRightClick (widget-attached & container-attached) + Scoped TabBar::Tab
+    {
+        Context ui;
+        NullCanvas canvas;
+
+        keel::i32 activeTab = 0;
+        bool tab0BodyRan = false;
+        bool tab1BodyRan = false;
+        bool popOpenBodyRan = false;
+        keel::i32 ctxActionCount = 0;
+        keel::i32 containerCtxCount = 0;
+        Rect tab1Rect{};
+        Rect targetBtnRect{};
+        Rect cardRect{};
+        Rect plusActionRect{};
+
+        auto renderScene = [&]() {
+            tab0BodyRan = false;
+            tab1BodyRan = false;
+            popOpenBodyRan = false;
+            ui.BeginFrame({640.0f, 480.0f});
+            if (auto col = guikit::Column(ui, {.gap = 10.0f, .padding = Padding::All(12.0f), .width = SizeMode::Stretch})) {
+                if (auto bar = guikit::TabBar(ui, activeTab)) {
+                    if (auto t0 = bar.Tab("General")) {
+                        tab0BodyRan = true;
+                        const Response tgt = guikit::Button(ui, "Target Item");
+                        targetBtnRect = tgt.rect;
+                        if (auto menu = guikit::ContextMenuOnRightClick(ui, tgt)) {
+                            if (menu.Item("Duplicate")) {
+                                ++ctxActionCount;
+                            }
+                        }
+                    }
+                    auto t1 = bar.Tab("Advanced", {.closable = true});
+                    tab1Rect = t1->rect;
+                    if (t1) {
+                        tab1BodyRan = true;
+                        guikit::Text(ui, "Advanced Panel");
+                    }
+                    guikit::Spacer(ui);
+                    plusActionRect = bar.Action({.text = "+"}).rect;
+                }
+
+                if (auto pop = guikit::PopoverButton(ui, "Filter", {.variant = UiVariant::Secondary}, {.offset = 8.0f})) {
+                    popOpenBodyRan = true;
+                    if (guikit::Button(ui, "Close Popover").clicked) {
+                        pop.Close();
+                    }
+                }
+
+                if (auto card = guikit::Card(ui, {.height = 60.0f, .padding = Padding::All(16.0f)})) {
+                    cardRect = card->rect;
+                    guikit::Text(ui, "Right-click anywhere in Card");
+                    if (auto cmenu = guikit::ContextMenuOnRightClick(ui)) {
+                        if (cmenu.Item("Inspect Card")) {
+                            ++containerCtxCount;
+                        }
+                    }
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderScene();
+        renderScene();
+
+        // Tab 0 active, Tab 1 body O(0) skipped, trailing '+' action stays in header row!
+        CHECK(activeTab == 0);
+        CHECK(tab0BodyRan);
+        CHECK(!tab1BodyRan);
+        CHECK(tab1Rect.w > 30.0f);
+        CHECK(plusActionRect.x > tab1Rect.Right());
+        CHECK_NEAR(plusActionRect.Center().y, tab1Rect.Center().y, 6.0f);
+
+        // Right-click Target Item -> opens ContextMenuOnRightClick -> click "Duplicate"
+        ui.OnMouseMove(targetBtnRect.Center());
+        ui.OnMouseDown(MouseButton::Right);
+        renderScene();
+        ui.OnMouseUp(MouseButton::Right);
+        renderScene();
+        const Rect popMenuRect = ui.GetOpenPopupRect();
+        CHECK(popMenuRect.w > 60.0f);
+        ui.OnMouseMove({popMenuRect.x + 24.0f, popMenuRect.y + 14.0f});
+        ui.OnMouseDown(MouseButton::Left);
+        renderScene();
+        ui.OnMouseUp(MouseButton::Left);
+        renderScene();
+        CHECK(ctxActionCount == 1);
+
+        // Right-click Card -> opens container-attached ContextMenuOnRightClick -> click "Inspect Card"
+        ui.OnMouseMove(cardRect.Center());
+        ui.OnMouseDown(MouseButton::Right);
+        renderScene();
+        ui.OnMouseUp(MouseButton::Right);
+        renderScene();
+        const Rect cardMenuRect = ui.GetOpenPopupRect();
+        CHECK(cardMenuRect.w > 60.0f);
+        ui.OnMouseMove({cardMenuRect.x + 24.0f, cardMenuRect.y + 14.0f});
+        ui.OnMouseDown(MouseButton::Left);
+        renderScene();
+        ui.OnMouseUp(MouseButton::Left);
+        renderScene();
+        CHECK(containerCtxCount == 1);
+
+        // Click "Advanced" tab -> switches activeTab to 1 on click release, and next frame runs Tab 1 body & skips Tab 0 body!
+        ui.OnMouseMove({tab1Rect.x + 16.0f, tab1Rect.Center().y});
+        ui.OnMouseDown(MouseButton::Left);
+        renderScene();
+        ui.OnMouseUp(MouseButton::Left);
+        renderScene();
+        CHECK(activeTab == 1);
+        CHECK(!tab1BodyRan); // Never collides two tab bodies inside the same frame!
+        renderScene();
+        CHECK(activeTab == 1);
+        CHECK(!tab0BodyRan);
+        CHECK(tab1BodyRan);
+    }
+
+    // 3. Image(PixelRef), Image(textureId), SceneScope::DrawPath, CanvasWidget, CanvasUnderlay & CanvasOverlay
+    {
+        Context ui;
+        NullCanvas canvas;
+
+        static constexpr keel::StaticArray<keel::u32, 4> kRgba2x2 = {
+            0xFF0000FFu, 0xFF00FF00u,
+            0xFFFF0000u, 0xFF00FFFFu
+        };
+        const PixelRef pix(kRgba2x2, 2u, 2u);
+
+        VectorPath triPath;
+        triPath.MoveTo({10.0f, 10.0f});
+        triPath.LineTo({90.0f, 10.0f});
+        triPath.LineTo({50.0f, 70.0f});
+        triPath.Close();
+
+        keel::i32 canvasDraws = 0;
+        keel::i32 underlayDraws = 0;
+        keel::i32 overlayDraws = 0;
+        keel::u64 waveVersion = 1u;
+        Rect cwBounds{};
+        Rect sceneItemBounds{};
+
+        auto renderGraphics = [&]() {
+            ui.BeginFrame({640.0f, 480.0f});
+            if (auto box = guikit::Box(ui, {.gap = 8.0f, .width = SizeMode::Stretch, .padding = Padding::All(8.0f)})) {
+                CHECK(box.GetId().IsValid());
+                guikit::CanvasUnderlay(ui, [&](ICanvas& c, Rect b, const UiTheme& th) {
+                    ++underlayDraws;
+                    c.DrawRect(b, th.palette.surfaceElevated);
+                }, waveVersion);
+
+                guikit::Image(ui, pix, {.contentVersion = waveVersion, .width = 32.0f, .height = 32.0f});
+                guikit::Image(ui, keel::u64(42u), {64.0f, 64.0f}, {.width = 48.0f, .height = 48.0f});
+
+                const Response cw = guikit::CanvasWidget(ui, {
+                    .width = 160.0f,
+                    .height = 60.0f,
+                    .focusable = true,
+                    .cursor = CursorType::Crosshair,
+                    .contentHash = waveVersion
+                }, [&](ICanvas& c, Rect b, const Response& st, const UiTheme& th) {
+                    ++canvasDraws;
+                    c.DrawLine({b.x, b.Center().y}, {b.Right(), b.Center().y}, st.hovered ? th.palette.accent : th.palette.textPrimary, 2.0f);
+                });
+                cwBounds = cw.rect;
+
+                if (auto sc = guikit::Scene(ui, {.width = 200.0f, .height = 120.0f})) {
+                    if (auto item = sc.Item({.id = "tri_1"})) {
+                        sc.DrawPath(triPath, PathPaint{.fillColor = Color(80, 160, 255, 200), .renderFill = true});
+                    }
+                    if (!sc.GetItems().empty()) {
+                        sceneItemBounds = sc.GetItems()[0].worldBounds;
+                    }
+                }
+
+                guikit::CanvasOverlay(ui, [&](ICanvas& c, Rect b, const UiTheme& th) {
+                    ++overlayDraws;
+                    c.DrawLine({b.x, b.y}, {b.Right(), b.y}, th.palette.border, 1.0f);
+                }, waveVersion);
+            }
+            ui.EndFrame(canvas);
+        };
+
+        canvas.ResetStats();
+        renderGraphics();
+        ui.InvalidateAll();
+        canvas.ResetStats();
+        canvasDraws = 0;
+        underlayDraws = 0;
+        overlayDraws = 0;
+        renderGraphics();
+
+        const auto& st = canvas.GetStats();
+        CHECK(st.drawPixelsCount >= 1u);
+        CHECK(st.drawTextureCount >= 1u);
+        CHECK(st.drawPathCount >= 1u);
+        CHECK(canvasDraws == 1);
+        CHECK(underlayDraws == 1);
+        CHECK(overlayDraws == 1);
+        CHECK_NEAR(cwBounds.w, 160.0f, 1.0f);
+        CHECK_NEAR(cwBounds.h, 60.0f, 1.0f);
+        CHECK(sceneItemBounds.w >= 79.0f && sceneItemBounds.h >= 59.0f);
+
+        // Hover CanvasWidget -> applies CursorType::Crosshair!
+        ui.OnMouseMove(cwBounds.Center());
+        renderGraphics();
+        CHECK(ui.GetCursor() == CursorType::Crosshair);
+
+        // Change contentHash (waveVersion) while idle -> triggers automatic dirty-rect repaint of CanvasWidget!
+        canvasDraws = 0;
+        ++waveVersion;
+        renderGraphics();
+        CHECK(canvasDraws >= 1);
+    }
+
+    keel::println("  [PASS] TestPhase4ErgonomicsImageAndCanvasWidget completed");
+}
+
+void TestPhase5DragDropTreeVirtualizationAndTable() {
+    using namespace guikit;
+    keel::println("  -> TestPhase5DragDropTreeVirtualizationAndTable...");
+
+    // 1. Type-safe internal Drag-and-Drop: BeginDragSource / BeginDropTarget, DropZone (Before/Inside/After), Reject, Escape cancel
+    {
+        struct LayerDragPayload {
+            keel::i32 layerId{0};
+            keel::f32 weight{1.0f};
+        };
+        struct UnrelatedPayload {
+            keel::u64 token{0};
+        };
+
+        Context ui;
+        NullCanvas canvas;
+
+        keel::i32 droppedLayerId = -1;
+        DropZone droppedZone = DropZone::None;
+        keel::i32 srcButtonClicks = 0;
+        Rect srcRect{};
+        Rect dstRowRect{};
+        Rect rejectRect{};
+
+        auto renderDnd = [&]() {
+            ui.BeginFrame({640.0f, 480.0f});
+            if (auto col = guikit::Column(ui, {.gap = 12.0f, .padding = Padding::All(16.0f), .width = SizeMode::Stretch})) {
+                const Response srcBtn = guikit::Button(ui, "Drag Layer #7");
+                srcRect = srcBtn.rect;
+                if (srcBtn.clicked) {
+                    ++srcButtonClicks;
+                }
+                if (auto src = guikit::BeginDragSource(ui, srcBtn, {.preview = "Layer #7", .icon = Icon::Folder()})) {
+                    src.SetPayload(LayerDragPayload{.layerId = 7, .weight = 0.85f});
+                }
+
+                const Response dstRow = guikit::Button(ui, "Drop Target Row", {.width = 240.0f, .height = 48.0f});
+                dstRowRect = dstRow.rect;
+                if (auto dst = guikit::BeginDropTarget(ui, dstRow, {.zones = DropZones::ReorderAndInside})) {
+                    if (const auto* p = dst.AcceptPayload<LayerDragPayload>()) {
+                        droppedLayerId = p->layerId;
+                        droppedZone = dst.Zone();
+                    }
+                }
+
+                const Response rejBtn = guikit::Button(ui, "Incompatible Target", {.width = 240.0f});
+                rejectRect = rejBtn.rect;
+                if (auto rdst = guikit::BeginDropTarget(ui, rejBtn)) {
+                    (void)rdst.AcceptPayload<UnrelatedPayload>();
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderDnd();
+        renderDnd();
+        CHECK(srcRect.w > 40.0f && dstRowRect.h >= 46.0f);
+
+        // Start drag from srcBtn, move toIncompatible Target -> NotAllowed cursor!
+        ui.OnMouseMove(srcRect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        renderDnd();
+        ui.OnMouseMove(rejectRect.Center());
+        renderDnd();
+        CHECK(ui.IsDraggingPayload());
+        CHECK(ui.GetCursor() == CursorType::NotAllowed);
+
+        // Move to top 15% of dstRow -> Grabbing cursor + DropZone::Before on release!
+        ui.OnMouseMove({dstRowRect.Center().x, dstRowRect.y + 4.0f});
+        renderDnd();
+        CHECK(ui.GetCursor() == CursorType::Grabbing);
+        ui.OnMouseUp(MouseButton::Left);
+        renderDnd();
+        CHECK(droppedLayerId == 7);
+        CHECK(droppedZone == DropZone::Before);
+        CHECK(srcButtonClicks == 0); // Dragging never fires accidental button click!
+
+        // Start another drag and cancel with Escape -> no drop delivered on release!
+        droppedLayerId = -1;
+        ui.OnMouseMove(srcRect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        renderDnd();
+        ui.OnMouseMove(dstRowRect.Center());
+        renderDnd();
+        CHECK(ui.IsDraggingPayload());
+        ui.OnKeyDown(Key::Escape);
+        renderDnd();
+        CHECK(!ui.IsDraggingPayload());
+        ui.OnMouseUp(MouseButton::Left);
+        renderDnd();
+        CHECK(droppedLayerId == -1);
+    }
+
+    // 2. Virtualized 50,000-node TreeView + O(0) collapsed branch culling + >16 columns + column sorting + multiSelect
+    {
+        Context ui;
+        NullCanvas canvas;
+
+        bool collapsedSubtreeEntered = false;
+        keel::i32 materializedLeafBodies = 0;
+        keel::i32 selIdx = 0;
+        keel::SmallArray<keel::usize, 8> multiSel{};
+        keel::i32 sortCol = -1;
+        TableSortDirection sortDir = TableSortDirection::None;
+        keel::usize firstVis = 0;
+        keel::usize endVis = 0;
+
+        keel::SmallArray<TableColumn, 20> manyCols;
+        for (keel::usize c = 0; c < 18u; ++c) {
+            manyCols.push_back(TableColumn{
+                .title = "Col",
+                .width = 60.0f,
+                .sortable = (c == 0u)
+            });
+        }
+
+        Rect treeBounds{};
+        auto renderBigTree = [&]() {
+            collapsedSubtreeEntered = false;
+            materializedLeafBodies = 0;
+            ui.BeginFrame({800.0f, 400.0f});
+            if (auto tv = guikit::TreeView(ui, manyCols, {
+                .selectedIndex = selIdx,
+                .multiSelect = true,
+                .selectedIndices = multiSel,
+                .sortColumn = sortCol,
+                .sortDirection = sortDir,
+                .allowUnsorted = true,
+                .width = 760.0f,
+                .height = 300.0f
+            })) {
+                treeBounds = tv->rect;
+                firstVis = tv.FirstVisibleRow();
+                endVis = tv.EndVisibleRow();
+
+                // Closed branch with 10,000 children: `if (closed)` MUST be false (true O(0) culling)!
+                if (auto closed = tv.Item("Closed Archive", {.defaultOpen = false})) {
+                    collapsedSubtreeEntered = true;
+                    for (keel::usize k = 0; k < 10000u; ++k) {
+                        (void)tv.Leaf("Unreachable");
+                    }
+                }
+
+                // Expanded branch with 50,000 leaves: only ~25 visible rows materialize!
+                if (auto openRoot = tv.Item("Live Telemetry (50k)", {.defaultOpen = true})) {
+                    for (keel::usize i = 0; i < 50000u; ++i) {
+                        if (auto leaf = tv.Leaf("Row")) {
+                            ++materializedLeafBodies;
+                        }
+                    }
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderBigTree();
+        renderBigTree();
+
+        CHECK(!collapsedSubtreeEntered);
+        CHECK(materializedLeafBodies > 5 && materializedLeafBodies < 40); // Virtualized! Not 50,000!
+        CHECK(endVis - firstVis < 40u);
+
+        // Scroll far down via mouse wheel & verify virtualized window shifts while keeping materialized count tiny
+        ui.OnMouseMove(treeBounds.Center());
+        ui.OnMouseWheel(0.0f, -50.0f);
+        renderBigTree();
+        renderBigTree();
+        CHECK(firstVis > 0u);
+        CHECK(materializedLeafBodies > 5 && materializedLeafBodies < 40);
+
+        // Click sortable column 0 header on TreeView -> Ascending!
+        ui.OnMouseMove({treeBounds.x + 28.0f, treeBounds.y + 14.0f});
+        ui.OnMouseDown(MouseButton::Left);
+        renderBigTree();
+        ui.OnMouseUp(MouseButton::Left);
+        renderBigTree();
+        CHECK(sortCol == 0);
+        CHECK(sortDir == TableSortDirection::Ascending);
+    }
+
+    // 3. Table::TextCell (zero-Node lightweight text cells) + reorderableColumns interactive header drag
+    {
+        class TableSpyCanvas final : public NullCanvas {
+        public:
+            keel::SmallArray<keel::String, 16> texts{};
+            keel::SmallArray<keel::f32, 16> textXs{};
+            void Reset() { texts.clear(); textXs.clear(); }
+            void DrawTextBox(keel::StringRef text, Rect bounds, keel::f32 fs, Color col, keel::f32 ax = 0.0f, keel::f32 ay = 0.5f) override {
+                texts.push_back(keel::String::from(text));
+                textXs.push_back(bounds.x);
+                NullCanvas::DrawTextBox(text, bounds, fs, col, ax, ay);
+            }
+        };
+
+        Context ui;
+        TableSpyCanvas canvas;
+        TableViewState tblState{};
+        static const keel::StaticArray<TableColumn, 3> kCols = {{
+            {.title = "Alpha", .width = 120.0f, .sortable = true},
+            {.title = "Bravo", .width = 120.0f, .sortable = true},
+            {.title = "Charlie", .width = 120.0f, .sortable = true}
+        }};
+
+        Rect tblRect{};
+        keel::usize col0InSlot0 = 0;
+        keel::usize col0InSlot1 = 1;
+        bool orderChangedSeen = false;
+
+        auto renderTbl = [&]() {
+            canvas.Reset();
+            ui.BeginFrame({500.0f, 300.0f});
+            if (auto tbl = guikit::Table(ui, kCols, tblState, {
+                .totalRows = 2,
+                .headerHeight = 32.0f,
+                .reorderableColumns = true,
+                .width = 400.0f,
+                .height = 180.0f
+            })) {
+                tblRect = tbl->rect;
+                if (tbl.ColumnOrderChanged()) {
+                    orderChangedSeen = true;
+                }
+                if (tbl.ColumnOrder().size() >= 2u) {
+                    col0InSlot0 = tbl.ColumnOrder()[0];
+                    col0InSlot1 = tbl.ColumnOrder()[1];
+                }
+                for (keel::usize r = tbl.FirstVisibleRow(); r < tbl.EndVisibleRow(); ++r) {
+                    if (auto row = tbl.Row(r)) {
+                        CHECK(row.GetBounds().w > 100.0f || tblRect.w == 0.0f);
+                        tbl.TextCell(r == 0u ? "A0" : "A1");
+                        tbl.TextCell(r == 0u ? "B0" : "B1");
+                        tbl.TextCell(r == 0u ? "C0" : "C1");
+                    }
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderTbl();
+        ui.InvalidateAll();
+        renderTbl();
+
+        auto findTextX = [&](keel::StringRef target) -> keel::f32 {
+            for (keel::usize i = 0; i < canvas.texts.size(); ++i) {
+                if (canvas.texts[i].as_ref() == target) return canvas.textXs[i];
+            }
+            return -1.0f;
+        };
+
+        CHECK(col0InSlot0 == 0u && col0InSlot1 == 1u);
+        const keel::f32 a0Before = findTextX("A0");
+        const keel::f32 b0Before = findTextX("B0");
+        CHECK(a0Before > 0.0f && b0Before > a0Before);
+
+        // Drag column header "Bravo" (slot 1, x ~ tblRect.x + 180) left to before "Alpha" (x ~ tblRect.x + 20)
+        ui.OnMouseMove({tblRect.x + 180.0f, tblRect.y + 16.0f});
+        ui.OnMouseDown(MouseButton::Left);
+        renderTbl();
+        ui.OnMouseMove({tblRect.x + 20.0f, tblRect.y + 16.0f});
+        renderTbl();
+        ui.OnMouseUp(MouseButton::Left);
+        renderTbl();
+        ui.InvalidateAll();
+        renderTbl();
+
+        CHECK(orderChangedSeen);
+        CHECK(col0InSlot0 == 1u && col0InSlot1 == 0u);
+        const keel::f32 a0After = findTextX("A0");
+        const keel::f32 b0After = findTextX("B0");
+        CHECK(b0After > 0.0f && a0After > b0After); // "B0" cell now renders visually to the left of "A0"!
+    }
+
+    keel::println("  [PASS] TestPhase5DragDropTreeVirtualizationAndTable completed");
+}
+
+namespace phase6_probe {
+template <typename T>
+concept HasLeakedScrollbarOnT = requires(const T* n, guikit::ICanvas& c, const guikit::UiTheme& t) {
+    RenderScrollbar(n, c, t);
+};
+static_assert(!HasLeakedScrollbarOnT<guikit::Node>, "RenderScrollbar must not leak via ADL in namespace guikit");
+} // namespace phase6_probe
+
+void TestPhase6EncapsulationAndDamageTracking() {
+    using namespace guikit;
+    keel::println("  -> TestPhase6EncapsulationAndDamageTracking...");
+
+    // 1. Automatic DamageTracker invalidation WITHOUT ui.InvalidateAll():
+    //    - Card cornerRadius & borderWidth changes
+    //    - Raised Card shadow overhang (-12dp inset around card bounds)
+    //    - Zone theme/chrome/accent overrides without ui.SetTheme(...)
+    //    - Sibling panel collapse/resize
+    {
+        Context ui;
+        NullCanvas canvas;
+
+        keel::f32 radius = 4.0f;
+        keel::f32 borderW = 1.0f;
+        UiTheme zoneTheme = UiTheme::Dark();
+        bool showLeftPanel = true;
+        Rect cardRect{};
+
+        auto renderScene = [&]() {
+            ui.BeginFrame({640.0f, 360.0f});
+            if (auto outer = guikit::Row(ui, {.gap = 12.0f, .padding = Padding::All(20.0f), .height = SizeMode::Stretch})) {
+                if (showLeftPanel) {
+                    if (auto side = guikit::Box(ui, {.width = 140.0f, .height = SizeMode::Stretch, .surface = SurfaceRole::Sunken})) {
+                        guikit::Text(ui, "Sidebar");
+                    }
+                }
+                if (auto z = ui.Zone({.theme = zoneTheme})) {
+                    if (auto card = guikit::Card(ui, {
+                        .width = 220.0f,
+                        .height = 120.0f,
+                        .border = {.width = borderW, .radius = radius},
+                        .surface = SurfaceRole::Raised
+                    })) {
+                        cardRect = card.GetBounds();
+                        guikit::Text(ui, "Telemetry Card");
+                    }
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderScene(); // Frame 1: initial full repaint
+        CHECK(ui.HasDirtyDamage());
+        renderScene(); // Frame 2: layout settle (cardRect populated)
+        renderScene(); // Frame 3: completely idle -> ZERO dirty damage!
+        CHECK(!ui.HasDirtyDamage());
+
+        // Change ONLY cornerRadius (no ui.InvalidateAll()!) -> must produce dirty damage covering card + 12dp shadow overhang!
+        radius = 18.0f;
+        renderScene();
+        CHECK(ui.HasDirtyDamage());
+        const Rect rDirty = ui.GetDirtyRect();
+        CHECK(rDirty.x <= cardRect.x - 10.0f);
+        CHECK(rDirty.Right() >= cardRect.Right() + 10.0f);
+
+        renderScene();
+        CHECK(!ui.HasDirtyDamage());
+
+        // Change ONLY borderWidth (no ui.InvalidateAll()!) -> must produce dirty damage!
+        borderW = 3.0f;
+        renderScene();
+        CHECK(ui.HasDirtyDamage());
+
+        renderScene();
+        CHECK(!ui.HasDirtyDamage());
+
+        // Change ONLY Zone theme (no ui.SetTheme / no ui.InvalidateAll()!) -> must produce dirty damage!
+        zoneTheme = UiTheme::Windows98();
+        renderScene();
+        CHECK(ui.HasDirtyDamage());
+
+        renderScene();
+        CHECK(!ui.HasDirtyDamage());
+
+        // Collapse sibling panel (no ui.InvalidateAll()!) -> both removed panel and shifted card produce dirty damage!
+        showLeftPanel = false;
+        renderScene();
+        CHECK(ui.HasDirtyDamage());
+    }
+
+    keel::println("  [PASS] TestPhase6EncapsulationAndDamageTracking completed");
 }
 
 

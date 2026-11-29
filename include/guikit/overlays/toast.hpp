@@ -22,7 +22,7 @@ enum class ToastPlacement : keel::u8 {
     BottomCenter
 };
 
-/// Options for spawning a single Toast notification via `ui.ShowToast(...)`.
+/// Options for spawning a single Toast notification via `guikit::ShowToast(...)`.
 struct ToastOptions {
     UiText title{};
     UiText message{};
@@ -33,7 +33,7 @@ struct ToastOptions {
     bool closable{true};                ///< Show [X] dismiss button
 };
 
-/// Configuration options for the Toast stack host (`ui.ToastHost(...)` or `ui.SetToastHostOptions(...)`).
+/// Configuration options for the Toast stack host (`guikit::ToastHost(...)` or `guikit::SetToastHostOptions(...)`).
 struct ToastHostOptions {
     ToastPlacement placement{ToastPlacement::BottomRight};
     keel::f32 width{320.0f};
@@ -42,25 +42,6 @@ struct ToastHostOptions {
     keel::usize maxVisible{5};
     bool pauseOnHover{true};
     bool confineToParent{false}; ///< Anchor inside current container bounds instead of full viewport
-};
-
-/// Active runtime state of a single queued Toast notification.
-struct ToastEntry {
-    keel::u64 id{0};
-    keel::String title{};
-    keel::String message{};
-    TextWrap titleWrap{};
-    TextWrap messageWrap{};
-    keel::String iconPath{};
-    UiVariant variant{UiVariant::Info};
-    Icon icon{};
-    keel::f32 duration{4.0f};
-    bool showProgress{true};
-    bool closable{true};
-    keel::f64 elapsedSec{0.0};
-    keel::f64 lastTickSec{0.0};
-    bool hovered{false};
-    bool closeHovered{false};
 };
 
 /// Autonomous Toast notification manager and overlay renderer.

@@ -27,6 +27,14 @@ void ContainerScope::Close() noexcept {
     }
 }
 
+Id ContainerScope::GetId() const noexcept {
+    return m_node ? m_node->id : Id::Null();
+}
+
+Vec2 ContainerScope::GetScrollContentSize() const noexcept {
+    return m_node ? m_node->GetScrollContentSize() : Vec2{0.0f, 0.0f};
+}
+
 Rect ContainerScope::GetBounds() const noexcept {
     if (!m_ctx || !m_node) return {};
     return m_ctx->GetPrevFrameBounds(m_node->id);

@@ -92,6 +92,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/core/container_scope.cpp
     src/guikit/core/damage_tracker.cpp
     src/guikit/core/debug_inspector.cpp
+    src/guikit/core/drag_drop.cpp
     src/guikit/core/focus_manager.cpp
     src/guikit/core/frame_metrics.cpp
     src/guikit/core/hit_test_tree.cpp
@@ -140,6 +141,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/backend/system_theme.cpp
     src/guikit/backend/text_compositor.cpp
     src/guikit/display/level_meter.cpp
+    src/guikit/display/canvas_widget.cpp
     src/guikit/actions/pagination.cpp
     src/guikit/display/readout.cpp
     src/guikit/display/tag.cpp
@@ -190,6 +192,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/fields/text_area_render.cpp
     src/guikit/fields/text_area_search.cpp
     src/guikit/overlays/toast.cpp
+    src/guikit/testing/test_driver.cpp
 )
 
 file(GLOB_RECURSE GUIKIT_EMBEDDED_ASSET_FILES CONFIGURE_DEPENDS
@@ -327,6 +330,13 @@ if (GUIKIT_BUILD_TESTS)
     target_link_libraries(test_guikit_header_purity PRIVATE guikit::core)
     keel_enforce_guidelines(test_guikit_header_purity WARNINGS_AS_ERRORS ON)
     add_test(NAME guikit_header_purity COMMAND test_guikit_header_purity)
+
+    add_executable(test_doc_snippets
+        tests/test_doc_snippets.cpp
+    )
+    target_link_libraries(test_doc_snippets PRIVATE guikit::guikit)
+    guikit_enforce_guidelines(test_doc_snippets)
+    add_test(NAME doc_snippets COMMAND test_doc_snippets)
 
     add_test(
         NAME guikit_guidelines_self_test

@@ -14,6 +14,61 @@
 
 namespace guikit {
 
+namespace detail {
+
+struct SceneDrawCmd {
+    enum class Type : keel::u8 {
+        Image = 0,
+        Pixels,
+        Rect,
+        Line,
+        Arc,
+        Triangle,
+        Text,
+        TextBox,
+        Path
+    };
+    Type type{Type::Rect};
+    keel::i32 itemIndex{-1};
+    keel::StringRef textOrSource{};
+    PixelRef pixels{};
+    keel::ArrayRef<PathVerb> pathVerbs{};
+    keel::ArrayRef<Vec2> pathPoints{};
+    PathPaint pathPaint{};
+    Rect rect{};
+    Vec2 p1{};
+    Vec2 p2{};
+    Vec2 p3{};
+    Color fill{};
+    Color stroke{};
+    keel::f32 radius{0.0f};
+    keel::f32 strokeWidth{0.0f};
+    keel::f32 fontSize{14.0f};
+    keel::f32 alignX{0.5f};
+    keel::f32 alignY{0.5f};
+    keel::f32 angleDeg{0.0f};
+    FontStyle fontStyle{FontStyle::Regular};
+    keel::u8 opacity{255};
+    bool scaleFontWithZoom{true};
+};
+
+struct ScenePayload {
+    SceneOptions opts{};
+    SceneState* state{nullptr};
+    Rect openViewport{};
+    keel::ArenaArray<SceneDrawCmd> drawCmds{};
+    keel::ArenaArray<SceneItemInfo> items{};
+    keel::i32 activeItemIndex{-1};
+    keel::u64 contentHash{0};
+};
+
+static_assert(keel::IsTriviallyDestructible<ScenePayload>);
+
+} // namespace detail
+
+using detail::SceneDrawCmd;
+using detail::ScenePayload;
+
 namespace {
 
 // Fast fingerprint of a pixel buffer for damage tracking (two pixels per multiply-xorshift step;
@@ -249,6 +304,24 @@ SceneItemScope::SceneItemScope(SceneItemScope&& other) noexcept
     other.m_itemIndex = -1;
 }
 
+SceneItemScope& SceneItemScope::operator=(SceneItemScope&& other) noexcept {
+    if (this != &other) {
+        if (m_scene && m_itemIndex >= 0) {
+            m_scene->FinalizeItem(m_itemIndex, m_prevItemIndex);
+        }
+        m_scene = other.m_scene;
+        m_itemIndex = other.m_itemIndex;
+        m_prevItemIndex = other.m_prevItemIndex;
+        m_hovered = other.m_hovered;
+        m_selected = other.m_selected;
+        m_clicked = other.m_clicked;
+        m_drag = other.m_drag;
+        other.m_scene = nullptr;
+        other.m_itemIndex = -1;
+    }
+    return *this;
+}
+
 SceneScope::SceneScope(Context* ctx, Node* node, ScenePayload* payload, Rect prevViewport) noexcept
     : ContainerScope(ctx, node)
     , m_payload(payload)
@@ -382,6 +455,7 @@ void SceneScope::FinalizeItem(keel::i32 itemIndex, keel::i32 prevItemIndex) noex
             case SceneDrawCmd::Type::Pixels:
             case SceneDrawCmd::Type::Rect:
             case SceneDrawCmd::Type::Arc:
+            case SceneDrawCmd::Type::Path:
                 expandRect(cmd.rect);
                 break;
             case SceneDrawCmd::Type::Line:
@@ -589,12 +663,9 @@ bool SceneScope::IsHovered() const noexcept {
     return true;
 }
 
-bool SceneScope::WasClicked(keel::i32 button) const noexcept {
+bool SceneScope::WasClicked(MouseButton button) const noexcept {
     if (!IsHovered() || !m_ctx) return false;
-    if (button == 1) return m_ctx->IsMouseClicked();
-    if (button == 2) return m_ctx->IsMiddleMouseClicked();
-    if (button == 3) return m_ctx->IsRightMouseClicked();
-    return false;
+    return m_ctx->IsMouseClicked(button);
 }
 
 bool SceneScope::WasBackgroundClicked() const noexcept {
@@ -763,6 +834,60 @@ void SceneScope::DrawPolygon(
     if (stroke.a > 0 && strokeWidth > 0.0f) {
         DrawPolyline(points, stroke, strokeWidth, true);
     }
+}
+
+void SceneScope::DrawPath(
+    const VectorPath& path,
+    const PathPaint& paint
+) {
+    if (!m_ctx || !m_payload || path.Empty() || path.points.empty()) return;
+
+    auto& arena = m_ctx->GetArena();
+    PathVerb* verbsCopy = arena.create_array<PathVerb>(path.verbs.size());
+    Vec2* ptsCopy = arena.create_array<Vec2>(path.points.size());
+    if (!verbsCopy || !ptsCopy) return;
+
+    for (keel::usize i = 0; i < path.verbs.size(); ++i) {
+        verbsCopy[i] = path.verbs[i];
+    }
+
+    keel::f32 minX = path.points[0].x;
+    keel::f32 minY = path.points[0].y;
+    keel::f32 maxX = path.points[0].x;
+    keel::f32 maxY = path.points[0].y;
+    for (keel::usize i = 0; i < path.points.size(); ++i) {
+        const Vec2 pt = path.points[i];
+        ptsCopy[i] = pt;
+        minX = keel::min(minX, pt.x);
+        minY = keel::min(minY, pt.y);
+        maxX = keel::max(maxX, pt.x);
+        maxY = keel::max(maxY, pt.y);
+    }
+
+    m_payload->contentHash = detail::HashBytes(verbsCopy, path.verbs.size() * sizeof(PathVerb), m_payload->contentHash);
+    m_payload->contentHash = detail::HashBytes(ptsCopy, path.points.size() * sizeof(Vec2), m_payload->contentHash);
+    m_payload->contentHash = detail::HashArgs(
+        m_payload->contentHash,
+        paint.fillColor.ToUint32(),
+        paint.strokeColor.ToUint32(),
+        paint.strokeWidthPx,
+        keel::as<keel::u8>(paint.fillRule),
+        paint.renderFill,
+        paint.renderStroke,
+        paint.dashed
+    );
+
+    SceneDrawCmd cmd{};
+    cmd.type = SceneDrawCmd::Type::Path;
+    cmd.itemIndex = m_payload->activeItemIndex;
+    cmd.rect = Rect(minX, minY, keel::max(0.0f, maxX - minX), keel::max(0.0f, maxY - minY));
+    cmd.pathVerbs = keel::ArrayRef<PathVerb>(verbsCopy, path.verbs.size());
+    cmd.pathPoints = keel::ArrayRef<Vec2>(ptsCopy, path.points.size());
+    cmd.pathPaint = paint;
+    cmd.fill = paint.fillColor;
+    cmd.stroke = paint.strokeColor;
+    cmd.strokeWidth = paint.strokeWidthPx;
+    PushCmd(cmd);
 }
 
 void SceneScope::DrawText(
@@ -1724,6 +1849,38 @@ void detail::Scene::RenderBackgroundAndWorld(
                 const Color fill = (tintFactor > 0.0f) ? blendColor(cmd.fill, accentCol, tintFactor) : cmd.fill;
                 const Color stroke = (tintFactor > 0.0f) ? blendColor(cmd.stroke, accentCol, tintFactor) : cmd.stroke;
                 canvas.DrawTriangle(sp1, sp2, sp3, fill, stroke, sw);
+                break;
+            }
+            case SceneDrawCmd::Type::Path: {
+                const keel::f32 pad = keel::max(2.0f, cmd.pathPaint.strokeWidthPx * strokeScale);
+                const Rect dst = worldRectToScreen(cmd.rect);
+                const Rect paddedDst(dst.x - pad, dst.y - pad, dst.w + pad * 2.0f, dst.h + pad * 2.0f);
+                if (paddedDst.Intersects(vp) && !cmd.pathVerbs.empty() && !cmd.pathPoints.empty()) {
+                    VectorPath screenPath;
+                    screenPath.Reserve(cmd.pathVerbs.size(), cmd.pathPoints.size());
+                    for (PathVerb v : cmd.pathVerbs) {
+                        screenPath.verbs.push_back(v);
+                    }
+                    for (Vec2 wp : cmd.pathPoints) {
+                        screenPath.points.push_back({
+                            vp.x + state.pan.x + wp.x * worldScale,
+                            vp.y + state.pan.y + wp.y * worldScale
+                        });
+                    }
+                    PathPaint effPaint = cmd.pathPaint;
+                    if (tintFactor > 0.0f) {
+                        if (effPaint.renderStroke && effPaint.strokeColor.a > 0) {
+                            effPaint.strokeColor = blendColor(effPaint.strokeColor, accentCol, tintFactor);
+                        }
+                        if (effPaint.renderFill && effPaint.fillColor.a > 0) {
+                            effPaint.fillColor = blendColor(effPaint.fillColor, accentCol, tintFactor * 0.5f);
+                        }
+                    }
+                    if (effPaint.renderStroke && effPaint.strokeWidthPx > 0.0f) {
+                        effPaint.strokeWidthPx = keel::max(0.75f, effPaint.strokeWidthPx * strokeScale * strokeBoost);
+                    }
+                    canvas.DrawPath(screenPath, effPaint);
+                }
                 break;
             }
             case SceneDrawCmd::Type::Text: {

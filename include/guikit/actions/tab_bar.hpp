@@ -3,7 +3,6 @@
 #include "guikit/context.hpp"
 #include "guikit/core/container_scope.hpp"
 #include "guikit/core/control.hpp"
-#include <initializer_list>
 #include "guikit/core/response.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/core/types.hpp"
@@ -62,25 +61,45 @@ struct TabBarActionOptions {
     keel::Optional<UiSize> size{keel::kNullOpt}; ///< Optional size override (nullopt = inherit TabBarOptions::size)
 };
 
-/// Internal runtime state allocated in frame arena for TabItem nodes.
-struct TabItemData {
-    TabItem item{};
-    TabBarOptions barOpts{};
-    bool closeHovered{false};
-};
-
 class TabBarScope;
+class TabContentScope;
+
+/// RAII scope returned by `TabBarScope::Tab(...)` when declaring inline scoped tabs (`if (auto tab = bar.Tab("General")) { ... }`).
+/// Evaluates to `true` strictly for the currently active tab (`O(0)` culling of inactive tab contents).
+class [[nodiscard]] TabContentScope : public ContainerScope {
+public:
+    Response response{};
+    bool closed{false}; ///< True when the user clicked the closable ('X') button on this tab
+
+    TabContentScope() noexcept : ContainerScope(nullptr, nullptr) {}
+    TabContentScope(Context* ctx, Node* bodyNode, Response res, bool wasClosed = false) noexcept
+        : ContainerScope(ctx, bodyNode), response(res), closed(wasClosed) {}
+
+    TabContentScope(TabContentScope&&) noexcept = default;
+    TabContentScope& operator=(TabContentScope&&) noexcept = default;
+
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
+    [[nodiscard]] const Response* operator->() const noexcept { return &response; }
+};
 
 /// Autonomous TabBar widget logic (execution, measuring, and rendering).
 namespace detail {
 
 class TabBar {
 public:
-    /// Opens an RAII TabBar header scope supporting a scrollable tab strip (`Items()`) plus leading/trailing controls (`Action()`, widgets).
+    /// Opens an RAII TabBar scope supporting `Items()`, `Action()`, and declarative `Tab("Label", {...})` panes.
     [[nodiscard]] static TabBarScope Open(
         Context& ctx,
         const TabBarOptions& opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Renders a single declarative tab inside `TabBarScope` and pushes the shared body pane when active.
+    [[nodiscard]] static TabContentScope RunScopedTab(
+        TabBarScope& bar,
+        UiText label,
+        TabItem item,
+        keel::SourceLocation loc
     );
 
     /// Primary immediate mode entry point for TabBar widget.
@@ -135,7 +154,7 @@ public:
         bool hovered,
         bool pressed,
         bool disabled,
-        const UiTheme& theme = UiTheme::Dark(),
+        const UiTheme& theme,
         bool focused = false,
         bool closeHovered = false
     );
@@ -175,15 +194,105 @@ public:
     Response Action(
         TabBarActionOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Declares a tab item and opens its content pane when active (`if (auto tab = bar.Tab("General")) { ... }`).
+    [[nodiscard]] TabContentScope Tab(
+        UiText label,
+        TabItem item = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
-        if (!m_ctx) return Response{};
-        return detail::TabBar::ActionButton(*m_ctx, opts, m_opts, loc);
+        return detail::TabBar::RunScopedTab(*this, keel::move(label), keel::move(item), loc);
     }
 
+    /// Returns the currently active tab index when using declarative `bar.Tab(...)`.
+    [[nodiscard]] keel::i32 ActiveIndex() const noexcept { return m_activeTabIdx; }
+
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
+    /// Explicitly closes this tab bar scope early (safe and idempotent).
+    void Close() noexcept {
+        FinalizeScopedBar();
+        ContainerScope::Close();
+    }
+
+    ~TabBarScope() noexcept {
+        FinalizeScopedBar();
+    }
+
+    TabBarScope(TabBarScope&& other) noexcept
+        : ContainerScope(keel::move(other))
+        , response(other.response)
+        , m_opts(other.m_opts)
+        , m_headerNode(other.m_headerNode)
+        , m_bodyNode(other.m_bodyNode)
+        , m_tabOrdinal(other.m_tabOrdinal)
+        , m_activeTabIdx(other.m_activeTabIdx)
+        , m_bodyEmitted(other.m_bodyEmitted)
+        , m_extIndexPtr(other.m_extIndexPtr)
+        , m_writeBackFn(other.m_writeBackFn) {
+        other.m_headerNode = nullptr;
+        other.m_bodyNode = nullptr;
+        other.m_extIndexPtr = nullptr;
+        other.m_writeBackFn = nullptr;
+    }
+
+    TabBarScope& operator=(TabBarScope&& other) noexcept {
+        if (this != &other) {
+            FinalizeScopedBar();
+            ContainerScope::operator=(keel::move(other));
+            response = other.response;
+            m_opts = other.m_opts;
+            m_headerNode = other.m_headerNode;
+            m_bodyNode = other.m_bodyNode;
+            m_tabOrdinal = other.m_tabOrdinal;
+            m_activeTabIdx = other.m_activeTabIdx;
+            m_bodyEmitted = other.m_bodyEmitted;
+            m_extIndexPtr = other.m_extIndexPtr;
+            m_writeBackFn = other.m_writeBackFn;
+            other.m_headerNode = nullptr;
+            other.m_bodyNode = nullptr;
+            other.m_extIndexPtr = nullptr;
+            other.m_writeBackFn = nullptr;
+        }
+        return *this;
+    }
+
+    template <IndexLike IndexT>
+        requires (!keel::IsConst<IndexT>)
+    void BindExternalIndex(IndexT& activeIndex) noexcept {
+        m_activeTabIdx = keel::as<keel::i32>(activeIndex);
+        m_extIndexPtr = &activeIndex;
+        m_writeBackFn = [](void* ptr, keel::i32 val) noexcept {
+            if (ptr && val >= 0) {
+                *static_cast<IndexT*>(ptr) = detail::FromIndexLike<IndexT>(val);
+            }
+        };
+    }
+
 private:
+    friend class detail::TabBar;
+
+    void PopHeaderScope() noexcept;
+
+    void FinalizeScopedBar() noexcept {
+        if (m_extIndexPtr && m_writeBackFn) {
+            m_writeBackFn(m_extIndexPtr, m_activeTabIdx);
+            m_extIndexPtr = nullptr;
+            m_writeBackFn = nullptr;
+        }
+        PopHeaderScope();
+    }
+
     TabBarOptions m_opts{};
+    Node* m_headerNode{nullptr};
+    Node* m_bodyNode{nullptr};
+    keel::u32 m_tabOrdinal{0};
+    keel::i32 m_activeTabIdx{0};
+    bool m_bodyEmitted{false};
+    void* m_extIndexPtr{nullptr};
+    void (*m_writeBackFn)(void*, keel::i32) noexcept{nullptr};
 };
 
 [[nodiscard]] inline TabBarScope TabBar(
@@ -192,6 +301,20 @@ private:
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     return detail::TabBar::Open(ui, opts, loc);
+}
+
+/// Opens a state-bound `TabBarScope` (`if (auto bar = guikit::TabBar(ui, activeTab, opts)) { if (auto t = bar.Tab("A")) ... }`).
+template <IndexLike IndexT>
+    requires (!keel::IsConst<IndexT>)
+[[nodiscard]] inline TabBarScope TabBar(
+    Context& ui,
+    IndexT& activeIndex,
+    TabBarOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    TabBarScope scope = detail::TabBar::Open(ui, opts, loc);
+    scope.BindExternalIndex(activeIndex);
+    return scope;
 }
 
 template <IndexLike IndexT>

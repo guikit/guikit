@@ -467,6 +467,7 @@ public:
     [[nodiscard]] constexpr keel::StringRef ClosedPanelId() const noexcept { return m_closedPanelId; }
     [[nodiscard]] constexpr keel::StringRef ActivePanelId() const noexcept { return m_activePanelId; }
     [[nodiscard]] DockLayout* Layout() const noexcept { return m_layout; }
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:

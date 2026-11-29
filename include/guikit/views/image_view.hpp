@@ -56,7 +56,7 @@ enum class ImageDisplayChannel : keel::u8 {
     LuminanceOnly     ///< Isolate perceptual Luminance 0.2126*R + 0.7152*G + 0.0722*B (allows Colormap)
 };
 
-/// Non-owning descriptor for a 1-, 3-, or 4-channel image buffer passed to `ui.ImageView`.
+/// Non-owning descriptor for a 1-, 3-, or 4-channel image buffer passed to `guikit::ImageView`.
 struct ImageViewData {
     const void* rawPixels{nullptr};
     keel::usize sampleCount{0};
@@ -192,7 +192,7 @@ struct ImageViewData {
     }
 };
 
-/// Interactive state and tonal parameters for `ui.ImageView` (can be persisted by caller or managed internally).
+/// Interactive state and tonal parameters for `guikit::ImageView` (can be persisted by caller or managed internally).
 struct ImageViewParams {
     /// Per-channel Window/Level/Gamma/Invert: [0] = Master/Mono, [1] = Red, [2] = Green, [3] = Blue.
     keel::StaticArray<ChannelTransferParams, 4> channels{};
@@ -211,7 +211,7 @@ struct ImageViewParams {
     bool flipVertical{false};
 };
 
-/// Configuration options for the `ui.ImageView` widget.
+/// Configuration options for the `guikit::ImageView` widget.
 struct ImageViewOptions {
     // --- Sizing & Geometry ---
     AxisSize width{};                     ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or `Fixed(dp)`)
@@ -237,7 +237,7 @@ struct ImageViewOptions {
     UiText tooltip{};
 };
 
-/// Telemetry and interaction response returned by `ui.ImageView`.
+/// Telemetry and interaction response returned by `guikit::ImageView`.
 struct ImageViewResponse : public Response {
     bool paramsChanged{false};          ///< True if Window/Level/Gamma/Colormap/Transform changed this frame
     keel::f32 zoom{1.0f};                   ///< Current viewport zoom factor (1.0 = 100%)

@@ -109,6 +109,7 @@ Response detail::Switch::Run(
     node->text = !optsCopy.textRight.empty() ? optsCopy.textRight.text : optsCopy.textLeft.text;
     node->SetPayload(ctx.AllocPayload<SwitchOptions>(optsCopy));
     node->visualHash = detail::HashArgs(
+        keel::as<keel::u8>(optsCopy.variant),
         optsCopy.color,
         optsCopy.symmetric,
         currentChecked,
@@ -242,7 +243,8 @@ void detail::Switch::Render(
         strokeWidth = 1.0f;
         knobFill = theme.ResolveOnFillInk(trackFill, pal.controlKnob, 2.0f);
     } else if (checked) {
-        const VariantColors& v = theme.GetVariant(UiVariant::Primary);
+        const UiVariant activeVar = (opts.variant == UiVariant::Default) ? UiVariant::Primary : opts.variant;
+        const VariantColors& v = theme.GetVariant(activeVar);
         if (!opts.color.HasAny()) {
             const bool isOutlineTrack = (v.bg.a == 0u);
             trackFill = isOutlineTrack

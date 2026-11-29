@@ -18,7 +18,7 @@ struct ProgressBarOptions {
     Orientation orientation{Orientation::Horizontal}; ///< Horizontal (min at left) or Vertical (min at bottom)
     UiText textLeft{};                                ///< Optional companion text inside control on the left of the track (below when Vertical)
     UiText textRight{};                               ///< Optional companion text inside control on the right of the track (above when Vertical)
-    UiText valueFormat{};                             ///< Format string for value (e.g. "%.0f %%", "%.1f dB"; empty = default numeric format)
+    UiText valueFormat{};                             ///< Format string for value (e.g. "{:.0f} %", "{:.1f} dB"; empty = default percentage format "{:.0f} %")
     keel::Optional<keel::f64> peakHoldValue{keel::kNullOpt}; ///< Optional peak-hold marker value on the track (for VU/dB level meters)
     keel::u32 segments{0};                            ///< 0 = smooth continuous bar; >0 = segmented LED/VU level meter (e.g. 20 segments)
     keel::f32 warningRatio{0.70f};                        ///< Normalized threshold [0..1] for Warning zone when multiZoneColor is true
@@ -37,6 +37,7 @@ struct ProgressBarOptions {
     keel::Optional<keel::f32> maxWidth{keel::kNullOpt};   ///< Optional maximum width in logical dp
     keel::Optional<keel::f32> minHeight{keel::kNullOpt};  ///< Optional minimum height in logical dp
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt};  ///< Optional maximum height in logical dp
+    UiVariant variant{UiVariant::Default};            ///< Semantic accent variant (`Default` = theme accent, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor color{};                               ///< Per-state semantic accent color for active bar (or base zone when multiZoneColor is true)
 };
 
@@ -105,12 +106,12 @@ inline Response ProgressBar(
 
 inline Response ProgressBar(
     Context& ui,
-    keel::f64 percent0to100,
+    keel::f64 ratio0to1,
     ProgressBarOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     WidgetExecGuard guard(ui);
-    return detail::ProgressBar::Run(ui, percent0to100, 0.0, 100.0, opts, loc);
+    return detail::ProgressBar::Run(ui, ratio0to1, 0.0, 1.0, opts, loc);
 }
 
 } // namespace guikit

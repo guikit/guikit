@@ -708,7 +708,7 @@ void TestStretchColumnInConstrainedRowWithHugeContent() {
     carousel->scroll->orientation = Orientation::Horizontal;
     carousel->scroll->solverManaged = false;
 
-    auto* cData = arena.create<CarouselData>();
+    auto* cData = arena.create<detail::CarouselData>();
     carousel->SetPayload(cData);
 
     // Add 10 tabs, each 150px wide = 1500px + 90px gap = 1590px total
@@ -793,7 +793,7 @@ void TestCarouselArrowScaling() {
     c1->fixedHeight = 36.0f;
     c1->measureFn = &detail::Carousel::Measure;
     c1->arrangeFn = &detail::Carousel::Arrange;
-    auto* d1 = arena.create<CarouselData>();
+    auto* d1 = arena.create<detail::CarouselData>();
     c1->payload = d1;
 
     for (keel::i32 i = 0; i < 10; ++i) {
@@ -823,7 +823,7 @@ void TestCarouselArrowScaling() {
     c2->fixedHeight = 72.0f;
     c2->measureFn = &detail::Carousel::Measure;
     c2->arrangeFn = &detail::Carousel::Arrange;
-    auto* d2 = arena.create<CarouselData>();
+    auto* d2 = arena.create<detail::CarouselData>();
     c2->payload = d2;
 
     for (keel::i32 i = 0; i < 10; ++i) {
@@ -855,7 +855,7 @@ void TestCarouselArrowScaling() {
     c3->padding = Padding::All(8.0f);
     c3->measureFn = &detail::Carousel::Measure;
     c3->arrangeFn = &detail::Carousel::Arrange;
-    auto* d3 = arena.create<CarouselData>();
+    auto* d3 = arena.create<detail::CarouselData>();
     c3->payload = d3;
 
     for (keel::i32 i = 0; i < 6; ++i) {

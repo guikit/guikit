@@ -90,16 +90,9 @@ void FormatRangeSliderPair(
     bool isInt,
     keel::StringRef format
 ) noexcept {
-    keel::i32 specCount = 0;
     keel::i32 braceCount = 0;
     for (keel::usize i = 0; i < format.size(); ++i) {
-        if (format[i] == '%') {
-            if (i + 1 < format.size() && format[i + 1] == '%') {
-                ++i;
-                continue;
-            }
-            ++specCount;
-        } else if (format[i] == '{') {
+        if (format[i] == '{') {
             if (i + 1 < format.size() && format[i + 1] == '{') {
                 ++i;
                 continue;
@@ -108,7 +101,7 @@ void FormatRangeSliderPair(
         }
     }
 
-    if (braceCount >= 2 || specCount >= 2) {
+    if (braceCount >= 2) {
         if (isInt) {
             keel::format_buf(
                 outBuf,
@@ -367,6 +360,7 @@ Response detail::RangeSlider::Run(
         hoveredMask,
         activeMask,
         keel::as<keel::u8>(data->opts.orientation),
+        keel::as<keel::u8>(data->opts.variant),
         data->opts.color,
         keel::as<keel::u8>(data->opts.valuePlacement),
         data->opts.width,
@@ -519,7 +513,8 @@ void detail::RangeSlider::Render(
     }
 
     // 1 & 2. Draw track groove and active interval fill via active style painter
-    const Color fillCol = ResolveSliderTrackColor(opts.color, disabled, theme);
+    const StateColor effColor = StateColor::ResolveAccent(opts.color, opts.variant);
+    const Color fillCol = ResolveSliderTrackColor(effColor, disabled, theme);
     RenderSliderTrack(
         canvas, layout, m, lowRatio * layout.length, highRatio * layout.length, true,
         fillCol, true, disabled, theme
@@ -533,7 +528,7 @@ void detail::RangeSlider::Render(
         const bool thumbActive = active && ((effActiveMask & thumbBit) != 0u);
         const bool thumbHovered = hovered && ((hoveredMask & thumbBit) != 0u);
         const bool thumbFocused = focused && isFocusedThumb;
-        const Color thumbAccent = thumbActive ? ResolveSliderActiveThumbColor(opts.color, theme) : fillCol;
+        const Color thumbAccent = thumbActive ? ResolveSliderActiveThumbColor(effColor, theme) : fillCol;
         theme.Painter().DrawSliderThumb(canvas, theme, SliderThumbPaintParams{
             .center       = c,
             .thumbSize    = m.thumbSize,

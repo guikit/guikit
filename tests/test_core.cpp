@@ -584,11 +584,11 @@ void TestStandaloneCoreModuleZeroDependencies() {
         if (auto el = guikit::Element(ui, {.label = "Toggle"})) {
             guikit::Switch(ui, switchVal);
         }
-        if (auto table = guikit::Table(ui, cols, {.totalRows = 10, .selectedRow = &selectedRow, .height = 180.0f})) {
+        if (auto table = guikit::Table(ui, cols, {.totalRows = 10, .selectedRow = selectedRow, .height = 180.0f})) {
             for (keel::usize r = table.FirstVisibleRow(); r < table.EndVisibleRow(); ++r) {
                 if (auto row = table.Row(r)) {
                     guikit::Text(ui, ui.Format("K-{:02}", r));
-                    guikit::Element(ui, {.badge = {"OK", UiVariant::Success}, .width = SizeMode::Fit});
+                    guikit::FieldLabel(ui, {.badge = {"OK", UiVariant::Success}, .width = SizeMode::Fit});
                 }
             }
         }
@@ -647,7 +647,6 @@ void TestUiVectorAndArenaVector() {
     static_assert(keel::IsTriviallyDestructible<keel::ArenaArray<keel::i32>>);
     static_assert(keel::IsTriviallyDestructible<keel::ArenaArray<Rect>>);
     static_assert(!keel::IsTriviallyDestructible<keel::ArenaArray<keel::String>>);
-    static_assert(keel::IsTriviallyDestructible<ScenePayload>);
 
     // 1. keel::SmallArray inline SBO storage & no self-referential pointer on clone/move
     {
@@ -1060,25 +1059,25 @@ void TestMainWindowHeadlessBackend() {
                     case 0:
                         if (hasClickTarget) {
                             ui.OnMouseMove(nextClickPos);
-                            ui.OnMouseDown(1);
+                            ui.OnMouseDown(guikit::MouseButton::Left);
                             step = 1;
                         }
                         break;
                     case 1:
                         ui.OnMouseMove(nextClickPos);
-                        ui.OnMouseUp(1);
+                        ui.OnMouseUp(guikit::MouseButton::Left);
                         step = 2;
                         break;
                     case 2:
                         if (hasSwitchTarget) {
                             ui.OnMouseMove(nextSwitchPos);
-                            ui.OnMouseDown(1);
+                            ui.OnMouseDown(guikit::MouseButton::Left);
                             step = 3;
                         }
                         break;
                     case 3:
                         ui.OnMouseMove(nextSwitchPos);
-                        ui.OnMouseUp(1);
+                        ui.OnMouseUp(guikit::MouseButton::Left);
                         step = 4;
                         break;
                     default:
@@ -1248,7 +1247,7 @@ void TestKeelIntegration() {
         CHECK(nullSink.empty());
 
         keel::Array<keel::usize> dynIndices;
-        IndexListSink arrSink(&dynIndices);
+        IndexListSink arrSink(dynIndices);
         CHECK(arrSink.has_target() && arrSink != nullptr);
         arrSink.push_back(10);
         arrSink.push_back(20);
@@ -1265,7 +1264,7 @@ void TestKeelIntegration() {
         CHECK(arrSink.empty() && dynIndices.empty());
 
         keel::SmallArray<keel::usize, 8> smallIndices;
-        IndexListSink smallSink(&smallIndices);
+        IndexListSink smallSink(smallIndices);
         CHECK(smallSink.has_target());
         smallSink.push_back(3);
         smallSink.push_back(7);
@@ -3283,8 +3282,8 @@ void TestStylePainterChromeDispatchAndPolish() {
                 guikit::Pagination(ui, pgIdx, 5u, {.variant = activeVar});
                 guikit::Breadcrumb(ui, bcIdx, {"Root", "Sub"}, {.variant = activeVar});
                 if (auto menu = guikit::SidebarMenu(ui, {.variant = activeVar})) {
-                    menu.Item(sideIdx, 0, {.text = "Home"});
-                    menu.Item(sideIdx, 1, {.text = "Settings", .variant = UiVariant::Success});
+                    menu.Option(sideIdx, 0, {.text = "Home"});
+                    menu.Option(sideIdx, 1, {.text = "Settings", .variant = UiVariant::Success});
                 }
             }
             ui.EndFrame(nullCanvas);
@@ -3332,9 +3331,9 @@ void TestMenuButtonAndSplitButton() {
         };
         auto clickAt = [&](Vec2 pos) {
             ui.OnMouseMove(pos);
-            ui.OnMouseDown(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
             renderFrame();
-            ui.OnMouseUp(1);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             renderFrame();
         };
 
@@ -3399,9 +3398,9 @@ void TestMenuButtonAndSplitButton() {
         };
         auto clickAt = [&](Vec2 pos) {
             ui.OnMouseMove(pos);
-            ui.OnMouseDown(1);
+            ui.OnMouseDown(guikit::MouseButton::Left);
             renderFrame();
-            ui.OnMouseUp(1);
+            ui.OnMouseUp(guikit::MouseButton::Left);
             renderFrame();
         };
 
@@ -3422,9 +3421,9 @@ void TestMenuButtonAndSplitButton() {
 
         // Click right chevron zone of SplitButton -> opens menu, does NOT trigger primary
         ui.OnMouseMove({sRect.Right() - 8.0f, sRect.y + sRect.h * 0.5f});
-        ui.OnMouseDown(1);
+        ui.OnMouseDown(guikit::MouseButton::Left);
         renderFrame();
-        ui.OnMouseUp(1);
+        ui.OnMouseUp(guikit::MouseButton::Left);
         renderFrame();
         CHECK(!splitRes.clicked);
         CHECK(splitRes.isOpen);
@@ -3469,7 +3468,7 @@ void TestRangeSliderThumbHitTestAndCanvasSync() {
         ui.BeginFrame({320.0f, 120.0f});
         if (auto col = guikit::Column(ui, {.padding = Padding::All(16.0f)})) {
             sliderRes = guikit::RangeSlider(ui, lo, hi, 0.05f, 0.95f, {
-                .valueFormat = "%.2f",
+                .valueFormat = "{:.2f}",
                 .step = 0.05f
             });
         }
@@ -3496,12 +3495,12 @@ void TestRangeSliderThumbHitTestAndCanvasSync() {
     // 1. Grab low thumb directly and drag left to ~0.20 -> ONLY lo changes, hi stays 0.95
     ui.OnMouseMove({lowThumbX, midY});
     renderFrame();
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
     const keel::f32 targetLowX = trackStart + ((0.20f - 0.05f) / 0.90f) * trackLen;
     ui.OnMouseMove({targetLowX, midY});
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(lo < 0.30f);
     CHECK(keel::abs(hi - 0.95f) < 0.001f);
@@ -3512,11 +3511,11 @@ void TestRangeSliderThumbHitTestAndCanvasSync() {
     const keel::f32 midX = trackStart + (((lo + hi) * 0.5f - 0.05f) / 0.90f) * trackLen;
     ui.OnMouseMove({midX, midY});
     renderFrame();
-    ui.OnMouseDown(1);
+    ui.OnMouseDown(guikit::MouseButton::Left);
     renderFrame();
     ui.OnMouseMove({midX - trackLen * 0.15f, midY});
     renderFrame();
-    ui.OnMouseUp(1);
+    ui.OnMouseUp(guikit::MouseButton::Left);
     renderFrame();
     CHECK(lo < prevLo - 0.04f);
     CHECK(hi < prevHi - 0.04f);

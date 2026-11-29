@@ -1039,6 +1039,8 @@ void detail::TextArea::Render(
         };
 
         const keel::f32 inputPadX = keel::max(6.0f, tbCm.paddingX * 0.55f);
+        const UiStrings defaultStrs{};
+        const UiStrings& strs = extData ? extData->strings : defaultStrs;
 
         if (searchOpen) {
             renderSquareToolBtn(S.toggleReplaceBtn, replaceOpen ? IconId::ChevronDown : IconId::ChevronRight, replaceOpen, 0);
@@ -1047,7 +1049,7 @@ void detail::TextArea::Render(
             drawOverlayInput(S.findInputRect, findFocused);
             const Rect findTextRect(S.findInputRect.x + inputPadX, S.findInputRect.y, keel::max(10.0f, S.caseBtnRect.x - S.findInputRect.x - inputPadX * 1.3f), S.findInputRect.h);
             if (extData->searchQuery.empty() && !findFocused) {
-                canvas.DrawTextBox("Find...", findTextRect, badgeFs, pal.textMuted, 0.0f, 0.5f);
+                canvas.DrawTextBox(strs.findPlaceholder, findTextRect, badgeFs, pal.textMuted, 0.0f, 0.5f);
             } else {
                 canvas.DrawTextBox(extData->searchQuery, findTextRect, badgeFs, pal.textPrimary, 0.0f, 0.5f);
                 if (findFocused && cursorVisible) {
@@ -1112,7 +1114,7 @@ void detail::TextArea::Render(
                 drawOverlayInput(S.replaceInputRect, repFocused);
                 const Rect repTextRect(S.replaceInputRect.x + inputPadX, S.replaceInputRect.y, S.replaceInputRect.w - inputPadX * 2.0f, S.replaceInputRect.h);
                 if (extData->replaceQuery.empty() && !repFocused) {
-                    canvas.DrawTextBox("Replace...", repTextRect, badgeFs, pal.textMuted, 0.0f, 0.5f);
+                    canvas.DrawTextBox(strs.replacePlaceholder, repTextRect, badgeFs, pal.textMuted, 0.0f, 0.5f);
                 } else {
                     canvas.DrawTextBox(extData->replaceQuery, repTextRect, badgeFs, pal.textPrimary, 0.0f, 0.5f);
                     if (repFocused && cursorVisible) {
@@ -1132,7 +1134,7 @@ void detail::TextArea::Render(
                 }
                 {
                     ButtonOptions repAllOpts{};
-                    repAllOpts.text = "All";
+                    repAllOpts.text = strs.replaceAll;
                     repAllOpts.icon = Icon::ReplaceAll();
                     repAllOpts.style = ButtonStyle::Ghost;
                     repAllOpts.width = SizeMode::Stretch;
@@ -1144,8 +1146,8 @@ void detail::TextArea::Render(
             drawOverlayInput(S.findInputRect, gotoFocused);
             const Rect gTextRect(S.findInputRect.x + inputPadX, S.findInputRect.y, S.findInputRect.w - inputPadX * 2.0f, S.findInputRect.h);
             if (extData->gotoQuery.empty()) {
-                char ph[48]{};
-                std::snprintf(ph, sizeof(ph), "Go to Line (1..%zu)...", totalLogicalLines);
+                char ph[96]{};
+                keel::format_buf(ph, sizeof(ph), strs.goToLineFormat, totalLogicalLines);
                 canvas.DrawTextBox(ph, gTextRect, badgeFs, pal.textMuted, 0.0f, 0.5f);
             } else {
                 canvas.DrawTextBox(extData->gotoQuery, gTextRect, badgeFs, pal.textPrimary, 0.0f, 0.5f);
@@ -1156,10 +1158,11 @@ void detail::TextArea::Render(
 
     // 11. Top-right quick overlays: Copy & Zoom %
     if (L.copyBtnRect.w > 0.0f) {
+        const UiStrings copyStrs = extData ? extData->strings : UiStrings{};
         const bool copyHov = extData && extData->copyHovered;
         const bool copied = extData && extData->copyFeedbackActive;
         ButtonOptions copyOpts{};
-        copyOpts.text = copied ? "Copied" : "Copy";
+        copyOpts.text = copied ? copyStrs.copied : copyStrs.copy;
         copyOpts.icon = copied ? Icon::Check() : Icon::Copy();
         copyOpts.variant = copied ? UiVariant::Success : UiVariant::Secondary;
         copyOpts.active = copied;

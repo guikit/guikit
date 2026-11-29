@@ -1,5 +1,6 @@
 #pragma once
 
+#include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/core/container_scope.hpp"
@@ -168,53 +169,15 @@ struct SceneOptions {
     bool disabled{false};
 };
 
-/// Recorded world-space drawing command executed during Scene rendering.
-struct SceneDrawCmd {
-    enum class Type : keel::u8 {
-        Image = 0,
-        Pixels,
-        Rect,
-        Line,
-        Arc,
-        Triangle,
-        Text,
-        TextBox
-    };
-    Type type{Type::Rect};
-    keel::i32 itemIndex{-1};      ///< Owning SceneItemInfo index in ScenePayload::items (-1 if unowned)
-    keel::StringRef textOrSource{};
-    PixelRef pixels{};
-    Rect rect{};
-    Vec2 p1{};
-    Vec2 p2{};
-    Vec2 p3{};
-    Color fill{};
-    Color stroke{};
-    keel::f32 radius{0.0f};
-    keel::f32 strokeWidth{0.0f};
-    keel::f32 fontSize{14.0f};
-    keel::f32 alignX{0.5f};
-    keel::f32 alignY{0.5f};
-    keel::f32 angleDeg{0.0f};
-    FontStyle fontStyle{FontStyle::Regular};
-    keel::u8 opacity{255};
-    bool scaleFontWithZoom{true};
-};
-
-/// Internal per-frame payload stored on NodeType::Scene.
-struct ScenePayload {
-    SceneOptions opts{};
-    SceneState* state{nullptr};
-    Rect openViewport{};
-    keel::ArenaArray<SceneDrawCmd> drawCmds{};
-    keel::ArenaArray<SceneItemInfo> items{};
-    keel::i32 activeItemIndex{-1};
-    keel::u64 contentHash{0};        ///< Running fingerprint of drawCmds (incl. text and pixel content) for damage tracking
-};
+namespace detail {
+struct SceneDrawCmd;
+struct ScenePayload;
+} // namespace detail
 
 /// RAII scope that groups world-space draw commands into an interactive, selectable SceneItem.
-class SceneItemScope {
+class [[nodiscard]] SceneItemScope {
 public:
+    SceneItemScope() noexcept = default;
     SceneItemScope(
         SceneScope* scene,
         keel::i32 itemIndex,
@@ -229,7 +192,7 @@ public:
     SceneItemScope(const SceneItemScope&) = delete;
     SceneItemScope& operator=(const SceneItemScope&) = delete;
     SceneItemScope(SceneItemScope&& other) noexcept;
-    SceneItemScope& operator=(SceneItemScope&&) = delete;
+    SceneItemScope& operator=(SceneItemScope&& other) noexcept;
 
     [[nodiscard]] explicit operator bool() const noexcept { return true; }
     [[nodiscard]] bool IsHovered() const noexcept { return m_hovered; }
@@ -252,9 +215,12 @@ private:
 };
 
 /// RAII scope for a 2D Scene container providing World <-> Screen transforms and world-space drawing.
-class SceneScope : public ContainerScope {
+class [[nodiscard]] SceneScope : public ContainerScope {
 public:
-    SceneScope(Context* ctx, Node* node, ScenePayload* payload, Rect prevViewport) noexcept;
+    SceneScope() noexcept : ContainerScope(nullptr, nullptr) {}
+    SceneScope(Context* ctx, Node* node, detail::ScenePayload* payload, Rect prevViewport) noexcept;
+    SceneScope(SceneScope&&) noexcept = default;
+    SceneScope& operator=(SceneScope&&) noexcept = default;
 
     /// Declares an interactive world-space item whose bounding box is automatically computed from enclosed geometry.
     [[nodiscard]] SceneItemScope Item(const SceneItemOptions& opts);
@@ -301,8 +267,8 @@ public:
     /// Returns true if the mouse cursor is currently inside the scene viewport and not occluded by any overlay, panel, or child widget.
     [[nodiscard]] bool IsHovered() const noexcept;
 
-    /// Returns true if the given mouse button (1=Left, 2=Middle, 3=Right) was clicked on the unoccluded scene canvas in this frame.
-    [[nodiscard]] bool WasClicked(keel::i32 button = 1) const noexcept;
+    /// Returns true if the given mouse button was clicked on the unoccluded scene canvas in this frame.
+    [[nodiscard]] bool WasClicked(MouseButton button = MouseButton::Left) const noexcept;
 
     /// Returns true for one frame when the user clicked (pressed and released without panning/dragging)
     /// on empty scene background rather than on any interactive `Scene::Item` or HUD control.
@@ -403,6 +369,12 @@ public:
         keel::f32 strokeWidth = 0.0f
     );
 
+    /// Queues an arbitrary 2D vector path (compound polylines, polygons with interior holes, Bezier curves) in World Coordinates.
+    void DrawPath(
+        const VectorPath& path,
+        const PathPaint& paint
+    );
+
     /// Queues a text label in World Coordinates.
     void DrawText(
         keel::StringRef text,
@@ -441,9 +413,9 @@ private:
     void FinalizeItem(keel::i32 itemIndex, keel::i32 prevItemIndex) noexcept;
     /// Records a draw command and folds it into the content fingerprint: a scene whose drawing
     /// changes is repainted even when the camera does not move.
-    void PushCmd(const SceneDrawCmd& cmd) noexcept;
+    void PushCmd(const detail::SceneDrawCmd& cmd) noexcept;
 
-    ScenePayload* m_payload{nullptr};
+    detail::ScenePayload* m_payload{nullptr};
     Rect m_viewport{};
 };
 

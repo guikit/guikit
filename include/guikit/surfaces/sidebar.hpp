@@ -50,23 +50,7 @@ struct SidebarOptions {
     bool disabled{false};
 };
 
-/// Persistent state stored per Sidebar in Context.
-struct SidebarPersistState {
-    bool initialized{false};
-    SidebarMode mode{SidebarMode::Expanded};
-    keel::f32 customWidth{0.0f};
-    keel::f32 lastExpandedWidth{220.0f};
-    bool draggingSash{false};
-    keel::f32 dragStartMouseX{0.0f};
-    keel::f32 dragStartWidth{0.0f};
-    keel::f32 dragStartCustomWidth{0.0f};
-    SidebarMode dragStartMode{SidebarMode::Expanded};
-    bool sashHovered{false};
-    bool toggleHovered{false};
-    bool togglePressed{false};
-};
-
-/// RAII scope returned by `ui.Sidebar(...)`.
+/// RAII scope returned by `guikit::Sidebar(...)`.
 /// Evaluates to `true` (`operator bool()`) when in `Expanded` or `Compact` mode,
 /// and `false` when in `Collapsed` mode (skipping child execution when minimized to 0px).
 class [[nodiscard]] SidebarScope : public ContainerScope {
@@ -106,6 +90,7 @@ public:
     [[nodiscard]] constexpr bool IsCompact() const noexcept { return m_mode == SidebarMode::Compact; }
     [[nodiscard]] constexpr bool IsCollapsed() const noexcept { return m_mode == SidebarMode::Collapsed; }
     [[nodiscard]] constexpr keel::f32 Width() const noexcept { return m_width; }
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:

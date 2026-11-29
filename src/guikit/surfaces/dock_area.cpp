@@ -11,6 +11,8 @@
 
 namespace guikit {
 
+using detail::ScrollState;
+
 // ==============================================================================
 // DockArea Immediate-Mode Widget, Layout Solver, DnD & Floating Cards
 // ==============================================================================

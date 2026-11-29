@@ -68,14 +68,6 @@ public:
         return Measure(opts, canvas, theme, availableWidth);
     }
 
-    static Vec2 Measure(
-        const HeadingOptions& opts,
-        keel::f32 availableWidth = 0.0f,
-        ICanvas* canvas = nullptr
-    ) noexcept {
-        return Measure(opts, canvas, UiTheme::Dark(), availableWidth);
-    }
-
     static keel::f32 ResolveHeight(
         const HeadingOptions& opts,
         keel::f32 availableWidth,

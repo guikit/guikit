@@ -80,27 +80,19 @@ public:
         : ContainerScope(ctx, node), response(res), m_opts(opts) {}
 
     /// Adds a separator line between tool groups (vertical in Horizontal toolbars, horizontal in Vertical toolbars).
-    void Separator(keel::f32 heightRatio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Separator(keel::f32 ratio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
 
     /// Adds an elastic spacer pushing subsequent tools to the far end of the toolbar.
-    void Spacer(keel::SourceLocation loc = keel::SourceLocation::current());
+    void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
 
     /// Adds a fixed non-stretching gap in logical dp along the toolbar's main axis.
-    void Gap(keel::f32 sizeDp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
 
-    /// Adds a compact tool button with icon and optional label.
-    Response ToolButton(
-        ToolButtonOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
-    );
-
-    /// Alias for ToolButton representing a stateless command action.
+    /// Adds a stateless command action button with icon and optional label.
     Response Action(
         ToolButtonOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
-    ) {
-        return ToolButton(keel::move(opts), loc);
-    }
+    );
 
     /// Adds a stateful toggle button bound to `active`, highlighting when active and flipping `active` on click.
     Response Toggle(
@@ -111,15 +103,15 @@ public:
 
     /// Adds a mutually exclusive tool selector bound to `selectedValue` (enum, int, size_t).
     template <typename T>
-    Response Item(
+    Response Option(
         T& selectedValue,
-        T itemValue,
+        TypeIdentity<T> itemValue,
         ToolButtonOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
-        const bool isSelected = (selectedValue == itemValue);
+        const bool isSelected = static_cast<bool>(selectedValue == itemValue);
         ApplyToggleStyle(opts, m_opts.buttonStyle, isSelected);
-        Response res = ToolButton(keel::move(opts), loc);
+        Response res = Action(keel::move(opts), loc);
         if (res.clicked && !isSelected) {
             selectedValue = itemValue;
             res.changed = true;
@@ -202,6 +194,7 @@ public:
 
     /// Direct access to underlying Context.
     [[nodiscard]] Context& Ctx() noexcept { return *m_ctx; }
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:
@@ -257,15 +250,15 @@ public:
     static void RenderSeparator(
         ICanvas& canvas,
         Rect bounds,
-        Color color = Color::Transparent(),
-        const UiTheme& theme = UiTheme::Dark(),
+        Color color,
+        const UiTheme& theme,
         Orientation orientation = Orientation::Horizontal
     );
 
     static void Arrange(
         Node* node,
         const Rect& availableRect,
-        const UiTheme& theme = UiTheme::Dark()
+        const UiTheme& theme
     );
 
     [[nodiscard]] static Rect GetContentClipRect(const Node* node) noexcept;

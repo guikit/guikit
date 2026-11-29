@@ -16,7 +16,43 @@ struct PopoverPersistState {
     bool wasOpen{false};
 };
 
+struct PopoverButtonState {
+    bool open{false};
+};
+
 } // namespace
+
+PopoverScope detail::Popover::OpenButton(
+    Context& ctx,
+    ButtonOptions triggerOpts,
+    PopoverOptions popoverOpts,
+    keel::SourceLocation loc
+) {
+    const Id rootId = ctx.MakeChildId(loc);
+    auto& state = ctx.GetOrCreateState<PopoverButtonState>(rootId);
+    const bool effectiveDisabled = triggerOpts.disabled || ctx.IsDisabled();
+
+    auto scope = ctx.IdScope(rootId.value);
+    triggerOpts.active = triggerOpts.active || state.open;
+
+    Response btnRes{};
+    {
+        WidgetExecGuard guard(ctx);
+        btnRes = detail::Button::Run(ctx, triggerOpts, keel::SourceLocation::current());
+    }
+
+    if (effectiveDisabled) {
+        state.open = false;
+    } else if (btnRes.clicked) {
+        state.open = !state.open;
+        ctx.InvalidateAll();
+    }
+
+    if (popoverOpts.anchorRect.w <= 0.0f && popoverOpts.anchorRect.h <= 0.0f) {
+        popoverOpts.anchorRect = btnRes.rect;
+    }
+    return detail::Popover::Open(ctx, state.open, popoverOpts, keel::SourceLocation::current());
+}
 
 PopoverScope::~PopoverScope() noexcept {
     EndPopoverIfNeeded();
@@ -34,13 +70,13 @@ void PopoverScope::Close() noexcept {
 void PopoverScope::EndPopoverIfNeeded() noexcept {
     if (m_activePopover && m_ctx) {
         const bool stillOpen = m_openPtr ? *m_openPtr : false;
+        const Id popId = m_node ? m_node->id : Id::Null();
         if (!stillOpen && m_node) {
-            m_ctx->ClearPopoverBlock(m_node->id);
             if (m_node->parent) {
                 m_node->parent->RemoveChild(m_node);
             }
-            m_ctx->InvalidateAll();
         }
+        m_ctx->EndPopoverScope(stillOpen, popId);
         m_activePopover = false;
     }
 }
@@ -74,7 +110,7 @@ PopoverScope detail::Popover::Open(
     res.rect = prevPopoverRect;
     res.ctx = &ctx;
 
-    const bool childPopupOpen = ctx.GetOpenPopupId().IsValid();
+    const bool popupOpenOrDismissed = ctx.GetOpenPopupId().IsValid() || ctx.WasPopupDismissedThisFrame();
 
     {
         auto hitScope = ctx.ScopedOverlayHitCheck(id, OverlayLayer::Portal);
@@ -82,12 +118,11 @@ PopoverScope detail::Popover::Open(
         const bool occluded = ctx.IsOverlayOccluded(id, mouse, OverlayLayer::Portal);
         res.hovered = !occluded && prevPopoverRect.w > 0.0f && prevPopoverRect.Contains(mouse);
 
-        if (!justOpened && opts.closeOnClickOutside && ctx.IsMouseClicked()) {
+        if (!justOpened && opts.closeOnClickOutside && !occluded && !popupOpenOrDismissed && ctx.IsMouseClicked()) {
             const bool insidePopover = prevPopoverRect.w > 0.0f && prevPopoverRect.h > 0.0f && prevPopoverRect.Contains(mouse);
             const bool insideAnchor = opts.anchorRect.w > 0.0f && opts.anchorRect.h > 0.0f && opts.anchorRect.Contains(mouse);
-            const bool insideChildPopup = childPopupOpen && ctx.GetOpenPopupRect().Contains(mouse);
 
-            if (!insidePopover && !insideAnchor && !insideChildPopup) {
+            if (!insidePopover && !insideAnchor) {
                 open = false;
                 state.wasOpen = false;
                 res.changed = true;
@@ -101,7 +136,8 @@ PopoverScope detail::Popover::Open(
         }
     }
 
-    if (opts.closeOnEscape && !childPopupOpen && !ctx.HasModalAboveCurrentScope() && ctx.ConsumeKey(Key::Escape)) {
+    if (opts.closeOnEscape && !popupOpenOrDismissed && !ctx.HasModalAboveCurrentScope() &&
+        ctx.IsTopPopover(id) && ctx.ConsumeAction(KeyAction::Cancel)) {
         open = false;
         state.wasOpen = false;
         res.changed = true;
@@ -144,6 +180,7 @@ PopoverScope detail::Popover::Open(
         viewportRect.h
     );
 
+    ctx.BeginPopoverScope(id);
     ctx.FinishContainer(node);
     return PopoverScope(&ctx, node, &open, res, false);
 }

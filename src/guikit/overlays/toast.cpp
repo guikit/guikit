@@ -8,6 +8,27 @@
 
 namespace guikit {
 
+namespace detail {
+struct ToastEntry {
+    keel::u64 id{0};
+    keel::String title{};
+    keel::String message{};
+    TextWrap titleWrap{};
+    TextWrap messageWrap{};
+    keel::String iconPath{};
+    UiVariant variant{UiVariant::Info};
+    Icon icon{};
+    keel::f32 duration{4.0f};
+    bool showProgress{true};
+    bool closable{true};
+    keel::f64 elapsedSec{0.0};
+    keel::f64 lastTickSec{0.0};
+    bool hovered{false};
+    bool closeHovered{false};
+};
+} // namespace detail
+using detail::ToastEntry;
+
 namespace {
 
 inline constexpr Id kToastStoreId{0x544F'4153'545F'5354ULL}; // "TOAST_ST"

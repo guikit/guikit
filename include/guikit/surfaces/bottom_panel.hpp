@@ -41,23 +41,7 @@ struct BottomPanelOptions {
     bool disabled{false};
 };
 
-/// Persistent state stored per BottomPanel in Context.
-struct BottomPanelPersistState {
-    bool initialized{false};
-    BottomPanelMode mode{BottomPanelMode::Expanded};
-    keel::f32 customHeight{0.0f};
-    keel::f32 lastExpandedHeight{220.0f};
-    bool draggingSash{false};
-    keel::f32 dragStartMouseY{0.0f};
-    keel::f32 dragStartHeight{0.0f};
-    keel::f32 dragStartCustomHeight{0.0f};
-    BottomPanelMode dragStartMode{BottomPanelMode::Expanded};
-    bool sashHovered{false};
-    bool toggleHovered{false};
-    bool togglePressed{false};
-};
-
-/// RAII scope returned by `ui.BottomPanel(...)`.
+/// RAII scope returned by `guikit::BottomPanel(...)`.
 /// Evaluates to `true` (`operator bool()`) when in `Expanded` mode,
 /// and `false` when in `Collapsed` mode (skipping child execution when minimized to 0px).
 class [[nodiscard]] BottomPanelScope : public ContainerScope {
@@ -96,6 +80,7 @@ public:
     [[nodiscard]] constexpr bool IsExpanded() const noexcept { return m_mode == BottomPanelMode::Expanded; }
     [[nodiscard]] constexpr bool IsCollapsed() const noexcept { return m_mode == BottomPanelMode::Collapsed; }
     [[nodiscard]] constexpr keel::f32 Height() const noexcept { return m_height; }
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:
@@ -152,29 +137,11 @@ public:
 
 [[nodiscard]] inline BottomPanelScope BottomPanel(
     Context& ui,
-    BottomPanelMode* mode,
-    BottomPanelOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
-) {
-    return detail::BottomPanel::Open(ui, mode, opts, loc);
-}
-
-[[nodiscard]] inline BottomPanelScope BottomPanel(
-    Context& ui,
     bool& open,
     BottomPanelOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     return detail::BottomPanel::Open(ui, &open, opts, loc);
-}
-
-[[nodiscard]] inline BottomPanelScope BottomPanel(
-    Context& ui,
-    bool* open,
-    BottomPanelOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
-) {
-    return detail::BottomPanel::Open(ui, open, opts, loc);
 }
 
 } // namespace guikit

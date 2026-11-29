@@ -18,6 +18,7 @@ struct RadioOptions {
     UiText tooltip{};     ///< Optional floating tooltip text on hover
     bool disabled{false};     ///< Interaction suppression
     UiSize size{UiSize::Md};  ///< Control size token (`Xs`..`Xl`, `Dp(...)`, `Factor(...)`)
+    UiVariant variant{UiVariant::Default}; ///< Semantic accent variant (`Default` = theme accent, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor color{};       ///< Per-state semantic accent color override
 };
 static_assert(sizeof(RadioOptions) <= 384, "RadioOptions must stay compact");
@@ -30,6 +31,16 @@ public:
     /// Primary immediate mode entry point for Radio widget with state pointer and options.
     static Response Run(
         Context& ctx,
+        bool* value,
+        bool selectedState,
+        const RadioOptions& opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Inline labeled Radio (`(o) Label` with clickable label text via `ElementLayout::Trailing`).
+    static Response RunLabeled(
+        Context& ctx,
+        UiText label,
         bool* value,
         bool selectedState,
         const RadioOptions& opts = {},
@@ -68,12 +79,12 @@ public:
 
 } // namespace detail
 
-template <typename T, typename U = T>
-    requires requires(const T& a, const U& b) { static_cast<bool>(a == b); }
+template <typename T>
+    requires (!keel::IsConst<T> && requires(const T& a, const T& b) { static_cast<bool>(a == b); })
 Response Radio(
     Context& ui,
     T& currentValue,
-    const U& optionValue,
+    TypeIdentity<T> optionValue,
     RadioOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -82,7 +93,7 @@ Response Radio(
     bool state = isSelected;
     Response r = detail::Radio::Run(ui, &state, isSelected, opts, loc);
     if (r.clicked && !isSelected) {
-        currentValue = static_cast<T>(optionValue);
+        currentValue = optionValue;
         r.changed = true;
     } else {
         r.changed = false;
@@ -112,12 +123,56 @@ inline Response Radio(
 
 Response Radio(Context& ui, const bool*, RadioOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
 
-template <typename T, typename U = T>
-    requires requires(const T& a, const U& b) { static_cast<bool>(a == b); }
+template <typename T>
+    requires (!keel::IsConst<T> && requires(const T& a, const T& b) { static_cast<bool>(a == b); })
+Response Radio(
+    Context& ui,
+    UiText label,
+    T& currentValue,
+    TypeIdentity<T> optionValue,
+    RadioOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    const bool isSelected = static_cast<bool>(currentValue == optionValue);
+    bool state = isSelected;
+    Response r = detail::Radio::RunLabeled(ui, keel::move(label), &state, isSelected, opts, loc);
+    if (r.clicked && !isSelected) {
+        currentValue = optionValue;
+        r.changed = true;
+    } else {
+        r.changed = false;
+    }
+    return r;
+}
+
+inline Response Radio(
+    Context& ui,
+    UiText label,
+    bool& value,
+    RadioOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    return detail::Radio::RunLabeled(ui, keel::move(label), &value, value, opts, loc);
+}
+
+inline Response Radio(
+    Context& ui,
+    UiText label,
+    const bool& checked,
+    RadioOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    return detail::Radio::RunLabeled(ui, keel::move(label), nullptr, checked, opts, loc);
+}
+
+Response Radio(Context& ui, UiText, const bool*, RadioOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
+
+template <typename T>
+    requires (!keel::IsConst<T> && requires(const T& a, const T& b) { static_cast<bool>(a == b); })
 Response RadioButton(
     Context& ui,
     T& currentValue,
-    const U& optionValue,
+    TypeIdentity<T> optionValue,
     RadioOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {

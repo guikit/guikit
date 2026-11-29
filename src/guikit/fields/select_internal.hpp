@@ -15,6 +15,35 @@
 
 namespace guikit::detail::select_impl {
 
+struct SelectChipVisual {
+    UiText text{};
+    UiAffix prefix{};
+    keel::usize itemIndex{0};
+    bool removeHovered{false};
+};
+
+struct SelectData {
+    static constexpr keel::usize kMaxChips = 16;
+
+    SelectOptions opts{};
+    UiText displayText{};
+    keel::usize cursor{0};
+    keel::usize selStart{0};
+    keel::usize selEnd{0};
+    keel::f32 scrollX{0.0f};
+    keel::f32 cursorWidth{1.5f};
+    keel::f32 naturalWidth{0.0f};
+    bool isEditing{false};
+    bool cursorVisible{false};
+    bool showClearBtn{false};
+    bool clearHovered{false};
+    bool chevronHovered{false};
+    bool isMulti{false};
+    keel::StaticArray<SelectChipVisual, kMaxChips> chips{};
+    keel::usize chipCount{0};
+    keel::usize totalSelectedCount{0};
+};
+
 ControlSpec EffectiveSelectControl(const SelectOptions& opts, UiSize size, const UiTheme& theme) noexcept;
 Vec2 MeasureSelectBox(const SelectOptions& opts, UiSize size, const UiTheme& theme) noexcept;
 keel::usize SnapToUtf8CodepointBoundary(keel::StringRef text, keel::usize idx) noexcept;

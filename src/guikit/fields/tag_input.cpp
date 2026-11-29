@@ -370,7 +370,10 @@ Response RunTagInputImpl(
     if (optsCopy.width.IsAuto()) {
         optsCopy.width = Control::ResolveWidthMode(ctx, opts.width, SizeMode::Stretch);
     }
-    optsCopy.placeholder = ctx.AllocText(opts.placeholder);
+    if (optsCopy.placeholder.empty() && optsCopy.placeholder.variants.empty()) {
+        optsCopy.placeholder.text = ctx.GetStrings().tagInputPlaceholder;
+    }
+    optsCopy.placeholder = ctx.AllocText(optsCopy.placeholder);
     optsCopy.tooltip = ctx.AllocText(opts.tooltip);
     optsCopy.prefix = ctx.AllocAffix(opts.prefix);
 
@@ -786,9 +789,10 @@ Vec2 detail::TagInput::Measure(
             contentW += MeasureChipWidth(v, chipFont, chipIconSz, showRemove, canvas) + 4.0f;
         }
         if (!opts.readOnly) {
-            const keel::f32 inputFont = theme.ResolveFontSize(opts.placeholder, TextRole::LabelMedium, size);
+            const UiText effPh = opts.placeholder.empty() ? UiText{UiStrings{}.tagInputPlaceholder} : opts.placeholder;
+            const keel::f32 inputFont = theme.ResolveFontSize(effPh, TextRole::LabelMedium, size);
             const keel::f32 phW = tags.empty()
-                ? TextUtil::MeasureWidth(opts.placeholder.text, inputFont, canvas)
+                ? TextUtil::MeasureWidth(effPh.text, inputFont, canvas)
                 : 56.0f;
             contentW += keel::max(48.0f, phW + 8.0f);
         }
@@ -820,8 +824,11 @@ void detail::TagInput::Render(const Node* node, ICanvas& canvas, const UiTheme& 
     if (boxRect.w <= 0.0f || boxRect.h <= 0.0f) return;
 
     const auto* data = node->As<TagInputNodeData>();
-    const TagInputOptions defaultOpts{};
-    const TagInputOptions& opts = data ? data->opts : defaultOpts;
+    TagInputOptions resolvedOpts = data ? data->opts : TagInputOptions{};
+    if (resolvedOpts.placeholder.empty() && resolvedOpts.placeholder.variants.empty()) {
+        resolvedOpts.placeholder.text = UiStrings{}.tagInputPlaceholder;
+    }
+    const TagInputOptions& opts = resolvedOpts;
     const UiSize size = node->uiSize;
     const bool hovered = node->hovered;
     const bool focused = node->focused;

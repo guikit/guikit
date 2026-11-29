@@ -150,6 +150,14 @@ public:
     void MarkModalOverlayActive() noexcept { m_currFrameModalOverlay = true; }
     [[nodiscard]] bool IsModalOverlayActive() const noexcept { return m_currFrameModalOverlay; }
 
+    // --- Popover Stack & Queries ---
+    void PushPopover(Id id) noexcept;
+    Id PopPopover(bool stillOpen, Id id) noexcept;
+    void ClearPopoverStack(Id id) noexcept;
+    [[nodiscard]] bool IsInPopoverScope() const noexcept { return !m_activePopoverStack.empty(); }
+    [[nodiscard]] bool HasPrevFramePopover(Id id) const noexcept;
+    [[nodiscard]] bool IsTopPopover(Id id) const noexcept;
+
     // --- Tooltip ---
     void SetTooltip(UiText tooltip, Rect frameAnchor, Rect frameViewport) noexcept;
     [[nodiscard]] const UiText& GetActiveTooltip() const noexcept { return m_activeTooltip; }
@@ -192,8 +200,12 @@ private:
     keel::SmallArray<ModalRecord, 4> m_prevFrameModals;
     keel::SmallArray<ModalRecord, 4> m_currFrameModals;
     keel::SmallArray<Id, 4> m_activeModalStack;
+    keel::SmallArray<Id, 8> m_prevFramePopovers;
+    keel::SmallArray<Id, 8> m_currFramePopovers;
+    keel::SmallArray<Id, 8> m_activePopoverStack;
     bool m_hadModalLastFrame{false};
     bool m_modalClosedThisFrame{false};
+    bool m_popoverClosedThisFrame{false};
     bool m_popupDismissedThisFrame{false};
 
     UiText m_activeTooltip{};

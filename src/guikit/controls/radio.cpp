@@ -1,6 +1,7 @@
 #include "guikit/controls/radio.hpp"
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
+#include "guikit/core/element.hpp"
 #include "guikit/core/node.hpp"
 #include "guikit/style/style_painter.hpp"
 
@@ -23,6 +24,36 @@ ControlSpec EffectiveRadioControl(UiSize size, const UiTheme& theme) noexcept {
 }
 
 } // namespace
+
+Response detail::Radio::RunLabeled(
+    Context& ctx,
+    UiText label,
+    bool* value,
+    bool selectedState,
+    const RadioOptions& opts,
+    keel::SourceLocation loc
+) {
+    ElementOptions elOpts{};
+    elOpts.label = keel::move(label);
+    elOpts.layout = ElementLayout::Trailing;
+    elOpts.width = SizeMode::Fit;
+    elOpts.size = opts.size;
+    elOpts.tooltip = opts.tooltip;
+    elOpts.disabled = opts.disabled;
+
+    RadioOptions innerOpts = opts;
+    innerOpts.tooltip = {};
+
+    Response res{};
+    if (auto el = detail::Element::Open(ctx, elOpts, loc)) {
+        WidgetExecGuard guard(ctx);
+        res = detail::Radio::Run(ctx, value, selectedState, innerOpts, loc);
+        if (el.response.rect.w > 0.0f && el.response.rect.h > 0.0f) {
+            res.rect = el.response.rect;
+        }
+    }
+    return res;
+}
 
 Response detail::Radio::Run(
     Context& ctx,
@@ -76,6 +107,7 @@ Response detail::Radio::Run(
     Node* node = ctx.CreateNode(NodeType::Radio, id);
     node->SetPayload(ctx.AllocPayload<RadioOptions>(optsCopy));
     node->visualHash = detail::HashArgs(
+        keel::as<keel::u8>(optsCopy.variant),
         optsCopy.color,
         currentSelected
     );
@@ -166,7 +198,8 @@ void detail::Radio::Render(
     Color dotColor = pal.controlKnobActive;
 
     if (selected) {
-        const VariantColors& v = theme.GetVariant(UiVariant::Primary);
+        const UiVariant activeVar = (opts.variant == UiVariant::Default) ? UiVariant::Primary : opts.variant;
+        const VariantColors& v = theme.GetVariant(activeVar);
         if (!opts.color.HasAny()) {
             ringFill = (hovered && !disabled) ? v.bgHover : v.bg;
             ringStroke = (v.borderWidth > 0.0f) ? v.border : ringFill;

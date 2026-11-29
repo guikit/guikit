@@ -85,7 +85,13 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
         }
     }
 
-    if (m_mouseClicked && m_overlays.GetOpenPopupId().IsValid()) {
+    const bool leftDown = m_mouseDownButtons[keel::as<keel::usize>(MouseButton::Left)];
+    const bool leftClicked = m_mouseClickedButtons[keel::as<keel::usize>(MouseButton::Left)];
+    const bool leftReleased = m_mouseReleasedButtons[keel::as<keel::usize>(MouseButton::Left)];
+    m_dragDrop.BeginFrame(leftDown, leftClicked, leftReleased, m_mousePos, m_mousePressPos);
+    m_lastItemId = Id::Null();
+    m_lastItemRect = {};
+    if (leftClicked && m_overlays.GetOpenPopupId().IsValid()) {
         const Rect* selectBounds = m_hitTree.FindPrevBoundsPtr(m_overlays.GetOpenPopupId());
         const bool overSelect = (selectBounds != nullptr) && selectBounds->Contains(m_mousePos);
         const Rect anchorRect = m_overlays.GetOpenPopupAnchorRect();
@@ -97,7 +103,7 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
         }
     }
 
-    if (m_mouseClicked && m_focus.GetFocusedId().IsValid()) {
+    if (leftClicked && m_focus.GetFocusedId().IsValid()) {
         const Id curFocused = m_focus.GetFocusedId();
         const bool overOwnPopup = (m_overlays.GetOpenPopupId() == curFocused) && IsPointInOpenPopup(m_mousePos);
         if (!overOwnPopup) {
@@ -120,6 +126,7 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
     m_arena.reset();
     m_childIdCounts.clear();
     m_nodeGradients.clear();
+    m_nodeCustomPaint.clear();
     m_currWindowDragRects.clear();
     m_currWindowDragNodes.clear();
     m_currWindowControlRects.clear();
@@ -295,6 +302,34 @@ Context::NodeGradients Context::GetNodeGradients(const Node* node) const noexcep
     return {};
 }
 
+void Context::AttachContainerUnderlay(Node* node, CustomContainerPaintThunk thunk, const void* fnObj, keel::u64 contentHash) {
+    if (!node || !thunk || !fnObj) return;
+    NodeCustomPaint entry = GetNodeCustomPaint(node);
+    entry.underlayThunk = thunk;
+    entry.underlayObj = fnObj;
+    m_nodeCustomPaint.put(node, entry);
+    node->visualHash = detail::HashArgs(node->visualHash, keel::u64(0x554E444C59ull), contentHash);
+}
+
+void Context::AttachContainerOverlay(Node* node, CustomContainerPaintThunk thunk, const void* fnObj, keel::u64 contentHash) {
+    if (!node || !thunk || !fnObj) return;
+    NodeCustomPaint entry = GetNodeCustomPaint(node);
+    entry.overlayThunk = thunk;
+    entry.overlayObj = fnObj;
+    m_nodeCustomPaint.put(node, entry);
+    node->visualHash = detail::HashArgs(node->visualHash, keel::u64(0x4F56524C59ull), contentHash);
+}
+
+Context::NodeCustomPaint Context::GetNodeCustomPaint(const Node* node) const noexcept {
+    if (!node || m_nodeCustomPaint.empty()) {
+        return {};
+    }
+    if (const NodeCustomPaint* found = m_nodeCustomPaint.get(node)) {
+        return *found;
+    }
+    return {};
+}
+
 Id Context::MakeChildIdForParent(Id parentId, keel::SourceLocation loc) {
     const Id effectiveParent = m_idStack.empty()
         ? parentId
@@ -334,9 +369,15 @@ Response Context::Interact(Id id) {
         res.rect = CurrentSpace().Invert(*pClipped);
     }
 
+    const bool leftDown = m_mouseDownButtons[keel::as<keel::usize>(MouseButton::Left)];
+    const bool leftClicked = m_mouseClickedButtons[keel::as<keel::usize>(MouseButton::Left)];
+    const bool leftReleased = m_mouseReleasedButtons[keel::as<keel::usize>(MouseButton::Left)];
+    const bool middleClicked = m_mouseClickedButtons[keel::as<keel::usize>(MouseButton::Middle)];
+    const bool rightClicked = m_mouseClickedButtons[keel::as<keel::usize>(MouseButton::Right)];
+
     // Suppress interaction on background widgets occluded by floating popups, modals, splitter sashes, or higher Z-layer panels
     if (IsMouseOccludedInFrame(id, m_mousePos)) {
-        if (m_mouseReleased && m_focus.GetActiveId() == id) {
+        if (leftReleased && m_focus.GetActiveId() == id) {
             m_focus.SetActiveId(Id::Null());
         }
         return res;
@@ -347,33 +388,37 @@ Response Context::Interact(Id id) {
     }
 
     const Id curActive = m_focus.GetActiveId();
-    if (!m_mouseClicked && !m_rightMouseClicked && !m_middleMouseClicked &&
-        (m_mouseDown || m_rightMouseDown || m_middleMouseDown) &&
-        curActive.IsValid() && curActive != id) {
+    if (!AnyMouseClickedRaw() && AnyMouseDownRaw() && curActive.IsValid() && curActive != id) {
         res.hovered = false;
     }
 
     if (res.hovered) {
         m_focus.SetHoveredId(id);
-        if (m_mouseClicked) {
+        if (leftClicked) {
             m_focus.SetActiveId(id);
         }
         if (m_mouseDoubleClicked) {
             res.doubleClicked = true;
         }
-        if (m_rightMouseClicked) {
+        if (rightClicked) {
             res.rightClicked = true;
+        }
+        if (middleClicked) {
+            res.middleClicked = true;
         }
     }
 
     const Id activeNow = m_focus.GetActiveId();
-    res.pressed = (activeNow == id && m_mouseDown);
-    res.clicked = (activeNow == id && m_mouseReleased && res.hovered);
+    res.pressed = (activeNow == id && leftDown);
+    res.released = (leftReleased && res.hovered);
+    res.clicked = (activeNow == id && leftReleased && res.hovered && !m_dragDrop.SuppressClickRelease());
 
-    if (m_mouseReleased && activeNow == id) {
+    if (leftReleased && activeNow == id) {
         m_focus.SetActiveId(Id::Null());
     }
 
+    m_lastItemId = id;
+    m_lastItemRect = res.rect;
     return res;
 }
 
@@ -589,7 +634,7 @@ void Context::RequestRepaint(keel::i32 frames) noexcept {
 
 bool Context::NeedsRepaint() const noexcept {
     if (m_repaintFrames > 0) return true;
-    if (m_mouseDown || m_rightMouseDown || m_middleMouseDown) return true;
+    if (AnyMouseDownRaw()) return true;
     if (m_focus.GetActiveId().IsValid()) return true;
     if (m_overlays.AnyHookNeedsRepaint(*this)) return true;
     return false;
@@ -622,14 +667,17 @@ void Context::OnMouseMove(Vec2 pos) {
     }
 }
 
-void Context::OnMouseDown(keel::i32 button) {
-    if (button == 1 || button == 2 || button == 3) {
-        m_focus.SetInputModality(InputModality::Pointer);
-        m_focus.SetFocusVisible(false);
+void Context::OnMouseDown(MouseButton button) {
+    const auto idx = keel::as<keel::usize>(button);
+    if (idx >= kMouseButtonCount) {
+        return;
     }
-    if (button == 1) { // Left mouse button
-        m_mouseDown = true;
-        m_mouseClicked = true;
+    m_focus.SetInputModality(InputModality::Pointer);
+    m_focus.SetFocusVisible(false);
+    m_mouseDownButtons[idx] = true;
+    m_mouseClickedButtons[idx] = true;
+
+    if (button == MouseButton::Left) {
         m_mousePressPos = m_mousePos;
         m_mousePressPosPx = m_mousePosPx;
         const keel::f64 now = m_currentTimeSec;
@@ -643,32 +691,18 @@ void Context::OnMouseDown(keel::i32 button) {
             m_lastClickPos = m_mousePos;
         }
         ResetCursorBlink();
-        RequestRepaint(3);
-    } else if (button == 2) { // Middle mouse button
-        m_middleMouseDown = true;
-        m_middleMouseClicked = true;
-        RequestRepaint(3);
-    } else if (button == 3) { // Right mouse button
-        m_rightMouseDown = true;
-        m_rightMouseClicked = true;
-        RequestRepaint(3);
     }
+    RequestRepaint(3);
 }
 
-void Context::OnMouseUp(keel::i32 button) {
-    if (button == 1) { // Left mouse button
-        m_mouseDown = false;
-        m_mouseReleased = true;
-        RequestRepaint(3);
-    } else if (button == 2) { // Middle mouse button
-        m_middleMouseDown = false;
-        m_middleMouseReleased = true;
-        RequestRepaint(3);
-    } else if (button == 3) { // Right mouse button
-        m_rightMouseDown = false;
-        m_rightMouseReleased = true;
-        RequestRepaint(3);
+void Context::OnMouseUp(MouseButton button) {
+    const auto idx = keel::as<keel::usize>(button);
+    if (idx >= kMouseButtonCount) {
+        return;
     }
+    m_mouseDownButtons[idx] = false;
+    m_mouseReleasedButtons[idx] = true;
+    RequestRepaint(3);
 }
 
 void Context::OnMouseWheel(keel::f32 x, keel::f32 y) {
@@ -688,7 +722,8 @@ bool Context::IsFocused(Id id) const noexcept {
 
 bool Context::IsDirectEditAllowed() const noexcept {
     const Id curFocused = m_focus.GetFocusedId();
-    if (m_suspendDirectEditInput || m_mouseClicked || !curFocused.IsValid() || m_editState.id != curFocused) {
+    const bool leftClicked = m_mouseClickedButtons[keel::as<keel::usize>(MouseButton::Left)];
+    if (m_suspendDirectEditInput || leftClicked || !curFocused.IsValid() || m_editState.id != curFocused) {
         return false;
     }
     const Id openPopup = m_overlays.GetOpenPopupId();
@@ -755,12 +790,13 @@ void Context::OnFilesDropped(keel::ArrayRef<keel::StringRef> paths, Vec2 posPx) 
 }
 
 static bool IsKeyboardFocusTriggerKey(Key key, KeyModifiers mods) noexcept {
-    if (mods.ctrl || mods.alt) {
+    if (mods.ctrl || mods.alt || mods.super) {
         return false;
     }
     switch (key) {
         case Key::Tab:
         case Key::Enter:
+        case Key::NumpadEnter:
         case Key::Space:
         case Key::Left:
         case Key::Right:
@@ -778,6 +814,11 @@ static bool IsKeyboardFocusTriggerKey(Key key, KeyModifiers mods) noexcept {
 
 void Context::OnKeyDown(Key key, KeyModifiers mods) {
     m_keyMods = mods;
+    const auto keyIdx = keel::as<keel::usize>(key);
+    if (keyIdx > 0u && keyIdx < kKeyCount) {
+        m_keyDown[keyIdx] = true;
+        m_keyPressed[keyIdx] = true;
+    }
     if (IsKeyboardFocusTriggerKey(key, mods)) {
         m_focus.SetInputModality(InputModality::Keyboard);
         if (m_focus.GetFocusedId().IsValid()) {
@@ -786,6 +827,11 @@ void Context::OnKeyDown(Key key, KeyModifiers mods) {
     }
     ResetCursorBlink();
     RequestRepaint(3);
+
+    if (m_keymap.Matches(KeyAction::Cancel, key, mods) && m_dragDrop.IsDragging()) {
+        CancelDrag();
+        return;
+    }
 
     if (m_keymap.Matches(KeyAction::Cancel, key, mods) && m_overlays.GetOpenPopupId().IsValid()) {
         if (IsDirectEditAllowed() && m_overlays.GetOpenPopupPortalId().IsValid()) {
@@ -811,6 +857,37 @@ void Context::OnKeyDown(Key key, KeyModifiers mods) {
         }
     }
     m_pendingKeyEvents.push_back({key, mods});
+}
+
+void Context::OnKeyUp(Key key, KeyModifiers mods) noexcept {
+    m_keyMods = mods;
+    const auto keyIdx = keel::as<keel::usize>(key);
+    if (keyIdx > 0u && keyIdx < kKeyCount) {
+        m_keyDown[keyIdx] = false;
+        m_keyReleased[keyIdx] = true;
+    }
+    RequestRepaint(2);
+}
+
+void Context::OnFocusLost() noexcept {
+    m_ime.Clear();
+    m_keyMods = {};
+    for (keel::usize i = 0u; i < kKeyCount; ++i) {
+        if (m_keyDown[i]) {
+            m_keyDown[i] = false;
+            m_keyReleased[i] = true;
+        }
+    }
+    for (keel::usize i = 0u; i < kMouseButtonCount; ++i) {
+        if (m_mouseDownButtons[i]) {
+            m_mouseDownButtons[i] = false;
+            m_mouseReleasedButtons[i] = true;
+        }
+    }
+    m_dragDrop.Cancel();
+    m_focus.SetActiveId(Id::Null());
+    InvalidateAll();
+    RequestRepaint(2);
 }
 
 void Context::OpenPopup(Id id, Rect bounds, Rect anchorRect, Id portalId) {
@@ -942,8 +1019,25 @@ void Context::ClearModalBlock(Id id) noexcept {
     m_focus.ClearModalFocusables(id);
 }
 
+void Context::BeginPopoverScope(Id id) noexcept {
+    m_overlays.PushPopover(id);
+}
+
+void Context::EndPopoverScope(bool stillOpen, Id id) noexcept {
+    const Id closedId = m_overlays.PopPopover(stillOpen, id);
+    if (!stillOpen && closedId.IsValid()) {
+        m_hitTree.ClearPopoverBlock(closedId);
+        InvalidateAll();
+    }
+}
+
 void Context::ClearPopoverBlock(Id id) noexcept {
+    m_overlays.ClearPopoverStack(id);
     m_hitTree.ClearPopoverBlock(id);
+}
+
+bool Context::IsTopPopover(Id id) const noexcept {
+    return m_overlays.IsTopPopover(id);
 }
 
 bool Context::HasPrevFrameModal(Id id) const noexcept {
@@ -1036,6 +1130,13 @@ bool Context::IsOverlayOccludedInFrame(Id id, Vec2 pos, OverlayLayer layer) cons
                     return true;
                 }
                 if (IsPopoverBlockingInFrame(pos, exemptModal)) {
+                    return true;
+                }
+            } else {
+                if (IsModalBlockingInFrame(pos)) {
+                    return true;
+                }
+                if (IsPopoverBlockingInFrame(pos, id)) {
                     return true;
                 }
             }
@@ -1163,7 +1264,7 @@ bool Context::IsMouseBlockedForCurrentScope() const noexcept {
         return true;
     }
 
-    const bool clickImpulse = m_mouseClicked || m_rightMouseClicked || m_middleMouseClicked;
+    const bool clickImpulse = AnyMouseClickedRaw();
 
     for (const auto& ov : m_overlays.GetPrevOverlayHitRegions()) {
         if (curActive.IsValid() && curActive == ov.id) {
@@ -1324,9 +1425,16 @@ void Context::RegisterCustomTextEdit(Id id, bool multiline, bool readOnly) noexc
 }
 
 bool Context::ConsumeShortcut(Key key, bool ctrl, bool shift, bool alt) {
+    return ConsumeShortcut(KeyChord(key, ctrl, shift, alt, false));
+}
+
+bool Context::ConsumeShortcut(KeyChord chord) {
+    if (!chord.IsValid()) {
+        return false;
+    }
     for (keel::usize i = 0; i < m_pendingKeyEvents.size(); ++i) {
         const auto& ev = m_pendingKeyEvents[i];
-        if (ev.key == key && ev.mods.ctrl == ctrl && ev.mods.shift == shift && ev.mods.alt == alt) {
+        if (chord.Matches(ev.key, ev.mods)) {
             m_pendingKeyEvents.remove_at(i);
             return true;
         }
@@ -1692,8 +1800,11 @@ void Context::EndFrame(ICanvas& canvas) {
         Solver::Arrange(m_root, Rect(0.0f, 0.0f, logicalSize.x, logicalSize.y), m_theme, &canvas);
     }
 
-    // Run registered end-of-frame overlay hooks (e.g. detached Toast host)
+    // Run registered end-of-frame overlay hooks (e.g. detached Toast host & Drag-and-Drop ghost preview)
+    m_zoneStack.push_back(&m_rootZone);
     m_overlays.RunEndFrameHooks(*this);
+    m_dragDrop.FinalizeFrame(*this);
+    m_zoneStack.clear();
 
     // Cache computed bounds, Z-order hit records, overlay hit regions, and focusable widget list for next frame
     m_hitTree.CollectFromTree(m_root, logicalSize, m_theme);
@@ -1780,16 +1891,14 @@ void Context::EndFrame(ICanvas& canvas) {
         m_focus.SetSavedFocusBeforeModal(Id::Null());
     }
 
-    // Reset single-frame mouse impulse states
-    m_mouseClicked = false;
-    m_mouseReleased = false;
+    // Reset single-frame mouse and keyboard impulse states
+    m_mouseClickedButtons = {};
+    m_mouseReleasedButtons = {};
     m_mouseDoubleClicked = false;
-    m_rightMouseClicked = false;
-    m_rightMouseReleased = false;
-    m_middleMouseClicked = false;
-    m_middleMouseReleased = false;
     m_mouseWheel = {0.0f, 0.0f};
-    if (!m_mouseDown && !m_rightMouseDown && !m_middleMouseDown) {
+    m_keyPressed = {};
+    m_keyReleased = {};
+    if (!AnyMouseDownRaw()) {
         m_focus.SetActiveId(Id::Null());
     }
 
@@ -2088,6 +2197,10 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
     if (node->renderFn) {
         node->renderFn(node, canvas, activeTheme);
     }
+    const NodeCustomPaint customPaint = GetNodeCustomPaint(node);
+    if (customPaint.underlayThunk != nullptr && customPaint.underlayObj != nullptr) {
+        customPaint.underlayThunk(customPaint.underlayObj, canvas, node->computedRect, activeTheme);
+    }
 
     keel::f32 borderInset = 0.0f;
     const Rect innerContainerRect = hasContainerBorder
@@ -2168,6 +2281,9 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
     // Render post-pass external overlay decorations (after border and outside clip)
     if (node->postRenderFn) {
         node->postRenderFn(node, canvas, activeTheme);
+    }
+    if (customPaint.overlayThunk != nullptr && customPaint.overlayObj != nullptr) {
+        customPaint.overlayThunk(customPaint.overlayObj, canvas, node->computedRect, activeTheme);
     }
 
     if (transformed) {
@@ -2251,16 +2367,11 @@ void Context::RegisterWindowControlNode(WindowHitRegion region, Id nodeId) {
 }
 
 void Context::ResetMouseButtonsAfterModalDialog() noexcept {
-    m_mouseDown = false;
-    m_mouseClicked = false;
-    m_mouseReleased = false;
+    m_mouseDownButtons = {};
+    m_mouseClickedButtons = {};
+    m_mouseReleasedButtons = {};
     m_mouseDoubleClicked = false;
-    m_rightMouseDown = false;
-    m_rightMouseClicked = false;
-    m_rightMouseReleased = false;
-    m_middleMouseDown = false;
-    m_middleMouseClicked = false;
-    m_middleMouseReleased = false;
+    m_dragDrop.Cancel();
     m_focus.SetActiveId(Id::Null());
     InvalidateAll();
 }

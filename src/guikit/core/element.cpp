@@ -8,6 +8,8 @@
 
 namespace guikit {
 
+using detail::ElementPayload;
+
 namespace {
 
 bool HasLabelBar(const ElementSpec& spec) noexcept {

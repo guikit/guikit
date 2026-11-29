@@ -14,7 +14,11 @@ class Context;
 
 /// Options for configuring a visual Box container.
 struct BoxOptions {
-    keel::Optional<keel::f32> gap{keel::kNullOpt};        ///< Gap between stacked children (nullopt = from theme)
+    FlexDirection direction{FlexDirection::Column};      ///< Child flow direction (`Column`, `Row`, or `Wrap`)
+    Alignment align{Alignment::Stretch};                 ///< Cross-axis child alignment (`Stretch`, `Start`, `Center`, `End`)
+    Justify justify{Justify::Start};                     ///< Main-axis child justification (`Start`, `Center`, `End`, `SpaceBetween`)
+    keel::Optional<keel::f32> gap{keel::kNullOpt};        ///< Gap between children on the main axis (nullopt = from theme)
+    keel::Optional<keel::f32> runGap{keel::kNullOpt};     ///< Cross-axis line gap when `direction == FlexDirection::Wrap` (nullopt = match `gap`)
     AxisSize width{SizeMode::Stretch};
     AxisSize height{SizeMode::Fit};
     keel::Optional<keel::f32> minWidth{keel::kNullOpt};
@@ -50,6 +54,26 @@ public:
     BoxOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
+    return detail::Box::Open(ui, opts, loc);
+}
+
+/// Horizontal flex Box shorthand (`opts.direction = FlexDirection::Row`).
+[[nodiscard]] inline ContainerScope HBox(
+    Context& ui,
+    BoxOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    opts.direction = FlexDirection::Row;
+    return detail::Box::Open(ui, opts, loc);
+}
+
+/// Vertical flex Box shorthand (`opts.direction = FlexDirection::Column`).
+[[nodiscard]] inline ContainerScope VBox(
+    Context& ui,
+    BoxOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    opts.direction = FlexDirection::Column;
     return detail::Box::Open(ui, opts, loc);
 }
 

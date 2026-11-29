@@ -593,6 +593,12 @@ Response detail::Select::RunMulti(
     ICanvas* canvas = ctx.GetCanvas();
 
     SelectOptions optsCopy = opts;
+    if (optsCopy.placeholder.empty() && optsCopy.placeholder.variants.empty()) {
+        optsCopy.placeholder.text = ctx.GetStrings().selectPlaceholder;
+    }
+    if (optsCopy.emptyText.empty() && optsCopy.emptyText.variants.empty()) {
+        optsCopy.emptyText.text = ctx.GetStrings().noMatchingItems;
+    }
     const SizeMode effWidthMode = Control::ResolveWidthMode(ctx, opts.width, SizeMode::Stretch);
     if (optsCopy.width.IsAuto()) {
         optsCopy.width = effWidthMode;
@@ -1219,8 +1225,8 @@ Response detail::Select::RunMulti(
             detail::HashStringView(highlightQueryStr)
         ));
 
-        SelectOptions popupOpts = opts;
-        popupOpts.emptyText = ctx.AllocText(opts.emptyText);
+        SelectOptions popupOpts = optsCopy;
+        popupOpts.emptyText = ctx.AllocText(optsCopy.emptyText);
 
         ctx.RegisterOverlay([currentPopupRect, popupItemsSpan, selectedFlagsSpan, effectiveHoveredIdx, popupOpts, activeSize, theme, popupScrollY, sbHovered, sbActive, highlightQueryStr](ICanvas& canvas) {
             RenderMultiPopup(

@@ -11,6 +11,26 @@
 
 namespace guikit {
 
+namespace detail {
+struct InputFieldData {
+    InputFieldOptions opts{};
+    keel::StringRef displayText{};
+    keel::StringRef imePreedit{};
+    keel::usize cursor{0};
+    keel::usize selStart{0};
+    keel::usize selEnd{0};
+    keel::f32 scrollX{0.0f};
+    keel::f32 cursorWidth{1.5f};
+    bool cursorVisible{true};
+    bool showClearBtn{false};
+    bool clearHovered{false};
+    bool showRevealBtn{false};
+    bool revealHovered{false};
+    bool passwordRevealed{false};
+};
+} // namespace detail
+using detail::InputFieldData;
+
 namespace {
 
 ControlSpec EffectiveInputControl(const InputFieldOptions& opts, UiSize size, const UiTheme& theme) noexcept {

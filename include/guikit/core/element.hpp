@@ -30,10 +30,10 @@ struct ElementOptions {
     bool disabled{false};                                     ///< Whether the element and its child control(s) are rendered in a disabled state
 };
 
-/// RAII scope returned by `ui.Element(...)`.
-/// Supports scoped wrapping of a control or layout container (`if (auto el = ui.Element({...})) { ui.Slider(...); }`)
-/// as well as standalone invocation (`ui.Element({...});`).
-class ElementScope : public ContainerScope {
+/// RAII scope returned by `guikit::Element(...)`.
+/// Wraps a control or layout container (`if (auto el = guikit::Element(ui, {...})) { guikit::Slider(ui, ...); }`).
+/// For a standalone control-less label/badge/description leaf, use `guikit::FieldLabel(ui, {...})`.
+class [[nodiscard]] ElementScope : public ContainerScope {
 public:
     Response response{};
 
@@ -44,11 +44,12 @@ public:
     ElementScope(ElementScope&&) noexcept = default;
     ElementScope& operator=(ElementScope&&) noexcept = default;
 
-    explicit operator bool() const noexcept { return m_node != nullptr; }
-    operator Response() const noexcept { return response; }
+    [[nodiscard]] explicit operator bool() const noexcept { return m_node != nullptr; }
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 };
 
+namespace detail {
 /// Internal per-frame arena payload for `NodeType::Element`.
 struct ElementPayload {
     ElementOptions opts{};
@@ -59,6 +60,7 @@ struct ElementPayload {
     bool anyChildStretchesW{false};
     bool anyChildStretchesH{false};
 };
+} // namespace detail
 
 /// Low-level layout and typography specification for `Element`.
 struct ElementSpec {
@@ -121,13 +123,14 @@ public:
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
-    /// Immediate mode entry point for a standalone control-less `Element`.
+    /// Immediate mode entry point for a standalone control-less `FieldLabel` (`Label + Badge + Description`).
     static Response Run(
         Context& ctx,
         const ElementOptions& opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
-        return Open(ctx, opts, loc).response;
+        ElementScope scope = Open(ctx, opts, loc);
+        return scope.response;
     }
 
     /// Arrangement delegate for `NodeType::Element` nodes.
@@ -233,12 +236,22 @@ protected:
 
 } // namespace detail
 
-inline ElementScope Element(
+[[nodiscard]] inline ElementScope Element(
     Context& ui,
     ElementOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     return detail::Element::Open(ui, opts, loc);
+}
+
+/// Renders a standalone control-less form label/badge/description leaf (`Label + Badge + Description`) without opening a child scope.
+inline Response FieldLabel(
+    Context& ui,
+    ElementOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    WidgetExecGuard guard(ui);
+    return detail::Element::Run(ui, opts, loc);
 }
 
 } // namespace guikit

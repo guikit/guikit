@@ -3,6 +3,8 @@
 
 namespace guikit {
 
+using detail::slider_impl::SliderState;
+
 namespace detail::slider_impl {
 
 void FormatSliderValue(
@@ -623,6 +625,7 @@ Response detail::Slider::Run(
     node->visualHash = detail::HashArgs(
         valBits,
         keel::as<keel::u8>(data->opts.orientation),
+        keel::as<keel::u8>(data->opts.variant),
         data->opts.color,
         keel::as<keel::u8>(data->opts.valuePlacement),
         data->opts.width,
@@ -757,14 +760,15 @@ void detail::Slider::Render(
     }
 
     // 1 & 2. Draw track groove and optional active fill via active style painter
-    const Color fillCol = ResolveSliderTrackColor(opts.color, disabled, theme);
+    const StateColor effColor = StateColor::ResolveAccent(opts.color, opts.variant);
+    const Color fillCol = ResolveSliderTrackColor(effColor, disabled, theme);
     RenderSliderTrack(
         canvas, layout, m, 0.0f, fillLen, fillLen > 0.0f,
-        fillCol, opts.color.HasAny(), disabled, theme
+        fillCol, effColor.HasAny(), disabled, theme
     );
 
     // 3. Draw thumb knob via active style painter
-    const Color thumbAccent = active ? ResolveSliderActiveThumbColor(opts.color, theme) : fillCol;
+    const Color thumbAccent = active ? ResolveSliderActiveThumbColor(effColor, theme) : fillCol;
     theme.Painter().DrawSliderThumb(canvas, theme, SliderThumbPaintParams{
         .center       = thumbCenter,
         .thumbSize    = m.thumbSize,
@@ -932,6 +936,7 @@ Response detail::StepSlider::Run(
         curIdx,
         totalSteps,
         keel::as<keel::u8>(data->opts.orientation),
+        keel::as<keel::u8>(data->opts.variant),
         data->opts.color,
         keel::as<keel::u8>(data->opts.valuePlacement),
         data->opts.width,
@@ -1065,10 +1070,11 @@ void detail::StepSlider::Render(
     }
 
     // 1 & 2. Draw track groove and optional active fill via active style painter
-    const Color fillCol = ResolveSliderTrackColor(opts.color, disabled, theme);
+    const StateColor effColor = StateColor::ResolveAccent(opts.color, opts.variant);
+    const Color fillCol = ResolveSliderTrackColor(effColor, disabled, theme);
     RenderSliderTrack(
         canvas, layout, m, 0.0f, fillLen, fillLen > 0.0f,
-        fillCol, opts.color.HasAny(), disabled, theme
+        fillCol, effColor.HasAny(), disabled, theme
     );
 
     // 3. Draw tick marks via active style painter
@@ -1082,7 +1088,7 @@ void detail::StepSlider::Render(
     }
 
     // 4. Draw thumb knob via active style painter
-    const Color thumbAccent = active ? ResolveSliderActiveThumbColor(opts.color, theme) : fillCol;
+    const Color thumbAccent = active ? ResolveSliderActiveThumbColor(effColor, theme) : fillCol;
     theme.Painter().DrawSliderThumb(canvas, theme, SliderThumbPaintParams{
         .center       = thumbCenter,
         .thumbSize    = m.thumbSize,

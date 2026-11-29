@@ -9,6 +9,9 @@
 
 namespace guikit {
 
+using detail::CarouselData;
+using detail::ScrollState;
+
 ContainerScope detail::Carousel::Open(
     Context& ctx,
     const CarouselOptions& opts,

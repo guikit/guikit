@@ -21,6 +21,65 @@
 
 namespace guikit {
 
+using detail::ElementPayload;
+using detail::ScrollState;
+
+constexpr Id kVirtualSpacerId{0x56495254'53504352ULL};
+
+namespace detail {
+
+struct TreeItemState {
+    bool open{true};
+    bool hasChildItems{false};
+    keel::u32 seenBulkToggleGen{0};
+    Rect chevronRect{};
+    Rect checkboxRect{};
+    Rect controlsRect{};
+};
+
+struct TreeSelectedNavRecord {
+    Id idOuter{Id::Null()};
+    Id idRow{Id::Null()};
+    keel::i32 index{-1};
+    keel::i32 parentIndex{-1};
+    bool isBranch{false};
+    bool isOpen{false};
+    bool defaultOpen{true};
+    bool* externalOpen{nullptr};
+    bool* externalChecked{nullptr};
+};
+
+struct TreeViewState {
+    keel::SmallString<128> filterText{};
+    Id selectedId{Id::Null()};
+    keel::i32 selectedIndex{-1};
+    keel::i32 selectionAnchor{-1};
+    keel::Array<keel::usize> selectedIndices{};
+    keel::i32 sortColumn{-1};
+    TableSortDirection sortDirection{TableSortDirection::None};
+
+    keel::u32 bulkToggleGen{0};
+    bool bulkToggleOpen{true};
+    keel::i32 prevTotalVisible{0};
+    keel::f32 measuredRowHeight{0.0f};
+    keel::f32 lastViewportHeight{320.0f};
+    TreeSelectedNavRecord selNav{};
+    Id firstRowId{Id::Null()};
+    Id lastRowId{Id::Null()};
+
+    keel::usize userColCount{0};
+    keel::SmallArray<keel::f32, 16> userColWidths{};
+    keel::SmallArray<keel::u8, 16> hasUserColWidth{};
+    keel::i32 resizingCol{-1};
+    keel::f32 resizeStartX{0.0f};
+    keel::f32 resizeStartWidth{0.0f};
+    keel::f64 lastDividerClickTime{-10.0};
+    keel::i32 lastDividerCol{-1};
+    Rect lastHeaderRect{};
+    keel::f32 lastColOriginX{0.0f};
+    keel::f32 lastColTotalW{0.0f};
+};
+
 struct TreeViewPayload {
     Context* ctx{nullptr};
     Node* outerNode{nullptr};
@@ -30,12 +89,24 @@ struct TreeViewPayload {
     TreeViewOptions opts{};
     keel::StringRef activeFilter{};
     keel::i32 visibleItemCount{0};
-    keel::ArenaArray<VisibleTreeItemEntry> currVisibleItems{};
 
-    keel::u16 columnCount{0};
-    keel::StaticArray<TableColumn, TreeViewState::kMaxColumns> columns{};
-    keel::StaticArray<keel::f32, TreeViewState::kMaxColumns> resolvedColX{};
-    keel::StaticArray<keel::f32, TreeViewState::kMaxColumns> resolvedColW{};
+    keel::usize firstVisibleRow{0};
+    keel::usize endVisibleRow{64};
+    keel::f32 estRowHeight{28.0f};
+    bool virtualizeActive{false};
+    bool sortChanged{false};
+    bool selectionChanged{false};
+
+    TreeSelectedNavRecord currSelNav{};
+    Id currFirstRowId{Id::Null()};
+    Id currLastRowId{Id::Null()};
+
+    keel::usize columnCount{0};
+    TableColumn* columns{nullptr};
+    keel::f32* resolvedColX{nullptr};
+    keel::f32* resolvedColW{nullptr};
+    keel::i32 hoveredHeaderCol{-1};
+    keel::i32 pressedHeaderCol{-1};
     keel::i32 hoveredDividerCol{-1};
     keel::f32 resolvedColOriginX{0.0f};
     keel::f32 resolvedColTotalW{0.0f};
@@ -58,17 +129,137 @@ struct TreeItemPayload {
     Id idRow{Id::Null()};
     keel::u16 depth{0};
     keel::i32 visibleRowIndex{0};
-    keel::usize visibleEntryIdx{0};
     bool open{true};
     bool effectiveOpen{true};
     bool selected{false};
+    bool isLeaf{false};
+    bool explicitBranch{false};
     bool hasChildItems{false};
     bool ancestorMatched{false};
     bool matchesFilter{true};
     mutable ICanvas* lastCanvas{nullptr};
 };
 
+} // namespace detail
+
+using detail::TreeItemState;
+using detail::TreeSelectedNavRecord;
+using detail::TreeViewState;
+using detail::TreeViewPayload;
+using detail::TreeCellPayload;
+using detail::TreeItemPayload;
+
 namespace {
+
+bool HasSelectedTreeIdx(const keel::Array<keel::usize>& indices, keel::usize target) noexcept {
+    keel::usize lo = 0;
+    keel::usize hi = indices.size();
+    while (lo < hi) {
+        const keel::usize mid = lo + (hi - lo) / 2;
+        if (indices[mid] < target) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo < indices.size() && indices[lo] == target;
+}
+
+void InsertSelectedTreeIdx(keel::Array<keel::usize>& indices, keel::usize target) {
+    keel::usize lo = 0;
+    keel::usize hi = indices.size();
+    while (lo < hi) {
+        const keel::usize mid = lo + (hi - lo) / 2;
+        if (indices[mid] < target) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if (lo < indices.size() && indices[lo] == target) return;
+    indices.push_back(target);
+    for (keel::usize i = indices.size() - 1; i > lo; --i) {
+        indices[i] = indices[i - 1];
+    }
+    indices[lo] = target;
+}
+
+void RemoveSelectedTreeIdx(keel::Array<keel::usize>& indices, keel::usize target) noexcept {
+    keel::usize lo = 0;
+    keel::usize hi = indices.size();
+    while (lo < hi) {
+        const keel::usize mid = lo + (hi - lo) / 2;
+        if (indices[mid] < target) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if (lo >= indices.size() || indices[lo] != target) return;
+    for (keel::usize i = lo + 1; i < indices.size(); ++i) {
+        indices[i - 1] = indices[i];
+    }
+    indices.pop_back();
+}
+
+void SetSingleTreeSel(TreeViewState& st, keel::usize rowIdx, Id rowOuterId) {
+    st.selectedIndices.clear();
+    st.selectedIndices.push_back(rowIdx);
+    st.selectedIndex = keel::as<keel::i32>(rowIdx);
+    st.selectionAnchor = st.selectedIndex;
+    st.selectedId = rowOuterId;
+}
+
+void SetRangeTreeSel(TreeViewState& st, keel::usize a, keel::usize b, bool additive) {
+    const keel::usize first = keel::min(a, b);
+    const keel::usize last = keel::max(a, b);
+    if (!additive) {
+        st.selectedIndices.clear();
+        st.selectedIndices.reserve(last - first + 1);
+        for (keel::usize r = first; r <= last; ++r) {
+            st.selectedIndices.push_back(r);
+        }
+    } else {
+        for (keel::usize r = first; r <= last; ++r) {
+            InsertSelectedTreeIdx(st.selectedIndices, r);
+        }
+    }
+}
+
+void SyncExternalTreeSelIn(TreeViewState& st, const IndexListSink& sink) {
+    st.selectedIndices.clear();
+    const keel::ArrayRef<keel::usize> src = sink.as_ref();
+    st.selectedIndices.reserve(src.size());
+    for (keel::usize i = 0; i < src.size(); ++i) {
+        InsertSelectedTreeIdx(st.selectedIndices, src[i]);
+    }
+}
+
+void SyncExternalTreeSelOut(const TreeViewState& st, const IndexListSink& sink) {
+    if (!sink.has_target()) return;
+    sink.clear();
+    for (keel::usize i = 0; i < st.selectedIndices.size(); ++i) {
+        sink.push_back(st.selectedIndices[i]);
+    }
+}
+
+void AppendVirtualSpacerRow(Context& ctx, Node* targetParent, keel::f32 rowH, keel::f32 gap) {
+    if (!targetParent || rowH <= 0.0f) return;
+    if (targetParent->lastChild && targetParent->lastChild->id == kVirtualSpacerId) {
+        targetParent->lastChild->fixedHeight += gap + rowH;
+        return;
+    }
+    Node* sp = ctx.AllocPayload<Node>();
+    sp->type = NodeType::Box;
+    sp->id = kVirtualSpacerId;
+    sp->zone = ctx.GetZone();
+    sp->widthMode = SizeMode::Stretch;
+    sp->heightMode = SizeMode::Fixed;
+    sp->fixedHeight = rowH;
+    sp->backgroundColor = Color::Transparent();
+    sp->borderColor = Color::Transparent();
+    targetParent->AddChild(sp);
+}
 
 bool ContainsIgnoreCase(keel::StringRef haystack, keel::StringRef needle) noexcept {
     if (needle.empty()) return true;
@@ -98,19 +289,19 @@ keel::f32 ResolveTreeHeaderHeight(UiSize size, const UiTheme& theme) noexcept {
 }
 
 void ResolveTreeColumns(TreeViewPayload& tree, keel::f32 totalW, const UiTheme& /*theme*/) noexcept {
-    if (tree.columnCount == 0) return;
+    if (tree.columnCount == 0 || !tree.columns || !tree.resolvedColX || !tree.resolvedColW) return;
     const keel::f32 scale = 1.0f;
     const keel::f32 availW = keel::max(0.0f, totalW);
 
     keel::f32 fixedSum = 0.0f;
     keel::f32 flexSum = 0.0f;
 
-    for (keel::u16 i = 0; i < tree.columnCount; ++i) {
+    for (keel::usize i = 0; i < tree.columnCount; ++i) {
         const auto& col = tree.columns[i];
         const keel::f32 minW = keel::max(36.0f * scale, col.minWidth * scale);
         const keel::f32 maxW = (col.maxWidth > 0.0f) ? (col.maxWidth * scale) : 100000.0f;
 
-        if (tree.state && tree.state->hasUserColWidth[i]) {
+        if (tree.state && i < tree.state->hasUserColWidth.size() && tree.state->hasUserColWidth[i] != 0u) {
             const keel::f32 w = keel::clamp(tree.state->userColWidths[i] * scale, minW, maxW);
             tree.resolvedColW[i] = w;
             fixedSum += w;
@@ -127,7 +318,7 @@ void ResolveTreeColumns(TreeViewPayload& tree, keel::f32 totalW, const UiTheme& 
     const keel::f32 remainingW = keel::max(0.0f, availW - fixedSum);
     keel::f32 curX = 0.0f;
 
-    for (keel::u16 i = 0; i < tree.columnCount; ++i) {
+    for (keel::usize i = 0; i < tree.columnCount; ++i) {
         const auto& col = tree.columns[i];
         const keel::f32 minW = keel::max(36.0f * scale, col.minWidth * scale);
         const keel::f32 maxW = (col.maxWidth > 0.0f) ? (col.maxWidth * scale) : 100000.0f;
@@ -139,7 +330,7 @@ void ResolveTreeColumns(TreeViewPayload& tree, keel::f32 totalW, const UiTheme& 
         }
 
         if (i + 1 == tree.columnCount && flexSum > 0.0f &&
-            !(tree.state && tree.state->hasUserColWidth[i]) &&
+            !(tree.state && i < tree.state->hasUserColWidth.size() && tree.state->hasUserColWidth[i] != 0u) &&
             curX + tree.resolvedColW[i] < availW) {
             tree.resolvedColW[i] = keel::min(maxW, availW - curX);
         }
@@ -322,16 +513,33 @@ void TreeViewScope::Finalize() noexcept {
     m_payload = nullptr;
 
     if (!p->activeFilter.empty() && p->visibleItemCount == 0 && m_node) {
-        guikit::Text(*m_ctx, "No matching items", {.role = TextRole::LabelMedium, .variant = UiVariant::Muted});
+        guikit::Text(*m_ctx, m_ctx->GetStrings().noMatchingItems, {.role = TextRole::LabelMedium, .variant = UiVariant::Muted});
     }
 
     if (p->state) {
-        p->state->prevVisibleItems.clear();
-        p->state->prevVisibleItems.reserve(p->currVisibleItems.size());
-        for (const VisibleTreeItemEntry& entry : p->currVisibleItems) {
-            p->state->prevVisibleItems.push_back(entry);
+        p->state->prevTotalVisible = p->visibleItemCount;
+        p->state->selNav = p->currSelNav;
+        p->state->firstRowId = p->currFirstRowId;
+        p->state->lastRowId = p->currLastRowId;
+        if (p->scrollNode && p->scrollNode->computedRect.h > 0.0f) {
+            p->state->lastViewportHeight = p->scrollNode->computedRect.h;
         }
     }
+}
+
+TreeItemScope TreeViewScope::Item(TreeItemOptions opts, keel::SourceLocation loc) {
+    if (!m_ctx) return TreeItemScope{};
+    return detail::TreeView::OpenItem(*m_ctx, nullptr, opts, /*isLeaf=*/false, /*explicitBranch=*/true, loc);
+}
+
+TreeItemScope TreeViewScope::Item(bool& open, TreeItemOptions opts, keel::SourceLocation loc) {
+    if (!m_ctx) return TreeItemScope{};
+    return detail::TreeView::OpenItem(*m_ctx, &open, opts, /*isLeaf=*/false, /*explicitBranch=*/true, loc);
+}
+
+TreeItemScope TreeViewScope::Leaf(TreeItemOptions opts, keel::SourceLocation loc) {
+    if (!m_ctx) return TreeItemScope{};
+    return detail::TreeView::OpenItem(*m_ctx, nullptr, opts, /*isLeaf=*/true, /*explicitBranch=*/false, loc);
 }
 
 void TreeViewScope::ExpandAll() noexcept {
@@ -358,6 +566,30 @@ keel::i32 TreeViewScope::VisibleItemCount() const noexcept {
     return m_payload ? m_payload->visibleItemCount : 0;
 }
 
+keel::usize TreeViewScope::FirstVisibleRow() const noexcept {
+    return m_payload ? m_payload->firstVisibleRow : 0u;
+}
+
+keel::usize TreeViewScope::EndVisibleRow() const noexcept {
+    return m_payload ? m_payload->endVisibleRow : 0u;
+}
+
+bool TreeViewScope::SortChanged() const noexcept {
+    return m_payload ? m_payload->sortChanged : false;
+}
+
+keel::i32 TreeViewScope::SortedColumn() const noexcept {
+    return (m_payload && m_payload->state) ? m_payload->state->sortColumn : -1;
+}
+
+TableSortDirection TreeViewScope::SortDirection() const noexcept {
+    return (m_payload && m_payload->state) ? m_payload->state->sortDirection : TableSortDirection::None;
+}
+
+bool TreeViewScope::SelectionChanged() const noexcept {
+    return m_payload ? m_payload->selectionChanged : false;
+}
+
 keel::i32 TreeViewScope::GetSelectedIndex() const noexcept {
     if (!m_payload) return -1;
     if (m_payload->opts.selectedIndex) return *m_payload->opts.selectedIndex;
@@ -370,23 +602,96 @@ Id TreeViewScope::GetSelectedId() const noexcept {
     return m_payload->state ? m_payload->state->selectedId : Id::Null();
 }
 
+bool TreeViewScope::IsIndexSelected(keel::usize index) const noexcept {
+    if (!m_payload || !m_payload->state) return false;
+    return HasSelectedTreeIdx(m_payload->state->selectedIndices, index);
+}
+
+keel::ArrayRef<keel::usize> TreeViewScope::SelectedIndices() const noexcept {
+    if (!m_payload || !m_payload->state || m_payload->state->selectedIndices.empty()) return {};
+    return keel::ArrayRef<keel::usize>(m_payload->state->selectedIndices.data(), m_payload->state->selectedIndices.size());
+}
+
+void TreeViewScope::ClearSelection() noexcept {
+    if (!m_payload || !m_payload->state) return;
+    m_payload->state->selectedIndex = -1;
+    m_payload->state->selectionAnchor = -1;
+    m_payload->state->selectedId = Id::Null();
+    m_payload->state->selectedIndices.clear();
+    m_payload->selectionChanged = true;
+    if (m_payload->opts.selectedIndex) *m_payload->opts.selectedIndex = -1;
+    if (m_payload->opts.selectedId) *m_payload->opts.selectedId = Id::Null();
+    SyncExternalTreeSelOut(*m_payload->state, m_payload->opts.selectedIndices);
+    if (m_ctx) m_ctx->InvalidateAll();
+}
+
+Id TreeViewScope::GetId() const noexcept {
+    if (m_payload && m_payload->outerNode) return m_payload->outerNode->id;
+    return ContainerScope::GetId();
+}
+
+Rect TreeViewScope::GetBounds() const noexcept {
+    if (m_ctx && m_payload && m_payload->outerNode) {
+        return m_ctx->GetPrevFrameBounds(m_payload->outerNode->id);
+    }
+    return ContainerScope::GetBounds();
+}
+
+bool TreeViewScope::IsHovered() const noexcept {
+    Node* outer = (m_payload && m_payload->outerNode) ? m_payload->outerNode : m_node;
+    if (!m_ctx || !outer || outer->disabled) return false;
+    const Rect bounds = GetBounds();
+    if (bounds.w <= 0.0f || bounds.h <= 0.0f) return false;
+    return m_ctx->IsRectHovered(outer->id, bounds);
+}
+
+Response TreeViewScope::GetResponse() const noexcept {
+    Response res{};
+    Node* outer = (m_payload && m_payload->outerNode) ? m_payload->outerNode : m_node;
+    if (!m_ctx || !outer) return res;
+    res.id = outer->id;
+    res.ctx = m_ctx;
+    res.rect = GetBounds();
+    if (outer->disabled || res.rect.w <= 0.0f || res.rect.h <= 0.0f) {
+        return res;
+    }
+    res.hovered = m_ctx->IsRectHovered(outer->id, res.rect);
+    if (res.hovered) {
+        const bool childActive = m_ctx->GetActiveId().IsValid() && m_ctx->GetActiveId() != outer->id;
+        res.clicked = !childActive && m_ctx->IsMouseClicked();
+        res.doubleClicked = !childActive && m_ctx->IsMouseDoubleClicked();
+        res.rightClicked = m_ctx->IsRightMouseClicked();
+        res.pressed = !childActive && m_ctx->IsMouseDown();
+    }
+    return res;
+}
+
 TreeItemScope::~TreeItemScope() noexcept {
     Finalize();
+}
+
+ContainerScope TreeItemScope::RowCells() noexcept {
+    if (!m_rowCtx || !m_rowNode) {
+        return ContainerScope(nullptr, nullptr);
+    }
+    m_rowCtx->PushContainer(m_rowNode);
+    return ContainerScope(m_rowCtx, m_rowNode);
 }
 
 ContainerScope TreeItemScope::Cell(
     const TableCellOptions& opts,
     keel::SourceLocation loc
 ) {
-    if (!m_visible || !m_ctx || !m_node) {
+    if (!m_rowCtx || !m_rowNode) {
         return ContainerScope(nullptr, nullptr);
     }
-    const Id cellId = m_ctx->MakeChildId(loc);
-    const UiSize activeSize = m_node->uiSize;
-    const UiTheme& theme = m_ctx->GetTheme();
+    m_rowCtx->PushContainer(m_rowNode);
+    const Id cellId = m_rowCtx->MakeChildId(loc);
+    const UiSize activeSize = m_rowNode->uiSize;
+    const UiTheme& theme = m_rowCtx->GetTheme();
     const ComponentMetrics& cm = theme.GetMetrics(activeSize);
 
-    Node* cellNode = m_ctx->CreateNode(NodeType::Cell, cellId);
+    Node* cellNode = m_rowCtx->CreateNode(NodeType::Cell, cellId);
     cellNode->direction = FlexDirection::Row;
     cellNode->gap = keel::max(4.0f, keel::round(cm.itemGap * 0.85f)) * cellNode->GetDensity();
     cellNode->align = Alignment::Center;
@@ -394,12 +699,13 @@ ContainerScope TreeItemScope::Cell(
     cellNode->heightMode = SizeMode::Fit;
     cellNode->uiSize = activeSize;
 
-    auto* cp = m_ctx->AllocPayload<TreeCellPayload>();
+    auto* cp = m_rowCtx->AllocPayload<TreeCellPayload>();
     cp->opts = opts;
     cellNode->SetPayload(cp);
 
-    m_ctx->PushContainer(cellNode);
-    return ContainerScope(m_ctx, cellNode);
+    m_rowCtx->PopContainer(m_rowNode);
+    m_rowCtx->PushContainer(cellNode);
+    return ContainerScope(m_rowCtx, cellNode);
 }
 
 void TreeItemScope::Finalize() noexcept {
@@ -410,7 +716,8 @@ void TreeItemScope::Finalize() noexcept {
     m_payload = nullptr;
 
     if (p->rowNode) {
-        keel::u64 h = detail::HashArgs(p->rowNode->visualHash, p->hasChildItems);
+        const bool isBranchNow = !p->isLeaf && (p->hasChildItems || p->opts.forceBranch || p->explicitBranch || !p->opts.defaultOpen);
+        keel::u64 h = detail::HashArgs(p->rowNode->visualHash, isBranchNow);
         for (const Node* ch = p->rowNode->firstChild; ch != nullptr; ch = ch->nextSibling) {
             h = detail::HashArgs(h, ch->id.value, ch->visualHash, ch->hovered, ch->pressed, ch->checked);
             for (const Node* gc = ch->firstChild; gc != nullptr; gc = gc->nextSibling) {
@@ -420,8 +727,8 @@ void TreeItemScope::Finalize() noexcept {
         p->rowNode->visualHash = h;
     }
 
-    if (p->tree && p->visibleEntryIdx < p->tree->currVisibleItems.size()) {
-        p->tree->currVisibleItems[p->visibleEntryIdx].isBranch = p->hasChildItems || p->opts.forceBranch;
+    if (p->tree && p->visibleRowIndex == p->tree->currSelNav.index) {
+        p->tree->currSelNav.isBranch = !p->isLeaf && (p->hasChildItems || p->opts.forceBranch || p->explicitBranch || !p->opts.defaultOpen);
     }
 
     const bool filterActive = (p->tree != nullptr && !p->tree->activeFilter.empty());
@@ -466,9 +773,6 @@ void TreeItemScope::Finalize() noexcept {
             p->branchNode->parent->RemoveChild(p->branchNode);
         }
         if (p->tree) {
-            if (p->visibleEntryIdx < p->tree->currVisibleItems.size()) {
-                p->tree->currVisibleItems.resize(p->visibleEntryIdx);
-            }
             p->tree->visibleItemCount = p->visibleRowIndex;
         }
     }
@@ -489,87 +793,154 @@ TreeViewScope detail::TreeView::Open(
     const keel::f32 density = outerNode->GetDensity();
     const bool activeDisabled = outerNode->disabled;
 
+    ctx.RegisterFocusable(idTree, activeDisabled);
+
     TreeViewState& st = ctx.GetOrCreatePersistentState<TreeViewState>(idTree);
-    if (opts.selectedIndex != nullptr) {
-        st.selectedIndex = *opts.selectedIndex;
-    }
-    if (opts.selectedId != nullptr) {
-        st.selectedId = *opts.selectedId;
-    }
+    auto& scrollState = ctx.GetOrCreatePersistentState<ScrollState>(idScroll);
 
-    // Handle keyboard navigation across visible tree items from previous frame
-    const Rect prevTreeBounds = ctx.GetPrevFrameBounds(idTree);
-    const bool treeHovered = prevTreeBounds.w > 0.0f && ctx.IsRectHovered(idTree, prevTreeBounds);
-    bool anyRowFocused = ctx.IsFocused(idTree);
-    bool anyRowFocusVisible = ctx.IsFocusVisible(idTree);
-    keel::i32 currentVisIdx = -1;
-
-    for (keel::usize i = 0; i < st.prevVisibleItems.size(); ++i) {
-        const auto& entry = st.prevVisibleItems[i];
-        if (ctx.IsFocused(entry.idRow)) {
-            anyRowFocused = true;
-            if (ctx.IsFocusVisible(entry.idRow)) {
-                anyRowFocusVisible = true;
+    if (opts.multiSelect) {
+        if (opts.selectedIndices.has_target()) {
+            SyncExternalTreeSelIn(st, opts.selectedIndices);
+            if (opts.selectedIndex) {
+                st.selectedIndex = *opts.selectedIndex;
+            }
+            if (opts.selectedId) {
+                st.selectedId = *opts.selectedId;
+            }
+        } else if (opts.selectedIndex && *opts.selectedIndex != st.selectedIndex) {
+            if (*opts.selectedIndex >= 0) {
+                SetSingleTreeSel(st, keel::as<keel::usize>(*opts.selectedIndex), opts.selectedId ? *opts.selectedId : Id::Null());
+            } else {
+                st.selectedIndex = -1;
+                st.selectionAnchor = -1;
+                st.selectedIndices.clear();
             }
         }
-        const bool matchId = st.selectedId.IsValid() && entry.idOuter == st.selectedId;
-        const bool matchIdx = (st.selectedIndex >= 0 && entry.index == st.selectedIndex);
-        if (matchId || matchIdx) {
-            currentVisIdx = keel::as<keel::i32>(i);
+    } else {
+        if (opts.selectedIndex != nullptr) {
+            st.selectedIndex = *opts.selectedIndex;
+        }
+        if (opts.selectedId != nullptr) {
+            st.selectedId = *opts.selectedId;
+        }
+        st.selectedIndices.clear();
+        if (st.selectedIndex >= 0) {
+            st.selectedIndices.push_back(keel::as<keel::usize>(st.selectedIndex));
+            st.selectionAnchor = st.selectedIndex;
+        } else {
+            st.selectionAnchor = -1;
         }
     }
+    if (opts.sortColumn) {
+        st.sortColumn = *opts.sortColumn;
+    }
+    if (opts.sortDirection) {
+        st.sortDirection = *opts.sortDirection;
+    }
 
-    if (!activeDisabled && (anyRowFocused || treeHovered) && !st.prevVisibleItems.empty()) {
-        auto selectVisibleAt = [&](keel::i32 visIdx) {
-            visIdx = keel::clamp(visIdx, 0, keel::as<keel::i32>(st.prevVisibleItems.size()) - 1);
-            const auto& target = st.prevVisibleItems[keel::as<keel::usize>(visIdx)];
-            st.selectedId = target.idOuter;
-            st.selectedIndex = target.index;
-            if (opts.selectedId) *opts.selectedId = target.idOuter;
-            if (opts.selectedIndex) *opts.selectedIndex = target.index;
-            ctx.RequestFocus(target.idRow, FocusReason::Keyboard);
-            ctx.ScrollToId(target.idRow);
-            ctx.InvalidateAll();
+    const ComponentMetrics& cmBase = theme.GetMetrics(activeSize);
+    const keel::f32 defaultRowH = keel::max(24.0f, keel::round(cmBase.defaultHeight * 0.82f));
+    const keel::f32 effRowH = opts.rowHeight.has_value()
+        ? keel::max(18.0f, *opts.rowHeight)
+        : ((st.measuredRowHeight > 0.0f) ? st.measuredRowHeight : defaultRowH);
+    const keel::f32 effRowGap = (opts.gridLines && (!opts.rowGap.has_value() || *opts.rowGap == 2.0f))
+        ? 0.0f
+        : ((opts.rowGap.has_value() ? *opts.rowGap : 2.0f) * density);
+    const keel::f32 rowStep = keel::max(1.0f, effRowH + effRowGap);
+    const keel::f32 prevScrollViewH = keel::max(effRowH, st.lastViewportHeight);
+
+    // Handle keyboard navigation across all visible tree items (O(1) even for 50,000+ virtualized rows!)
+    const Rect prevTreeBounds = ctx.GetPrevFrameBounds(idTree);
+    const bool treeHovered = prevTreeBounds.w > 0.0f && ctx.IsRectHovered(idTree, prevTreeBounds);
+    const bool selRowFocused = st.selNav.idRow.IsValid() && ctx.IsFocused(st.selNav.idRow);
+    const bool anyRowFocused = ctx.IsFocused(idTree) || selRowFocused;
+    const bool anyRowFocusVisible = ctx.IsFocusVisible(idTree) || (st.selNav.idRow.IsValid() && ctx.IsFocusVisible(st.selNav.idRow));
+    const keel::i32 currentVisIdx = (st.selNav.index >= 0) ? st.selNav.index : st.selectedIndex;
+
+    bool keySelectionChanged = false;
+    if (!activeDisabled && anyRowFocused && !ctx.WantsTextInput() && st.prevTotalVisible > 0) {
+        auto scrollRowIntoView = [&](keel::i32 visIdx) {
+            const keel::f32 topPad = opts.padding.has_value()
+                ? theme.ResolvePadding(*opts.padding, activeSize, density).top
+                : ((opts.columns.size() > 0) ? (opts.gridLines ? 0.0f : 4.0f * density) : 6.0f * density);
+            const keel::f32 rTop = topPad + keel::as<keel::f32>(visIdx) * rowStep;
+            const keel::f32 rBot = rTop + effRowH;
+            if (rTop < scrollState.offset.y) {
+                scrollState.offset.y = keel::max(0.0f, rTop - topPad);
+            } else if (rBot > scrollState.offset.y + prevScrollViewH) {
+                scrollState.offset.y = keel::max(0.0f, rBot - prevScrollViewH);
+            }
         };
 
-        auto setBranchOpen = [&](const VisibleTreeItemEntry& entry, bool newOpen) {
+        auto selectVisibleAt = [&](keel::i32 visIdx, bool extendRange) {
+            visIdx = keel::clamp(visIdx, 0, st.prevTotalVisible - 1);
+            if (opts.multiSelect && extendRange && st.selectionAnchor >= 0) {
+                SetRangeTreeSel(st, keel::as<keel::usize>(st.selectionAnchor), keel::as<keel::usize>(visIdx), false);
+                st.selectedIndex = visIdx;
+                st.selectedId = Id::Null();
+            } else {
+                SetSingleTreeSel(st, keel::as<keel::usize>(visIdx), Id::Null());
+            }
+            if (opts.selectedIndex) *opts.selectedIndex = visIdx;
+            SyncExternalTreeSelOut(st, opts.selectedIndices);
+            scrollRowIntoView(visIdx);
+            ctx.RequestFocus(idTree, FocusReason::Keyboard);
+            ctx.InvalidateAll();
+            ctx.RequestRepaint(2);
+            keySelectionChanged = true;
+        };
+
+        auto setBranchOpen = [&](const TreeSelectedNavRecord& entry, bool newOpen) {
             if (entry.externalOpen) {
                 *entry.externalOpen = newOpen;
             }
-            ctx.GetOrCreatePersistentState<TreeItemState>(entry.idOuter, TreeItemState{.open = entry.defaultOpen}).open = newOpen;
+            if (entry.idOuter.IsValid()) {
+                ctx.GetOrCreatePersistentState<TreeItemState>(entry.idOuter, TreeItemState{.open = entry.defaultOpen}).open = newOpen;
+            }
             ctx.InvalidateAll();
+            ctx.RequestRepaint(2);
         };
 
-        if (ctx.ConsumeKey(Key::Down)) {
-            selectVisibleAt((currentVisIdx < 0) ? 0 : (currentVisIdx + 1));
-        } else if (ctx.ConsumeKey(Key::Up)) {
-            selectVisibleAt((currentVisIdx <= 0) ? 0 : (currentVisIdx - 1));
-        } else if (ctx.ConsumeKey(Key::Home)) {
-            selectVisibleAt(0);
-        } else if (ctx.ConsumeKey(Key::End)) {
-            selectVisibleAt(keel::as<keel::i32>(st.prevVisibleItems.size()) - 1);
-        } else if (currentVisIdx >= 0 && keel::as<keel::usize>(currentVisIdx) < st.prevVisibleItems.size()) {
-            const auto& cur = st.prevVisibleItems[keel::as<keel::usize>(currentVisIdx)];
-            if (ctx.ConsumeKey(Key::Right)) {
+        const keel::i32 pageRows = keel::max(1, keel::as<keel::i32>(prevScrollViewH / rowStep) - 1);
+        if (opts.multiSelect && ctx.ConsumeAction(KeyAction::SelectAll)) {
+            SetRangeTreeSel(st, 0u, keel::as<keel::usize>(st.prevTotalVisible - 1), false);
+            if (st.selectedIndex < 0) st.selectedIndex = 0;
+            if (st.selectionAnchor < 0) st.selectionAnchor = 0;
+            if (opts.selectedIndex) *opts.selectedIndex = st.selectedIndex;
+            SyncExternalTreeSelOut(st, opts.selectedIndices);
+            ctx.InvalidateAll();
+            keySelectionChanged = true;
+        } else if (ctx.ConsumeAction(KeyAction::MoveDown)) {
+            selectVisibleAt((currentVisIdx < 0) ? 0 : (currentVisIdx + 1), false);
+        } else if (ctx.ConsumeAction(KeyAction::MoveUp)) {
+            selectVisibleAt((currentVisIdx <= 0) ? 0 : (currentVisIdx - 1), false);
+        } else if (opts.multiSelect && ctx.ConsumeAction(KeyAction::SelectDown)) {
+            selectVisibleAt((currentVisIdx < 0) ? 0 : (currentVisIdx + 1), true);
+        } else if (opts.multiSelect && ctx.ConsumeAction(KeyAction::SelectUp)) {
+            selectVisibleAt((currentVisIdx <= 0) ? 0 : (currentVisIdx - 1), true);
+        } else if (ctx.ConsumeAction(KeyAction::MovePageDown)) {
+            selectVisibleAt((currentVisIdx < 0) ? 0 : (currentVisIdx + pageRows), false);
+        } else if (ctx.ConsumeAction(KeyAction::MovePageUp)) {
+            selectVisibleAt((currentVisIdx <= 0) ? 0 : (currentVisIdx - pageRows), false);
+        } else if (ctx.ConsumeAction(KeyAction::MoveLineStart) || ctx.ConsumeAction(KeyAction::MoveDocStart)) {
+            selectVisibleAt(0, false);
+        } else if (ctx.ConsumeAction(KeyAction::MoveLineEnd) || ctx.ConsumeAction(KeyAction::MoveDocEnd)) {
+            selectVisibleAt(st.prevTotalVisible - 1, false);
+        } else if (currentVisIdx >= 0 && st.selNav.index == currentVisIdx) {
+            const auto& cur = st.selNav;
+            if (ctx.ConsumeAction(KeyAction::MoveRight)) {
                 if (cur.isBranch && !cur.isOpen) {
                     setBranchOpen(cur, true);
-                } else if (cur.isBranch && cur.isOpen &&
-                           keel::as<keel::usize>(currentVisIdx + 1) < st.prevVisibleItems.size() &&
-                           st.prevVisibleItems[keel::as<keel::usize>(currentVisIdx + 1)].parentIdOuter == cur.idOuter) {
-                    selectVisibleAt(currentVisIdx + 1);
+                } else if (cur.isBranch && cur.isOpen && (currentVisIdx + 1) < st.prevTotalVisible) {
+                    selectVisibleAt(currentVisIdx + 1, false);
                 }
-            } else if (ctx.ConsumeKey(Key::Left)) {
+            } else if (ctx.ConsumeAction(KeyAction::MoveLeft)) {
                 if (cur.isBranch && cur.isOpen) {
                     setBranchOpen(cur, false);
-                } else if (cur.parentIdOuter.IsValid()) {
-                    for (keel::usize i = 0; i < st.prevVisibleItems.size(); ++i) {
-                        if (st.prevVisibleItems[i].idOuter == cur.parentIdOuter) {
-                            selectVisibleAt(keel::as<keel::i32>(i));
-                            break;
-                        }
-                    }
+                } else if (cur.parentIndex >= 0) {
+                    selectVisibleAt(cur.parentIndex, false);
                 }
-            } else if (ctx.ConsumeKey(Key::Enter)) {
+            } else if (ctx.ConsumeAction(KeyAction::Confirm)) {
                 if (cur.isBranch) {
                     setBranchOpen(cur, !cur.isOpen);
                 }
@@ -669,30 +1040,39 @@ TreeViewScope detail::TreeView::Open(
     payload->ctx = &ctx;
     payload->outerNode = outerNode;
     payload->state = &st;
-    payload->currVisibleItems.bind_arena(ctx.GetArena());
     payload->opts = opts;
     payload->opts.title = ctx.AllocText(opts.title);
+    payload->selectionChanged = keySelectionChanged;
+    payload->estRowHeight = effRowH;
 
-    const keel::u16 colCount = keel::as<keel::u16>(
-        keel::min(opts.columns.size(), TreeViewState::kMaxColumns)
-    );
+    const keel::usize colCount = opts.columns.size();
     payload->columnCount = colCount;
-    for (keel::u16 i = 0; i < colCount; ++i) {
-        payload->columns[i] = opts.columns[i];
-        payload->columns[i].title = ctx.AllocText(opts.columns[i].title);
-        if (!opts.columns[i].icon.GetPath().empty()) {
-            payload->columns[i].icon = Icon::File(ctx.AllocString(opts.columns[i].icon.GetPath()));
+    if (colCount > 0) {
+        auto& arena = ctx.GetArena();
+        payload->columns = arena.alloc_array<TableColumn>(colCount);
+        payload->resolvedColX = arena.alloc_array<keel::f32>(colCount);
+        payload->resolvedColW = arena.alloc_array<keel::f32>(colCount);
+        for (keel::usize i = 0; i < colCount; ++i) {
+            payload->columns[i] = opts.columns[i];
+            payload->columns[i].title = ctx.AllocText(opts.columns[i].title);
+            payload->columns[i].icon = ctx.AllocIcon(opts.columns[i].icon);
+            payload->resolvedColX[i] = 0.0f;
+            payload->resolvedColW[i] = 0.0f;
         }
     }
     if (st.userColCount != colCount) {
         st.userColCount = colCount;
-        st.hasUserColWidth.fill(false);
-        st.userColWidths.fill(0.0f);
+        st.userColWidths.resize(colCount, 0.0f);
+        st.hasUserColWidth.resize(colCount, 0u);
+        for (keel::usize i = 0; i < colCount; ++i) {
+            st.userColWidths[i] = 0.0f;
+            st.hasUserColWidth[i] = 0u;
+        }
         st.resizingCol = -1;
     }
 
-    // Handle column divider hover, drag resize, and double-click reset
-    if (colCount > 0 && opts.stickyHeader && opts.resizableColumns && !activeDisabled &&
+    // Handle column divider resize, double-click reset, and sortable header click
+    if (colCount > 0 && opts.stickyHeader && !activeDisabled &&
         st.lastHeaderRect.w > 0.0f && st.lastHeaderRect.h > 0.0f) {
         constexpr keel::f32 scale = 1.0f;
         const keel::f32 gripHalfW = 6.0f;
@@ -711,15 +1091,16 @@ TreeViewScope detail::TreeView::Open(
         );
 
         if (st.resizingCol >= 0) {
-            if (mouseDown && st.resizingCol < keel::as<keel::i32>(colCount)) {
-                const keel::u16 colIdx = keel::as<keel::u16>(st.resizingCol);
+            ctx.SetCursor(CursorType::ResizeEW);
+            if (mouseDown && keel::as<keel::usize>(st.resizingCol) < colCount) {
+                const keel::usize colIdx = keel::as<keel::usize>(st.resizingCol);
                 const keel::f32 minW = keel::max(36.0f * scale, payload->columns[colIdx].minWidth * scale);
                 const keel::f32 maxW = (payload->columns[colIdx].maxWidth > 0.0f)
                     ? (payload->columns[colIdx].maxWidth * scale)
                     : 100000.0f;
                 const keel::f32 newW = keel::clamp(st.resizeStartWidth + (mousePos.x - st.resizeStartX), minW, maxW);
                 st.userColWidths[colIdx] = newW / scale;
-                st.hasUserColWidth[colIdx] = true;
+                st.hasUserColWidth[colIdx] = 1u;
                 ResolveTreeColumns(*payload, prevTotalW, theme);
                 ctx.InvalidateAll();
             } else {
@@ -731,35 +1112,74 @@ TreeViewScope detail::TreeView::Open(
             }
         } else if (headerHitRect.Contains(mousePos) && !ctx.IsMouseOccluded(idTree, mousePos)) {
             const keel::f32 localX = mousePos.x - prevOriginX;
-            for (keel::u16 i = 0; i + 1 < colCount; ++i) {
-                if (!payload->columns[i].resizable) continue;
-                const keel::f32 divX = payload->resolvedColX[i] + payload->resolvedColW[i];
-                if (keel::abs(localX - divX) <= gripHalfW) {
-                    payload->hoveredDividerCol = keel::as<keel::i32>(i);
-                    if (mouseClicked) {
-                        const keel::f64 now = (ctx.GetCurrentTime)();
-                        if (st.lastDividerCol == keel::as<keel::i32>(i) && (now - st.lastDividerClickTime) <= 0.35) {
-                            st.hasUserColWidth.fill(false);
-                            st.resizingCol = -1;
-                            ResolveTreeColumns(*payload, prevTotalW, theme);
-                        } else {
-                            // Snapshot columns 0..i so the left edge of column `i` stays anchored during drag
-                            for (keel::u16 j = 0; j <= i; ++j) {
-                                if (!st.hasUserColWidth[j]) {
-                                    st.userColWidths[j] = payload->resolvedColW[j] / scale;
-                                    st.hasUserColWidth[j] = true;
+            if (opts.resizableColumns) {
+                for (keel::usize i = 0; i + 1 < colCount; ++i) {
+                    if (!payload->columns[i].resizable) continue;
+                    const keel::f32 divX = payload->resolvedColX[i] + payload->resolvedColW[i];
+                    if (keel::abs(localX - divX) <= gripHalfW) {
+                        payload->hoveredDividerCol = keel::as<keel::i32>(i);
+                        ctx.SetCursor(CursorType::ResizeEW);
+                        if (mouseClicked) {
+                            const keel::f64 now = (ctx.GetCurrentTime)();
+                            if (st.lastDividerCol == keel::as<keel::i32>(i) && (now - st.lastDividerClickTime) <= 0.35) {
+                                for (keel::usize k = 0; k < st.hasUserColWidth.size(); ++k) {
+                                    st.hasUserColWidth[k] = 0u;
                                 }
+                                st.resizingCol = -1;
+                                ResolveTreeColumns(*payload, prevTotalW, theme);
+                            } else {
+                                for (keel::usize j = 0; j <= i; ++j) {
+                                    if (st.hasUserColWidth[j] == 0u) {
+                                        st.userColWidths[j] = payload->resolvedColW[j] / scale;
+                                        st.hasUserColWidth[j] = 1u;
+                                    }
+                                }
+                                st.resizingCol = keel::as<keel::i32>(i);
+                                st.resizeStartX = mousePos.x;
+                                st.resizeStartWidth = payload->resolvedColW[i];
+                                ctx.SetActiveId(idTree);
                             }
-                            st.resizingCol = keel::as<keel::i32>(i);
-                            st.resizeStartX = mousePos.x;
-                            st.resizeStartWidth = payload->resolvedColW[i];
-                            ctx.SetActiveId(idTree);
+                            st.lastDividerClickTime = now;
+                            st.lastDividerCol = keel::as<keel::i32>(i);
+                            ctx.InvalidateAll();
                         }
-                        st.lastDividerClickTime = now;
-                        st.lastDividerCol = keel::as<keel::i32>(i);
-                        ctx.InvalidateAll();
+                        break;
                     }
-                    break;
+                }
+            }
+
+            if (payload->hoveredDividerCol < 0 && st.lastHeaderRect.Contains(mousePos)) {
+                for (keel::usize i = 0; i < colCount; ++i) {
+                    const keel::f32 cLeft = payload->resolvedColX[i];
+                    const keel::f32 cRight = cLeft + payload->resolvedColW[i];
+                    if (localX >= cLeft && localX < cRight) {
+                        const keel::i32 hitCol = keel::as<keel::i32>(i);
+                        payload->hoveredHeaderCol = hitCol;
+                        if (mouseDown && payload->columns[i].sortable) {
+                            payload->pressedHeaderCol = hitCol;
+                        }
+                        if (mouseClicked && payload->columns[i].sortable) {
+                            if (st.sortColumn == hitCol) {
+                                if (st.sortDirection == TableSortDirection::Ascending) {
+                                    st.sortDirection = TableSortDirection::Descending;
+                                } else if (opts.allowUnsorted && st.sortDirection == TableSortDirection::Descending) {
+                                    st.sortDirection = TableSortDirection::None;
+                                    st.sortColumn = -1;
+                                } else {
+                                    st.sortDirection = TableSortDirection::Ascending;
+                                }
+                            } else {
+                                st.sortColumn = hitCol;
+                                st.sortDirection = TableSortDirection::Ascending;
+                            }
+                            payload->sortChanged = true;
+                            if (opts.sortColumn) *opts.sortColumn = st.sortColumn;
+                            if (opts.sortDirection) *opts.sortDirection = st.sortDirection;
+                            ctx.InvalidateAll();
+                            ctx.RequestRepaint(2);
+                        }
+                        break;
+                    }
                 }
             }
         }
@@ -795,8 +1215,11 @@ TreeViewScope detail::TreeView::Open(
                 if (opts.filterText.valid()) {
                     st.filterText.assign(opts.filterText.as_ref());
                 }
+                const UiText searchPh = opts.searchPlaceholder.empty()
+                    ? UiText{ctx.GetStrings().treeFilterPlaceholder}
+                    : opts.searchPlaceholder;
                 if (guikit::InputField(ctx, st.filterText, {
-                    .placeholder = opts.searchPlaceholder,
+                    .placeholder = searchPh,
                     .prefix = Icon::Search(),
                     .clearable = true,
                     .disabled = activeDisabled,
@@ -812,10 +1235,11 @@ TreeViewScope detail::TreeView::Open(
             }
 
             if (opts.showToolbar) {
+                const UiStrings& strs = ctx.GetStrings();
                 if (guikit::Button(ctx, {
-                    .text = "Expand",
+                    .text = strs.expandAll,
                     .icon = Icon::ChevronDown(),
-                    .tooltip = "Expand all tree branches",
+                    .tooltip = strs.expandAllTooltip,
                     .disabled = activeDisabled,
                     .width = SizeMode::Fit,
                     .style = ButtonStyle::Ghost
@@ -825,9 +1249,9 @@ TreeViewScope detail::TreeView::Open(
                     ctx.InvalidateAll();
                 }
                 if (guikit::Button(ctx, {
-                    .text = "Collapse",
+                    .text = strs.collapseAll,
                     .icon = Icon::ChevronRight(),
-                    .tooltip = "Collapse all tree branches",
+                    .tooltip = strs.collapseAllTooltip,
                     .disabled = activeDisabled,
                     .width = SizeMode::Fit,
                     .style = ButtonStyle::Ghost
@@ -855,8 +1279,17 @@ TreeViewScope detail::TreeView::Open(
         headerNode->disabled = activeDisabled;
         headerNode->SetPayload(payload);
         headerNode->renderFn = &detail::TreeView::RenderHeader;
-        keel::u64 hHash = detail::HashArgs(colCount, st.resizingCol, payload->hoveredDividerCol, activeDisabled);
-        for (keel::u16 i = 0; i < colCount; ++i) {
+        keel::u64 hHash = detail::HashArgs(
+            colCount,
+            st.resizingCol,
+            payload->hoveredDividerCol,
+            payload->hoveredHeaderCol,
+            payload->pressedHeaderCol,
+            st.sortColumn,
+            keel::as<keel::u8>(st.sortDirection),
+            activeDisabled
+        );
+        for (keel::usize i = 0; i < colCount; ++i) {
             hHash = detail::HashArgs(hHash, payload->columns[i].title, st.userColWidths[i], st.hasUserColWidth[i]);
         }
         headerNode->visualHash = hHash;
@@ -880,11 +1313,7 @@ TreeViewScope detail::TreeView::Open(
     scrollNode->widthMode = SizeMode::Stretch;
     scrollNode->heightMode = (outerNode->heightMode == SizeMode::Fit) ? SizeMode::Fit : SizeMode::Stretch;
     scrollNode->flexGrow = 1.0f;
-    if (opts.gridLines && (!opts.rowGap.has_value() || *opts.rowGap == 2.0f)) {
-        scrollNode->gap = 0.0f;
-    } else {
-        scrollNode->gap = (opts.rowGap.has_value() ? *opts.rowGap : 2.0f) * density;
-    }
+    scrollNode->gap = effRowGap;
     if (opts.padding.has_value()) {
         scrollNode->padding = theme.ResolvePadding(*opts.padding, activeSize, density);
     } else if (colCount > 0) {
@@ -902,9 +1331,29 @@ TreeViewScope detail::TreeView::Open(
     scrollNode->disabled = activeDisabled;
     scrollNode->panelHooks = detail::ScrollArea::Hooks();
 
-    auto& scrollState = ctx.GetOrCreatePersistentState<ScrollState>(idScroll);
     scrollNode->scroll->offset = scrollState.offset;
     payload->scrollNode = scrollNode;
+
+    // Compute visible virtualized row window [firstVisibleRow .. endVisibleRow)
+    const Rect prevScrollBounds = ctx.GetPrevFrameBounds(idScroll);
+    const keel::f32 curViewH = (prevScrollBounds.h > 0.0f)
+        ? prevScrollBounds.h
+        : ((opts.height.IsFixed() && opts.height.Dp() > 0.0f) ? opts.height.Dp() : st.lastViewportHeight);
+    if (prevScrollBounds.h > 0.0f) {
+        st.lastViewportHeight = prevScrollBounds.h;
+    }
+    payload->virtualizeActive = opts.virtualize && payload->activeFilter.empty() && (outerNode->heightMode != SizeMode::Fit);
+    if (payload->virtualizeActive) {
+        const keel::f32 effScrollY = keel::max(0.0f, scrollState.offset.y - scrollNode->padding.top);
+        const keel::usize rawFirst = keel::as<keel::usize>(keel::floor(effScrollY / rowStep));
+        constexpr keel::usize kOverscan = 6u;
+        payload->firstVisibleRow = (rawFirst > kOverscan) ? (rawFirst - kOverscan) : 0u;
+        const keel::usize windowRows = keel::as<keel::usize>(keel::ceil(keel::max(rowStep, curViewH) / rowStep)) + kOverscan * 2u + 2u;
+        payload->endVisibleRow = payload->firstVisibleRow + windowRows;
+    } else {
+        payload->firstVisibleRow = 0u;
+        payload->endVisibleRow = keel::Limits<keel::usize>::kMax;
+    }
 
     ctx.PushContainer(scrollNode);
 
@@ -915,11 +1364,15 @@ TreeItemScope detail::TreeView::OpenItem(
     Context& ctx,
     bool* externalOpen,
     const TreeItemOptions& opts,
+    bool isLeaf,
+    bool explicitBranch,
     keel::SourceLocation loc
 ) {
     Node* currContainer = ctx.GetCurrentContainer();
-    Node* parentRow = (currContainer && currContainer->type == NodeType::TreeItem) ? currContainer : nullptr;
-    auto* parentPayload = parentRow ? parentRow->As<TreeItemPayload>() : nullptr;
+    Node* parentItemOrBranch = (currContainer && (currContainer->type == NodeType::TreeItem || currContainer->type == NodeType::TreeBranch))
+        ? currContainer
+        : nullptr;
+    auto* parentPayload = parentItemOrBranch ? parentItemOrBranch->As<TreeItemPayload>() : nullptr;
     TreeViewPayload* treePayload = parentPayload ? parentPayload->tree : FindEnclosingTreeView(ctx);
 
     if (parentPayload) {
@@ -932,16 +1385,62 @@ TreeItemScope detail::TreeView::OpenItem(
         }
     }
 
-    Node* targetParent = (parentRow && parentRow->parent) ? parentRow->parent : currContainer;
+    Node* targetParent = parentPayload
+        ? parentPayload->branchNode
+        : currContainer;
     const Id parentId = parentPayload ? parentPayload->idOuter : (targetParent ? targetParent->id : Id::Null());
     const Id idOuter = ctx.MakeChildIdForParent(parentId, loc);
     const Id idRow = Id{detail::HashArgs(idOuter, 0x72EE'17E0'0001ULL)};
 
     const UiSize activeSize = opts.size;
     const bool activeDisabled = opts.disabled || ctx.IsDisabled();
+    const bool filterActive = (treePayload != nullptr && !treePayload->activeFilter.empty());
+    const keel::i32 itemTraversalIndex = treePayload ? treePayload->visibleItemCount : 0;
+    const keel::usize uRowIdx = keel::as<keel::usize>(keel::max(0, itemTraversalIndex));
+    const bool inViewport = !treePayload || !treePayload->virtualizeActive ||
+                            (uRowIdx >= treePayload->firstVisibleRow && uRowIdx < treePayload->endVisibleRow);
+
+    // Fast O(1) virtualized culling path for off-screen leaves (zero StateStore & zero TreeItem Node allocation!)
+    if (!inViewport && isLeaf && !filterActive && treePayload != nullptr) {
+        treePayload->visibleItemCount++;
+        const keel::f32 gap = treePayload->scrollNode ? treePayload->scrollNode->gap : 2.0f;
+        AppendVirtualSpacerRow(ctx, targetParent, treePayload->estRowHeight, gap);
+
+        bool isSel = opts.selected;
+        if (treePayload->state) {
+            if (treePayload->opts.multiSelect) {
+                isSel = isSel || HasSelectedTreeIdx(treePayload->state->selectedIndices, uRowIdx);
+            }
+            if (treePayload->state->selectedId.IsValid() && treePayload->state->selectedId == idOuter) {
+                isSel = true;
+                treePayload->state->selectedIndex = itemTraversalIndex;
+            } else if (!treePayload->state->selectedId.IsValid() && treePayload->state->selectedIndex == itemTraversalIndex) {
+                isSel = true;
+                treePayload->state->selectedId = idOuter;
+                if (treePayload->opts.selectedId) *treePayload->opts.selectedId = idOuter;
+            }
+            if (isSel && itemTraversalIndex == treePayload->state->selectedIndex) {
+                treePayload->currSelNav = TreeSelectedNavRecord{
+                    .idOuter = idOuter,
+                    .idRow = idRow,
+                    .index = itemTraversalIndex,
+                    .parentIndex = parentPayload ? parentPayload->visibleRowIndex : -1,
+                    .isBranch = false,
+                    .isOpen = false,
+                    .defaultOpen = false,
+                    .externalOpen = nullptr,
+                    .externalChecked = opts.checked.ptr()
+                };
+            }
+        }
+        Response culledRes{};
+        culledRes.id = idRow;
+        culledRes.ctx = &ctx;
+        return TreeItemScope(nullptr, nullptr, nullptr, nullptr, nullptr, culledRes, false, false, isSel, false, false);
+    }
 
     TreeItemState& st = ctx.GetOrCreatePersistentState<TreeItemState>(idOuter, TreeItemState{.open = opts.defaultOpen});
-    if (treePayload && treePayload->state && st.seenBulkToggleGen != treePayload->state->bulkToggleGen) {
+    if (!isLeaf && treePayload && treePayload->state && st.seenBulkToggleGen != treePayload->state->bulkToggleGen) {
         st.seenBulkToggleGen = treePayload->state->bulkToggleGen;
         st.open = treePayload->state->bulkToggleOpen;
         if (externalOpen) {
@@ -949,8 +1448,122 @@ TreeItemScope detail::TreeView::OpenItem(
         }
     }
 
-    bool isOpen = (externalOpen != nullptr) ? *externalOpen : st.open;
-    const bool isBranch = st.hasChildItems || opts.forceBranch;
+    bool isOpen = isLeaf ? false : ((externalOpen != nullptr) ? *externalOpen : st.open);
+    const bool isBranch = !isLeaf && (st.hasChildItems || opts.forceBranch || explicitBranch || !opts.defaultOpen);
+    const bool effectiveOpen = isLeaf ? false : (filterActive ? true : isOpen);
+
+    // Fast O(1) virtualized culling path for off-screen COLLAPSED branches
+    if (!inViewport && !effectiveOpen && !filterActive && treePayload != nullptr) {
+        treePayload->visibleItemCount++;
+        const keel::f32 gap = treePayload->scrollNode ? treePayload->scrollNode->gap : 2.0f;
+        AppendVirtualSpacerRow(ctx, targetParent, treePayload->estRowHeight, gap);
+
+        bool isSel = opts.selected;
+        if (treePayload->state) {
+            if (treePayload->opts.multiSelect) {
+                isSel = isSel || HasSelectedTreeIdx(treePayload->state->selectedIndices, uRowIdx);
+            }
+            if (treePayload->state->selectedId.IsValid() && treePayload->state->selectedId == idOuter) {
+                isSel = true;
+                treePayload->state->selectedIndex = itemTraversalIndex;
+            } else if (!treePayload->state->selectedId.IsValid() && treePayload->state->selectedIndex == itemTraversalIndex) {
+                isSel = true;
+                treePayload->state->selectedId = idOuter;
+                if (treePayload->opts.selectedId) *treePayload->opts.selectedId = idOuter;
+            }
+            if (isSel && itemTraversalIndex == treePayload->state->selectedIndex) {
+                treePayload->currSelNav = TreeSelectedNavRecord{
+                    .idOuter = idOuter,
+                    .idRow = idRow,
+                    .index = itemTraversalIndex,
+                    .parentIndex = parentPayload ? parentPayload->visibleRowIndex : -1,
+                    .isBranch = isBranch,
+                    .isOpen = isOpen,
+                    .defaultOpen = opts.defaultOpen,
+                    .externalOpen = externalOpen,
+                    .externalChecked = opts.checked.ptr()
+                };
+            }
+        }
+        Response culledRes{};
+        culledRes.id = idRow;
+        culledRes.ctx = &ctx;
+        return TreeItemScope(nullptr, nullptr, nullptr, nullptr, nullptr, culledRes, isOpen, false, isSel, false, false);
+    }
+
+    // Off-screen OPEN ancestor branch: create lightweight branchNode + 1-row virtual spacer so visible descendants lay out cleanly!
+    if (!inViewport && effectiveOpen && !filterActive && treePayload != nullptr) {
+        const keel::i32 myRowIdx = treePayload->visibleItemCount++;
+        Node* branchNode = ctx.AllocPayload<Node>();
+        branchNode->type = NodeType::TreeBranch;
+        branchNode->id = idOuter;
+        branchNode->zone = ctx.GetZone();
+        branchNode->direction = FlexDirection::Column;
+        branchNode->widthMode = SizeMode::Stretch;
+        branchNode->heightMode = SizeMode::Fit;
+        branchNode->gap = treePayload->scrollNode ? treePayload->scrollNode->gap : 2.0f;
+        branchNode->uiSize = activeSize;
+        branchNode->disabled = activeDisabled;
+        branchNode->postRenderFn = &detail::TreeView::RenderBranchGuides;
+        if (targetParent) {
+            targetParent->AddChild(branchNode);
+        }
+        AppendVirtualSpacerRow(ctx, branchNode, treePayload->estRowHeight, branchNode->gap);
+
+        bool isSel = opts.selected;
+        if (treePayload->state) {
+            if (treePayload->opts.multiSelect) {
+                isSel = isSel || HasSelectedTreeIdx(treePayload->state->selectedIndices, uRowIdx);
+            }
+            if (treePayload->state->selectedId.IsValid() && treePayload->state->selectedId == idOuter) {
+                isSel = true;
+                treePayload->state->selectedIndex = myRowIdx;
+            } else if (!treePayload->state->selectedId.IsValid() && treePayload->state->selectedIndex == myRowIdx) {
+                isSel = true;
+                treePayload->state->selectedId = idOuter;
+                if (treePayload->opts.selectedId) *treePayload->opts.selectedId = idOuter;
+            }
+            if (isSel && myRowIdx == treePayload->state->selectedIndex) {
+                treePayload->currSelNav = TreeSelectedNavRecord{
+                    .idOuter = idOuter,
+                    .idRow = idRow,
+                    .index = myRowIdx,
+                    .parentIndex = parentPayload ? parentPayload->visibleRowIndex : -1,
+                    .isBranch = true,
+                    .isOpen = isOpen,
+                    .defaultOpen = opts.defaultOpen,
+                    .externalOpen = externalOpen,
+                    .externalChecked = opts.checked.ptr()
+                };
+            }
+        }
+
+        auto* payload = ctx.AllocPayload<TreeItemPayload>();
+        payload->ctx = &ctx;
+        payload->branchNode = branchNode;
+        payload->rowNode = nullptr;
+        payload->tree = treePayload;
+        payload->parentItem = parentPayload;
+        payload->state = &st;
+        payload->opts = opts;
+        payload->idOuter = idOuter;
+        payload->idRow = idRow;
+        payload->depth = parentPayload ? keel::as<keel::u16>(parentPayload->depth + 1u) : 0u;
+        payload->visibleRowIndex = myRowIdx;
+        payload->open = isOpen;
+        payload->effectiveOpen = true;
+        payload->selected = isSel;
+        payload->isLeaf = false;
+        payload->explicitBranch = explicitBranch;
+        payload->hasChildItems = false;
+        branchNode->SetPayload(payload);
+
+        ctx.PushContainer(branchNode);
+        Response culledRes{};
+        culledRes.id = idRow;
+        culledRes.ctx = &ctx;
+        return TreeItemScope(&ctx, branchNode, nullptr, nullptr, payload, culledRes, isOpen, false, isSel, false, true);
+    }
 
     // Check if mouse is over embedded trailing controls from previous frame
     const Vec2 mousePos = ctx.GetMousePos();
@@ -969,16 +1582,28 @@ TreeItemScope detail::TreeView::OpenItem(
 
     bool wasToggled = false;
     bool wasCheckChanged = false;
-    const keel::i32 itemTraversalIndex = treePayload ? treePayload->visibleItemCount : 0;
 
     bool isSelected = opts.selected;
     if (treePayload && treePayload->state) {
+        if (treePayload->opts.multiSelect) {
+            if (HasSelectedTreeIdx(treePayload->state->selectedIndices, uRowIdx)) {
+                isSelected = true;
+            }
+        }
         if (treePayload->state->selectedId.IsValid() && treePayload->state->selectedId == idOuter) {
             isSelected = true;
+            treePayload->state->selectedIndex = itemTraversalIndex;
+            if (treePayload->opts.multiSelect) {
+                InsertSelectedTreeIdx(treePayload->state->selectedIndices, uRowIdx);
+            }
         } else if (!treePayload->state->selectedId.IsValid() &&
                    treePayload->state->selectedIndex >= 0 &&
                    treePayload->state->selectedIndex == itemTraversalIndex) {
             isSelected = true;
+            treePayload->state->selectedId = idOuter;
+            if (treePayload->opts.selectedId) {
+                *treePayload->opts.selectedId = idOuter;
+            }
         }
     }
 
@@ -993,7 +1618,11 @@ TreeItemScope detail::TreeView::OpenItem(
         const bool clickedCheckbox = (opts.checked != nullptr) && st.checkboxRect.w > 0.0f && st.checkboxRect.Contains(mousePos);
 
         if (res.clicked) {
-            ctx.RequestFocus(idRow);
+            if (treePayload && treePayload->outerNode) {
+                ctx.RequestFocus(treePayload->outerNode->id);
+            } else {
+                ctx.RequestFocus(idRow);
+            }
             if (clickedChevron) {
                 isOpen = !isOpen;
                 wasToggled = true;
@@ -1003,16 +1632,50 @@ TreeItemScope detail::TreeView::OpenItem(
                 wasCheckChanged = true;
                 res.changed = true;
             } else {
-                isSelected = true;
                 if (treePayload && treePayload->state) {
-                    treePayload->state->selectedId = idOuter;
-                    treePayload->state->selectedIndex = itemTraversalIndex;
+                    const KeyModifiers mods = ctx.GetKeyModifiers();
+                    const bool primaryMod = mods.ctrl || mods.super;
+                    if (treePayload->opts.multiSelect) {
+                        if (mods.shift && treePayload->state->selectionAnchor >= 0) {
+                            SetRangeTreeSel(*treePayload->state, keel::as<keel::usize>(treePayload->state->selectionAnchor), uRowIdx, primaryMod);
+                            treePayload->state->selectedIndex = itemTraversalIndex;
+                            treePayload->state->selectedId = idOuter;
+                            isSelected = true;
+                        } else if (primaryMod) {
+                            if (HasSelectedTreeIdx(treePayload->state->selectedIndices, uRowIdx)) {
+                                RemoveSelectedTreeIdx(treePayload->state->selectedIndices, uRowIdx);
+                                isSelected = false;
+                                if (treePayload->state->selectedIndex == itemTraversalIndex) {
+                                    treePayload->state->selectedId = Id::Null();
+                                    treePayload->state->selectedIndex = treePayload->state->selectedIndices.empty()
+                                        ? -1
+                                        : keel::as<keel::i32>(treePayload->state->selectedIndices[treePayload->state->selectedIndices.size() - 1]);
+                                }
+                            } else {
+                                InsertSelectedTreeIdx(treePayload->state->selectedIndices, uRowIdx);
+                                treePayload->state->selectedIndex = itemTraversalIndex;
+                                treePayload->state->selectionAnchor = itemTraversalIndex;
+                                treePayload->state->selectedId = idOuter;
+                                isSelected = true;
+                            }
+                        } else {
+                            SetSingleTreeSel(*treePayload->state, uRowIdx, idOuter);
+                            isSelected = true;
+                        }
+                        SyncExternalTreeSelOut(*treePayload->state, treePayload->opts.selectedIndices);
+                    } else {
+                        SetSingleTreeSel(*treePayload->state, uRowIdx, idOuter);
+                        isSelected = true;
+                    }
+                    treePayload->selectionChanged = true;
                     if (treePayload->opts.selectedId) {
-                        *treePayload->opts.selectedId = idOuter;
+                        *treePayload->opts.selectedId = treePayload->state->selectedId;
                     }
                     if (treePayload->opts.selectedIndex) {
-                        *treePayload->opts.selectedIndex = itemTraversalIndex;
+                        *treePayload->opts.selectedIndex = treePayload->state->selectedIndex;
                     }
+                } else {
+                    isSelected = true;
                 }
                 if (isBranch && treePayload && treePayload->opts.expandOnSelect) {
                     isOpen = !isOpen;
@@ -1031,17 +1694,18 @@ TreeItemScope detail::TreeView::OpenItem(
         }
     }
 
-    st.open = isOpen;
-    if (externalOpen) {
-        *externalOpen = isOpen;
+    if (!isLeaf) {
+        st.open = isOpen;
+        if (externalOpen) {
+            *externalOpen = isOpen;
+        }
     }
 
     if (res.hovered && !opts.tooltip.empty()) {
         ctx.SetTooltip(opts.tooltip, res.rect);
     }
 
-    const bool filterActive = (treePayload != nullptr && !treePayload->activeFilter.empty());
-    const bool effectiveOpen = filterActive ? true : isOpen;
+    const bool finalEffectiveOpen = isLeaf ? false : (filterActive ? true : isOpen);
 
     bool selfMatches = true;
     bool ancestorMatched = (parentPayload != nullptr && parentPayload->ancestorMatched);
@@ -1083,6 +1747,7 @@ TreeItemScope detail::TreeView::OpenItem(
     }
 
     // Create rowNode as child #0 of branchNode
+    const bool treeFocusRing = treePayload && treePayload->outerNode && ctx.IsFocusVisible(treePayload->outerNode->id) && isSelected;
     Node* rowNode = ctx.AllocPayload<Node>();
     rowNode->type = NodeType::TreeItem;
     rowNode->id = idRow;
@@ -1091,7 +1756,7 @@ TreeItemScope detail::TreeView::OpenItem(
     rowNode->disabled = activeDisabled;
     rowNode->hovered = res.hovered;
     rowNode->pressed = res.pressed;
-    rowNode->focused = ctx.IsFocusVisible(idRow);
+    rowNode->focused = ctx.IsFocusVisible(idRow) || treeFocusRing;
     rowNode->checked = isOpen;
     rowNode->active = isSelected;
     rowNode->widthMode = SizeMode::Stretch;
@@ -1121,27 +1786,35 @@ TreeItemScope detail::TreeView::OpenItem(
     payload->idRow = idRow;
     payload->depth = parentPayload ? keel::as<keel::u16>(parentPayload->depth + 1u) : 0u;
     payload->open = isOpen;
-    payload->effectiveOpen = effectiveOpen;
+    payload->effectiveOpen = finalEffectiveOpen;
     payload->selected = isSelected;
+    payload->isLeaf = isLeaf;
+    payload->explicitBranch = explicitBranch;
     payload->hasChildItems = false;
     payload->ancestorMatched = ancestorMatched;
     payload->matchesFilter = selfMatches;
 
     if (treePayload) {
         payload->visibleRowIndex = treePayload->visibleItemCount++;
-        payload->visibleEntryIdx = treePayload->currVisibleItems.size();
-        treePayload->currVisibleItems.push_back(VisibleTreeItemEntry{
-            .idOuter = idOuter,
-            .idRow = idRow,
-            .parentIdOuter = parentPayload ? parentPayload->idOuter : Id::Null(),
-            .index = payload->visibleRowIndex,
-            .depth = payload->depth,
-            .isBranch = isBranch,
-            .isOpen = isOpen,
-            .defaultOpen = opts.defaultOpen,
-            .externalOpen = externalOpen,
-            .externalChecked = opts.checked
-        });
+        if (!treePayload->currFirstRowId.IsValid()) {
+            treePayload->currFirstRowId = idRow;
+        }
+        treePayload->currLastRowId = idRow;
+        if (isSelected && (!treePayload->state || payload->visibleRowIndex == treePayload->state->selectedIndex || !treePayload->currSelNav.idOuter.IsValid())) {
+            treePayload->currSelNav = TreeSelectedNavRecord{
+                .idOuter = idOuter,
+                .idRow = idRow,
+                .index = payload->visibleRowIndex,
+                .parentIndex = parentPayload ? parentPayload->visibleRowIndex : -1,
+                .isBranch = isBranch,
+                .isOpen = isOpen,
+                .defaultOpen = opts.defaultOpen,
+                .externalOpen = externalOpen,
+                .externalChecked = opts.checked.ptr()
+            };
+        }
+    } else {
+        ctx.RegisterFocusable(idRow, activeDisabled);
     }
 
     branchNode->SetPayload(payload);
@@ -1161,6 +1834,8 @@ TreeItemScope detail::TreeView::OpenItem(
         chkVal,
         opts.indeterminate,
         opts.forceBranch,
+        explicitBranch,
+        isLeaf,
         opts.background,
         opts.border,
         activeDisabled,
@@ -1173,7 +1848,7 @@ TreeItemScope detail::TreeView::OpenItem(
         treePayload ? treePayload->opts.color : StateColor{},
         treePayload ? treePayload->opts.striped : false,
         treePayload ? treePayload->opts.gridLines : false,
-        treePayload ? treePayload->columnCount : keel::u16{0},
+        treePayload ? treePayload->columnCount : keel::usize{0},
         payload->visibleRowIndex & 1
     );
 
@@ -1186,10 +1861,16 @@ TreeItemScope detail::TreeView::OpenItem(
     st.checkboxRect = Rect{};
     st.controlsRect = Rect{};
 
-    ctx.FinishContainer(rowNode);
+    ctx.SetLastItem(idRow, res.rect);
 
+    const bool activeScope = isLeaf ? true : finalEffectiveOpen;
+    if (activeScope) {
+        ctx.FinishContainer(rowNode);
+        res.focused = rowNode->focused;
+        return TreeItemScope(&ctx, rowNode, &ctx, rowNode, payload, res, isOpen, wasToggled, isSelected, wasCheckChanged, true);
+    }
     res.focused = rowNode->focused;
-    return TreeItemScope(&ctx, rowNode, payload, res, isOpen, wasToggled, isSelected, wasCheckChanged);
+    return TreeItemScope(nullptr, nullptr, &ctx, rowNode, payload, res, isOpen, wasToggled, isSelected, wasCheckChanged, false);
 }
 
 Vec2 detail::TreeView::MeasureRow(
@@ -1384,6 +2065,9 @@ void detail::TreeView::ArrangeRow(
 
     auto* p = rowNode->As<TreeItemPayload>();
     if (!p || !p->state) return;
+    if (p->tree && p->tree->state && !p->tree->opts.rowHeight.has_value() && availableRect.h > 0.0f && p->opts.description.empty()) {
+        p->tree->state->measuredRowHeight = availableRect.h;
+    }
 
     const RowMetrics rm = ComputeRowMetrics(*p, rowNode->uiSize, theme);
     const Rect bounds = availableRect;
@@ -1416,7 +2100,7 @@ void detail::TreeView::ArrangeRow(
         }
 
         Rect unionControls{};
-        keel::u16 colIdx = 1;
+        keel::usize colIdx = 1;
         for (Node* child = rowNode->firstChild; child != nullptr; child = child->nextSibling, ++colIdx) {
             if (colIdx >= p->tree->columnCount) {
                 child->computedRect = Rect{};
@@ -1587,7 +2271,7 @@ void detail::TreeView::RenderRow(
     const bool pressed = rowNode->pressed;
     const bool disabled = rowNode->disabled;
     const bool selected = p->selected;
-    const bool isBranch = p->hasChildItems || p->opts.forceBranch;
+    const bool isBranch = !p->isLeaf && (p->hasChildItems || p->opts.forceBranch || p->explicitBranch || !p->opts.defaultOpen);
 
     const ChromeMetrics chromeM = theme.Painter().GetChromeMetrics(theme);
     const bool solidSel = chromeM.solidSelectionHighlight;
@@ -1875,7 +2559,7 @@ void detail::TreeView::RenderHeader(
     canvas.DrawRect(headerRect, headerBg);
 
     keel::f32 rightmostDrawn = headerRect.x;
-    for (keel::u16 i = 0; i < tree->columnCount; ++i) {
+    for (keel::usize i = 0; i < tree->columnCount; ++i) {
         const auto& col = tree->columns[i];
         const keel::f32 colX = colOriginX + tree->resolvedColX[i];
         const keel::f32 colW = tree->resolvedColW[i];
@@ -1883,26 +2567,32 @@ void detail::TreeView::RenderHeader(
         rightmostDrawn = keel::max(rightmostDrawn, colHdrRect.Right());
         if (!colHdrRect.Intersects(headerRect)) continue;
 
-        const bool dividerActive = (tree->state && tree->state->resizingCol == keel::as<keel::i32>(i)) ||
-                                   (tree->hoveredDividerCol == keel::as<keel::i32>(i));
+        const keel::i32 iCol = keel::as<keel::i32>(i);
+        const bool isHovered = (tree->hoveredHeaderCol == iCol) && col.sortable;
+        const bool isPressed = (tree->pressedHeaderCol == iCol) && col.sortable;
+        const bool isSorted = tree->state && (tree->state->sortColumn == iCol) &&
+                              (tree->state->sortDirection != TableSortDirection::None);
+        const bool dividerActive = (tree->state && tree->state->resizingCol == iCol) ||
+                                   (tree->hoveredDividerCol == iCol);
         theme.Painter().DrawTableHeaderCell(canvas, theme, TableHeaderCellPaintParams{
             .rect = colHdrRect,
-            .hovered = false,
-            .pressed = false,
-            .sorted = false,
-            .sortable = false,
+            .hovered = isHovered,
+            .pressed = isPressed,
+            .sorted = isSorted,
+            .sortable = col.sortable,
             .dividerActive = dividerActive,
             .showRightDivider = (i + 1 < tree->columnCount),
             .isFrozenSeam = false
         });
 
+        const keel::f32 sortArrowReserve = col.sortable ? 14.0f : 0.0f;
         Rect titleRect(
             colX + cellPadX,
             headerRect.y,
-            keel::max(0.0f, colW - cellPadX * 2.0f),
+            keel::max(0.0f, colW - cellPadX * 2.0f - sortArrowReserve),
             headerRect.h
         );
-        const Color baseTitleCol = chromeM.recessedRegions ? pal.textPrimary : pal.textSecondary;
+        const Color baseTitleCol = isSorted ? pal.accent : (chromeM.recessedRegions ? pal.textPrimary : pal.textSecondary);
         const Color titleCol = headerNode->disabled ? baseTitleCol.WithAlphaF(theme.disabledOpacity) : baseTitleCol;
 
         if (col.icon.IsValid()) {
@@ -1929,6 +2619,27 @@ void detail::TreeView::RenderHeader(
                 AlignToFactor(col.align),
                 0.5f
             );
+        }
+
+        if (col.sortable) {
+            const keel::f32 arrowCx = colX + colW - cellPadX - 4.0f;
+            const keel::f32 arrowCy = headerRect.Center().y;
+            const keel::f32 s = 3.5f;
+            if (isSorted) {
+                if (tree->state->sortDirection == TableSortDirection::Ascending) {
+                    canvas.DrawLine(Vec2(arrowCx - s, arrowCy + s * 0.5f), Vec2(arrowCx, arrowCy - s * 0.6f), pal.accent, 1.6f);
+                    canvas.DrawLine(Vec2(arrowCx, arrowCy - s * 0.6f), Vec2(arrowCx + s, arrowCy + s * 0.5f), pal.accent, 1.6f);
+                } else {
+                    canvas.DrawLine(Vec2(arrowCx - s, arrowCy - s * 0.5f), Vec2(arrowCx, arrowCy + s * 0.6f), pal.accent, 1.6f);
+                    canvas.DrawLine(Vec2(arrowCx, arrowCy + s * 0.6f), Vec2(arrowCx + s, arrowCy - s * 0.5f), pal.accent, 1.6f);
+                }
+            } else if (isHovered) {
+                const Color hintCol = pal.textMuted.WithAlpha(160);
+                canvas.DrawLine(Vec2(arrowCx - s * 0.8f, arrowCy - 1.5f), Vec2(arrowCx, arrowCy - s), hintCol, 1.2f);
+                canvas.DrawLine(Vec2(arrowCx, arrowCy - s), Vec2(arrowCx + s * 0.8f, arrowCy - 1.5f), hintCol, 1.2f);
+                canvas.DrawLine(Vec2(arrowCx - s * 0.8f, arrowCy + 1.5f), Vec2(arrowCx, arrowCy + s), hintCol, 1.2f);
+                canvas.DrawLine(Vec2(arrowCx, arrowCy + s), Vec2(arrowCx + s * 0.8f, arrowCy + 1.5f), hintCol, 1.2f);
+            }
         }
     }
 
@@ -1978,7 +2689,7 @@ void detail::TreeView::RenderOverlay(
     canvas.PushClip(bodyRect);
 
     if (tree->opts.gridLines) {
-        for (keel::u16 i = 0; i + 1 < tree->columnCount; ++i) {
+        for (keel::usize i = 0; i + 1 < tree->columnCount; ++i) {
             const keel::f32 divX = colOriginX + tree->resolvedColX[i] + tree->resolvedColW[i];
             if (divX >= bodyRect.x && divX < bodyRect.Right() - 0.5f) {
                 pg.DrawAlignedLine(
@@ -1995,8 +2706,8 @@ void detail::TreeView::RenderOverlay(
     const keel::i32 activeDivCol = (tree->state && tree->state->resizingCol >= 0)
         ? tree->state->resizingCol
         : tree->hoveredDividerCol;
-    if (activeDivCol >= 0 && keel::as<keel::u16>(activeDivCol) + 1 < tree->columnCount) {
-        const keel::u16 colIdx = keel::as<keel::u16>(activeDivCol);
+    if (activeDivCol >= 0 && keel::as<keel::usize>(activeDivCol) + 1 < tree->columnCount) {
+        const keel::usize colIdx = keel::as<keel::usize>(activeDivCol);
         const bool isDragging = (tree->state && tree->state->resizingCol >= 0);
         const keel::f32 guideX = keel::clamp(
             colOriginX + tree->resolvedColX[colIdx] + tree->resolvedColW[colIdx],
@@ -2042,12 +2753,16 @@ void detail::TreeView::RenderBranchGuides(
     const keel::f32 startY = pg.SnapEdgeY(parentRow->computedRect.Bottom());
 
     const Node* lastChildRow = nullptr;
+    const Node* trailingVirtualSpacer = nullptr;
     for (const Node* cb = firstChildBranch; cb != nullptr; cb = cb->nextSibling) {
         if (cb->type == NodeType::TreeBranch && cb->firstChild && cb->firstChild->computedRect.h > 0.0f) {
             lastChildRow = cb->firstChild;
+            trailingVirtualSpacer = nullptr;
+        } else if (cb->id == kVirtualSpacerId && cb->computedRect.h > 0.0f) {
+            trailingVirtualSpacer = cb;
         }
     }
-    if (!lastChildRow) return;
+    if (!lastChildRow && !trailingVirtualSpacer) return;
 
     const auto& pal = theme.palette;
     const Color accentCol = p->opts.color.HasAny()
@@ -2059,9 +2774,11 @@ void detail::TreeView::RenderBranchGuides(
         ? accentCol.WithAlphaF(0.55f)
         : pal.border.WithAlphaF(0.65f);
 
-    const keel::f32 endY = (guides == TreeGuides::Connected)
-        ? pg.SnapLineCenterY(lastChildRow->computedRect.Center().y, step)
-        : pg.SnapEdgeY(lastChildRow->computedRect.Bottom());
+    const keel::f32 endY = trailingVirtualSpacer
+        ? pg.SnapEdgeY(trailingVirtualSpacer->computedRect.Bottom())
+        : ((guides == TreeGuides::Connected)
+            ? pg.SnapLineCenterY(lastChildRow->computedRect.Center().y, step)
+            : pg.SnapEdgeY(lastChildRow->computedRect.Bottom()));
 
     if (endY > startY) {
         canvas.DrawLine({guideX, startY}, {guideX, endY}, guideCol, stepDp);

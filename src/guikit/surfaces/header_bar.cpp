@@ -466,26 +466,67 @@ void HeaderBarScope::CloseHeaderBar() noexcept {
     ContainerScope::Close();
 }
 
-void HeaderBarScope::Spacer(keel::SourceLocation loc) {
+void HeaderBarScope::Segment(const StatusItemOptions& opts, keel::SourceLocation loc) {
+    if (!m_ctx) return;
+    StatusItemOptions eff = opts;
+    detail::StatusBar::RenderSegment(*m_ctx, eff, StatusBarStyle::Header, false, loc);
+}
+
+Response HeaderBarScope::Action(ToolButtonOptions opts, keel::SourceLocation loc) {
+    if (!m_ctx) return Response{};
+    if (!opts.style.has_value()) {
+        opts.style = ButtonStyle::Ghost;
+    }
+    if (!opts.size.has_value()) {
+        opts.size = UiSize::Sm;
+    }
+    return detail::Toolbar::ToolButton(*m_ctx, opts, loc);
+}
+
+Response HeaderBarScope::Toggle(bool& active, ToolButtonOptions opts, keel::SourceLocation loc) {
+    if (!m_ctx) return Response{};
+    opts.active = active;
+    if (!opts.style.has_value()) {
+        opts.style = active ? ButtonStyle::Default : ButtonStyle::Ghost;
+    }
+    if (active && opts.variant == UiVariant::Default && !opts.background.HasAny()) {
+        opts.variant = UiVariant::Primary;
+    }
+    Response res = Action(keel::move(opts), loc);
+    if (res.clicked) {
+        active = !active;
+        res.changed = true;
+        m_ctx->InvalidateAll();
+    }
+    return res;
+}
+
+void HeaderBarScope::InvalidateContext() noexcept {
+    if (m_ctx) {
+        m_ctx->InvalidateAll();
+    }
+}
+
+void HeaderBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
     if (!m_ctx) return;
     const Id id = m_ctx->MakeChildId(loc);
     Node* spacer = m_ctx->CreateNode(NodeType::Spacer, id);
     spacer->widthMode = SizeMode::Stretch;
     spacer->isSpacer = true;
-    spacer->flexGrow = 1.0f;
+    spacer->flexGrow = flex;
     spacer->measureFn = [](const Node*, keel::f32 /*availableWidth*/, ICanvas*, const UiTheme&) noexcept -> Vec2 {
         return {0.0f, 0.0f};
     };
 }
 
-void HeaderBarScope::Gap(keel::f32 sizeDp, keel::SourceLocation loc) {
+void HeaderBarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
     if (!m_ctx) return;
-    guikit::detail::Spacer::Gap(*m_ctx, sizeDp, loc);
+    guikit::detail::Spacer::Gap(*m_ctx, dp, loc);
 }
 
-void HeaderBarScope::Separator(keel::f32 heightRatio, keel::SourceLocation loc) {
+void HeaderBarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
     if (!m_ctx || !m_node) return;
-    guikit::detail::Separator::Run(*m_ctx, heightRatio, m_ctx->GetTheme().palette.borderSubtle, loc);
+    guikit::detail::Separator::Run(*m_ctx, ratio, m_ctx->GetTheme().palette.borderSubtle, loc);
 }
 
 void detail::HeaderBar::EmitTrailingControls(

@@ -8,6 +8,25 @@
 
 namespace guikit {
 
+namespace detail {
+struct SidebarPersistState {
+    bool initialized{false};
+    SidebarMode mode{SidebarMode::Expanded};
+    keel::f32 customWidth{0.0f};
+    keel::f32 lastExpandedWidth{220.0f};
+    bool draggingSash{false};
+    keel::f32 dragStartMouseX{0.0f};
+    keel::f32 dragStartWidth{0.0f};
+    keel::f32 dragStartCustomWidth{0.0f};
+    SidebarMode dragStartMode{SidebarMode::Expanded};
+    bool sashHovered{false};
+    bool toggleHovered{false};
+    bool togglePressed{false};
+};
+} // namespace detail
+using detail::SidebarPersistState;
+using detail::ScrollState;
+
 namespace {
 
 Rect ComputeToggleRect(

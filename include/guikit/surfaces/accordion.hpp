@@ -33,18 +33,7 @@ struct AccordionOptions {
     bool disabled{false};                           ///< Whether the accordion header and its children are disabled
 };
 
-/// Persistent per-accordion open/collapsed state stored in Context.
-struct AccordionState {
-    bool open{true};
-};
-
-/// Internal per-frame arena payload for `NodeType::AccordionHeader`.
-struct AccordionHeaderData {
-    AccordionOptions opts{};
-    bool open{true};
-};
-
-/// RAII scope returned by `ui.Accordion(...)`.
+/// RAII scope returned by `guikit::Accordion(...)`.
 /// Evaluates to `true` (`operator bool()`) ONLY when the accordion section is expanded (`open == true`),
 /// skipping execution of all child widgets inside the `if` body when collapsed.
 class [[nodiscard]] AccordionScope : public ContainerScope {
@@ -76,6 +65,7 @@ public:
     }
 
     [[nodiscard]] constexpr bool IsOpen() const noexcept { return m_open; }
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:
@@ -151,22 +141,41 @@ public:
     return detail::Accordion::Open(ui, &open, opts, loc);
 }
 
-template <typename T, typename U>
-    requires (!keel::IsSame<keel::Decay<T>, bool> && requires(T& a, const U& b) {
-        static_cast<bool>(a == b);
-        a = static_cast<T>(b);
-    })
+template <typename T>
+    requires requires(const T& a, const T& b) { static_cast<bool>(a == b); }
+[[nodiscard]] AccordionScope Accordion(
+    Context& ui,
+    keel::Optional<T>& activeValue,
+    TypeIdentity<T> sectionValue,
+    AccordionOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    bool isOpen = activeValue.has_value() && static_cast<bool>(*activeValue == sectionValue);
+    auto scope = detail::Accordion::Open(ui, &isOpen, opts, loc);
+    if (scope.response.changed) {
+        if (isOpen) {
+            activeValue = sectionValue;
+        } else {
+            activeValue = keel::kNullOpt;
+        }
+    }
+    return scope;
+}
+
+template <typename T>
+    requires (!keel::IsConst<T> && !keel::IsSame<keel::Decay<T>, bool> &&
+              requires(const T& a, const T& b) { static_cast<bool>(a == b); })
 [[nodiscard]] AccordionScope Accordion(
     Context& ui,
     T& activeValue,
-    const U& sectionValue,
+    TypeIdentity<T> sectionValue,
     AccordionOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     bool isOpen = static_cast<bool>(activeValue == sectionValue);
     auto scope = detail::Accordion::Open(ui, &isOpen, opts, loc);
     if (scope.response.changed && isOpen) {
-        activeValue = static_cast<T>(sectionValue);
+        activeValue = sectionValue;
     }
     return scope;
 }

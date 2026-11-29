@@ -91,7 +91,7 @@
 #error "guikit public headers must not leak <cmath> — use keel/math.h"
 #endif
 
-// 3. Verify `guikit::geo` internal/GIS symbols do NOT leak into `namespace guikit`
+// 3. Verify `guikit::geo` internal/GIS symbols AND internal widget payloads/states do NOT leak into `namespace guikit`
 namespace purity_probe {
 struct PolygonTriangulator {
     keel::i32 ok{1};
@@ -102,6 +102,30 @@ struct LayerStyle {
 struct AttributeValue {
     keel::i32 ok{1};
 };
+struct InputFieldData {
+    keel::i32 ok{1};
+};
+struct SelectData {
+    keel::i32 ok{1};
+};
+struct SpinBoxData {
+    keel::i32 ok{1};
+};
+struct KnobState {
+    keel::i32 ok{1};
+};
+struct SliderState {
+    keel::i32 ok{1};
+};
+struct ToastEntry {
+    keel::i32 ok{1};
+};
+struct AccordionState {
+    keel::i32 ok{1};
+};
+struct TreeViewState {
+    keel::i32 ok{1};
+};
 } // namespace purity_probe
 
 namespace {
@@ -109,11 +133,19 @@ namespace {
     using namespace guikit;
     using namespace purity_probe;
 
-    // Would fail with ambiguous symbol error if `using namespace geo;` existed inside `namespace guikit`.
+    // Would fail with ambiguous symbol error if internal widget payloads or `using namespace geo;` leaked into `namespace guikit`.
     const PolygonTriangulator a{};
     const LayerStyle b{};
     const AttributeValue c{};
-    return a.ok + b.ok + c.ok;
+    const InputFieldData d{};
+    const SelectData e{};
+    const SpinBoxData f{};
+    const KnobState g{};
+    const SliderState h{};
+    const ToastEntry i{};
+    const AccordionState j{};
+    const TreeViewState k{};
+    return (a.ok + b.ok + c.ok + d.ok + e.ok + f.ok + g.ok + h.ok + i.ok + j.ok + k.ok) == 11 ? 3 : 0;
 }
 } // namespace
 

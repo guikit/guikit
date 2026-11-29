@@ -30,6 +30,14 @@ struct TableCellBinding {
     keel::usize colIndex{0};
 };
 
+struct TableTextCellRecord {
+    UiText text{};
+    keel::usize rowIndex{0};
+    keel::usize colIndex{0};
+    TableCellOptions opts{};
+    bool rowDisabled{false};
+};
+
 struct TableState {
     Vec2 scrollOffset{0.0f, 0.0f};
     bool draggingScrollbarV{false};
@@ -46,9 +54,15 @@ struct TableState {
     keel::usize userColCount{0};
     keel::Array<keel::f32> userColWidths{};
     keel::Array<keel::u8> hasUserColWidth{};
+    keel::Array<keel::usize> colOrder{};
     keel::i32 resizingCol{-1};
     keel::f32 resizeStartX{0.0f};
     keel::f32 resizeStartWidth{0.0f};
+
+    keel::i32 headerPressSlot{-1};
+    keel::f32 headerPressX{0.0f};
+    keel::i32 draggingHeaderSlot{-1};
+    keel::i32 dropTargetSlot{-1};
 
     keel::i32 selectedRow{-1};
     keel::i32 selectionAnchor{-1};
@@ -68,6 +82,7 @@ struct TableState {
     // Persistent frame buffers (cleared each frame, zero heap allocation after warmup)
     keel::Array<TableRowRecord> visibleRows{};
     keel::Array<TableCellBinding> cellBindings{};
+    keel::Array<TableTextCellRecord> textCells{};
 };
 
 keel::f32 ResolveDefaultRowHeight(UiSize size, const UiTheme& theme, keel::f32 density) noexcept {
@@ -138,6 +153,9 @@ keel::f32 AlignToFactor(Align align) noexcept {
 
 } // namespace
 
+using detail::ElementPayload;
+
+namespace detail {
 struct TableData {
     TableOptions opts{};
     TableState* state{nullptr};
@@ -147,6 +165,9 @@ struct TableData {
     TableColumn* columns{nullptr};
     keel::f32* resolvedColX{nullptr};
     keel::f32* resolvedColW{nullptr};
+    keel::f32* slotColX{nullptr};
+    keel::f32* slotColW{nullptr};
+    keel::usize* visSlotOf{nullptr};
     keel::f32 rowNumberColW{0.0f};
     keel::f32 frozenAreaW{0.0f};
     keel::f32 totalColumnsW{0.0f};
@@ -184,6 +205,8 @@ struct TableData {
     keel::i32 doubleClickedRow{-1};
     bool sortChanged{false};
     bool selectionChanged{false};
+    bool columnOrderChanged{false};
+    keel::f32 dragHeaderMouseX{0.0f};
 
     Rect frameRect{};
     Rect innerFrameRect{};
@@ -191,6 +214,8 @@ struct TableData {
     Rect bodyViewportRect{};
     Rect footerRect{};
 };
+} // namespace detail
+using detail::TableData;
 
 namespace {
 
@@ -318,7 +343,7 @@ void SyncExternalSelectedRowsOut(const TableState& st, const IndexListSink& sink
 }
 
 void UpdateVisibleColRange(TableData& data) noexcept {
-    if (data.columnCount == 0 || !data.resolvedColX || !data.resolvedColW) {
+    if (data.columnCount == 0 || !data.slotColX || !data.slotColW) {
         data.firstVisibleCol = 0;
         data.endVisibleCol = 0;
         return;
@@ -337,7 +362,7 @@ void UpdateVisibleColRange(TableData& data) noexcept {
     keel::usize hi = data.columnCount;
     while (lo < hi) {
         const keel::usize mid = lo + (hi - lo) / 2;
-        if (data.resolvedColX[mid] + data.resolvedColW[mid] <= viewLeft) {
+        if (data.slotColX[mid] + data.slotColW[mid] <= viewLeft) {
             lo = mid + 1;
         } else {
             hi = mid;
@@ -349,7 +374,7 @@ void UpdateVisibleColRange(TableData& data) noexcept {
     keel::usize endHi = data.columnCount;
     while (endLo < endHi) {
         const keel::usize mid = endLo + (endHi - endLo) / 2;
-        if (data.resolvedColX[mid] < viewRight) {
+        if (data.slotColX[mid] < viewRight) {
             endLo = mid + 1;
         } else {
             endHi = mid;
@@ -426,7 +451,7 @@ TableScrollLayout ResolveTableScrollLayout(
 
 void ResolveColumnWidths(TableData& data, keel::f32 viewportW, const UiTheme& /*theme*/) noexcept {
     data.rowNumberColW = data.opts.showRowNumbers ? 44.0f : 0.0f;
-    if (data.columnCount == 0 || !data.columns || !data.resolvedColX || !data.resolvedColW) {
+    if (data.columnCount == 0 || !data.columns || !data.resolvedColX || !data.resolvedColW || !data.slotColX || !data.slotColW || !data.visSlotOf) {
         data.totalColumnsW = data.rowNumberColW;
         UpdateVisibleColRange(data);
         return;
@@ -459,7 +484,11 @@ void ResolveColumnWidths(TableData& data, keel::f32 viewportW, const UiTheme& /*
     const keel::f32 remainingW = keel::max(0.0f, availForCols - fixedSum);
     keel::f32 curX = data.rowNumberColW;
 
-    for (keel::usize i = 0; i < data.columnCount; ++i) {
+    for (keel::usize s = 0; s < data.columnCount; ++s) {
+        const keel::usize i = (data.state && s < data.state->colOrder.size() && data.state->colOrder[s] < data.columnCount)
+            ? data.state->colOrder[s]
+            : s;
+        data.visSlotOf[i] = s;
         const auto& col = data.columns[i];
         const keel::f32 minW = keel::max(28.0f, col.minWidth);
         const keel::f32 maxW = (col.maxWidth > 0.0f) ? col.maxWidth : 100000.0f;
@@ -470,19 +499,21 @@ void ResolveColumnWidths(TableData& data, keel::f32 viewportW, const UiTheme& /*
             data.resolvedColW[i] = keel::clamp(keel::round(flexShare), minW, maxW);
         }
 
-        // Stretch last column if auto-flex columns slightly undershoot viewport due to rounding
+        // Stretch last visual column if auto-flex columns slightly undershoot viewport due to rounding
         const bool hasUserW = data.state && i < data.state->hasUserColWidth.size() && data.state->hasUserColWidth[i] != 0u;
-        if (i + 1 == data.columnCount && flexSum > 0.0f && !hasUserW && curX + data.resolvedColW[i] < viewportW) {
+        if (s + 1 == data.columnCount && flexSum > 0.0f && !hasUserW && curX + data.resolvedColW[i] < viewportW) {
             data.resolvedColW[i] = keel::min(maxW, viewportW - curX);
         }
 
         data.resolvedColX[i] = curX;
+        data.slotColX[s] = curX;
+        data.slotColW[s] = data.resolvedColW[i];
         curX += data.resolvedColW[i];
     }
 
     data.totalColumnsW = curX;
     data.frozenAreaW = (data.frozenColCount > 0 && data.frozenColCount <= data.columnCount)
-        ? (data.resolvedColX[data.frozenColCount - 1] + data.resolvedColW[data.frozenColCount - 1])
+        ? (data.slotColX[data.frozenColCount - 1] + data.slotColW[data.frozenColCount - 1])
         : 0.0f;
     UpdateVisibleColRange(data);
 }
@@ -554,7 +585,7 @@ void UpdateVisibleRowRange(TableData& data) noexcept {
 // TableRowScope & TableScope
 // ============================================================================
 
-TableRowScope::~TableRowScope() noexcept {
+void TableRowScope::EndIfNeeded() noexcept {
     if (m_table && m_visible) {
         m_table->EndActiveRow();
     }
@@ -562,6 +593,54 @@ TableRowScope::~TableRowScope() noexcept {
         m_ctx->PopRowDisabled(m_prevDisabled);
         m_ctx->PopId();
     }
+    m_table = nullptr;
+    m_ctx = nullptr;
+    m_visible = false;
+}
+
+TableRowScope::~TableRowScope() noexcept {
+    EndIfNeeded();
+}
+
+TableRowScope& TableRowScope::operator=(TableRowScope&& other) noexcept {
+    if (this != &other) {
+        EndIfNeeded();
+        m_table = other.m_table;
+        m_ctx = other.m_ctx;
+        m_rowIndex = other.m_rowIndex;
+        m_visible = other.m_visible;
+        m_selected = other.m_selected;
+        m_hovered = other.m_hovered;
+        m_clicked = other.m_clicked;
+        m_doubleClicked = other.m_doubleClicked;
+        m_prevDisabled = other.m_prevDisabled;
+        other.m_table = nullptr;
+        other.m_ctx = nullptr;
+        other.m_visible = false;
+    }
+    return *this;
+}
+
+Rect TableRowScope::GetBounds() const noexcept {
+    if (!m_visible || !m_table || !m_table->m_data || !m_table->m_data->state) return {};
+    const TableData& d = *m_table->m_data;
+    const keel::f32 rowY = d.bodyViewportRect.y + keel::as<keel::f32>(m_rowIndex) * d.rowHeight - d.state->scrollOffset.y;
+    const keel::f32 rowW = keel::max(0.0f, d.bodyViewportRect.w - d.scrollbarGutterW);
+    return Rect(d.bodyViewportRect.x, rowY, rowW, d.rowHeight);
+}
+
+Response TableRowScope::GetResponse() const noexcept {
+    Response res{};
+    if (!m_visible || !m_ctx || !m_table || !m_table->m_node) return res;
+    res.id = Id(detail::HashArgs(m_table->m_node->id.value, keel::u64(0x524F575F4944ULL), m_rowIndex));
+    res.ctx = m_ctx;
+    res.rect = GetBounds();
+    res.hovered = m_hovered;
+    res.clicked = m_clicked;
+    res.doubleClicked = m_doubleClicked;
+    res.rightClicked = m_hovered && m_ctx->IsRightMouseClicked();
+    res.pressed = m_hovered && m_ctx->IsMouseDown();
+    return res;
 }
 
 TableScope::TableScope(Context* ctx, Node* tableNode, TableData* data) noexcept
@@ -570,6 +649,24 @@ TableScope::TableScope(Context* ctx, Node* tableNode, TableData* data) noexcept
     , m_data(data) {}
 
 TableScope::~TableScope() noexcept {
+    EndTableIfNeeded();
+}
+
+TableScope& TableScope::operator=(TableScope&& other) noexcept {
+    if (this != &other) {
+        EndTableIfNeeded();
+        m_ctx = other.m_ctx;
+        m_node = other.m_node;
+        m_data = other.m_data;
+        m_nextAutoRow = other.m_nextAutoRow;
+        other.m_ctx = nullptr;
+        other.m_node = nullptr;
+        other.m_data = nullptr;
+    }
+    return *this;
+}
+
+void TableScope::EndTableIfNeeded() noexcept {
     if (!m_ctx || !m_node) return;
 
     if (m_data) {
@@ -619,8 +716,26 @@ TableScope::~TableScope() noexcept {
                 m_data->firstVisibleCol,
                 m_data->endVisibleCol,
                 m_data->frozenColCount,
-                m_data->state->visibleRows.size()
+                m_data->state->draggingHeaderSlot,
+                m_data->state->dropTargetSlot,
+                m_data->dragHeaderMouseX,
+                m_data->state->visibleRows.size(),
+                m_data->state->textCells.size()
             );
+            for (keel::usize i = 0; i < m_data->state->colOrder.size(); ++i) {
+                h = detail::HashArgs(h, m_data->state->colOrder[i]);
+            }
+            for (const auto& tc : m_data->state->textCells) {
+                h = detail::HashArgs(
+                    h,
+                    tc.rowIndex,
+                    tc.colIndex,
+                    tc.text,
+                    tc.rowDisabled,
+                    tc.opts.align.has_value(),
+                    keel::as<keel::u8>(tc.opts.align.value_or(Align::Start))
+                );
+            }
             for (keel::usize i = 0; i < m_data->state->selectedRows.size(); ++i) {
                 h = detail::HashArgs(h, m_data->state->selectedRows[i]);
             }
@@ -696,7 +811,10 @@ TableScope::~TableScope() noexcept {
             for (const auto& binding : m_data->state->cellBindings) {
                 Node* child = binding.child;
                 if (!child) continue;
-                if (binding.colIndex < m_data->frozenColCount) {
+                const keel::usize vSlot = (m_data->visSlotOf && binding.colIndex < m_data->columnCount)
+                    ? m_data->visSlotOf[binding.colIndex]
+                    : binding.colIndex;
+                if (vSlot < m_data->frozenColCount) {
                     appendChild(frozenPane, child);
                 } else {
                     appendChild(scrollPane, child);
@@ -709,6 +827,27 @@ TableScope::~TableScope() noexcept {
     }
 
     m_ctx->PopContainer(m_node);
+    m_ctx = nullptr;
+    m_node = nullptr;
+    m_data = nullptr;
+}
+
+Response TableScope::GetResponse() const noexcept {
+    Response res{};
+    if (!m_ctx || !m_node) return res;
+    res.id = m_node->id;
+    res.ctx = m_ctx;
+    res.rect = m_ctx->GetPrevFrameBounds(m_node->id);
+    if (m_node->disabled || res.rect.w <= 0.0f || res.rect.h <= 0.0f) return res;
+    res.hovered = m_ctx->IsRectHovered(m_node->id, res.rect);
+    if (res.hovered) {
+        const bool childActive = m_ctx->GetActiveId().IsValid() && m_ctx->GetActiveId() != m_node->id;
+        res.clicked = !childActive && m_ctx->IsMouseClicked();
+        res.doubleClicked = !childActive && m_ctx->IsMouseDoubleClicked();
+        res.rightClicked = m_ctx->IsRightMouseClicked();
+        res.pressed = !childActive && m_ctx->IsMouseDown();
+    }
+    return res;
 }
 
 keel::usize TableScope::FirstVisibleRow() const noexcept {
@@ -733,6 +872,27 @@ keel::usize TableScope::FrozenColumnCount() const noexcept {
 
 keel::usize TableScope::ColumnCount() const noexcept {
     return m_data ? m_data->columnCount : 0;
+}
+
+keel::ArrayRef<keel::usize> TableScope::ColumnOrder() const noexcept {
+    if (!m_data || !m_data->state || m_data->state->colOrder.empty()) return {};
+    return keel::ArrayRef<keel::usize>(m_data->state->colOrder.data(), m_data->state->colOrder.size());
+}
+
+bool TableScope::ColumnOrderChanged() const noexcept {
+    return m_data ? m_data->columnOrderChanged : false;
+}
+
+void TableScope::ResetColumnOrder() noexcept {
+    if (!m_data || !m_data->state) return;
+    for (keel::usize i = 0; i < m_data->state->colOrder.size(); ++i) {
+        m_data->state->colOrder[i] = i;
+    }
+    m_data->columnOrderChanged = true;
+    if (m_ctx) {
+        m_ctx->InvalidateRect(m_data->frameRect);
+        m_ctx->RequestRepaint(2);
+    }
 }
 
 bool TableScope::SortChanged() const noexcept {
@@ -835,6 +995,11 @@ TableRowScope TableScope::Row(keel::usize rowIndex, const TableRowOptions& opts)
     m_ctx->PushId(keel::as<keel::u64>(rowIndex));
     const bool prevDisabled = m_ctx->PushRowDisabled(opts.disabled);
 
+    const Id rowId(detail::HashArgs(m_node ? m_node->id.value : keel::u64(0), keel::u64(0x524F575F4944ULL), rowIndex));
+    const keel::f32 rowY = m_data->bodyViewportRect.y + keel::as<keel::f32>(rowIndex) * m_data->rowHeight - m_data->state->scrollOffset.y;
+    const keel::f32 rowW = keel::max(0.0f, m_data->bodyViewportRect.w - m_data->scrollbarGutterW);
+    m_ctx->SetLastItem(rowId, Rect(m_data->bodyViewportRect.x, rowY, rowW, m_data->rowHeight));
+
     return TableRowScope(this, m_ctx, rowIndex, true, selected, hovered, clicked, dblClicked, prevDisabled);
 }
 
@@ -889,6 +1054,27 @@ ContainerScope TableScope::CellAt(keel::usize colIndex, const TableCellOptions& 
 
     m_ctx->PushContainer(cellNode);
     return ContainerScope(m_ctx, cellNode);
+}
+
+void TableScope::TextCell(UiText text, const TableCellOptions& opts) {
+    if (!m_ctx || !m_node || !m_data || !m_data->state || !m_data->hasActiveRow) return;
+    SyncActiveRowCells(m_node, *m_data);
+    TextCellAt(m_data->activeColCursor, keel::move(text), opts);
+}
+
+void TableScope::TextCellAt(keel::usize colIndex, UiText text, const TableCellOptions& opts) {
+    if (!m_ctx || !m_node || !m_data || !m_data->state || !m_data->hasActiveRow) return;
+    SyncActiveRowCells(m_node, *m_data);
+    if (colIndex >= m_data->columnCount) return;
+
+    m_data->state->textCells.push_back(TableTextCellRecord{
+        .text = m_ctx->AllocText(text),
+        .rowIndex = m_data->activeRowIndex,
+        .colIndex = colIndex,
+        .opts = opts,
+        .rowDisabled = m_data->activeRowDisabled
+    });
+    m_data->activeColCursor = colIndex + 1;
 }
 
 void TableScope::ScrollToRow(keel::usize rowIndex) {
@@ -962,19 +1148,26 @@ TableScope detail::Table::Open(
     auto& state = ctx.GetOrCreatePersistentState<TableState>(id);
     state.visibleRows.clear();
     state.cellBindings.clear();
+    state.textCells.clear();
 
     const keel::usize colCount = columns.size();
-    if (state.userColCount != colCount) {
+    if (state.userColCount != colCount || state.colOrder.size() != colCount) {
         state.userColCount = colCount;
         state.userColWidths.clear();
         state.hasUserColWidth.clear();
+        state.colOrder.clear();
         state.userColWidths.reserve(colCount);
         state.hasUserColWidth.reserve(colCount);
+        state.colOrder.reserve(colCount);
         for (keel::usize i = 0; i < colCount; ++i) {
             state.userColWidths.push_back(0.0f);
             state.hasUserColWidth.push_back(0u);
+            state.colOrder.push_back(i);
         }
         state.resizingCol = -1;
+        state.headerPressSlot = -1;
+        state.draggingHeaderSlot = -1;
+        state.dropTargetSlot = -1;
     }
 
     // Sync external bindings into persistent state
@@ -1040,12 +1233,18 @@ TableScope detail::Table::Open(
         data->columns = arena.alloc_array<TableColumn>(colCount);
         data->resolvedColX = arena.alloc_array<keel::f32>(colCount);
         data->resolvedColW = arena.alloc_array<keel::f32>(colCount);
+        data->slotColX = arena.alloc_array<keel::f32>(colCount);
+        data->slotColW = arena.alloc_array<keel::f32>(colCount);
+        data->visSlotOf = arena.alloc_array<keel::usize>(colCount);
         for (keel::usize i = 0; i < colCount; ++i) {
             data->columns[i] = columns[i];
             data->columns[i].title = ctx.AllocText(columns[i].title);
             data->columns[i].icon = ctx.AllocIcon(columns[i].icon);
             data->resolvedColX[i] = 0.0f;
             data->resolvedColW[i] = 0.0f;
+            data->slotColX[i] = 0.0f;
+            data->slotColW[i] = 0.0f;
+            data->visSlotOf[i] = i;
         }
     }
 
@@ -1192,6 +1391,108 @@ TableScope detail::Table::Open(
             data->headerRect.h
         );
 
+        auto cycleSortColumn = [&](keel::i32 logicalCol) {
+            if (logicalCol < 0 || keel::as<keel::usize>(logicalCol) >= data->columnCount) return;
+            if (!data->columns[keel::as<keel::usize>(logicalCol)].sortable) return;
+            if (state.sortColumn == logicalCol) {
+                if (state.sortDirection == TableSortDirection::Ascending) {
+                    state.sortDirection = TableSortDirection::Descending;
+                } else if (optsCopy.allowUnsorted && state.sortDirection == TableSortDirection::Descending) {
+                    state.sortDirection = TableSortDirection::None;
+                    state.sortColumn = -1;
+                } else {
+                    state.sortDirection = TableSortDirection::Ascending;
+                }
+            } else {
+                state.sortColumn = logicalCol;
+                state.sortDirection = TableSortDirection::Ascending;
+            }
+            data->sortChanged = true;
+            if (optsCopy.sortColumn) *optsCopy.sortColumn = state.sortColumn;
+            if (optsCopy.sortDirection) *optsCopy.sortDirection = state.sortDirection;
+            ctx.InvalidateRect(data->frameRect);
+            ctx.RequestRepaint(2);
+        };
+
+        // 2a. Active column header drag-reorder lifecycle (when reorderableColumns = true)
+        if (state.headerPressSlot >= 0) {
+            if (ctx.ConsumeAction(KeyAction::Cancel)) {
+                state.headerPressSlot = -1;
+                state.draggingHeaderSlot = -1;
+                state.dropTargetSlot = -1;
+                if (ctx.GetActiveId() == id) ctx.SetActiveId(Id::Null());
+                ctx.InvalidateRect(data->frameRect);
+                ctx.RequestRepaint(2);
+            } else if (mouseDown && keel::as<keel::usize>(state.headerPressSlot) < data->columnCount) {
+                data->dragHeaderMouseX = mousePos.x;
+                if (state.draggingHeaderSlot < 0 && keel::abs(mousePos.x - state.headerPressX) >= 5.0f) {
+                    state.draggingHeaderSlot = state.headerPressSlot;
+                }
+                if (state.draggingHeaderSlot >= 0) {
+                    ctx.SetCursor(CursorType::Grabbing);
+                    const keel::usize srcSlot = keel::as<keel::usize>(state.draggingHeaderSlot);
+                    const bool srcFrozen = (srcSlot < data->frozenColCount);
+                    const keel::usize minSlot = srcFrozen ? 0u : data->frozenColCount;
+                    const keel::usize maxSlot = srcFrozen ? data->frozenColCount : data->columnCount;
+                    keel::usize targetSlot = maxSlot;
+                    for (keel::usize s = minSlot; s < maxSlot; ++s) {
+                        const keel::f32 sx = data->headerRect.x + data->slotColX[s] - (srcFrozen ? 0.0f : state.scrollOffset.x);
+                        const keel::f32 midX = sx + data->slotColW[s] * 0.5f;
+                        if (mousePos.x < midX) {
+                            targetSlot = s;
+                            break;
+                        }
+                    }
+                    state.dropTargetSlot = keel::as<keel::i32>(targetSlot);
+                    ctx.InvalidateRect(data->frameRect);
+                    ctx.RequestRepaint(2);
+                } else {
+                    const keel::usize pressedLogical = state.colOrder[keel::as<keel::usize>(state.headerPressSlot)];
+                    if (data->columns[pressedLogical].sortable) {
+                        data->pressedHeaderCol = keel::as<keel::i32>(pressedLogical);
+                    }
+                }
+            } else {
+                const keel::i32 releasedPressSlot = state.headerPressSlot;
+                const keel::i32 releasedDragSlot = state.draggingHeaderSlot;
+                const keel::i32 releasedDropSlot = state.dropTargetSlot;
+                state.headerPressSlot = -1;
+                state.draggingHeaderSlot = -1;
+                state.dropTargetSlot = -1;
+                if (ctx.GetActiveId() == id) {
+                    ctx.SetActiveId(Id::Null());
+                }
+
+                if (releasedDragSlot >= 0 && releasedDropSlot >= 0 &&
+                    keel::as<keel::usize>(releasedDragSlot) < data->columnCount) {
+                    const keel::usize from = keel::as<keel::usize>(releasedDragSlot);
+                    keel::usize to = keel::min<keel::usize>(keel::as<keel::usize>(releasedDropSlot), data->columnCount);
+                    if (to > from) --to;
+                    if (to != from && to < data->columnCount) {
+                        const keel::usize movedCol = state.colOrder[from];
+                        if (from < to) {
+                            for (keel::usize k = from; k < to; ++k) {
+                                state.colOrder[k] = state.colOrder[k + 1];
+                            }
+                        } else {
+                            for (keel::usize k = from; k > to; --k) {
+                                state.colOrder[k] = state.colOrder[k - 1];
+                            }
+                        }
+                        state.colOrder[to] = movedCol;
+                        ResolveColumnWidths(*data, visibleColsW, theme);
+                        UpdateVisibleColRange(*data);
+                        data->columnOrderChanged = true;
+                    }
+                } else if (releasedPressSlot >= 0 && keel::as<keel::usize>(releasedPressSlot) < data->columnCount &&
+                           data->headerRect.Contains(mousePos)) {
+                    cycleSortColumn(keel::as<keel::i32>(state.colOrder[keel::as<keel::usize>(releasedPressSlot)]));
+                }
+                ctx.InvalidateRect(data->frameRect);
+                ctx.RequestRepaint(2);
+            }
+        }
+
         if (state.resizingCol >= 0) {
             ctx.SetCursor(CursorType::ResizeEW);
             if (mouseDown && keel::as<keel::usize>(state.resizingCol) < data->columnCount) {
@@ -1217,21 +1518,22 @@ TableScope detail::Table::Open(
                 ctx.InvalidateRect(data->frameRect);
                 ctx.RequestRepaint(2);
             }
-        } else if (!interactingScrollbar && optsCopy.stickyHeader && headerHitRect.Contains(mousePos) && !ctx.IsMouseOccluded(id, mousePos)) {
+        } else if (state.headerPressSlot < 0 && !interactingScrollbar && optsCopy.stickyHeader && headerHitRect.Contains(mousePos) && !ctx.IsMouseOccluded(id, mousePos)) {
             const keel::f32 frozenClipW = (data->frozenColCount > 0)
                 ? keel::clamp(data->frozenAreaW, 0.0f, keel::max(0.0f, data->headerRect.w))
                 : 0.0f;
             const keel::f32 frozenBoundaryX = data->headerRect.x + frozenClipW;
 
-            // Check column divider grips first (frozen columns take priority over scrolled columns)
+            // Check column divider grips first (frozen visual slots take priority over scrolled visual slots)
             if (optsCopy.resizableColumns) {
                 keel::i32 hitDivCol = -1;
                 if (frozenClipW > 0.0f && mousePos.x <= frozenBoundaryX + gripHalfW) {
-                    for (keel::usize i = 0; i < data->frozenColCount; ++i) {
-                        if (!data->columns[i].resizable) continue;
-                        const keel::f32 divScreenX = data->headerRect.x + data->resolvedColX[i] + data->resolvedColW[i];
+                    for (keel::usize s = 0; s < data->frozenColCount; ++s) {
+                        const keel::usize colIdx = state.colOrder[s];
+                        if (!data->columns[colIdx].resizable) continue;
+                        const keel::f32 divScreenX = data->headerRect.x + data->slotColX[s] + data->slotColW[s];
                         if (divScreenX <= frozenBoundaryX + gripHalfW && keel::abs(mousePos.x - divScreenX) <= gripHalfW) {
-                            hitDivCol = keel::as<keel::i32>(i);
+                            hitDivCol = keel::as<keel::i32>(colIdx);
                             break;
                         }
                     }
@@ -1240,11 +1542,12 @@ TableScope detail::Table::Open(
                     const keel::usize hitStart = (data->firstVisibleCol > data->frozenColCount)
                         ? (data->firstVisibleCol - 1)
                         : data->frozenColCount;
-                    for (keel::usize i = hitStart; i < data->endVisibleCol; ++i) {
-                        if (!data->columns[i].resizable) continue;
-                        const keel::f32 divScreenX = data->headerRect.x + data->resolvedColX[i] + data->resolvedColW[i] - state.scrollOffset.x;
+                    for (keel::usize s = hitStart; s < data->endVisibleCol; ++s) {
+                        const keel::usize colIdx = state.colOrder[s];
+                        if (!data->columns[colIdx].resizable) continue;
+                        const keel::f32 divScreenX = data->headerRect.x + data->slotColX[s] + data->slotColW[s] - state.scrollOffset.x;
                         if (divScreenX > frozenBoundaryX && keel::abs(mousePos.x - divScreenX) <= gripHalfW) {
-                            hitDivCol = keel::as<keel::i32>(i);
+                            hitDivCol = keel::as<keel::i32>(colIdx);
                             break;
                         }
                     }
@@ -1289,49 +1592,48 @@ TableScope detail::Table::Open(
                 }
             }
 
-            // If not hovering a resize divider, check column header hover & click-to-sort
+            // If not hovering a resize divider, check column header hover, drag-reorder & click-to-sort
             if (data->hoveredDividerCol < 0 && data->headerRect.Contains(mousePos)) {
-                keel::i32 hitHdrCol = -1;
+                keel::i32 hitVisSlot = -1;
                 if (frozenClipW > 0.0f && mousePos.x <= frozenBoundaryX) {
-                    for (keel::usize i = 0; i < data->frozenColCount; ++i) {
-                        const keel::f32 colLeft = data->headerRect.x + data->resolvedColX[i];
-                        const keel::f32 colRight = colLeft + data->resolvedColW[i];
+                    for (keel::usize s = 0; s < data->frozenColCount; ++s) {
+                        const keel::f32 colLeft = data->headerRect.x + data->slotColX[s];
+                        const keel::f32 colRight = colLeft + data->slotColW[s];
                         if (mousePos.x >= colLeft && mousePos.x < colRight) {
-                            hitHdrCol = keel::as<keel::i32>(i);
+                            hitVisSlot = keel::as<keel::i32>(s);
                             break;
                         }
                     }
                 } else {
-                    for (keel::usize i = data->firstVisibleCol; i < data->endVisibleCol; ++i) {
-                        const keel::f32 colLeft = data->headerRect.x + data->resolvedColX[i] - state.scrollOffset.x;
-                        const keel::f32 colRight = colLeft + data->resolvedColW[i];
+                    for (keel::usize s = data->firstVisibleCol; s < data->endVisibleCol; ++s) {
+                        const keel::f32 colLeft = data->headerRect.x + data->slotColX[s] - state.scrollOffset.x;
+                        const keel::f32 colRight = colLeft + data->slotColW[s];
                         if (mousePos.x >= colLeft && mousePos.x < colRight) {
-                            hitHdrCol = keel::as<keel::i32>(i);
+                            hitVisSlot = keel::as<keel::i32>(s);
                             break;
                         }
                     }
                 }
 
-                if (hitHdrCol >= 0) {
-                    const keel::usize colIdx = keel::as<keel::usize>(hitHdrCol);
+                if (hitVisSlot >= 0) {
+                    const keel::usize colIdx = state.colOrder[keel::as<keel::usize>(hitVisSlot)];
+                    const keel::i32 hitHdrCol = keel::as<keel::i32>(colIdx);
                     data->hoveredHeaderCol = hitHdrCol;
                     if (mouseDown && data->columns[colIdx].sortable) {
                         data->pressedHeaderCol = hitHdrCol;
                     }
-                    if (mouseClicked && data->columns[colIdx].sortable) {
-                        if (state.sortColumn == hitHdrCol) {
-                            state.sortDirection = (state.sortDirection == TableSortDirection::Ascending)
-                                ? TableSortDirection::Descending
-                                : TableSortDirection::Ascending;
-                        } else {
-                            state.sortColumn = hitHdrCol;
-                            state.sortDirection = TableSortDirection::Ascending;
+                    if (mouseClicked) {
+                        if (optsCopy.reorderableColumns && data->columnCount > 1) {
+                            state.headerPressSlot = hitVisSlot;
+                            state.headerPressX = mousePos.x;
+                            state.draggingHeaderSlot = -1;
+                            state.dropTargetSlot = -1;
+                            ctx.SetActiveId(id);
+                            ctx.InvalidateRect(data->frameRect);
+                            ctx.RequestRepaint(2);
+                        } else if (data->columns[colIdx].sortable) {
+                            cycleSortColumn(hitHdrCol);
                         }
-                        data->sortChanged = true;
-                        if (optsCopy.sortColumn) *optsCopy.sortColumn = state.sortColumn;
-                        if (optsCopy.sortDirection) *optsCopy.sortDirection = state.sortDirection;
-                        ctx.InvalidateRect(data->frameRect);
-                        ctx.RequestRepaint(2);
                     }
                 }
             }
@@ -1420,8 +1722,8 @@ TableScope detail::Table::Open(
             }
         }
 
-        // 4. Keyboard navigation when table is focused or hovered
-        if ((ctx.IsFocused(id) || tableHovered) && knownTotalRows > 0) {
+        // 4. Keyboard navigation strictly when table owns focus and no child text editor is active
+        if (ctx.IsFocused(id) && !ctx.WantsTextInput() && knownTotalRows > 0) {
             const keel::i32 maxRow = keel::as<keel::i32>(knownTotalRows) - 1;
             if (optsCopy.multiSelect && ctx.IsFocused(id) && ctx.ConsumeAction(KeyAction::SelectAll)) {
                 SetRangeSelection(state, 0, knownTotalRows - 1, false);
@@ -1697,7 +1999,8 @@ void detail::Table::Arrange(
         }
 
         const keel::usize rowIndex = binding.rowIndex;
-        const bool isFrozen = (colIdx < data->frozenColCount);
+        const keel::usize vSlot = data->visSlotOf ? data->visSlotOf[colIdx] : colIdx;
+        const bool isFrozen = (vSlot < data->frozenColCount);
         const keel::f32 cellX = data->bodyViewportRect.x + data->resolvedColX[colIdx] - (isFrozen ? 0.0f : scrollOff.x);
         const keel::f32 cellY = data->bodyViewportRect.y + keel::as<keel::f32>(rowIndex) * data->rowHeight - scrollOff.y;
         const keel::f32 cellW = data->resolvedColW[colIdx];
@@ -2010,8 +2313,8 @@ void detail::Table::RenderBody(
                     );
                 }
             }
-            for (keel::usize i = 0; i < data->frozenColCount; ++i) {
-                const keel::f32 divX = data->bodyViewportRect.x + data->resolvedColX[i] + data->resolvedColW[i];
+            for (keel::usize s = 0; s < data->frozenColCount; ++s) {
+                const keel::f32 divX = data->bodyViewportRect.x + data->slotColX[s] + data->slotColW[s];
                 if (divX >= data->bodyViewportRect.x && divX < data->bodyViewportRect.Right() - 0.5f) {
                     pg.DrawAlignedLine(
                         canvas,
@@ -2023,8 +2326,8 @@ void detail::Table::RenderBody(
                 }
             }
             const keel::f32 scrollLeftBound = data->bodyViewportRect.x + frozenClipW + 0.5f;
-            for (keel::usize i = data->firstVisibleCol; i < data->endVisibleCol; ++i) {
-                const keel::f32 divX = data->bodyViewportRect.x + data->resolvedColX[i] + data->resolvedColW[i] - scrollOff.x;
+            for (keel::usize s = data->firstVisibleCol; s < data->endVisibleCol; ++s) {
+                const keel::f32 divX = data->bodyViewportRect.x + data->slotColX[s] + data->slotColW[s] - scrollOff.x;
                 if (divX > scrollLeftBound && divX < data->bodyViewportRect.Right() - 0.5f) {
                     pg.DrawAlignedLine(
                         canvas,
@@ -2034,6 +2337,63 @@ void detail::Table::RenderBody(
                         1.0f
                     );
                 }
+            }
+        }
+
+        // Render lightweight zero-Node `table.TextCell(...)` entries (scrollable first, then frozen on top)
+        if (!data->state->textCells.empty() && data->resolvedColX && data->resolvedColW) {
+            auto renderTextCellsPass = [&](bool renderFrozen) {
+                for (const auto& tc : data->state->textCells) {
+                    if (tc.colIndex >= data->columnCount || tc.text.empty()) continue;
+                    const keel::usize vSlot = data->visSlotOf ? data->visSlotOf[tc.colIndex] : tc.colIndex;
+                    const bool isFrozen = (vSlot < data->frozenColCount);
+                    if (isFrozen != renderFrozen) continue;
+                    if (!isFrozen && (vSlot < data->firstVisibleCol || vSlot >= data->endVisibleCol)) continue;
+
+                    const keel::f32 colX = data->bodyViewportRect.x + data->resolvedColX[tc.colIndex] - (isFrozen ? 0.0f : scrollOff.x);
+                    const keel::f32 colW = data->resolvedColW[tc.colIndex];
+                    const keel::f32 rowY = data->bodyViewportRect.y + keel::as<keel::f32>(tc.rowIndex) * data->rowHeight - scrollOff.y;
+                    const Rect textRect(
+                        colX + cellPadX,
+                        rowY,
+                        keel::max(0.0f, colW - cellPadX * 2.0f),
+                        data->rowHeight
+                    );
+                    if (textRect.w <= 2.0f || !textRect.Intersects(data->bodyViewportRect)) continue;
+
+                    const keel::f32 fs = ResolveTableFontSize(tc.text, TextRole::BodyMedium, theme);
+                    const bool rowSel = HasSelectedRow(data->state->selectedRows, tc.rowIndex);
+                    const bool rowHov = data->opts.hoverableRows && (data->hoveredRow == keel::as<keel::i32>(tc.rowIndex)) && !tc.rowDisabled;
+                    const bool effDis = node->disabled || tc.rowDisabled;
+                    const Color txtCol = (solidSelTheme && rowSel && !tc.text.color.HasAny())
+                        ? (effDis ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText)
+                        : theme.ResolveTextColor(tc.text, UiVariant::Default, effDis, rowHov, rowSel);
+                    const Align effAlign = tc.opts.align.value_or(data->columns[tc.colIndex].align);
+                    const auto truncated = TextUtil::TruncateWithEllipsis(tc.text.text, textRect.w, fs, &canvas);
+                    canvas.DrawTextBox(truncated, textRect, fs, txtCol, AlignToFactor(effAlign), 0.5f);
+                }
+            };
+
+            if (frozenClipW > 0.0f) {
+                canvas.PushClip(Rect(
+                    data->bodyViewportRect.x + frozenClipW,
+                    data->bodyViewportRect.y,
+                    keel::max(0.0f, data->bodyViewportRect.w - frozenClipW),
+                    data->bodyViewportRect.h
+                ));
+                renderTextCellsPass(false);
+                canvas.PopClip();
+
+                canvas.PushClip(Rect(
+                    data->bodyViewportRect.x,
+                    data->bodyViewportRect.y,
+                    frozenClipW,
+                    data->bodyViewportRect.h
+                ));
+                renderTextCellsPass(true);
+                canvas.PopClip();
+            } else {
+                renderTextCellsPass(false);
             }
         }
 
@@ -2067,7 +2427,8 @@ void detail::Table::RenderBody(
             : data->hoveredDividerCol;
         if (activeDivCol >= 0 && keel::as<keel::usize>(activeDivCol) < data->columnCount) {
             const keel::usize colIdx = keel::as<keel::usize>(activeDivCol);
-            const bool divFrozen = (colIdx < data->frozenColCount);
+            const keel::usize vSlot = data->visSlotOf ? data->visSlotOf[colIdx] : colIdx;
+            const bool divFrozen = (vSlot < data->frozenColCount);
             const keel::f32 guideX = keel::clamp(
                 keel::floor(data->bodyViewportRect.x + data->resolvedColX[colIdx] + data->resolvedColW[colIdx] - (divFrozen ? 0.0f : scrollOff.x)) + 0.5f,
                 data->bodyViewportRect.x + 1.0f,
@@ -2256,8 +2617,9 @@ void detail::Table::RenderChromeAndScrollbars(
         if (!hasFrozenHdr && data->opts.showRowNumbers && data->rowNumberColW > 0.0f) {
             drawRowNumHeader(data->headerRect.x - scrollOff.x);
         }
-        for (keel::usize i = data->firstVisibleCol; i < data->endVisibleCol; ++i) {
-            drawHeaderCol(i, data->headerRect.x + data->resolvedColX[i] - scrollOff.x, false);
+        for (keel::usize s = data->firstVisibleCol; s < data->endVisibleCol; ++s) {
+            const keel::usize colIdx = data->state->colOrder[s];
+            drawHeaderCol(colIdx, data->headerRect.x + data->slotColX[s] - scrollOff.x, false);
         }
         const keel::f32 colsEndX = keel::max(
             data->headerRect.x + headerFrozenClipW,
@@ -2284,10 +2646,44 @@ void detail::Table::RenderChromeAndScrollbars(
             if (data->opts.showRowNumbers && data->rowNumberColW > 0.0f) {
                 drawRowNumHeader(data->headerRect.x);
             }
-            for (keel::usize i = 0; i < data->frozenColCount; ++i) {
-                drawHeaderCol(i, data->headerRect.x + data->resolvedColX[i], (i + 1 == data->frozenColCount));
+            for (keel::usize s = 0; s < data->frozenColCount; ++s) {
+                const keel::usize colIdx = data->state->colOrder[s];
+                drawHeaderCol(colIdx, data->headerRect.x + data->slotColX[s], (s + 1 == data->frozenColCount));
             }
             canvas.PopClip();
+        }
+
+        // Render column drag-reorder insertion indicator & translucent floating header preview
+        if (data->state->draggingHeaderSlot >= 0 && keel::as<keel::usize>(data->state->draggingHeaderSlot) < data->columnCount) {
+            const keel::usize srcSlot = keel::as<keel::usize>(data->state->draggingHeaderSlot);
+            const keel::usize srcCol = data->state->colOrder[srcSlot];
+            const bool srcFrozen = (srcSlot < data->frozenColCount);
+            if (data->state->dropTargetSlot >= 0) {
+                const keel::usize dstSlot = keel::as<keel::usize>(data->state->dropTargetSlot);
+                keel::f32 insX = data->headerRect.x;
+                if (dstSlot < data->columnCount) {
+                    insX = data->headerRect.x + data->slotColX[dstSlot] - (srcFrozen ? 0.0f : scrollOff.x);
+                } else if (data->columnCount > 0) {
+                    const keel::usize last = data->columnCount - 1;
+                    insX = data->headerRect.x + data->slotColX[last] + data->slotColW[last] - (srcFrozen ? 0.0f : scrollOff.x);
+                }
+                insX = keel::clamp(insX, data->headerRect.x + 1.0f, data->headerRect.Right() - 1.5f);
+                canvas.DrawLine({insX, data->headerRect.y}, {insX, data->headerRect.Bottom()}, pal.accent, 2.5f);
+            }
+            const keel::f32 ghostW = keel::clamp(data->slotColW[srcSlot], 48.0f, 220.0f);
+            const keel::f32 ghostX = keel::clamp(data->dragHeaderMouseX - ghostW * 0.5f, data->headerRect.x, keel::max(data->headerRect.x, data->headerRect.Right() - ghostW));
+            const Rect ghostRect(ghostX, data->headerRect.y + 2.0f, ghostW, keel::max(4.0f, data->headerRect.h - 4.0f));
+            canvas.DrawRoundRect(ghostRect, 4.0f, pal.surfaceElevated.WithAlpha(220), pal.accent, 1.0f);
+            if (!data->columns[srcCol].title.empty()) {
+                canvas.DrawTextBox(
+                    data->columns[srcCol].title.text,
+                    ghostRect.Inset(cellPadX, 0.0f),
+                    headerFontSize,
+                    pal.textPrimary,
+                    0.5f,
+                    0.5f
+                );
+            }
         }
 
         // Bottom separator line under sticky header

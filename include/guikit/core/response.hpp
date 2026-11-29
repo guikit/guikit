@@ -11,6 +11,7 @@ class Context;
 enum class InteractionTrigger : keel::u8 {
     Click = 0,   ///< Left click (or keyboard activation on focused controls)
     RightClick,  ///< Right mouse button click
+    MiddleClick, ///< Middle mouse button click
     DoubleClick  ///< Double-click with primary mouse button
 };
 
@@ -22,6 +23,7 @@ struct Response {
     // Mouse and pointer interaction states
     bool clicked{false};       ///< Left button clicked during this frame
     bool rightClicked{false};  ///< Right button clicked during this frame
+    bool middleClicked{false}; ///< Middle button clicked during this frame
     bool doubleClicked{false}; ///< Double clicked
     bool hovered{false};       ///< Pointer is hovering over widget bounds
     bool pressed{false};       ///< Active / pointer held down during this frame
@@ -32,7 +34,7 @@ struct Response {
 
     Context* ctx{nullptr};     ///< Pointer to context for imperative actions
 
-    /// Implicit conversion to bool for idiomatic `if (ui.Button(...))` usage.
+    /// Implicit conversion to bool for idiomatic `if (guikit::Button(ui, ...))` usage.
     [[nodiscard]] constexpr operator bool() const noexcept {
         return clicked || changed || submitted;
     }
@@ -42,6 +44,7 @@ struct Response {
         switch (trigger) {
             case InteractionTrigger::Click:       return clicked;
             case InteractionTrigger::RightClick:  return rightClicked;
+            case InteractionTrigger::MiddleClick: return middleClicked;
             case InteractionTrigger::DoubleClick: return doubleClicked;
         }
         return false;

@@ -1495,7 +1495,7 @@ ImageViewResponse RunImageViewImpl(
 
             if (auto el = guikit::Element(ctx, {.label = "Gamma", .size = UiSize::Sm})) {
                 if (guikit::Slider(ctx, curTp.gamma, 0.15f, 4.0f, {
-                    .valueFormat = "%.2f",
+                    .valueFormat = "{:.2f}",
                     .step = 0.05,
                     .showValue = true,
                     .size = UiSize::Sm

@@ -43,7 +43,7 @@ struct ActivityBarOptions {
     ActivityBarStyle style{ActivityBarStyle::Indicator}; ///< Active item indicator style
     ButtonStyle buttonStyle{ButtonStyle::Ghost};        ///< Default button presentation style for rail items (Ghost, Default, Soft, Outline, Solid)
     StateColor color{};                                 ///< Default accent color for active items and badges (Default = theme accent)
-    SidebarMode* linkedSidebarMode{nullptr};            ///< Optional companion Sidebar mode for VS Code click-to-toggle/expand behavior
+    ValueSink<SidebarMode> linkedSidebarMode{};         ///< Optional companion Sidebar mode for VS Code click-to-toggle/expand behavior
     keel::Optional<bool> flushWithSidebar{keel::kNullOpt}; ///< Dock adjacent same-side Sidebar flush (nullopt = auto from theme.shellStyle)
     keel::Optional<keel::f32> width{keel::kNullOpt};           ///< Optional explicit rail width (nullopt = auto-fit to square icon cells)
     keel::Optional<keel::f32> gap{4.0f};                     ///< Vertical spacing between consecutive items
@@ -54,13 +54,7 @@ struct ActivityBarOptions {
     bool disabled{false};
 };
 
-/// Internal runtime payload allocated in frame arena for ActivityBar item nodes.
-struct ActivityBarItemData {
-    ActivityBarItem item{};
-    ActivityBarOptions barOpts{};
-};
-
-/// RAII scope returned by `ui.ActivityBar(...)` for adding items, spacers, separators, and bottom actions.
+/// RAII scope returned by `guikit::ActivityBar(...)` for adding options, actions, toggles, spacers, and separators.
 class [[nodiscard]] ActivityBarScope : public ContainerScope {
 public:
     Response response{};
@@ -69,38 +63,54 @@ public:
     ActivityBarScope(Context* ctx, Node* node, Response res, const ActivityBarOptions& opts) noexcept
         : ContainerScope(ctx, node), response(res), m_opts(opts) {}
 
-    /// Adds a clickable activity bar item and returns its interaction Response.
-    Response Item(
+    /// Adds a stateless utility/action button (e.g. Settings or Account at the bottom of the rail).
+    Response Action(
         const ActivityBarItem& item,
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
-    /// Adds a stateful activity bar item bound to `selectedValue` (enum, int, size_t).
-    /// When `linkedSidebarMode` is configured on the ActivityBar:
-    /// - Clicking an inactive item selects it AND expands the linked Sidebar if it was Collapsed.
-    /// - Clicking the already-active item toggles the linked Sidebar between Expanded and Collapsed.
-    template <typename T>
-    Response Item(
-        T& selectedValue,
-        T itemValue,
+    /// Adds a stateful boolean toggle rail item bound to `active`.
+    Response Toggle(
+        bool& active,
         ActivityBarItem item,
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
-        const bool isSelected = (selectedValue == itemValue);
-        const bool isSidebarOpen = (m_opts.linkedSidebarMode == nullptr) ||
+        item.active = active;
+        Response res = Action(item, loc);
+        if (res.clicked) {
+            active = !active;
+            res.changed = true;
+            InvalidateContext();
+        }
+        return res;
+    }
+
+    /// Adds a mutually exclusive activity bar option bound to `selectedValue` (enum, int, size_t).
+    /// When `linkedSidebarMode` is configured on the ActivityBar:
+    /// - Clicking an inactive option selects it AND expands the linked Sidebar if it was Collapsed.
+    /// - Clicking the already-active option toggles the linked Sidebar between Expanded and Collapsed.
+    template <typename T>
+    Response Option(
+        T& selectedValue,
+        TypeIdentity<T> itemValue,
+        ActivityBarItem item,
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    ) {
+        const bool isSelected = static_cast<bool>(selectedValue == itemValue);
+        const bool isSidebarOpen = !m_opts.linkedSidebarMode.has_target() ||
             (*m_opts.linkedSidebarMode != SidebarMode::Collapsed);
         item.active = isSelected && isSidebarOpen;
 
-        Response res = Item(item, loc);
+        Response res = Action(item, loc);
         if (res.clicked) {
             if (!isSelected) {
                 selectedValue = itemValue;
-                if (m_opts.linkedSidebarMode != nullptr && *m_opts.linkedSidebarMode == SidebarMode::Collapsed) {
+                if (m_opts.linkedSidebarMode.has_target() && *m_opts.linkedSidebarMode == SidebarMode::Collapsed) {
                     *m_opts.linkedSidebarMode = SidebarMode::Expanded;
                 }
                 res.changed = true;
                 InvalidateContext();
-            } else if (m_opts.linkedSidebarMode != nullptr) {
+            } else if (m_opts.linkedSidebarMode.has_target()) {
                 *m_opts.linkedSidebarMode = isSidebarOpen
                     ? SidebarMode::Collapsed
                     : SidebarMode::Expanded;
@@ -111,21 +121,16 @@ public:
         return res;
     }
 
-    /// Adds a stateless utility/action button (e.g. Settings or Account at the bottom of the rail)
-    /// that does not modify the active view selection or linked Sidebar state.
-    Response Action(
-        ActivityBarItem item,
-        keel::SourceLocation loc = keel::SourceLocation::current()
-    ) {
-        return Item(item, loc);
-    }
-
     /// Adds a subtle horizontal separator line across the ActivityBar.
-    void Separator(keel::SourceLocation loc = keel::SourceLocation::current());
+    void Separator(keel::f32 ratio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
 
     /// Adds an elastic vertical spacer pushing subsequent items (e.g. Settings/Account) to the bottom.
     void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
 
+    /// Adds a fixed vertical gap in logical dp.
+    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:
@@ -138,7 +143,7 @@ namespace detail {
 
 class ActivityBar {
 public:
-    /// Opens an immediate-mode RAII scope for building an ActivityBar with Item(), Action(), Spacer(), and Separator().
+    /// Opens an immediate-mode RAII scope for building an ActivityBar with Option(), Action(), Toggle(), Spacer(), and Separator().
     [[nodiscard]] static ActivityBarScope Open(
         Context& ctx,
         const ActivityBarOptions& opts = {},
@@ -152,7 +157,7 @@ public:
         ActivityBarOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
-        opts.linkedSidebarMode = &linkedSidebarMode;
+        opts.linkedSidebarMode = ValueSink<SidebarMode>(linkedSidebarMode);
         return Open(ctx, opts, loc);
     }
 
@@ -192,7 +197,7 @@ public:
         bool hovered,
         bool pressed,
         bool disabled,
-        const UiTheme& theme = UiTheme::Dark(),
+        const UiTheme& theme,
         bool focused = false
     );
 };

@@ -102,9 +102,11 @@ Color ResolveZoneColor(
 ) noexcept {
     const keel::f32 warnT = keel::clamp(opts.warningRatio, 0.05f, 0.98f);
     const keel::f32 dangerT = keel::clamp(opts.dangerRatio, warnT + 0.01f, 0.995f);
+    const StateColor effColor = StateColor::ResolveAccent(opts.color, opts.variant);
+    const UiVariant fallbackVar = (opts.variant == UiVariant::Default) ? UiVariant::Primary : opts.variant;
 
     if (!opts.multiZoneColor) {
-        return theme.ResolveSemanticAccent(opts.color, UiVariant::Primary, false, false, disabled);
+        return theme.ResolveSemanticAccent(effColor, fallbackVar, false, false, disabled);
     }
 
     Color col;
@@ -113,10 +115,10 @@ Color ResolveZoneColor(
     } else if (normPos >= warnT) {
         col = theme.GetSemanticAccent(UiVariant::Warning);
     } else {
-        if (!opts.color.HasAny() || opts.color == StateColor::Primary() || opts.color.token == StateColorToken::Ghost) {
+        if (!effColor.HasAny() || effColor == StateColor::Primary() || effColor.token == StateColorToken::Ghost) {
             col = theme.GetSemanticAccent(UiVariant::Success);
         } else {
-            col = theme.ResolveSemanticAccent(opts.color, UiVariant::Success, false, false, false);
+            col = theme.ResolveSemanticAccent(effColor, UiVariant::Success, false, false, false);
         }
     }
     return disabled ? col.WithAlphaF(theme.disabledOpacity) : col;
@@ -179,7 +181,7 @@ LevelMeterMetrics ComputeLevelMeterMetrics(
         }
     }
 
-    const keel::StringRef fmt = opts.valueFormat.text.empty() ? "%.1f dB" : opts.valueFormat.text;
+    const keel::StringRef fmt = opts.valueFormat.text.empty() ? "{:.1f} dB" : opts.valueFormat.text;
     if (opts.showValue) {
         mm.valFont = theme.ResolveFontSize(opts.valueFormat, TextRole::LabelMedium, size);
         mm.valLineH = canvas ? canvas->GetLineHeight(mm.valFont) : theme.GetLineHeight(mm.valFont);
@@ -605,7 +607,7 @@ Response RunLevelMeterImpl(
     data->max = rangeMax;
     data->channelCount = numCh;
 
-    const keel::StringRef fmt = optsCopy.valueFormat.text.empty() ? "%.1f dB" : optsCopy.valueFormat.text;
+    const keel::StringRef fmt = optsCopy.valueFormat.text.empty() ? "{:.1f} dB" : optsCopy.valueFormat.text;
     bool needsDecayRepaint = false;
 
     for (keel::usize ch = 0; ch < numCh; ++ch) {
@@ -706,6 +708,7 @@ Response RunLevelMeterImpl(
         data->opts.showScale,
         data->opts.showValue,
         data->opts.barThickness.value_or(0.0f),
+        keel::as<keel::u8>(data->opts.variant),
         data->opts.color,
         data->opts.width,
         data->opts.height,

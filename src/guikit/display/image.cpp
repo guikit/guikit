@@ -7,6 +7,24 @@
 
 namespace guikit {
 
+namespace detail {
+struct ImagePayload {
+    enum class SourceKind : keel::u8 {
+        AssetOrFile = 0,
+        Pixels      = 1,
+        Texture     = 2
+    };
+    SourceKind kind{SourceKind::AssetOrFile};
+    keel::StringRef source{};
+    PixelRef pixels{};
+    keel::u64 textureId{0};
+    Vec2 explicitNaturalSize{0.0f, 0.0f};
+    ImageOptions opts{};
+    mutable ICanvas* lastCanvas{nullptr};
+};
+} // namespace detail
+using detail::ImagePayload;
+
 namespace {
 
 constexpr keel::f32 kDefaultFallbackWidth = 240.0f;
@@ -20,6 +38,130 @@ Vec2 ResolveNaturalImageSize(keel::StringRef source, ICanvas* canvas) noexcept {
         }
     }
     return {kDefaultFallbackWidth, kDefaultFallbackHeight};
+}
+
+Vec2 ResolvePayloadNaturalSize(const ImagePayload& p, ICanvas* canvas) noexcept {
+    if (p.kind == ImagePayload::SourceKind::Pixels) {
+        if (!p.pixels.Empty()) {
+            return {keel::as<keel::f32>(p.pixels.Width()), keel::as<keel::f32>(p.pixels.Height())};
+        }
+        return {kDefaultFallbackWidth, kDefaultFallbackHeight};
+    }
+    if (p.kind == ImagePayload::SourceKind::Texture) {
+        if (p.explicitNaturalSize.x > 0.0f && p.explicitNaturalSize.y > 0.0f) {
+            return p.explicitNaturalSize;
+        }
+        return {kDefaultFallbackWidth, kDefaultFallbackHeight};
+    }
+    return ResolveNaturalImageSize(p.source, canvas);
+}
+
+keel::u64 HashImagePixelsFast(keel::ArrayRef<keel::u32> px, keel::usize count, keel::u64 hash) noexcept {
+    constexpr keel::u64 kMul = 0x9E3779B97F4A7C15ull;
+    const keel::usize n = keel::min(count, px.size());
+    keel::usize i = 0;
+    for (; i + 1 < n; i += 2) {
+        const keel::u64 w = keel::as<keel::u64>(px[i]) | (keel::as<keel::u64>(px[i + 1]) << 32);
+        hash = (hash ^ w) * kMul;
+        hash ^= hash >> 29;
+    }
+    if (i < n) {
+        hash = (hash ^ px[i]) * kMul;
+        hash ^= hash >> 29;
+    }
+    return hash;
+}
+
+void RenderImageBoxImpl(
+    ICanvas& canvas,
+    Rect bounds,
+    Vec2 naturalSize,
+    ImagePayload::SourceKind kind,
+    keel::StringRef source,
+    PixelRef pixels,
+    keel::u64 textureId,
+    const ImageOptions& opts,
+    UiSize size,
+    bool hovered,
+    bool disabled,
+    const UiTheme& theme
+) {
+    if (bounds.w <= 0.0f || bounds.h <= 0.0f) return;
+
+    const ComponentMetrics& cm = theme.GetMetrics(size);
+    const Rect box = bounds;
+
+    const keel::f32 rad = opts.border.radius.has_value() ? *opts.border.radius : cm.cornerRadius;
+    if (opts.checkerboard) {
+        detail::Image::DrawCheckerboard(canvas, box, rad, theme);
+    } else if (opts.background.IsBackgroundEnabled(false)) {
+        const Color defaultBg = disabled ? theme.palette.surfaceElevated.WithAlphaF(theme.disabledOpacity) : theme.palette.surfaceElevated;
+        const Color bg = (!opts.background.HasAny())
+            ? defaultBg
+            : (opts.background.IsSurface()
+                ? defaultBg.ScaleAlpha(opts.background.alphaScale)
+                : theme.ResolveColor(opts.background, hovered, false, disabled, defaultBg));
+        canvas.DrawRoundRect(box, rad, bg);
+    }
+
+    const keel::f32 ax = (opts.alignX == Align::End) ? 1.0f : ((opts.alignX == Align::Center) ? 0.5f : 0.0f);
+    const keel::f32 ay = (opts.alignY == Align::End) ? 1.0f : ((opts.alignY == Align::Center) ? 0.5f : 0.0f);
+    const Rect fitted = ComputeBoxFit(opts.fit, naturalSize, box, ax, ay);
+
+    const bool needsClip = (opts.fit == ObjectFit::Cover || opts.fit == ObjectFit::Original ||
+                            fitted.w > box.w + 0.5f || fitted.h > box.h + 0.5f);
+    if (needsClip) {
+        canvas.PushClip(box);
+    }
+
+    const keel::u8 effAlpha = disabled ? keel::as<keel::u8>(opts.opacity / 2) : opts.opacity;
+    const keel::f32 imgRad = (keel::abs(fitted.w - box.w) < 1.5f && keel::abs(fitted.h - box.h) < 1.5f) ? rad : 0.0f;
+
+    bool drawn = false;
+    if (kind == ImagePayload::SourceKind::Pixels) {
+        if (!pixels.Empty()) {
+            drawn = canvas.DrawPixels(pixels, fitted, imgRad, effAlpha);
+        }
+    } else if (kind == ImagePayload::SourceKind::Texture) {
+        if (textureId != 0 && effAlpha > 0) {
+            Color tint(255, 255, 255, effAlpha);
+            if (opts.color.HasAny()) {
+                tint = theme.ResolveColor(opts.color, hovered, false, disabled, tint);
+                tint.a = keel::as<keel::u8>((keel::as<keel::u32>(tint.a) * effAlpha) / 255u);
+            }
+            canvas.DrawTexture(textureId, fitted, keel::kNullOpt, tint);
+            drawn = true;
+        }
+    } else {
+        drawn = canvas.DrawImage(source, fitted, imgRad, effAlpha);
+    }
+
+    if (needsClip) {
+        canvas.PopClip();
+    }
+
+    if (!drawn) {
+        const Color defaultBg = disabled ? theme.palette.surfaceElevated.WithAlphaF(theme.disabledOpacity) : theme.palette.surfaceElevated;
+        const Color bg = (!opts.background.HasAny())
+            ? defaultBg
+            : (opts.background.IsSurface()
+                ? defaultBg.ScaleAlpha(opts.background.alphaScale)
+                : theme.ResolveColor(opts.background, hovered, false, disabled, defaultBg));
+        const Color border = theme.palette.borderSubtle;
+        canvas.DrawRoundRect(box, rad, bg, disabled ? border.WithAlphaF(theme.disabledOpacity) : border, 1.0f);
+
+        const keel::f32 fs = cm.companionFontSize;
+        keel::StringRef fallbackText = !opts.alt.empty() ? opts.alt.text : (!source.empty() ? source : keel::StringRef("Image Placeholder"));
+        canvas.DrawTextBox(fallbackText, box.Inset(cm.paddingX), fs, disabled ? theme.palette.textDisabled : theme.palette.textMuted, 0.5f, 0.5f);
+    }
+
+    if (opts.border.width > 0.0f) {
+        Color bCol = disabled ? theme.palette.borderSubtle.WithAlphaF(theme.disabledOpacity) : theme.palette.borderSubtle;
+        if (opts.border.color.HasAny()) {
+            bCol = theme.ResolveColor(opts.border.color, hovered, false, disabled, bCol);
+        }
+        canvas.DrawRoundRect(box, rad, Color::Transparent(), bCol, opts.border.width);
+    }
 }
 
 ControlSpec EffectiveImageControl(const ImageOptions& opts, UiSize size, const UiTheme& theme) noexcept {
@@ -75,15 +217,16 @@ Vec2 ComputeControlBoxSize(
     return { keel::max(1.0f, ctrlW), keel::max(1.0f, ctrlH) };
 }
 
-} // namespace
-
-Response detail::Image::Run(
+Response RunImageCommon(
     Context& ctx,
+    ImagePayload::SourceKind kind,
     keel::StringRef source,
+    PixelRef pixels,
+    keel::u64 textureId,
+    Vec2 explicitNaturalSize,
     const ImageOptions& opts,
     keel::SourceLocation loc
 ) {
-
     const Id id = ctx.MakeChildId(loc);
     const bool effectiveDisabled = opts.disabled || ctx.IsDisabled();
     const UiSize activeSize = opts.size;
@@ -110,16 +253,31 @@ Response detail::Image::Run(
     const ControlSpec ctrl = EffectiveImageControl(optsCopy, activeSize, theme);
     Node* node = ctx.CreateNode(NodeType::Image, id);
     auto* payload = ctx.AllocPayload<ImagePayload>();
+    payload->kind = kind;
     payload->source = ctx.AllocString(source);
+    payload->pixels = pixels;
+    payload->textureId = textureId;
+    payload->explicitNaturalSize = explicitNaturalSize;
     payload->opts = optsCopy;
     payload->opts.alt = ctx.AllocText(optsCopy.alt);
     payload->opts.tooltip = ctx.AllocText(optsCopy.tooltip);
     payload->lastCanvas = ctx.GetCanvas();
-    node->text = payload->source;
+    node->text = !payload->source.empty() ? payload->source : payload->opts.alt.text;
     node->SetPayload(payload);
 
+    keel::u64 contentKey = detail::HashStringView(payload->source);
+    if (kind == ImagePayload::SourceKind::Pixels) {
+        contentKey = detail::HashArgs(pixels.Width(), pixels.Height(), optsCopy.contentVersion);
+        if (optsCopy.contentVersion == 0 && !pixels.Empty()) {
+            contentKey = HashImagePixelsFast(pixels.Flat(), pixels.Size(), contentKey);
+        }
+    } else if (kind == ImagePayload::SourceKind::Texture) {
+        contentKey = detail::HashArgs(textureId, explicitNaturalSize.x, explicitNaturalSize.y, optsCopy.contentVersion);
+    }
+
     node->visualHash = detail::HashArgs(
-        payload->source,
+        keel::as<keel::u8>(kind),
+        contentKey,
         payload->opts.alt,
         optsCopy.color,
         optsCopy.background,
@@ -149,12 +307,16 @@ Response detail::Image::Run(
         if (n->widthMode == SizeMode::Stretch && !effOpts.width.IsFixed()) {
             effOpts.width = SizeMode::Stretch;
         }
-        return detail::Image::Measure(p->source, effOpts, n->uiSize, canvas ? canvas : p->lastCanvas, th, availableWidth);
+        const Vec2 natSz = ResolvePayloadNaturalSize(*p, canvas ? canvas : p->lastCanvas);
+        const Vec2 ctrlSize = ComputeControlBoxSize(natSz, effOpts, availableWidth);
+        const ControlSpec cs = EffectiveImageControl(effOpts, n->uiSize, th);
+        return Control::Measure(ctrlSize, cs, th);
     };
     node->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& th) noexcept {
         const auto* p = n->As<ImagePayload>();
         if (!p) return;
-        detail::Image::Render(canvas, n->computedRect, p->source, p->opts, n->uiSize, n->hovered, n->disabled, th);
+        const Vec2 natSz = ResolvePayloadNaturalSize(*p, &canvas);
+        RenderImageBoxImpl(canvas, n->computedRect, natSz, p->kind, p->source, p->pixels, p->textureId, p->opts, n->uiSize, n->hovered, n->disabled, th);
     };
 
     node->uiSize = activeSize;
@@ -174,6 +336,36 @@ Response detail::Image::Run(
     }
 
     return res;
+}
+
+} // namespace
+
+Response detail::Image::Run(
+    Context& ctx,
+    keel::StringRef source,
+    const ImageOptions& opts,
+    keel::SourceLocation loc
+) {
+    return RunImageCommon(ctx, ImagePayload::SourceKind::AssetOrFile, source, PixelRef{}, 0, {0.0f, 0.0f}, opts, loc);
+}
+
+Response detail::Image::RunPixels(
+    Context& ctx,
+    PixelRef pixels,
+    const ImageOptions& opts,
+    keel::SourceLocation loc
+) {
+    return RunImageCommon(ctx, ImagePayload::SourceKind::Pixels, {}, pixels, 0, {0.0f, 0.0f}, opts, loc);
+}
+
+Response detail::Image::RunTexture(
+    Context& ctx,
+    keel::u64 textureId,
+    Vec2 naturalSize,
+    const ImageOptions& opts,
+    keel::SourceLocation loc
+) {
+    return RunImageCommon(ctx, ImagePayload::SourceKind::Texture, {}, PixelRef{}, textureId, naturalSize, opts, loc);
 }
 
 Vec2 detail::Image::Measure(
@@ -246,69 +438,8 @@ void detail::Image::Render(
     bool disabled,
     const UiTheme& theme
 ) {
-    if (bounds.w <= 0.0f || bounds.h <= 0.0f) return;
-
-    const ComponentMetrics& cm = theme.GetMetrics(size);
     const Vec2 naturalSize = ResolveNaturalImageSize(source, &canvas);
-
-    const Rect box = bounds;
-    if (box.w <= 0.0f || box.h <= 0.0f) return;
-
-    const keel::f32 rad = opts.border.radius.has_value() ? *opts.border.radius : cm.cornerRadius;
-    if (opts.checkerboard) {
-        DrawCheckerboard(canvas, box, rad, theme);
-    } else if (opts.background.IsBackgroundEnabled(false)) {
-        const Color defaultBg = disabled ? theme.palette.surfaceElevated.WithAlphaF(theme.disabledOpacity) : theme.palette.surfaceElevated;
-        const Color bg = (!opts.background.HasAny())
-            ? defaultBg
-            : (opts.background.IsSurface()
-                ? defaultBg.ScaleAlpha(opts.background.alphaScale)
-                : theme.ResolveColor(opts.background, hovered, false, disabled, defaultBg));
-        canvas.DrawRoundRect(box, rad, bg);
-    }
-
-    const keel::f32 ax = (opts.alignX == Align::End) ? 1.0f : ((opts.alignX == Align::Center) ? 0.5f : 0.0f);
-    const keel::f32 ay = (opts.alignY == Align::End) ? 1.0f : ((opts.alignY == Align::Center) ? 0.5f : 0.0f);
-    const Vec2 scaledNat = naturalSize;
-    const Rect fitted = ComputeBoxFit(opts.fit, scaledNat, box, ax, ay);
-
-    const bool needsClip = (opts.fit == ObjectFit::Cover || opts.fit == ObjectFit::Original ||
-                            fitted.w > box.w + 0.5f || fitted.h > box.h + 0.5f);
-    if (needsClip) {
-        canvas.PushClip(box);
-    }
-
-    const keel::u8 effAlpha = disabled ? keel::as<keel::u8>(opts.opacity / 2) : opts.opacity;
-    const keel::f32 imgRad = (keel::abs(fitted.w - box.w) < 1.5f && keel::abs(fitted.h - box.h) < 1.5f) ? rad : 0.0f;
-    const bool drawn = canvas.DrawImage(source, fitted, imgRad, effAlpha);
-
-    if (needsClip) {
-        canvas.PopClip();
-    }
-
-    if (!drawn) {
-        // Clean vector placeholder card when image is missing or empty
-        const Color defaultBg = disabled ? theme.palette.surfaceElevated.WithAlphaF(theme.disabledOpacity) : theme.palette.surfaceElevated;
-        const Color bg = (!opts.background.HasAny())
-            ? defaultBg
-            : (opts.background.IsSurface()
-                ? defaultBg.ScaleAlpha(opts.background.alphaScale)
-                : theme.ResolveColor(opts.background, hovered, false, disabled, defaultBg));
-        const Color border = theme.palette.borderSubtle;
-        canvas.DrawRoundRect(box, rad, bg, disabled ? border.WithAlphaF(theme.disabledOpacity) : border, 1.0f);
-
-        const keel::f32 fs = cm.companionFontSize;
-        keel::StringRef fallbackText = !opts.alt.empty() ? opts.alt.text : (!source.empty() ? source : keel::StringRef("Image Placeholder"));
-        canvas.DrawTextBox(fallbackText, box.Inset(cm.paddingX), fs, disabled ? theme.palette.textDisabled : theme.palette.textMuted, 0.5f, 0.5f);
-    }
-
-    if (opts.border.width > 0.0f) {
-        Color bCol = disabled ? theme.palette.borderSubtle.WithAlphaF(theme.disabledOpacity) : theme.palette.borderSubtle;
-        if (opts.border.color.HasAny()) {
-            bCol = theme.ResolveColor(opts.border.color, hovered, false, disabled, bCol);
-        }
-        canvas.DrawRoundRect(box, rad, Color::Transparent(), bCol, opts.border.width);
-    }
+    RenderImageBoxImpl(canvas, bounds, naturalSize, ImagePayload::SourceKind::AssetOrFile, source, PixelRef{}, 0, opts, size, hovered, disabled, theme);
 }
 
 } // namespace guikit

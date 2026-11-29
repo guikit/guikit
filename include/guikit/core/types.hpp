@@ -11,6 +11,17 @@ namespace guikit {
 
 static_assert(sizeof(keel::f32) == 4 && sizeof(keel::f64) == 8, "GuiKit requires 32-bit float and 64-bit double");
 
+namespace detail {
+template <typename T>
+struct TypeIdentityImpl {
+    using Type = T;
+};
+} // namespace detail
+
+/// Non-deduced context alias (`TypeIdentity<T>`) allowing mixed literal bounds/options with typed variables.
+template <typename T>
+using TypeIdentity = typename detail::TypeIdentityImpl<T>::Type;
+
 /// Concept matching any integral or enum index type except `bool`.
 template <typename T>
 concept IndexLike = (keel::IsIntegral<keel::RemoveCvRef<T>> || keel::IsEnum<keel::RemoveCvRef<T>>) &&
@@ -32,13 +43,38 @@ enum class CursorType : keel::u8 {
     Default = 0,
     Pointer,
     Text,
+    Crosshair,
+    Move,
+    Grab,
+    Grabbing,
     ResizeEW,
     ResizeNS,
     ResizeNWSE,
     ResizeNESW,
-    Move,
-    NotAllowed
+    ResizeRow,
+    ResizeCol,
+    Wait,
+    Progress,
+    NotAllowed,
+    ZoomIn,
+    ZoomOut,
+    Hidden,
+    Count
 };
+
+inline constexpr keel::usize kCursorTypeCount = keel::as<keel::usize>(CursorType::Count);
+
+/// Logical mouse buttons supported by `Context` and `IPlatformWindow`.
+enum class MouseButton : keel::u8 {
+    Left = 0,
+    Middle = 1,
+    Right = 2,
+    Back = 3,
+    Forward = 4,
+    Count = 5
+};
+
+inline constexpr keel::usize kMouseButtonCount = keel::as<keel::usize>(MouseButton::Count);
 
 /// 2D floating-point vector for layout coordinates, sizes, and offsets.
 struct Vec2 {
@@ -428,43 +464,85 @@ struct Color {
     }
 };
 
-/// Logical key codes for keyboard navigation and text editing.
+/// Logical key codes for keyboard navigation, shortcuts, and text editing.
 enum class Key : keel::u16 {
     None = 0,
+
+    // Editing & Control
+    Insert,
     Backspace,
     Delete,
     Enter,
     Escape,
     Tab,
     Space,
+    CapsLock,
+    PrintScreen,
+    Pause,
+
+    // Navigation
     Left,
     Right,
-    Home,
-    End,
     Up,
     Down,
+    Home,
+    End,
     PageUp,
     PageDown,
-    A, C, D, F, G, H, K, V, X, Y, Z,
-    Slash,
-    Plus,
+
+    // Letters A..Z (physical key position for layout-independent shortcuts)
+    A, B, C, D, E, F, G, H, I, J, K, L, M,
+    N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+
+    // Top-row Digits 0..9
+    Digit0, Digit1, Digit2, Digit3, Digit4,
+    Digit5, Digit6, Digit7, Digit8, Digit9,
+
+    // Keypad / Numpad
+    Numpad0, Numpad1, Numpad2, Numpad3, Numpad4,
+    Numpad5, Numpad6, Numpad7, Numpad8, Numpad9,
+    NumpadAdd,
+    NumpadSubtract,
+    NumpadMultiply,
+    NumpadDivide,
+    NumpadDecimal,
+    NumpadEnter,
+
+    // Punctuation & Symbols
     Minus,
-    Zero,
-    F3,
-    F5,
-    F9,
-    F10,
-    F11
+    Equal,
+    LeftBracket,
+    RightBracket,
+    Backslash,
+    Semicolon,
+    Apostrophe,
+    Grave,
+    Comma,
+    Period,
+    Slash,
+
+    // Function Keys F1..F12
+    F1, F2, F3, F4, F5, F6,
+    F7, F8, F9, F10, F11, F12,
+
+    Count
 };
 
-/// Keyboard modifier flags.
+inline constexpr keel::usize kKeyCount = keel::as<keel::usize>(Key::Count);
+
+/// Keyboard modifier flags (`super` maps to `Cmd` on macOS and `Win` / `Super` on Windows & Linux).
 struct KeyModifiers {
     bool ctrl{false};
     bool shift{false};
     bool alt{false};
+    bool super{false};
+
+    [[nodiscard]] constexpr bool Any() const noexcept {
+        return ctrl || shift || alt || super;
+    }
 
     [[nodiscard]] constexpr bool operator==(const KeyModifiers& other) const noexcept {
-        return ctrl == other.ctrl && shift == other.shift && alt == other.alt;
+        return ctrl == other.ctrl && shift == other.shift && alt == other.alt && super == other.super;
     }
     [[nodiscard]] constexpr bool operator!=(const KeyModifiers& other) const noexcept {
         return !(*this == other);
@@ -490,27 +568,39 @@ enum class FocusReason : keel::u8 {
 enum class KeyAction : keel::u8 {
     None = 0,
 
+    // Document & Shell Commands
+    New,                ///< Create new document/item (default: Primary+N)
+    Open,               ///< Open document/file (default: Primary+O)
+    Save,               ///< Save current document (default: Primary+S)
+    SaveAs,             ///< Save current document under new path (default: Primary+Shift+S)
+    CloseTab,           ///< Close active tab/document (default: Primary+W)
+    Rename,             ///< Rename selected item/node (default: F2)
+    QuickOpen,          ///< Open quick file/item switcher (default: Primary+P)
+    CommandPalette,     ///< Open command palette (default: Primary+K or Primary+Shift+P)
+    ToggleDebugBounds,  ///< Toggle developer layout bounds overlay (default: Primary+B)
+    ToggleInspector,    ///< Toggle interactive element inspector (default: Primary+I or Primary+Shift+C)
+
     // Clipboard & Selection
-    Copy,               ///< Copy selection to clipboard (default: Ctrl+C)
-    Cut,                ///< Cut selection to clipboard (default: Ctrl+X)
-    Paste,              ///< Paste from clipboard (default: Ctrl+V)
-    SelectAll,          ///< Select all content (default: Ctrl+A)
+    Copy,               ///< Copy selection to clipboard (default: Primary+C)
+    Cut,                ///< Cut selection to clipboard (default: Primary+X)
+    Paste,              ///< Paste from clipboard (default: Primary+V)
+    SelectAll,          ///< Select all content (default: Primary+A)
 
     // Undo / Redo History
-    Undo,               ///< Undo last edit (default: Ctrl+Z)
-    Redo,               ///< Redo last undone edit (default: Ctrl+Y or Ctrl+Shift+Z)
+    Undo,               ///< Undo last edit (default: Primary+Z)
+    Redo,               ///< Redo last undone edit (default: Primary+Y or Primary+Shift+Z)
 
     // Cursor Movement
     MoveLeft,           ///< Move cursor left by 1 character (default: Left)
     MoveRight,          ///< Move cursor right by 1 character (default: Right)
     MoveUp,             ///< Move cursor up by 1 line (default: Up)
     MoveDown,           ///< Move cursor down by 1 line (default: Down)
-    MoveWordLeft,       ///< Move cursor to previous word boundary (default: Ctrl+Left)
-    MoveWordRight,      ///< Move cursor to next word boundary (default: Ctrl+Right)
+    MoveWordLeft,       ///< Move cursor to previous word boundary (default: Primary+Left)
+    MoveWordRight,      ///< Move cursor to next word boundary (default: Primary+Right)
     MoveLineStart,      ///< Move cursor to start of line (default: Home)
     MoveLineEnd,        ///< Move cursor to end of line (default: End)
-    MoveDocStart,       ///< Move cursor to start of document (default: Ctrl+Home)
-    MoveDocEnd,         ///< Move cursor to end of document (default: Ctrl+End)
+    MoveDocStart,       ///< Move cursor to start of document (default: Primary+Home)
+    MoveDocEnd,         ///< Move cursor to end of document (default: Primary+End)
     MovePageUp,         ///< Move cursor / viewport up by 1 page (default: PageUp)
     MovePageDown,       ///< Move cursor / viewport down by 1 page (default: PageDown)
 
@@ -519,43 +609,43 @@ enum class KeyAction : keel::u8 {
     SelectRight,        ///< Extend selection right by 1 character (default: Shift+Right)
     SelectUp,           ///< Extend selection up by 1 line (default: Shift+Up)
     SelectDown,         ///< Extend selection down by 1 line (default: Shift+Down)
-    SelectWordLeft,     ///< Extend selection to previous word boundary (default: Ctrl+Shift+Left)
-    SelectWordRight,    ///< Extend selection to next word boundary (default: Ctrl+Shift+Right)
+    SelectWordLeft,     ///< Extend selection to previous word boundary (default: Primary+Shift+Left)
+    SelectWordRight,    ///< Extend selection to next word boundary (default: Primary+Shift+Right)
     SelectLineStart,    ///< Extend selection to start of line (default: Shift+Home)
     SelectLineEnd,      ///< Extend selection to end of line (default: Shift+End)
-    SelectDocStart,     ///< Extend selection to start of document (default: Ctrl+Shift+Home)
-    SelectDocEnd,       ///< Extend selection to end of document (default: Ctrl+Shift+End)
+    SelectDocStart,     ///< Extend selection to start of document (default: Primary+Shift+Home)
+    SelectDocEnd,       ///< Extend selection to end of document (default: Primary+Shift+End)
     SelectPageUp,       ///< Extend selection up by 1 page (default: Shift+PageUp)
     SelectPageDown,     ///< Extend selection down by 1 page (default: Shift+PageDown)
 
     // Deletion & Editing Primitives
     DeletePrevChar,     ///< Delete character before cursor (default: Backspace)
     DeleteNextChar,     ///< Delete character after cursor (default: Delete)
-    DeletePrevWord,     ///< Delete word before cursor (default: Ctrl+Backspace)
-    DeleteNextWord,     ///< Delete word after cursor (default: Ctrl+Delete)
-    Confirm,            ///< Confirm / Submit / Newline (default: Enter)
+    DeletePrevWord,     ///< Delete word before cursor (default: Primary+Backspace)
+    DeleteNextWord,     ///< Delete word after cursor (default: Primary+Delete)
+    Confirm,            ///< Confirm / Submit / Newline (default: Enter / NumpadEnter)
     Cancel,             ///< Cancel / Close overlay / Clear selection (default: Escape)
     Indent,             ///< Indent line/selection or focus next (default: Tab)
     Unindent,           ///< Unindent line/selection or focus prev (default: Shift+Tab)
 
     // Code Editor Line Operations
-    DuplicateLine,      ///< Duplicate current line or select next occurrence (default: Ctrl+D)
-    DeleteLine,         ///< Delete entire current line (default: Ctrl+Shift+K)
-    ToggleComment,      ///< Toggle line comment on selection (default: Ctrl+/)
+    DuplicateLine,      ///< Duplicate current line or select next occurrence (default: Primary+D)
+    DeleteLine,         ///< Delete entire current line (default: Primary+Shift+K)
+    ToggleComment,      ///< Toggle line comment on selection (default: Primary+/)
     MoveLineUp,         ///< Swap current line with line above (default: Alt+Up)
     MoveLineDown,       ///< Swap current line with line below (default: Alt+Down)
 
     // Search & Navigation
-    Find,               ///< Open Find bar (default: Ctrl+F)
-    Replace,            ///< Open Find & Replace bar (default: Ctrl+H)
+    Find,               ///< Open Find bar (default: Primary+F)
+    Replace,            ///< Open Find & Replace bar (default: Primary+H)
     FindNext,           ///< Jump to next search match (default: F3)
     FindPrev,           ///< Jump to previous search match (default: Shift+F3)
-    GoToLine,           ///< Open Go to Line dialog (default: Ctrl+G)
+    GoToLine,           ///< Open Go to Line dialog (default: Primary+G)
 
     // Viewport & Typography Zoom
-    ZoomIn,             ///< Increase zoom level (default: Ctrl+Plus)
-    ZoomOut,            ///< Decrease zoom level (default: Ctrl+Minus)
-    ZoomReset,          ///< Reset zoom level to 100% (default: Ctrl+0)
+    ZoomIn,             ///< Increase zoom level (default: Primary+Equal / Primary+NumpadAdd)
+    ZoomOut,            ///< Decrease zoom level (default: Primary+Minus / Primary+NumpadSubtract)
+    ZoomReset,          ///< Reset zoom level to 100% (default: Primary+Digit0 / Primary+Numpad0)
 
     // Debugger Controls
     DebugContinue,      ///< Continue execution (default: F5)
@@ -578,8 +668,17 @@ struct KeyChord {
 
     constexpr KeyChord() noexcept = default;
     constexpr KeyChord(Key k, KeyModifiers m = {}) noexcept : key(k), mods(m) {}
-    constexpr KeyChord(Key k, bool ctrl, bool shift = false, bool alt = false) noexcept
-        : key(k), mods{ctrl, shift, alt} {}
+    constexpr KeyChord(Key k, bool ctrl, bool shift = false, bool alt = false, bool super = false) noexcept
+        : key(k), mods{ctrl, shift, alt, super} {}
+
+    /// Platform-adaptive primary command chord (`Cmd` on macOS, `Ctrl` on Windows/Linux/Web).
+    [[nodiscard]] static constexpr KeyChord Primary(Key k, bool shift = false, bool alt = false) noexcept {
+#if defined(__APPLE__)
+        return KeyChord(k, KeyModifiers{.ctrl = false, .shift = shift, .alt = alt, .super = true});
+#else
+        return KeyChord(k, KeyModifiers{.ctrl = true, .shift = shift, .alt = alt, .super = false});
+#endif
+    }
 
     [[nodiscard]] constexpr bool IsValid() const noexcept { return key != Key::None; }
 
@@ -595,13 +694,14 @@ struct KeyChord {
     }
 };
 
-/// Primary and optional secondary key chords bound to a semantic KeyAction.
+/// Primary, secondary, and optional tertiary key chords bound to a semantic KeyAction.
 struct KeyBinding {
     KeyChord primary{};
     KeyChord secondary{};
+    KeyChord tertiary{};
 
     [[nodiscard]] constexpr bool Matches(Key k, KeyModifiers m) const noexcept {
-        return primary.Matches(k, m) || secondary.Matches(k, m);
+        return primary.Matches(k, m) || secondary.Matches(k, m) || tertiary.Matches(k, m);
     }
 };
 
@@ -615,89 +715,120 @@ public:
     /// Returns the standard desktop keymap with all default bindings populated.
     [[nodiscard]] static constexpr Keymap Default() noexcept {
         Keymap km;
+        // Document & Shell Commands
+        km.Bind(KeyAction::New,               KeyChord::Primary(Key::N));
+        km.Bind(KeyAction::Open,              KeyChord::Primary(Key::O));
+        km.Bind(KeyAction::Save,              KeyChord::Primary(Key::S));
+        km.Bind(KeyAction::SaveAs,            KeyChord::Primary(Key::S, true));
+        km.Bind(KeyAction::CloseTab,          KeyChord::Primary(Key::W));
+        km.Bind(KeyAction::Rename,            KeyChord(Key::F2));
+        km.Bind(KeyAction::QuickOpen,         KeyChord::Primary(Key::P));
+        km.Bind(KeyAction::CommandPalette,    KeyChord::Primary(Key::K), KeyChord::Primary(Key::P, true));
+        km.Bind(KeyAction::ToggleDebugBounds, KeyChord::Primary(Key::B));
+        km.Bind(KeyAction::ToggleInspector,   KeyChord::Primary(Key::I), KeyChord::Primary(Key::C, true));
+
         // Clipboard & Selection
-        km.Bind(KeyAction::Copy,            KeyChord(Key::C, true, false, false));
-        km.Bind(KeyAction::Cut,             KeyChord(Key::X, true, false, false));
-        km.Bind(KeyAction::Paste,           KeyChord(Key::V, true, false, false));
-        km.Bind(KeyAction::SelectAll,       KeyChord(Key::A, true, false, false));
+        km.Bind(KeyAction::Copy,            KeyChord::Primary(Key::C));
+        km.Bind(KeyAction::Cut,             KeyChord::Primary(Key::X));
+        km.Bind(KeyAction::Paste,           KeyChord::Primary(Key::V));
+        km.Bind(KeyAction::SelectAll,       KeyChord::Primary(Key::A));
 
         // Undo / Redo
-        km.Bind(KeyAction::Undo,            KeyChord(Key::Z, true, false, false));
-        km.Bind(KeyAction::Redo,            KeyChord(Key::Y, true, false, false), KeyChord(Key::Z, true, true, false));
+        km.Bind(KeyAction::Undo,            KeyChord::Primary(Key::Z));
+        km.Bind(KeyAction::Redo,            KeyChord::Primary(Key::Y), KeyChord::Primary(Key::Z, true));
 
         // Cursor Movement
-        km.Bind(KeyAction::MoveLeft,        KeyChord(Key::Left, false, false, false));
-        km.Bind(KeyAction::MoveRight,       KeyChord(Key::Right, false, false, false));
-        km.Bind(KeyAction::MoveUp,          KeyChord(Key::Up, false, false, false));
-        km.Bind(KeyAction::MoveDown,        KeyChord(Key::Down, false, false, false));
-        km.Bind(KeyAction::MoveWordLeft,    KeyChord(Key::Left, true, false, false));
-        km.Bind(KeyAction::MoveWordRight,   KeyChord(Key::Right, true, false, false));
-        km.Bind(KeyAction::MoveLineStart,   KeyChord(Key::Home, false, false, false));
-        km.Bind(KeyAction::MoveLineEnd,     KeyChord(Key::End, false, false, false));
-        km.Bind(KeyAction::MoveDocStart,    KeyChord(Key::Home, true, false, false));
-        km.Bind(KeyAction::MoveDocEnd,      KeyChord(Key::End, true, false, false));
-        km.Bind(KeyAction::MovePageUp,      KeyChord(Key::PageUp, false, false, false));
-        km.Bind(KeyAction::MovePageDown,    KeyChord(Key::PageDown, false, false, false));
+        km.Bind(KeyAction::MoveLeft,        KeyChord(Key::Left));
+        km.Bind(KeyAction::MoveRight,       KeyChord(Key::Right));
+        km.Bind(KeyAction::MoveUp,          KeyChord(Key::Up));
+        km.Bind(KeyAction::MoveDown,        KeyChord(Key::Down));
+        km.Bind(KeyAction::MoveWordLeft,    KeyChord::Primary(Key::Left));
+        km.Bind(KeyAction::MoveWordRight,   KeyChord::Primary(Key::Right));
+        km.Bind(KeyAction::MoveLineStart,   KeyChord(Key::Home));
+        km.Bind(KeyAction::MoveLineEnd,     KeyChord(Key::End));
+        km.Bind(KeyAction::MoveDocStart,    KeyChord::Primary(Key::Home));
+        km.Bind(KeyAction::MoveDocEnd,      KeyChord::Primary(Key::End));
+        km.Bind(KeyAction::MovePageUp,      KeyChord(Key::PageUp));
+        km.Bind(KeyAction::MovePageDown,    KeyChord(Key::PageDown));
 
         // Cursor Selection Extension
-        km.Bind(KeyAction::SelectLeft,      KeyChord(Key::Left, false, true, false));
-        km.Bind(KeyAction::SelectRight,     KeyChord(Key::Right, false, true, false));
-        km.Bind(KeyAction::SelectUp,        KeyChord(Key::Up, false, true, false));
-        km.Bind(KeyAction::SelectDown,      KeyChord(Key::Down, false, true, false));
-        km.Bind(KeyAction::SelectWordLeft,  KeyChord(Key::Left, true, true, false));
-        km.Bind(KeyAction::SelectWordRight, KeyChord(Key::Right, true, true, false));
-        km.Bind(KeyAction::SelectLineStart, KeyChord(Key::Home, false, true, false));
-        km.Bind(KeyAction::SelectLineEnd,   KeyChord(Key::End, false, true, false));
-        km.Bind(KeyAction::SelectDocStart,  KeyChord(Key::Home, true, true, false));
-        km.Bind(KeyAction::SelectDocEnd,    KeyChord(Key::End, true, true, false));
-        km.Bind(KeyAction::SelectPageUp,    KeyChord(Key::PageUp, false, true, false));
-        km.Bind(KeyAction::SelectPageDown,  KeyChord(Key::PageDown, false, true, false));
+        km.Bind(KeyAction::SelectLeft,      KeyChord(Key::Left, false, true));
+        km.Bind(KeyAction::SelectRight,     KeyChord(Key::Right, false, true));
+        km.Bind(KeyAction::SelectUp,        KeyChord(Key::Up, false, true));
+        km.Bind(KeyAction::SelectDown,      KeyChord(Key::Down, false, true));
+        km.Bind(KeyAction::SelectWordLeft,  KeyChord::Primary(Key::Left, true));
+        km.Bind(KeyAction::SelectWordRight, KeyChord::Primary(Key::Right, true));
+        km.Bind(KeyAction::SelectLineStart, KeyChord(Key::Home, false, true));
+        km.Bind(KeyAction::SelectLineEnd,   KeyChord(Key::End, false, true));
+        km.Bind(KeyAction::SelectDocStart,  KeyChord::Primary(Key::Home, true));
+        km.Bind(KeyAction::SelectDocEnd,    KeyChord::Primary(Key::End, true));
+        km.Bind(KeyAction::SelectPageUp,    KeyChord(Key::PageUp, false, true));
+        km.Bind(KeyAction::SelectPageDown,  KeyChord(Key::PageDown, false, true));
 
         // Deletion & Editing Primitives
-        km.Bind(KeyAction::DeletePrevChar,  KeyChord(Key::Backspace, false, false, false));
-        km.Bind(KeyAction::DeleteNextChar,  KeyChord(Key::Delete, false, false, false));
-        km.Bind(KeyAction::DeletePrevWord,  KeyChord(Key::Backspace, true, false, false));
-        km.Bind(KeyAction::DeleteNextWord,  KeyChord(Key::Delete, true, false, false));
-        km.Bind(KeyAction::Confirm,         KeyChord(Key::Enter, false, false, false));
-        km.Bind(KeyAction::Cancel,          KeyChord(Key::Escape, false, false, false));
-        km.Bind(KeyAction::Indent,          KeyChord(Key::Tab, false, false, false));
-        km.Bind(KeyAction::Unindent,        KeyChord(Key::Tab, false, true, false));
+        km.Bind(KeyAction::DeletePrevChar,  KeyChord(Key::Backspace));
+        km.Bind(KeyAction::DeleteNextChar,  KeyChord(Key::Delete));
+        km.Bind(KeyAction::DeletePrevWord,  KeyChord::Primary(Key::Backspace));
+        km.Bind(KeyAction::DeleteNextWord,  KeyChord::Primary(Key::Delete));
+        km.Bind(KeyAction::Confirm,         KeyChord(Key::Enter), KeyChord(Key::NumpadEnter));
+        km.Bind(KeyAction::Cancel,          KeyChord(Key::Escape));
+        km.Bind(KeyAction::Indent,          KeyChord(Key::Tab));
+        km.Bind(KeyAction::Unindent,        KeyChord(Key::Tab, false, true));
 
         // Code Editor Line Operations
-        km.Bind(KeyAction::DuplicateLine,   KeyChord(Key::D, true, false, false));
-        km.Bind(KeyAction::DeleteLine,      KeyChord(Key::K, true, true, false));
-        km.Bind(KeyAction::ToggleComment,   KeyChord(Key::Slash, true, false, false));
+        km.Bind(KeyAction::DuplicateLine,   KeyChord::Primary(Key::D));
+        km.Bind(KeyAction::DeleteLine,      KeyChord::Primary(Key::K, true));
+        km.Bind(KeyAction::ToggleComment,   KeyChord::Primary(Key::Slash), KeyChord::Primary(Key::NumpadDivide));
         km.Bind(KeyAction::MoveLineUp,      KeyChord(Key::Up, false, false, true));
         km.Bind(KeyAction::MoveLineDown,    KeyChord(Key::Down, false, false, true));
 
         // Search & Navigation
-        km.Bind(KeyAction::Find,            KeyChord(Key::F, true, false, false));
-        km.Bind(KeyAction::Replace,         KeyChord(Key::H, true, false, false));
-        km.Bind(KeyAction::FindNext,        KeyChord(Key::F3, false, false, false));
-        km.Bind(KeyAction::FindPrev,        KeyChord(Key::F3, false, true, false));
-        km.Bind(KeyAction::GoToLine,        KeyChord(Key::G, true, false, false));
+        km.Bind(KeyAction::Find,            KeyChord::Primary(Key::F));
+        km.Bind(KeyAction::Replace,         KeyChord::Primary(Key::H));
+        km.Bind(KeyAction::FindNext,        KeyChord(Key::F3));
+        km.Bind(KeyAction::FindPrev,        KeyChord(Key::F3, false, true));
+        km.Bind(KeyAction::GoToLine,        KeyChord::Primary(Key::G));
 
         // Zoom
-        km.Bind(KeyAction::ZoomIn,          KeyChord(Key::Plus, true, false, false), KeyChord(Key::Plus, true, true, false));
-        km.Bind(KeyAction::ZoomOut,         KeyChord(Key::Minus, true, false, false), KeyChord(Key::Minus, true, true, false));
-        km.Bind(KeyAction::ZoomReset,       KeyChord(Key::Zero, true, false, false));
+        km.Bind(
+            KeyAction::ZoomIn,
+            KeyChord::Primary(Key::Equal),
+            KeyChord::Primary(Key::Equal, true),
+            KeyChord::Primary(Key::NumpadAdd)
+        );
+        km.Bind(
+            KeyAction::ZoomOut,
+            KeyChord::Primary(Key::Minus),
+            KeyChord::Primary(Key::Minus, true),
+            KeyChord::Primary(Key::NumpadSubtract)
+        );
+        km.Bind(
+            KeyAction::ZoomReset,
+            KeyChord::Primary(Key::Digit0),
+            KeyChord::Primary(Key::Numpad0)
+        );
 
         // Debugger
-        km.Bind(KeyAction::DebugContinue,    KeyChord(Key::F5, false, false, false));
-        km.Bind(KeyAction::DebugStop,        KeyChord(Key::F5, false, true, false));
-        km.Bind(KeyAction::DebugStepOver,    KeyChord(Key::F10, false, false, false));
-        km.Bind(KeyAction::DebugStepInto,    KeyChord(Key::F11, false, false, false));
-        km.Bind(KeyAction::DebugStepOut,     KeyChord(Key::F11, false, true, false));
-        km.Bind(KeyAction::ToggleBreakpoint, KeyChord(Key::F9, false, false, false));
+        km.Bind(KeyAction::DebugContinue,    KeyChord(Key::F5));
+        km.Bind(KeyAction::DebugStop,        KeyChord(Key::F5, false, true));
+        km.Bind(KeyAction::DebugStepOver,    KeyChord(Key::F10));
+        km.Bind(KeyAction::DebugStepInto,    KeyChord(Key::F11));
+        km.Bind(KeyAction::DebugStepOut,     KeyChord(Key::F11, false, true));
+        km.Bind(KeyAction::ToggleBreakpoint, KeyChord(Key::F9));
 
         return km;
     }
 
-    /// Binds a semantic action to a primary (and optional secondary) key chord.
-    constexpr void Bind(KeyAction action, KeyChord primary, KeyChord secondary = {}) noexcept {
+    /// Binds a semantic action to a primary (and optional secondary / tertiary) key chord.
+    constexpr void Bind(
+        KeyAction action,
+        KeyChord primary,
+        KeyChord secondary = {},
+        KeyChord tertiary = {}
+    ) noexcept {
         const keel::usize idx = keel::as<keel::usize>(action);
         if (idx > 0 && idx < kActionCount) {
-            m_bindings[idx] = KeyBinding{primary, secondary};
+            m_bindings[idx] = KeyBinding{primary, secondary, tertiary};
         }
     }
 
@@ -828,7 +959,46 @@ concept WritableIndexList =
         c.clear();
     };
 
-/// Non-owning type-erased mutable adapter over a dynamic `size_t` list (`MultiSelect`, `TextAreaOptions::breakpoints`).
+/// Non-owning optional mutable value binding for widget option structs (replaces raw `T*` state pointers).
+/// Implicitly constructible from a mutable lvalue `T&` or `{}` / `nullptr` when unbound; rejects rvalues.
+template <typename T>
+class ValueSink {
+public:
+    constexpr ValueSink() noexcept = default;
+    constexpr ValueSink(decltype(nullptr)) noexcept {}
+    constexpr ValueSink(T& ref KEEL_LIFETIMEBOUND) noexcept : m_ptr(&ref) {}
+    ValueSink(T&&) = delete;
+    ValueSink(const T&&) = delete;
+
+    constexpr ValueSink(const ValueSink&) noexcept = default;
+    constexpr ValueSink& operator=(const ValueSink&) noexcept = default;
+
+    [[nodiscard]] constexpr bool has_target() const noexcept { return m_ptr != nullptr; }
+    [[nodiscard]] explicit constexpr operator bool() const noexcept { return m_ptr != nullptr; }
+    [[nodiscard]] constexpr bool operator==(decltype(nullptr)) const noexcept { return m_ptr == nullptr; }
+    [[nodiscard]] constexpr bool operator!=(decltype(nullptr)) const noexcept { return m_ptr != nullptr; }
+
+    [[nodiscard]] constexpr T& get() const noexcept {
+        KEEL_ASSERT(m_ptr != nullptr);
+        return *m_ptr;
+    }
+    [[nodiscard]] constexpr T value_or(T fallback) const noexcept {
+        return m_ptr ? *m_ptr : fallback;
+    }
+    constexpr void set(const T& val) const noexcept {
+        if (m_ptr) *m_ptr = val;
+    }
+    [[nodiscard]] constexpr T* ptr() const noexcept { return m_ptr; }
+    [[nodiscard]] constexpr T& operator*() const noexcept {
+        KEEL_ASSERT(m_ptr != nullptr);
+        return *m_ptr;
+    }
+
+private:
+    T* m_ptr{nullptr};
+};
+
+/// Non-owning type-erased mutable adapter over a dynamic `size_t` list (`MultiSelect`, `TableOptions::selectedRows`, `TextAreaOptions::breakpoints`).
 class IndexListSink {
 public:
     struct Ops {
@@ -840,15 +1010,17 @@ public:
 
     constexpr IndexListSink() noexcept = default;
     constexpr IndexListSink(decltype(nullptr)) noexcept {}
+    constexpr IndexListSink(const IndexListSink&) noexcept = default;
+    constexpr IndexListSink& operator=(const IndexListSink&) noexcept = default;
 
     template <WritableIndexList C>
-    constexpr IndexListSink(C* c) noexcept
-        : m_obj(c), m_ops(c ? &ops_for<C>() : nullptr) {}
-
-    template <WritableIndexList C>
-        requires(!keel::IsSame<keel::Decay<C>, IndexListSink>)
-    explicit constexpr IndexListSink(C& c) noexcept
+        requires(!keel::IsConst<C> && !keel::IsSame<keel::Decay<C>, IndexListSink>)
+    constexpr IndexListSink(C& c KEEL_LIFETIMEBOUND) noexcept
         : m_obj(&c), m_ops(&ops_for<C>()) {}
+
+    template <WritableIndexList C>
+        requires(!keel::IsReference<C> && !keel::IsSame<keel::Decay<C>, IndexListSink>)
+    IndexListSink(C&&) = delete;
 
     [[nodiscard]] constexpr bool has_target() const noexcept { return m_obj != nullptr && m_ops != nullptr; }
     [[nodiscard]] explicit constexpr operator bool() const noexcept { return has_target(); }

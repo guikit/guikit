@@ -26,6 +26,9 @@ struct SplitViewPayload {
     SplitViewOptions opts{};
     SplitViewPersistState* state{nullptr};
     ICanvas* canvas{nullptr};
+    Node* firstPaneNode{nullptr};
+    Node* secondPaneNode{nullptr};
+    bool usedExplicitSlots{false};
     Rect sashRect{0.0f, 0.0f, 0.0f, 0.0f};
     keel::f32 ratio{0.5f};
     bool sashHovered{false};
@@ -101,8 +104,12 @@ Vec2 MeasureSplitView(
     const keel::f32 sashPx = keel::max(2.0f, keel::round(opts.sashSize));
     const keel::f32 bw = node->borderWidth;
 
-    const Node* firstChild = node->firstChild;
-    const Node* secondChild = firstChild ? firstChild->nextSibling : nullptr;
+    const Node* firstChild = (payload && payload->usedExplicitSlots)
+        ? payload->firstPaneNode
+        : node->firstChild;
+    const Node* secondChild = (payload && payload->usedExplicitSlots)
+        ? payload->secondPaneNode
+        : (firstChild ? firstChild->nextSibling : nullptr);
 
     Vec2 firstSz{0.0f, 0.0f};
     if (firstChild) {
@@ -204,8 +211,12 @@ void ArrangeSplitView(
         }
     }
 
-    Node* firstChild = node->firstChild;
-    Node* secondChild = firstChild ? firstChild->nextSibling : nullptr;
+    Node* firstChild = (payload && payload->usedExplicitSlots)
+        ? payload->firstPaneNode
+        : node->firstChild;
+    Node* secondChild = (payload && payload->usedExplicitSlots)
+        ? payload->secondPaneNode
+        : (firstChild ? firstChild->nextSibling : nullptr);
     ICanvas* canvas = payload ? payload->canvas : nullptr;
 
     if (firstChild) {
@@ -263,20 +274,44 @@ BoxScope SplitViewScope::First(
     const BoxOptions& opts,
     keel::SourceLocation loc
 ) {
-    if (!m_ctx) {
+    if (!m_ctx || !m_node) {
         return BoxScope(nullptr, nullptr);
     }
-    return detail::Box::Open(*m_ctx, opts, loc);
+    auto* payload = m_node->As<SplitViewPayload>();
+    if (payload) {
+        payload->usedExplicitSlots = true;
+    }
+    if (m_collapsible && m_ratio <= 0.001f) {
+        return BoxScope(nullptr, nullptr);
+    }
+    auto slotId = m_ctx->IdScope(keel::u64(0x53504C545F5031ULL));
+    BoxScope scope = detail::Box::Open(*m_ctx, opts, loc);
+    if (payload) {
+        payload->firstPaneNode = scope.GetNode();
+    }
+    return scope;
 }
 
 BoxScope SplitViewScope::Second(
     const BoxOptions& opts,
     keel::SourceLocation loc
 ) {
-    if (!m_ctx) {
+    if (!m_ctx || !m_node) {
         return BoxScope(nullptr, nullptr);
     }
-    return detail::Box::Open(*m_ctx, opts, loc);
+    auto* payload = m_node->As<SplitViewPayload>();
+    if (payload) {
+        payload->usedExplicitSlots = true;
+    }
+    if (m_collapsible && m_ratio >= 0.999f) {
+        return BoxScope(nullptr, nullptr);
+    }
+    auto slotId = m_ctx->IdScope(keel::u64(0x53504C545F5032ULL));
+    BoxScope scope = detail::Box::Open(*m_ctx, opts, loc);
+    if (payload) {
+        payload->secondPaneNode = scope.GetNode();
+    }
+    return scope;
 }
 
 SplitViewScope detail::SplitView::Open(
@@ -507,7 +542,7 @@ SplitViewScope detail::SplitView::Open(
 
     ctx.FinishContainer(outerNode);
 
-    return SplitViewScope(&ctx, outerNode, res, st.ratio, st.dragging);
+    return SplitViewScope(&ctx, outerNode, res, st.ratio, st.dragging, opts.collapsible);
 }
 
 } // namespace guikit

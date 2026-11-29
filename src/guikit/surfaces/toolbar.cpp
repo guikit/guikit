@@ -16,6 +16,8 @@
 
 namespace guikit {
 
+using detail::CarouselData;
+
 namespace {
 struct ToolButtonPayload {
     ButtonOptions btn{};
@@ -185,12 +187,12 @@ void ToolbarScope::InvalidateContext() noexcept {
     }
 }
 
-void ToolbarScope::Separator(keel::f32 heightRatio, keel::SourceLocation loc) {
+void ToolbarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
     if (!m_ctx || !m_node) return;
-    guikit::detail::Separator::Run(*m_ctx, heightRatio, m_node->borderColor, loc);
+    guikit::detail::Separator::Run(*m_ctx, ratio, m_node->borderColor, loc);
 }
 
-void ToolbarScope::Spacer(keel::SourceLocation loc) {
+void ToolbarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
     if (!m_ctx) return;
     const Id id = m_ctx->MakeChildId(loc);
     Node* spacer = m_ctx->CreateNode(NodeType::Spacer, id);
@@ -201,18 +203,18 @@ void ToolbarScope::Spacer(keel::SourceLocation loc) {
         spacer->widthMode = SizeMode::Stretch;
     }
     spacer->isSpacer = true;
-    spacer->flexGrow = 1.0f;
+    spacer->flexGrow = flex;
     spacer->measureFn = [](const Node*, keel::f32 /*availableWidth*/, ICanvas*, const UiTheme&) noexcept -> Vec2 {
         return {0.0f, 0.0f};
     };
 }
 
-void ToolbarScope::Gap(keel::f32 sizeDp, keel::SourceLocation loc) {
+void ToolbarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
     if (!m_ctx) return;
-    guikit::detail::Spacer::Gap(*m_ctx, sizeDp, loc);
+    guikit::detail::Spacer::Gap(*m_ctx, dp, loc);
 }
 
-Response ToolbarScope::ToolButton(
+Response ToolbarScope::Action(
     ToolButtonOptions opts,
     keel::SourceLocation loc
 ) {

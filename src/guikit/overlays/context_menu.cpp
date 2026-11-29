@@ -995,6 +995,65 @@ bool MenuScope::AnyActivated() const noexcept {
 // ContextMenu Entry Points
 // ============================================================================
 
+namespace {
+
+struct AutonomousContextMenuState {
+    bool open{false};
+    Vec2 anchorPos{};
+};
+
+} // namespace
+
+MenuScope detail::ContextMenu::OpenOnRightClick(
+    Context& ctx,
+    const Response& target,
+    ContextMenuOptions opts,
+    keel::SourceLocation loc
+) {
+    const Id stateId = target.id.IsValid()
+        ? Id(detail::HashArgs(target.id.value, detail::HashStringView(loc.file_name()), loc.line()))
+        : ctx.MakeChildId(loc);
+    auto& state = ctx.GetOrCreateState<AutonomousContextMenuState>(stateId);
+    const Id menuId(detail::HashArgs(stateId.value, keel::u64(0x4354585F52434Dull)));
+
+    if (!opts.disabled && !ctx.IsDisabled() && target.rightClicked) {
+        state.open = true;
+        state.anchorPos = ctx.GetMousePos();
+        ctx.InvalidateAll();
+    }
+    if (!opts.anchorPos.has_value() && opts.anchorRect.w <= 0.0f && opts.anchorRect.h <= 0.0f) {
+        opts.anchorPos = state.anchorPos;
+    }
+    return OpenWithId(ctx, menuId, state.open, opts);
+}
+
+MenuScope detail::ContextMenu::OpenOnRightClick(
+    Context& ctx,
+    ContextMenuOptions opts,
+    keel::SourceLocation loc
+) {
+    const Id stateId = ctx.MakeChildId(loc);
+    auto& state = ctx.GetOrCreateState<AutonomousContextMenuState>(stateId);
+    const Id menuId(detail::HashArgs(stateId.value, keel::u64(0x4354585F505243ull)));
+
+    Node* parent = ctx.GetCurrentContainer();
+    if (parent != nullptr && !parent->disabled && !opts.disabled && !ctx.IsDisabled()) {
+        const Rect parentRect = ctx.GetParentPrevFrameBounds();
+        if (parentRect.w > 0.0f && parentRect.h > 0.0f &&
+            ctx.IsRectHovered(parent->id, parentRect) &&
+            ctx.IsMouseClicked(MouseButton::Right)) {
+            state.open = true;
+            state.anchorPos = ctx.GetMousePos();
+            ctx.ConsumeMouseClick();
+            ctx.InvalidateAll();
+        }
+    }
+    if (!opts.anchorPos.has_value() && opts.anchorRect.w <= 0.0f && opts.anchorRect.h <= 0.0f) {
+        opts.anchorPos = state.anchorPos;
+    }
+    return OpenWithId(ctx, menuId, state.open, opts);
+}
+
 MenuScope detail::ContextMenu::OpenWithId(
     Context& ctx,
     Id rootId,

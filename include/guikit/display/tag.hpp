@@ -43,7 +43,7 @@ struct TagOptions {
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt};
 };
 
-/// Extended response returned by `ui.Tag(...)`.
+/// Extended response returned by `guikit::Tag(...)`.
 struct TagResponse : public Response {
     bool closed{false}; ///< True on the frame the trailing close ('x') button was clicked
 };

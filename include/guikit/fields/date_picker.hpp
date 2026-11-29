@@ -73,15 +73,6 @@ struct DatePickerOptions {
     Border border{};                                        ///< Optional border width, color, and radius override
 };
 
-/// Internal runtime state allocated in frame arena for DatePicker nodes.
-struct DatePickerData {
-    DateTime value{};
-    DatePickerOptions opts{};
-    UiText formattedText{};
-    bool isOpen{false};
-    bool chevronHovered{false};
-};
-
 /// Autonomous DatePicker (calendar date and time popover) widget logic.
 namespace detail {
 

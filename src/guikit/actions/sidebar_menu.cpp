@@ -9,6 +9,14 @@
 
 namespace guikit {
 
+namespace detail {
+struct SidebarItemData {
+    SidebarMenuItem item{};
+    SidebarMenuOptions menuOpts{};
+};
+} // namespace detail
+using detail::SidebarItemData;
+
 void SidebarMenuScope::InvalidateContext() noexcept {
     if (m_ctx) {
         m_ctx->InvalidateAll();
@@ -32,7 +40,7 @@ void SidebarMenuScope::Section(
 
     if (m_opts.collapsed) {
         if (separator) {
-            Separator(loc);
+            Separator(0.0f, loc);
         }
         return;
     }
@@ -44,7 +52,7 @@ void SidebarMenuScope::Section(
     }, loc);
 }
 
-Response SidebarMenuScope::Item(
+Response SidebarMenuScope::Action(
     const SidebarMenuItem& item,
     keel::SourceLocation loc
 ) {
@@ -52,9 +60,9 @@ Response SidebarMenuScope::Item(
     return detail::SidebarMenu::Item(*m_ctx, item, m_opts, loc);
 }
 
-void SidebarMenuScope::Separator(keel::SourceLocation loc) {
+void SidebarMenuScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
     if (!m_ctx || !m_node) return;
-    guikit::detail::Separator::Run(*m_ctx, 0.0f, Color::Transparent(), loc);
+    guikit::detail::Separator::Run(*m_ctx, (ratio == 0.55f) ? 0.0f : ratio, Color::Transparent(), loc);
 }
 
 void SidebarMenuScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
@@ -70,6 +78,15 @@ void SidebarMenuScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
     };
 }
 
+void SidebarMenuScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
+    if (!m_ctx || !m_node) return;
+    const Id gapId = m_ctx->MakeChildId(loc);
+    Node* gapNode = m_ctx->CreateNode(NodeType::Box, gapId);
+    gapNode->widthMode = SizeMode::Stretch;
+    gapNode->heightMode = SizeMode::Fixed;
+    gapNode->fixedHeight = keel::max(0.0f, dp) * m_node->GetDensity();
+}
+
 SidebarMenuScope detail::SidebarMenu::Open(
     Context& ctx,
     const SidebarMenuOptions& opts,
@@ -78,6 +95,11 @@ SidebarMenuScope detail::SidebarMenu::Open(
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;
     const bool activeDisabled = opts.disabled || ctx.IsDisabled();
+
+    Response res{};
+    res.id = id;
+    res.rect = ctx.GetPrevUnclippedBounds(id);
+    res.ctx = &ctx;
 
     Node* node = ctx.CreateNode(NodeType::Column, id);
     node->direction = FlexDirection::Column;
@@ -102,11 +124,9 @@ SidebarMenuScope detail::SidebarMenu::Open(
             node->parent->fixedWidth = 0.0f;
             node->parent->minWidth = 0.0f;
         }
-    } else if (effectiveOpts.width.has_value()) {
-        node->widthMode = SizeMode::Fixed;
-        node->fixedWidth = *effectiveOpts.width;
     } else {
-        node->widthMode = SizeMode::Stretch;
+        node->widthMode = effectiveOpts.width.ResolveMode(SizeMode::Stretch);
+        node->fixedWidth = effectiveOpts.width.IsFixed() ? effectiveOpts.width.Dp() : 0.0f;
     }
     node->heightMode = SizeMode::Fit;
     node->uiSize = activeSize;
@@ -114,7 +134,7 @@ SidebarMenuScope detail::SidebarMenu::Open(
 
     ctx.PushContainer(node);
 
-    return SidebarMenuScope(&ctx, node, effectiveOpts);
+    return SidebarMenuScope(&ctx, node, res, effectiveOpts);
 }
 
 Response detail::SidebarMenu::Run(
@@ -126,14 +146,14 @@ Response detail::SidebarMenu::Run(
 ) {
     Response barRes{};
     if (auto scope = Open(ctx, opts, loc)) {
-        barRes.id = scope.GetNode() ? scope.GetNode()->id : Id::Null();
+        barRes = scope.response;
         for (keel::usize i = 0; i < items.size(); ++i) {
             if (!items[i].section.empty()) {
                 scope.Section(items[i].section, true, loc);
             }
             SidebarMenuItem it = items[i];
             it.active = (keel::as<keel::i32>(i) == activeIndex);
-            Response itemRes = scope.Item(it, loc);
+            Response itemRes = scope.Action(it, loc);
             if (itemRes.clicked && activeIndex != keel::as<keel::i32>(i)) {
                 activeIndex = keel::as<keel::i32>(i);
                 barRes.clicked = true;

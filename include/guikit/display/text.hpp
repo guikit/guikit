@@ -53,9 +53,9 @@ public:
         Rect bounds,
         const UiText& label,
         const TextOptions& opts,
-        bool hovered = false,
-        bool disabled = false,
-        const UiTheme& theme = UiTheme::Dark()
+        bool hovered,
+        bool disabled,
+        const UiTheme& theme
     );
 };
 

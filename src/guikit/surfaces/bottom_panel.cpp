@@ -8,6 +8,25 @@
 
 namespace guikit {
 
+namespace detail {
+struct BottomPanelPersistState {
+    bool initialized{false};
+    BottomPanelMode mode{BottomPanelMode::Expanded};
+    keel::f32 customHeight{0.0f};
+    keel::f32 lastExpandedHeight{220.0f};
+    bool draggingSash{false};
+    keel::f32 dragStartMouseY{0.0f};
+    keel::f32 dragStartHeight{0.0f};
+    keel::f32 dragStartCustomHeight{0.0f};
+    BottomPanelMode dragStartMode{BottomPanelMode::Expanded};
+    bool sashHovered{false};
+    bool toggleHovered{false};
+    bool togglePressed{false};
+};
+} // namespace detail
+using detail::BottomPanelPersistState;
+using detail::ScrollState;
+
 namespace {
 
 Rect ComputeTopToggleRect(

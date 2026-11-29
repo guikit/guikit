@@ -1,6 +1,6 @@
 # GuiKit
 
-**GuiKit** is a modern, autonomous C++20 immediate-mode vector GUI and 2D visualization library for Native Desktop and WebAssembly. It features its own lightweight native platform & GPU rendering backend (**Win32 / X11 / Wayland / Emscripten + OpenGL ES 3.0 / GL 3.3 / WebGL2** via `guikit::native`) and built-in **`keel::font`** C++20 TrueType/OpenType glyph rasterizer (`guikit::text`), with **optional** **SDL3**, **ThorVG**, and **FreeType** backends.
+**GuiKit** (`v1.0.0`) is a modern, autonomous C++20 immediate-mode vector GUI and 2D visualization library for Native Desktop and WebAssembly. It features its own lightweight native platform & GPU rendering backend (**Win32 / X11 / Wayland / Emscripten + OpenGL ES 3.0 / GL 3.3 / WebGL2** via `guikit::native`) and built-in **`keel::font`** C++20 TrueType/OpenType glyph rasterizer (`guikit::text`), with **optional** **SDL3**, **ThorVG**, and **FreeType** backends.
 
 ## 👉 [Live Interactive Demo (WebAssembly): https://guikit.github.io/demo/](https://guikit.github.io/demo/)
 
@@ -13,7 +13,7 @@
 ## Key Highlights
 
 - **Own Native Backend + Optional Backends**: Ships with GuiKit's own native windowing and hardware-accelerated **OpenGL ES 3.0 / GL 3.3 / WebGL2** 2D vector & GLSL shader backend (`guikit::native`) plus the zero-dependency **`keel::font`** TrueType/OpenType glyph rasterizer (`guikit::text`), while also offering **optional** **SDL3**, **ThorVG** CPU vector rasterizer (`guikit::sdl`), and **FreeType** backends.
-- **100% Autonomous C++20 Immediate Mode**: Zero dependency on Dear ImGui and zero STL headers in public headers (built on [`keel`](https://github.com/keelcpp/keel)). Clean, composable free-function widget API (`guikit::Card`, `guikit::Button`, `guikit::Element`) using designated initializers, RAII container scopes, `ui.Zone(...)` ambient scoping, and reactive dirty-rectangle damage tracking:
+- **100% Autonomous C++20 Immediate Mode**: Zero dependency on Dear ImGui and zero STL headers in public headers (built on [`keel`](https://github.com/keelcpp/keel)). Clean, composable free-function widget API (`guikit::Card`, `guikit::Button`, `guikit::Element`) using designated initializers, RAII container scopes, `ui.Zone(...)` ambient scoping, `keel::format` (`{}`) formatting, and reactive dirty-rectangle damage tracking:
   ```cpp
   if (auto card = guikit::Card(ui, {
       .gap = 12.0f,
@@ -27,17 +27,18 @@
           .separator = guikit::HeadingSeparator::Bottom
       });
       if (auto el = guikit::Element(ui, {.label = "Main Thruster Output"})) {
-          guikit::Slider(ui, thrustPct, 0.0f, 100.0f, {.valueFormat = "%.1f %%"});
+          guikit::Slider(ui, thrustPct, 0.0f, 100.0f, {.valueFormat = "{:.1f} %"});
       }
-      if (guikit::Button(ui, {
-          .text = "Engage Autopilot",
+      if (guikit::Button(ui, "Engage Autopilot", {
           .icon = guikit::Icon::Flash(),
-          .color = guikit::StateColor::Primary()
+          .variant = guikit::UiVariant::Primary
       })) {
           EngageAutopilot();
       }
   }
   ```
+- **Type-Safe Internal Drag-and-Drop & Custom Vector Widgets**: Built-in zero-STL payload Drag-and-Drop (`BeginDragSource` / `BeginDropTarget` with `DropZone::Before`/`Inside`/`After` indicators and Escape cancellation) plus first-class `CanvasWidget`, `CanvasUnderlay`, and `CanvasOverlay` for custom `ICanvas` drawing.
+- **Headless UI Testing (`guikit::TestDriver`) & Localization (`UiStrings`)**: Built-in deterministic headless UI automation driver (`Click("Save")`, `TypeText(...)`, `Drag(...)`, `PressChord(...)`) and runtime `UiStrings` localization table.
 - **Zero-File Embedded Assets (Native + WebAssembly)**: Automatic build-time asset embedding (`guikit::Assets`) compiles fonts and icons directly into the binary so both Native and `.wasm` builds run as self-contained bundles.
 - **Reactive Event Loop & Dirty Rect Tracking**: Sleeps at 0% CPU when idle and repaints only damaged screen regions at sub-millisecond frame times.
 
@@ -46,19 +47,19 @@
 ## Component Suite
 
 ### 1. Core Elements & Inputs
-- **Structure & Display**: `Element` (universal label / description / icon / badge form-field wrapper), `Heading` (`H1`–`H6` titles, subtitles, bottom & trailing separators), `Text` (semantic roles, variants & inline Markdown via `UiText::Rich`), `Image` (PNG/JPG/SVG with `ObjectFit` & corner rounding), procedural vector `Icon` library
-- **Buttons & Selection**: `Button`, `Switch`, `Checkbox` (with indeterminate state), `Radio`, `Segmented` (single-select & multi-select bitmask `SegmentedMask`)
-- **Numeric, Metering & Steppers**: `Slider`, `RangeSlider`, `StepSlider` (horizontal or vertical), `ProgressBar` (smooth, discrete LED segments & indeterminate), `LevelMeter` (single/multi-channel dB VU meter with 3-zone coloring, peak-hold & clip LED), `Knob` (rotary dial with bipolar mode, radial ticks & arc), `SpinBox` (integer & float numeric steppers)
-- **Text, Tags & Selection**: `InputField` (text, password & filtered numeric input), `TagInput`, `Select`, `ComboBox`, `Autocomplete`, `MultiSelect`
+- **Structure & Display**: `Element` / `FieldLabel` (universal label / description / icon / badge form-field wrapper), `Heading` (`H1`–`H6` titles, subtitles, bottom & trailing separators), `Text` (semantic roles, variants & inline Markdown via `UiText::Rich`), `Image` (PNG/JPG/SVG assets, in-memory ABGR8888 `PixelRef`, and GPU `textureId`), `CanvasWidget` (`CanvasUnderlay` / `CanvasOverlay`), procedural vector `Icon` library
+- **Buttons & Selection**: `Button` (with shorthand `Button(ui, "Save", opts)`), `PopoverButton`, `MenuButton`, `SplitButton`, `Switch`, `Checkbox` (shorthand + indeterminate state), `Radio` (shorthand), `Segmented` (single-select, multi-select `SegmentedMask`, and scoped `Segmented(ui, opts)`)
+- **Numeric, Metering & Steppers**: `Slider`, `RangeSlider`, `StepSlider`, `HybridSlider` (horizontal or vertical), `ProgressBar` (`ProgressBar(ui, ratio0to1, opts)`, smooth, discrete LED segments & indeterminate), `LevelMeter` (single/multi-channel dB VU meter with 3-zone coloring, peak-hold & clip LED), `Knob` (rotary dial with bipolar mode, radial ticks & arc), `SpinBox` (integer & float numeric steppers)
+- **Text, Tags & Selection**: `InputField` (text, password & filtered numeric input), `Tag`, `TagInput`, `Select`, `ComboBox`, `Autocomplete`, `MultiSelect`
 - **Pickers**: `ColorPicker` (2D HSV canvas, hue/alpha sliders, HEX input & swatches), `DatePicker` (`Date`, `DateTime`, and `Time` modes)
 
 ### 2. Layouts, Panels, Navigation & Overlays
-- **Layout Solver**: `Row`, `Column`, `Wrap`, `Grid` (12-column responsive layout), `Spacer`, `Gap`, `Zone` (ambient theme, scale & density)
-- **Surfaces & Containers**: `Box`, `Card`, `SplitView`, `DockArea` (binary split docking tree, tab groups, floating cards & layout serialization), `Accordion`, `ScrollArea`, `Sidebar`, `ActivityBar`, `BottomPanel`, `StatusBar`, `Carousel`
-- **Navigation**: `TabBar`, `Breadcrumb`, `Pagination`, `Toolbar`, `SidebarMenu`
-- **Hierarchical & Virtualized Data**: `TreeView` (multi-column, filterable hierarchy), `Table` (virtualized data grid supporting **100,000+ rows**)
-- **Overlays & Notifications**: `Modal` (stacked dialog portals with focus trap), `Popover`, `ContextMenu`, `CommandPalette` (`Ctrl+K` fuzzy launcher), `Toast`
-- **Rich Content & 2D Canvas**: `Markdown` viewer (GFM tables, alerts, task lists, code blocks, images), `TextArea` / `CodeEditor` (syntax highlighting, breakpoints, code folding, minimap, find/replace), `Scene` (infinite pan/zoom vector canvas with grid, rulers & draggable items), `ImageView` + `Histogram` (16-bit scientific & RGB image viewer)
+- **Layout Solver**: `Row`, `Column`, `Wrap`, `Grid` (12-column responsive layout), `Spacer`, `Gap`, `Zone` (ambient theme, scale & density), `IdScope`
+- **Surfaces & Containers**: `Box`, `HBox`, `VBox`, `Card`, `SplitView` (order-independent `First()`/`Second()` with `O(0)` collapsed culling), `DockArea` (binary split docking tree, tab groups, floating cards & layout serialization), `Accordion`, `ScrollArea`, `Sidebar`, `ActivityBar`, `BottomPanel`, `StatusBar`, `HeaderBar`, `MenuBar`, `Carousel`
+- **Navigation**: `TabBar` (strip + inline `bar.Tab("General")` scoped panes), `Breadcrumb`, `Pagination`, `Toolbar`, `SidebarMenu`
+- **Hierarchical & Virtualized Data**: `TreeView` (virtualized **50,000+ rows**, `tree.Item` with strict `O(0)` collapsed culling, `tree.Leaf`, `item.RowCells()`, unlimited columns, sorting & `multiSelect`), `Table` (virtualized **100,000+ rows**, zero-Node `table.TextCell`, `reorderableColumns`, frozen columns, sorting & `TableViewState`)
+- **Overlays & Notifications**: `Modal` (stacked dialog portals with focus trap), `Popover` / `PopoverButton` (nested popover stack), `ContextMenu` / `ContextMenuOnRightClick`, `CommandPalette` (`Ctrl+K` fuzzy launcher), `Toast`, `BeginDragSource` / `BeginDropTarget`
+- **Rich Content & 2D Canvas**: `Markdown` viewer (GFM tables, alerts, task lists, code blocks, images), `TextArea` / `CodeEditor` (Piece-Tree `TextDocument`, syntax highlighting, breakpoints, code folding, minimap, find/replace), `Scene` (infinite pan/zoom vector canvas with `DrawPath`, grid, rulers & draggable items), `ImageView` + `Histogram` (16-bit scientific & RGB image viewer)
 
 ---
 
@@ -84,27 +85,28 @@ Platform backends, text rendering, and domain-specific visualization modules liv
 ```text
 guikit/
 ├── include/guikit/      # Public C++20 headers (zero-STL pure)
-│   ├── backend/         # Abstract ICanvas, IPlatformWindow, NullCanvas & TextCompositor interfaces
-│   ├── core/            # Types, Control, Element, Assets, Allocator, Id, Solver, FrameMetrics
+│   ├── backend/         # Abstract ICanvas, IPlatformWindow, NullCanvas & SystemDialogs interfaces
+│   ├── core/            # Types, Key/Keymap, DragDrop, Control, Element, MainWindow, Assets, TextDocument
 │   ├── style/           # Orthogonal ThemePalette × ChromeTokens × FillStyle, IStylePainter, FieldFrame
 │   ├── graphics/        # Procedural vector Icons, DrawList & Colormaps
 │   ├── layout/          # Flexbox & 12-column Grid solver (Row, Column, Wrap, Grid, SplitView, ScrollArea)
-│   ├── surfaces/        # Structural containers (Box, Card, DockArea, Sidebar, BottomPanel, StatusBar...)
+│   ├── surfaces/        # Structural containers (Box/HBox/VBox, Card, DockArea, Sidebar, BottomPanel...)
 │   ├── overlays/        # Portals & popups (Modal, Popover, ContextMenu, CommandPalette, Toast)
-│   ├── actions/         # Buttons, TabBar, Segmented, Breadcrumb, Pagination, SidebarMenu
+│   ├── actions/         # Button, MenuButton, SplitButton, TabBar, Segmented, Breadcrumb, Pagination, SidebarMenu
 │   ├── fields/          # InputField, TextArea, Select, MultiSelect, SpinBox, TagInput, ColorPicker, DatePicker
-│   ├── controls/        # Checkbox, Radio, Switch, Slider, RangeSlider, Knob
-│   ├── display/         # Heading, Text, Image, ProgressBar, LevelMeter, Histogram, Readout, Tag, Separator
+│   ├── controls/        # Checkbox, Radio, Switch, Slider, RangeSlider, HybridSlider, Knob
+│   ├── display/         # Heading, Text, Image, CanvasWidget, ProgressBar, LevelMeter, Histogram, Readout, Tag, Separator
 │   ├── views/           # Scene, ImageView, Table, TreeView, Markdown
+│   ├── testing/         # Headless UI automation & assertion driver (TestDriver, TestDriverCanvas)
 │   ├── context.hpp      # Primary immediate-mode UI Context
-│   ├── core.hpp         # Lightweight core + widgets header
-│   └── guikit.hpp       # Master umbrella include & version macros
+│   ├── core.hpp         # Core + all widgets + TestDriver umbrella header
+│   └── guikit.hpp       # Master umbrella include & version macros (1.0.0)
 ├── src/guikit/          # Implementation units (.cpp)
 ├── examples/
 │   └── headless/        # Zero-dependency headless example (guikit_headless)
 ├── assets/              # Embedded fonts and application icon
 ├── cmake/               # Asset embedding & guideline enforcement CMake helpers
-├── tests/               # Automated unit tests (test_core, test_layout, test_context, header purity)
+├── tests/               # Automated unit tests (test_core, test_layout, test_context, test_doc_snippets, purity)
 └── third_party/         # keel foundation library (0BSD)
 ```
 

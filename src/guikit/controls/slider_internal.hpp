@@ -12,6 +12,12 @@
 
 namespace guikit::detail::slider_impl {
 
+struct SliderState {
+    bool dragging{false};
+    keel::f64 dragStartVal{0.0};
+    Vec2 dragStartMouse{};
+};
+
 struct SliderData {
     SliderOptions opts;
     keel::f64 value{0.0};

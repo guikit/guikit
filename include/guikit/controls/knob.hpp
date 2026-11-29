@@ -16,7 +16,7 @@ class ICanvas;
 
 /// Clean configuration options for rotary Knob / Dial widget.
 struct KnobOptions {
-    UiText valueFormat{};                            ///< Format string for value (e.g. "%.1f dB", "%.0f %%"; empty = default numeric format)
+    UiText valueFormat{};                            ///< Format string for value (e.g. "{:.1f} dB", "{:.0f} %"; empty = default numeric format)
     keel::Optional<keel::f64> step{keel::kNullOpt};     ///< Step quantization (defaults to 1.0 for integers, continuous for float/double)
     keel::Optional<keel::f64> defaultValue{keel::kNullOpt}; ///< Optional reset value on double-click
     keel::u32 tickCount{11};                         ///< Number of radial tick marks when showTicks is true (0 = auto from step or 11)
@@ -29,23 +29,8 @@ struct KnobOptions {
     UiText tooltip{};                                ///< Optional floating tooltip text on hover
     bool disabled{false};                            ///< Interaction suppression
     UiSize size{UiSize::Md};                         ///< Control size token (`Xs`..`Xl`, `Dp(...)`, `Factor(...)`)
+    UiVariant variant{UiVariant::Default};           ///< Semantic accent variant (`Default` = theme accent, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor color{};                              ///< Per-state semantic accent color override
-};
-
-/// Internal runtime state stored per-widget ID for Knob drag interaction.
-struct KnobState {
-    bool dragging{false};
-    keel::f64 dragStartVal{0.0};
-    Vec2 dragStartMouse{};
-};
-
-/// Internal runtime payload allocated in frame arena for Knob nodes.
-struct KnobData {
-    KnobOptions opts{};
-    keel::f32 normalizedValue{0.0f};
-    keel::f32 normalizedOrigin{0.0f};
-    keel::StringRef valueText{};
-    bool active{false};
 };
 
 /// Autonomous rotary Knob widget logic (execution, measuring, and rendering).
@@ -102,8 +87,8 @@ template <SliderNumeric T>
 Response Knob(
     Context& ui,
     T& value,
-    T min,
-    T max,
+    TypeIdentity<T> min,
+    TypeIdentity<T> max,
     KnobOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {

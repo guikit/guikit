@@ -21,6 +21,7 @@ struct SwitchOptions {
     UiText tooltip{};     ///< Optional floating tooltip text on hover
     bool disabled{false};     ///< Interaction suppression
     UiSize size{UiSize::Md};  ///< Control size token (`Xs`..`Xl`, `Dp(...)`, `Factor(...)`)
+    UiVariant variant{UiVariant::Default}; ///< Semantic accent variant (`Default` = theme accent, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor color{};       ///< Per-state semantic accent color override
 };
 static_assert(sizeof(SwitchOptions) <= 512, "SwitchOptions must stay compact");

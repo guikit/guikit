@@ -19,6 +19,7 @@ struct CheckboxOptions {
     UiText tooltip{};          ///< Optional floating tooltip text on hover
     bool disabled{false};      ///< Interaction suppression
     UiSize size{UiSize::Md};   ///< Control size token (`Xs`..`Xl`, `Dp(...)`, `Factor(...)`)
+    UiVariant variant{UiVariant::Default}; ///< Semantic accent variant (`Default` = theme accent, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor color{};        ///< Per-state semantic accent color override
 };
 static_assert(sizeof(CheckboxOptions) <= 384, "CheckboxOptions must stay compact");
@@ -31,6 +32,16 @@ public:
     /// Primary immediate mode entry point for Checkbox widget with state pointer and options.
     static Response Run(
         Context& ctx,
+        bool* value,
+        bool checkedState,
+        const CheckboxOptions& opts = {},
+        keel::SourceLocation loc = keel::SourceLocation::current()
+    );
+
+    /// Inline labeled Checkbox (`[x] Label` with clickable label text via `ElementLayout::Trailing`).
+    static Response RunLabeled(
+        Context& ctx,
+        UiText label,
         bool* value,
         bool checkedState,
         const CheckboxOptions& opts = {},
@@ -89,6 +100,27 @@ inline Response Checkbox(
     return detail::Checkbox::Run(ui, nullptr, checked, opts, loc);
 }
 
+inline Response Checkbox(
+    Context& ui,
+    UiText label,
+    bool& value,
+    CheckboxOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    return detail::Checkbox::RunLabeled(ui, keel::move(label), &value, value, opts, loc);
+}
+
+inline Response Checkbox(
+    Context& ui,
+    UiText label,
+    const bool& checked,
+    CheckboxOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    return detail::Checkbox::RunLabeled(ui, keel::move(label), nullptr, checked, opts, loc);
+}
+
 Response Checkbox(Context& ui, const bool*, CheckboxOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
+Response Checkbox(Context& ui, UiText, const bool*, CheckboxOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
 
 } // namespace guikit

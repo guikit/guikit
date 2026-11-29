@@ -42,16 +42,17 @@ public:
     Response response{};
 
     SplitViewScope() noexcept
-        : ContainerScope(nullptr, nullptr), m_ratio(0.5f), m_dragging(false) {}
+        : ContainerScope(nullptr, nullptr), m_ratio(0.5f), m_dragging(false), m_collapsible(false) {}
 
-    SplitViewScope(Context* ctx, Node* node, Response res, keel::f32 ratio, bool dragging) noexcept
-        : ContainerScope(ctx, node), response(res), m_ratio(ratio), m_dragging(dragging) {}
+    SplitViewScope(Context* ctx, Node* node, Response res, keel::f32 ratio, bool dragging, bool collapsible = false) noexcept
+        : ContainerScope(ctx, node), response(res), m_ratio(ratio), m_dragging(dragging), m_collapsible(collapsible) {}
 
     SplitViewScope(SplitViewScope&& other) noexcept
         : ContainerScope(keel::move(other))
         , response(other.response)
         , m_ratio(other.m_ratio)
-        , m_dragging(other.m_dragging) {
+        , m_dragging(other.m_dragging)
+        , m_collapsible(other.m_collapsible) {
         other.m_dragging = false;
     }
 
@@ -61,6 +62,7 @@ public:
             response = other.response;
             m_ratio = other.m_ratio;
             m_dragging = other.m_dragging;
+            m_collapsible = other.m_collapsible;
             other.m_dragging = false;
         }
         return *this;
@@ -78,11 +80,13 @@ public:
 
     [[nodiscard]] constexpr keel::f32 Ratio() const noexcept { return m_ratio; }
     [[nodiscard]] constexpr bool IsDragging() const noexcept { return m_dragging; }
+    [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:
     keel::f32 m_ratio{0.5f};
     bool m_dragging{false};
+    bool m_collapsible{false};
 };
 
 namespace detail {

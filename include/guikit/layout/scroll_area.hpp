@@ -16,6 +16,7 @@ class ICanvas;
 struct Node;
 struct PanelHooks;
 
+namespace detail {
 /// Persistent scroll state for ScrollArea and 2D viewports.
 struct ScrollState {
     Vec2 offset{0.0f, 0.0f};
@@ -32,6 +33,7 @@ struct ScrollState {
     keel::f64 nextRepeatSecY{0.0};
     keel::f64 nextRepeatSecX{0.0};
 };
+} // namespace detail
 
 /// Options for configuring a ScrollArea viewport.
 struct ScrollAreaOptions {
@@ -78,7 +80,7 @@ public:
     static void RenderScrollbar(
         const Node* node,
         ICanvas& canvas,
-        const UiTheme& theme = UiTheme::Dark()
+        const UiTheme& theme
     );
 
     /// Shared primitive: renders a vertical or horizontal scrollbar along the edge of `viewportRect`.
@@ -127,15 +129,6 @@ public:
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     return detail::ScrollArea::Open(ui, opts, loc);
-}
-
-/// Renders scrollbar thumb and track after children (postRenderFn signature).
-inline void RenderScrollbar(
-    const Node* node,
-    ICanvas& canvas,
-    const UiTheme& theme = UiTheme::Dark()
-) {
-    detail::ScrollArea::RenderScrollbar(node, canvas, theme);
 }
 
 } // namespace guikit

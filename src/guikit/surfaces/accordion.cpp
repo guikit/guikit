@@ -7,6 +7,19 @@
 
 namespace guikit {
 
+namespace detail {
+struct AccordionState {
+    bool open{true};
+};
+
+struct AccordionHeaderData {
+    AccordionOptions opts{};
+    bool open{true};
+};
+} // namespace detail
+using detail::AccordionState;
+using detail::AccordionHeaderData;
+
 AccordionScope detail::Accordion::Open(
     Context& ctx,
     bool* externalOpen,

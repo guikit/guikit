@@ -7,6 +7,7 @@
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
 #include "guikit/core/types.hpp"
+#include "keel/array.h"
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
@@ -16,7 +17,9 @@ namespace guikit {
 class Context;
 class ICanvas;
 struct Node;
+namespace detail {
 struct TableData;
+} // namespace detail
 
 /// Sort direction for a sortable table column.
 enum class TableSortDirection : keel::u8 {
@@ -59,11 +62,12 @@ struct TableOptions {
     keel::Optional<keel::f32> headerHeight{keel::kNullOpt}; ///< Sticky header height in points (nullopt = derived from UiSize)
 
     // --- Selection & Sorting Bindings ---
-    keel::i32* selectedRow{nullptr};                          ///< Optional bound index of active/primary selected row (-1 = none)
+    ValueSink<keel::i32> selectedRow{};                       ///< Optional bound index of active/primary selected row (-1 = none)
     bool multiSelect{false};                                  ///< Enable Ctrl+Click toggle, Shift+Click range, Shift+Up/Down & Ctrl+A selection
     IndexListSink selectedRows{};                             ///< Optional bound list of selected row indices when `multiSelect = true`
-    keel::i32* sortColumn{nullptr};                           ///< Optional bound index of sorted column (-1 = none)
-    TableSortDirection* sortDirection{nullptr};         ///< Optional bound sort direction (Ascending / Descending)
+    ValueSink<keel::i32> sortColumn{};                        ///< Optional bound index of sorted column (-1 = none)
+    ValueSink<TableSortDirection> sortDirection{};            ///< Optional bound sort direction (Ascending / Descending / None)
+    bool allowUnsorted{false};                                ///< Cycle header clicks through 3 steps (`Ascending -> Descending -> None`) instead of 2 steps
 
     // --- Appearance & Features ---
     bool stickyHeader{true};                            ///< Pin column header bar at top of viewport
@@ -74,6 +78,7 @@ struct TableOptions {
     Border border{.width = 1.0f};
     bool hoverableRows{true};                           ///< Highlight row under mouse cursor
     bool resizableColumns{true};                        ///< Allow dragging column dividers in header to resize
+    bool reorderableColumns{false};                     ///< Allow dragging column headers horizontally to reorder columns
     bool showRowNumbers{false};                         ///< Prepend an automatic '#' row index column on the left
     bool showFooter{false};                             ///< Show bottom summary footer bar (visible row range, total rows, footerText)
     UiText footerText{};                                ///< Optional right-aligned summary text in footer bar
@@ -90,7 +95,7 @@ struct TableOptions {
 class TableScope;
 
 /// RAII scope representing a single visible row inside a Table.
-class TableRowScope {
+class [[nodiscard]] TableRowScope {
 public:
     TableRowScope() noexcept = default;
     TableRowScope(
@@ -134,14 +139,22 @@ public:
         other.m_visible = false;
     }
 
+    TableRowScope& operator=(TableRowScope&& other) noexcept;
+
     [[nodiscard]] explicit operator bool() const noexcept { return m_visible; }
     [[nodiscard]] keel::usize RowIndex() const noexcept { return m_rowIndex; }
     [[nodiscard]] bool Selected() const noexcept { return m_selected; }
     [[nodiscard]] bool Hovered() const noexcept { return m_hovered; }
     [[nodiscard]] bool Clicked() const noexcept { return m_clicked; }
     [[nodiscard]] bool DoubleClicked() const noexcept { return m_doubleClicked; }
+    [[nodiscard]] Rect GetBounds() const noexcept;
+    [[nodiscard]] Response GetResponse() const noexcept;
+    [[nodiscard]] ContainerScope::ResponseArrowProxy operator->() const noexcept {
+        return ContainerScope::ResponseArrowProxy{GetResponse()};
+    }
 
 private:
+    void EndIfNeeded() noexcept;
     TableScope* m_table{nullptr};
     Context* m_ctx{nullptr};
     keel::usize m_rowIndex{0};
@@ -153,11 +166,11 @@ private:
     bool m_prevDisabled{false};
 };
 
-/// RAII scope returned by `ui.Table(...)` providing row virtualization and cell emission methods.
-class TableScope {
+/// RAII scope returned by `guikit::Table(...)` providing row virtualization and cell emission methods.
+class [[nodiscard]] TableScope {
 public:
     TableScope() noexcept = default;
-    TableScope(Context* ctx, Node* tableNode, TableData* data) noexcept;
+    TableScope(Context* ctx, Node* tableNode, detail::TableData* data) noexcept;
     ~TableScope() noexcept;
 
     TableScope(const TableScope&) = delete;
@@ -173,8 +186,14 @@ public:
         other.m_data = nullptr;
     }
 
+    TableScope& operator=(TableScope&& other) noexcept;
+
     [[nodiscard]] explicit operator bool() const noexcept { return m_node != nullptr; }
     [[nodiscard]] Node* GetNode() const noexcept { return m_node; }
+    [[nodiscard]] Response GetResponse() const noexcept;
+    [[nodiscard]] ContainerScope::ResponseArrowProxy operator->() const noexcept {
+        return ContainerScope::ResponseArrowProxy{GetResponse()};
+    }
 
     /// First visible row index in the virtualized scroll viewport (inclusive).
     [[nodiscard]] keel::usize FirstVisibleRow() const noexcept;
@@ -193,6 +212,15 @@ public:
 
     /// Total number of columns in this table.
     [[nodiscard]] keel::usize ColumnCount() const noexcept;
+
+    /// Visual-to-logical column order (`ColumnOrder()[visualSlot] == logicalColumnIndex`).
+    [[nodiscard]] keel::ArrayRef<keel::usize> ColumnOrder() const noexcept;
+
+    /// Returns true on the frame the user finished dragging a column header to a new position.
+    [[nodiscard]] bool ColumnOrderChanged() const noexcept;
+
+    /// Resets interactive column order back to `[0, 1, ..., ColumnCount() - 1]`.
+    void ResetColumnOrder() noexcept;
 
     /// Returns true on the frame the user clicked a sortable column header.
     [[nodiscard]] bool SortChanged() const noexcept;
@@ -248,16 +276,23 @@ public:
     /// and visible scrollable columns `FirstVisibleColumn()..EndVisibleColumn()`.
     [[nodiscard]] ContainerScope CellAt(keel::usize colIndex, const TableCellOptions& opts = {});
 
+    /// Lightweight zero-Node text cell rendered directly by `Table` in the next sequential column of the active row.
+    void TextCell(UiText text, const TableCellOptions& opts = {});
+
+    /// Lightweight zero-Node text cell rendered directly by `Table` at explicit logical `colIndex` in the active row.
+    void TextCellAt(keel::usize colIndex, UiText text, const TableCellOptions& opts = {});
+
     /// Programmatically scrolls the table viewport so `rowIndex` is visible.
     void ScrollToRow(keel::usize rowIndex);
 
 private:
     friend class TableRowScope;
     void EndActiveRow() noexcept;
+    void EndTableIfNeeded() noexcept;
 
     Context* m_ctx{nullptr};
     Node* m_node{nullptr};
-    TableData* m_data{nullptr};
+    detail::TableData* m_data{nullptr};
     keel::usize m_nextAutoRow{0};
 };
 
@@ -311,6 +346,15 @@ public:
 
 } // namespace detail
 
+/// Bundle of external selection, sort, and column-order state bindable directly to `guikit::Table(ui, state, columns, opts)`.
+struct TableViewState {
+    keel::i32 selectedRow{-1};
+    keel::Array<keel::usize> selectedRows{};
+    keel::i32 sortColumn{-1};
+    TableSortDirection sortDirection{TableSortDirection::None};
+    keel::Array<keel::usize> columnOrder{};
+};
+
 [[nodiscard]] inline TableScope Table(
     Context& ui,
     keel::ArrayRef<TableColumn> columns,
@@ -318,6 +362,30 @@ public:
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     return detail::Table::Open(ui, columns, opts, loc);
+}
+
+[[nodiscard]] inline TableScope Table(
+    Context& ui,
+    TableViewState& state,
+    keel::ArrayRef<TableColumn> columns,
+    TableOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    if (!opts.selectedRow.has_target()) opts.selectedRow = state.selectedRow;
+    if (!opts.selectedRows.has_target()) opts.selectedRows = state.selectedRows;
+    if (!opts.sortColumn.has_target()) opts.sortColumn = state.sortColumn;
+    if (!opts.sortDirection.has_target()) opts.sortDirection = state.sortDirection;
+    return detail::Table::Open(ui, columns, opts, loc);
+}
+
+[[nodiscard]] inline TableScope Table(
+    Context& ui,
+    keel::ArrayRef<TableColumn> columns,
+    TableViewState& state,
+    TableOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    return Table(ui, state, columns, opts, loc);
 }
 
 } // namespace guikit
