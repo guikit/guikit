@@ -72,7 +72,8 @@ void DragDropManager::ResetAll() noexcept {
     m_canceled = false;
     m_dropConsumed = false;
     m_hasPayload = false;
-    m_payloadBytes.clear();
+    m_payloadSize = 0u;
+    m_payloadBlocks.clear();
     m_payloadTag.clear();
     m_previewText.clear();
     m_previewColor = {};
@@ -93,7 +94,8 @@ void DragDropManager::Cancel() noexcept {
     m_releasingThisFrame = false;
     m_dropConsumed = false;
     m_hasPayload = false;
-    m_payloadBytes.clear();
+    m_payloadSize = 0u;
+    m_payloadBlocks.clear();
     m_payloadTag.clear();
     m_previewText.clear();
     m_previewIcon = {};
@@ -279,11 +281,15 @@ void DragDropManager::SetPayload(
     keel::StringRef tag
 ) {
     m_payloadType = type;
+    m_payloadSize = size;
     m_payloadTag.assign(tag);
-    m_payloadBytes.resize(size);
-    const auto* src = static_cast<const keel::u8*>(data);
-    for (keel::usize i = 0u; i < size; ++i) {
-        m_payloadBytes[i] = src[i];
+    const keel::usize blockCount = keel::max<keel::usize>(
+        1u,
+        (size + kMaxDragPayloadAlignment - 1u) / kMaxDragPayloadAlignment
+    );
+    m_payloadBlocks.resize(blockCount);
+    if (size > 0u && data != nullptr) {
+        keel::mem_copy(m_payloadBlocks.data(), data, size);
     }
     m_hasPayload = true;
 }
@@ -297,11 +303,11 @@ const void* DragDropManager::MatchPayload(
     bool highlight,
     bool consumeOnRelease
 ) noexcept {
-    if (!m_hasPayload || m_payloadType != expectedType || m_payloadBytes.size() != expectedSize) {
+    if (!m_hasPayload || m_payloadType != expectedType || m_payloadSize != expectedSize) {
         m_targetRejectedThisFrame = true;
         return nullptr;
     }
-    if (!expectedTag.empty() && m_payloadTag.as_ref() != expectedTag) {
+    if (m_payloadTag.as_ref() != expectedTag) {
         m_targetRejectedThisFrame = true;
         return nullptr;
     }
@@ -317,7 +323,7 @@ const void* DragDropManager::MatchPayload(
         }
         m_dropConsumed = true;
     }
-    return m_payloadBytes.data();
+    return m_payloadBlocks.data();
 }
 
 void DragDropManager::RejectTarget() noexcept {

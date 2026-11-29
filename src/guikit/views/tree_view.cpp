@@ -45,8 +45,7 @@ struct TreeSelectedNavRecord {
     bool isBranch{false};
     bool isOpen{false};
     bool defaultOpen{true};
-    bool* externalOpen{nullptr};
-    bool* externalChecked{nullptr};
+    bool hasCheckBinding{false};
 };
 
 struct TreeViewState {
@@ -64,6 +63,9 @@ struct TreeViewState {
     keel::f32 measuredRowHeight{0.0f};
     keel::f32 lastViewportHeight{320.0f};
     TreeSelectedNavRecord selNav{};
+    Id pendingOpenId{Id::Null()};
+    bool pendingOpenValue{false};
+    Id pendingCheckToggleId{Id::Null()};
     Id firstRowId{Id::Null()};
     Id lastRowId{Id::Null()};
 
@@ -519,6 +521,8 @@ void TreeViewScope::Finalize() noexcept {
     if (p->state) {
         p->state->prevTotalVisible = p->visibleItemCount;
         p->state->selNav = p->currSelNav;
+        p->state->pendingOpenId = Id::Null();
+        p->state->pendingCheckToggleId = Id::Null();
         p->state->firstRowId = p->currFirstRowId;
         p->state->lastRowId = p->currLastRowId;
         if (p->scrollNode && p->scrollNode->computedRect.h > 0.0f) {
@@ -891,10 +895,9 @@ TreeViewScope detail::TreeView::Open(
         };
 
         auto setBranchOpen = [&](const TreeSelectedNavRecord& entry, bool newOpen) {
-            if (entry.externalOpen) {
-                *entry.externalOpen = newOpen;
-            }
             if (entry.idOuter.IsValid()) {
+                st.pendingOpenId = entry.idOuter;
+                st.pendingOpenValue = newOpen;
                 ctx.GetOrCreatePersistentState<TreeItemState>(entry.idOuter, TreeItemState{.open = entry.defaultOpen}).open = newOpen;
             }
             ctx.InvalidateAll();
@@ -945,9 +948,10 @@ TreeViewScope detail::TreeView::Open(
                     setBranchOpen(cur, !cur.isOpen);
                 }
             } else if (ctx.ConsumeKey(Key::Space)) {
-                if (cur.externalChecked) {
-                    *cur.externalChecked = !(*cur.externalChecked);
+                if (cur.hasCheckBinding && cur.idOuter.IsValid()) {
+                    st.pendingCheckToggleId = cur.idOuter;
                     ctx.InvalidateAll();
+                    ctx.RequestRepaint(2);
                 } else if (cur.isBranch) {
                     setBranchOpen(cur, !cur.isOpen);
                 }
@@ -1400,6 +1404,29 @@ TreeItemScope detail::TreeView::OpenItem(
     const bool inViewport = !treePayload || !treePayload->virtualizeActive ||
                             (uRowIdx >= treePayload->firstVisibleRow && uRowIdx < treePayload->endVisibleRow);
 
+    bool pendingKeyOpenApplied = false;
+    bool pendingKeyCheckApplied = false;
+    if (treePayload && treePayload->state) {
+        if (treePayload->state->pendingOpenId.IsValid() && treePayload->state->pendingOpenId == idOuter) {
+            const bool targetOpen = treePayload->state->pendingOpenValue;
+            treePayload->state->pendingOpenId = Id::Null();
+            if (!isLeaf && !activeDisabled) {
+                if (externalOpen) {
+                    *externalOpen = targetOpen;
+                }
+                ctx.GetOrCreatePersistentState<TreeItemState>(idOuter, TreeItemState{.open = opts.defaultOpen}).open = targetOpen;
+                pendingKeyOpenApplied = true;
+            }
+        }
+        if (treePayload->state->pendingCheckToggleId.IsValid() && treePayload->state->pendingCheckToggleId == idOuter) {
+            treePayload->state->pendingCheckToggleId = Id::Null();
+            if (!activeDisabled && opts.checked != nullptr) {
+                *opts.checked = !(*opts.checked);
+                pendingKeyCheckApplied = true;
+            }
+        }
+    }
+
     // Fast O(1) virtualized culling path for off-screen leaves (zero StateStore & zero TreeItem Node allocation!)
     if (!inViewport && isLeaf && !filterActive && treePayload != nullptr) {
         treePayload->visibleItemCount++;
@@ -1428,15 +1455,15 @@ TreeItemScope detail::TreeView::OpenItem(
                     .isBranch = false,
                     .isOpen = false,
                     .defaultOpen = false,
-                    .externalOpen = nullptr,
-                    .externalChecked = opts.checked.ptr()
+                    .hasCheckBinding = (opts.checked != nullptr)
                 };
             }
         }
         Response culledRes{};
         culledRes.id = idRow;
         culledRes.ctx = &ctx;
-        return TreeItemScope(nullptr, nullptr, nullptr, nullptr, nullptr, culledRes, false, false, isSel, false, false);
+        culledRes.changed = pendingKeyCheckApplied;
+        return TreeItemScope(nullptr, nullptr, nullptr, nullptr, nullptr, culledRes, false, false, isSel, pendingKeyCheckApplied, false);
     }
 
     TreeItemState& st = ctx.GetOrCreatePersistentState<TreeItemState>(idOuter, TreeItemState{.open = opts.defaultOpen});
@@ -1480,15 +1507,15 @@ TreeItemScope detail::TreeView::OpenItem(
                     .isBranch = isBranch,
                     .isOpen = isOpen,
                     .defaultOpen = opts.defaultOpen,
-                    .externalOpen = externalOpen,
-                    .externalChecked = opts.checked.ptr()
+                    .hasCheckBinding = (opts.checked != nullptr)
                 };
             }
         }
         Response culledRes{};
         culledRes.id = idRow;
         culledRes.ctx = &ctx;
-        return TreeItemScope(nullptr, nullptr, nullptr, nullptr, nullptr, culledRes, isOpen, false, isSel, false, false);
+        culledRes.changed = pendingKeyOpenApplied || pendingKeyCheckApplied;
+        return TreeItemScope(nullptr, nullptr, nullptr, nullptr, nullptr, culledRes, isOpen, pendingKeyOpenApplied, isSel, pendingKeyCheckApplied, false);
     }
 
     // Off-screen OPEN ancestor branch: create lightweight branchNode + 1-row virtual spacer so visible descendants lay out cleanly!
@@ -1532,8 +1559,7 @@ TreeItemScope detail::TreeView::OpenItem(
                     .isBranch = true,
                     .isOpen = isOpen,
                     .defaultOpen = opts.defaultOpen,
-                    .externalOpen = externalOpen,
-                    .externalChecked = opts.checked.ptr()
+                    .hasCheckBinding = (opts.checked != nullptr)
                 };
             }
         }
@@ -1562,7 +1588,8 @@ TreeItemScope detail::TreeView::OpenItem(
         Response culledRes{};
         culledRes.id = idRow;
         culledRes.ctx = &ctx;
-        return TreeItemScope(&ctx, branchNode, nullptr, nullptr, payload, culledRes, isOpen, false, isSel, false, true);
+        culledRes.changed = pendingKeyOpenApplied || pendingKeyCheckApplied;
+        return TreeItemScope(&ctx, branchNode, nullptr, nullptr, payload, culledRes, isOpen, pendingKeyOpenApplied, isSel, pendingKeyCheckApplied, true);
     }
 
     // Check if mouse is over embedded trailing controls from previous frame
@@ -1580,8 +1607,11 @@ TreeItemScope detail::TreeView::OpenItem(
         res = ctx.Interact(idRow);
     }
 
-    bool wasToggled = false;
-    bool wasCheckChanged = false;
+    bool wasToggled = pendingKeyOpenApplied;
+    bool wasCheckChanged = pendingKeyCheckApplied;
+    if (pendingKeyOpenApplied || pendingKeyCheckApplied) {
+        res.changed = true;
+    }
 
     bool isSelected = opts.selected;
     if (treePayload && treePayload->state) {
@@ -1809,8 +1839,7 @@ TreeItemScope detail::TreeView::OpenItem(
                 .isBranch = isBranch,
                 .isOpen = isOpen,
                 .defaultOpen = opts.defaultOpen,
-                .externalOpen = externalOpen,
-                .externalChecked = opts.checked.ptr()
+                .hasCheckBinding = (opts.checked != nullptr)
             };
         }
     } else {

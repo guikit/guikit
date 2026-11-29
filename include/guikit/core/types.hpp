@@ -530,12 +530,13 @@ enum class Key : keel::u16 {
 
 inline constexpr keel::usize kKeyCount = keel::as<keel::usize>(Key::Count);
 
-/// Keyboard modifier flags (`super` maps to `Cmd` on macOS and `Win` / `Super` on Windows & Linux).
+/// Keyboard modifier flags (`super` maps to `Cmd` on macOS and `Win` / `Super` on Windows & Linux;
+/// on WebAssembly, browser `metaKey` is folded into `ctrl` so `KeyChord::Primary` works across all host OSes).
 struct KeyModifiers {
     bool ctrl{false};
     bool shift{false};
     bool alt{false};
-    bool super{false};
+    bool super{false}; ///< Command (macOS) / Win / Super (Windows & Linux); folded into `ctrl` under WebAssembly
 
     [[nodiscard]] constexpr bool Any() const noexcept {
         return ctrl || shift || alt || super;

@@ -12026,6 +12026,7 @@ void TestPhase3UnificationAndLocalization();
 void TestPhase4ErgonomicsImageAndCanvasWidget();
 void TestPhase5DragDropTreeVirtualizationAndTable();
 void TestPhase6EncapsulationAndDamageTracking();
+void TestV1OverhaulReviewRegressions();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15075,6 +15076,7 @@ int main() {
     TestPhase4ErgonomicsImageAndCanvasWidget();
     TestPhase5DragDropTreeVirtualizationAndTable();
     TestPhase6EncapsulationAndDamageTracking();
+    TestV1OverhaulReviewRegressions();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -22711,6 +22713,365 @@ void TestPhase6EncapsulationAndDamageTracking() {
     }
 
     keel::println("  [PASS] TestPhase6EncapsulationAndDamageTracking completed");
+}
+
+void TestV1OverhaulReviewRegressions() {
+    keel::println("  -> TestV1OverhaulReviewRegressions...");
+
+    // 1. [P0] TreeView keyboard toggle safety across vector reallocation & item removal (zero dangling bool*)
+    {
+        struct DynTreeItem {
+            keel::FixedString<32> name{};
+            bool open{false};
+            bool checked{false};
+        };
+
+        Context ui;
+        NullCanvas canvas;
+        keel::i32 selIdx = 0;
+        bool lastBranchToggled = false;
+        bool lastCheckChanged = false;
+
+        keel::Array<DynTreeItem> genA;
+        genA.push_back(DynTreeItem{.name = "Node Alpha", .open = false, .checked = false});
+        genA.push_back(DynTreeItem{.name = "Node Beta",  .open = false, .checked = false});
+
+        keel::Array<DynTreeItem> genB;
+        genB.reserve(32u); // Distinct heap allocation from genA
+        genB.push_back(DynTreeItem{.name = "Node Alpha", .open = false, .checked = false});
+        genB.push_back(DynTreeItem{.name = "Node Beta",  .open = false, .checked = false});
+
+        keel::Array<DynTreeItem>* activeList = &genA;
+
+        auto renderTree = [&]() {
+            lastBranchToggled = false;
+            lastCheckChanged = false;
+            ui.BeginFrame({480.0f, 320.0f});
+            if (auto tv = guikit::TreeView(ui, {.selectedIndex = selIdx, .height = 240.0f})) {
+                for (keel::usize i = 0u; i < activeList->size(); ++i) {
+                    DynTreeItem& it = (*activeList)[i];
+                    auto scopeId = ui.IdScope(it.name.as_ref());
+                    auto branch = tv.Item(it.open, {.text = it.name.as_ref(), .checked = it.checked, .forceBranch = true});
+                    if (i == 0u) {
+                        lastBranchToggled = branch.toggled;
+                        lastCheckChanged = branch.checkChanged;
+                    }
+                    if (branch) {
+                        (void)tv.Leaf("Child Leaf");
+                    }
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderTree();
+        renderTree();
+        // Click first row to focus the TreeView and select index 0 while bound to genA
+        ui.OnMouseMove({80.0f, 20.0f});
+        ui.OnMouseDown(MouseButton::Left);
+        renderTree();
+        ui.OnMouseUp(MouseButton::Left);
+        renderTree();
+
+        // Poison and free genA BEFORE switching to genB and pressing Right + Space!
+        for (auto& dead : genA) {
+            dead.open = true;
+            dead.checked = true;
+        }
+        genA = keel::Array<DynTreeItem>{};
+        activeList = &genB;
+
+        ui.OnKeyDown(Key::Right);
+        renderTree();
+        ui.OnKeyUp(Key::Right);
+        CHECK(genB[0].open);
+        CHECK(lastBranchToggled);
+
+        ui.OnKeyDown(Key::Space);
+        renderTree();
+        ui.OnKeyUp(Key::Space);
+        CHECK(genB[0].checked);
+        CHECK(lastCheckChanged);
+
+        // Now delete ALL items right before pressing Space & Left -> must not dereference stale pointers or crash!
+        genB.clear();
+        ui.OnKeyDown(Key::Space);
+        renderTree();
+        ui.OnKeyUp(Key::Space);
+        ui.OnKeyDown(Key::Left);
+        renderTree();
+        ui.OnKeyUp(Key::Left);
+    }
+
+    // 2. [P1] DragDropManager 16-byte alignment (inline + >128B heap spill) & strict symmetric tag matching
+    {
+        struct alignas(16) OverAlignedSpillPayload {
+            keel::u64 magicA{0};
+            keel::u64 magicB{0};
+            keel::u8 pad[256]{};
+        };
+        static_assert(sizeof(OverAlignedSpillPayload) > 128u);
+        static_assert(alignof(OverAlignedSpillPayload) == 16u);
+
+        Context ui;
+        NullCanvas canvas;
+
+        bool peekAligned = false;
+        bool acceptAligned = false;
+        keel::u64 acceptedMagicB = 0u;
+        bool untaggedTargetAcceptedTagged = false;
+        bool taggedTargetAcceptedTagged = false;
+        bool taggedTargetAcceptedUntagged = false;
+
+        Rect srcSpillRect{}, dstSpillRect{};
+        Rect srcTaggedRect{}, srcUntaggedRect{}, dstUntaggedRect{}, dstTaggedRect{};
+
+        auto renderDnD = [&]() {
+            ui.BeginFrame({800.0f, 400.0f});
+            if (auto col = guikit::Column(ui, {.gap = 10.0f, .padding = Padding::All(16.0f)})) {
+                const Response s1 = guikit::Button(ui, "SpillSrc", {.width = 120.0f, .height = 32.0f});
+                srcSpillRect = s1.rect;
+                if (auto drag = guikit::BeginDragSource(ui, s1)) {
+                    OverAlignedSpillPayload p{};
+                    p.magicA = 0x1122334455667788ULL;
+                    p.magicB = 0xCAFEBABE12345678ULL;
+                    p.pad[255] = 0x7Fu;
+                    drag.SetPayload(p);
+                }
+
+                const Response d1 = guikit::Button(ui, "SpillDst", {.width = 120.0f, .height = 32.0f});
+                dstSpillRect = d1.rect;
+                if (auto drop = guikit::BeginDropTarget(ui, d1)) {
+                    if (const auto* pk = drop.PeekPayload<OverAlignedSpillPayload>()) {
+                        peekAligned = (reinterpret_cast<keel::usize>(pk) % alignof(OverAlignedSpillPayload)) == 0u &&
+                                      pk->magicA == 0x1122334455667788ULL &&
+                                      pk->pad[255] == 0x7Fu;
+                    }
+                    if (const auto* ac = drop.AcceptPayload<OverAlignedSpillPayload>()) {
+                        acceptAligned = (reinterpret_cast<keel::usize>(ac) % alignof(OverAlignedSpillPayload)) == 0u;
+                        acceptedMagicB = ac->magicB;
+                    }
+                }
+
+                const Response s2 = guikit::Button(ui, "TaggedSrc", {.width = 120.0f, .height = 32.0f});
+                srcTaggedRect = s2.rect;
+                if (auto drag = guikit::BeginDragSource(ui, s2)) {
+                    drag.SetPayload<keel::u64>(909u, "playlist_track");
+                }
+
+                const Response s3 = guikit::Button(ui, "UntaggedSrc", {.width = 120.0f, .height = 32.0f});
+                srcUntaggedRect = s3.rect;
+                if (auto drag = guikit::BeginDragSource(ui, s3)) {
+                    drag.SetPayload<keel::u64>(404u);
+                }
+
+                const Response d2 = guikit::Button(ui, "UntaggedDst", {.width = 120.0f, .height = 32.0f});
+                dstUntaggedRect = d2.rect;
+                if (auto drop = guikit::BeginDropTarget(ui, d2)) {
+                    if (drop.AcceptPayload<keel::u64>() != nullptr) {
+                        untaggedTargetAcceptedTagged = true;
+                    }
+                }
+
+                const Response d3 = guikit::Button(ui, "TaggedDst", {.width = 120.0f, .height = 32.0f});
+                dstTaggedRect = d3.rect;
+                if (auto drop = guikit::BeginDropTarget(ui, d3)) {
+                    if (const auto* v = drop.AcceptPayload<keel::u64>("playlist_track")) {
+                        if (*v == 909u) {
+                            taggedTargetAcceptedTagged = true;
+                        } else {
+                            taggedTargetAcceptedUntagged = true;
+                        }
+                    }
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderDnD();
+        renderDnD();
+
+        auto performDrag = [&](Rect from, Rect to) {
+            ui.OnMouseMove(from.Center());
+            ui.OnMouseDown(MouseButton::Left);
+            renderDnD();
+            ui.OnMouseMove({from.Center().x + 12.0f, from.Center().y + 12.0f});
+            renderDnD();
+            ui.OnMouseMove(to.Center());
+            renderDnD();
+            ui.OnMouseUp(MouseButton::Left);
+            renderDnD();
+            renderDnD();
+        };
+
+        // 2a: 272-byte alignas(16) heap-spilled payload
+        performDrag(srcSpillRect, dstSpillRect);
+        CHECK(peekAligned);
+        CHECK(acceptAligned);
+        CHECK(acceptedMagicB == 0xCAFEBABE12345678ULL);
+
+        // 2b: Tagged source dropped onto untagged target MUST be rejected!
+        performDrag(srcTaggedRect, dstUntaggedRect);
+        CHECK(!untaggedTargetAcceptedTagged);
+
+        // Tagged source dropped onto matching tagged target MUST succeed!
+        performDrag(srcTaggedRect, dstTaggedRect);
+        CHECK(taggedTargetAcceptedTagged);
+
+        // Untagged source dropped onto tagged target MUST be rejected!
+        performDrag(srcUntaggedRect, dstTaggedRect);
+        CHECK(!taggedTargetAcceptedUntagged);
+    }
+
+    // 3. [P2] MainWindow `.iconAsset = ""` disable contract & owned iconAsset / iconPixels lifetime safety
+    {
+        class IconInspectWindow final : public IPlatformWindow {
+        public:
+            bool created{false};
+            bool useDefaultIcon{true};
+            bool createHadPixels{false};
+            keel::u32 createFirstPixel{0u};
+            keel::u32 runtimeFirstPixel{0u};
+
+            bool Create(const PlatformWindowDesc& desc, Context& /*ui*/, WindowHostCallbacks /*cb*/) override {
+                created = true;
+                useDefaultIcon = desc.useDefaultIcon;
+                createHadPixels = !desc.iconPixels.Empty();
+                if (createHadPixels) {
+                    createFirstPixel = desc.iconPixels.At(0u, 0u);
+                }
+                return true;
+            }
+            void Destroy() noexcept override {}
+            bool PumpEvents(Context& /*ui*/, bool /*reactive*/, keel::i32 /*timeoutMs*/) override { return false; }
+            [[nodiscard]] keel::i32 GetFramebufferWidth() const noexcept override { return 320; }
+            [[nodiscard]] keel::i32 GetFramebufferHeight() const noexcept override { return 240; }
+            void SetWindowIcon(PixelRef pixels) noexcept override {
+                if (!pixels.Empty()) {
+                    runtimeFirstPixel = pixels.At(0u, 0u);
+                }
+            }
+            [[nodiscard]] keel::StringRef GetPlatformName() const noexcept override { return "IconMock"; }
+        };
+
+        // 3a: `.iconAsset = ""` disables default icon completely
+        {
+            auto win = keel::make_unique<IconInspectWindow>();
+            IconInspectWindow* raw = win.get();
+            MainWindow app(
+                MainWindowConfig{.title = "NoIcon", .iconAsset = ""},
+                keel::move(win),
+                keel::make_unique<NullCanvas>(),
+                GraphicsApi::None
+            );
+            CHECK(app.Initialize());
+            CHECK(raw->created);
+            CHECK(!raw->useDefaultIcon);
+            CHECK(!raw->createHadPixels);
+            app.Shutdown();
+        }
+
+        // 3b: Owned copies survive stack-temporary destruction for both construction and runtime setters
+        {
+            auto win = keel::make_unique<IconInspectWindow>();
+            IconInspectWindow* raw = win.get();
+
+            MainWindowConfig cfg{};
+            {
+                keel::SmallString<64> tempAsset{"custom/ephemeral_path.png"};
+                cfg.iconAsset = tempAsset.as_ref();
+                tempAsset.assign("POISONED_PATH____________________");
+            }
+
+            keel::StaticArray<keel::u32, 4> initBuf{0xFF112233u, 1u, 2u, 3u};
+            cfg.iconPixels = PixelRef(initBuf, 2u, 2u);
+            MainWindow app(cfg, keel::move(win), keel::make_unique<NullCanvas>(), GraphicsApi::None);
+            // Poison original stack pixel array BEFORE Initialize()!
+            initBuf.fill(0xDEADBEEFu);
+
+            CHECK(app.GetConfig().iconAsset.as_ref() == "custom/ephemeral_path.png");
+            CHECK(!app.GetConfig().iconPixels.Empty());
+            CHECK(app.GetConfig().iconPixels.At(0u, 0u) == 0xFF112233u);
+
+            CHECK(app.Initialize());
+            CHECK(raw->createHadPixels);
+            CHECK(raw->createFirstPixel == 0xFF112233u);
+
+            // Runtime SetWindowIcon with poisoned temporary buffer
+            {
+                keel::StaticArray<keel::u32, 4> runtimeBuf{0xFF778899u, 4u, 5u, 6u};
+                app.SetWindowIcon(PixelRef(runtimeBuf, 2u, 2u));
+                runtimeBuf.fill(0xBADF00Du);
+            }
+            CHECK(raw->runtimeFirstPixel == 0xFF778899u);
+            CHECK(app.GetConfig().iconPixels.At(0u, 0u) == 0xFF778899u);
+
+            // Runtime SetWindowIconAsset with poisoned temporary string
+            {
+                keel::SmallString<64> runtimeAsset{"custom/runtime_asset.png"};
+                (void)app.SetWindowIconAsset(runtimeAsset.as_ref());
+                runtimeAsset.assign("OVERWRITTEN______________________");
+            }
+            CHECK(app.GetConfig().iconAsset.as_ref() == "custom/runtime_asset.png");
+            app.Shutdown();
+        }
+    }
+
+    // 4. [P3] CanvasWidget returned `Response::focused` matches `drawFn` `state.focused` on mouse click
+    {
+        Context ui;
+        NullCanvas canvas;
+
+        Response cwResp{};
+        Response otherBtnResp{};
+        bool drawSawFocused = false;
+
+        auto renderFocusScene = [&]() {
+            ui.BeginFrame({400.0f, 200.0f});
+            if (auto row = guikit::Row(ui, {.gap = 12.0f, .padding = Padding::All(16.0f)})) {
+                cwResp = guikit::CanvasWidget(
+                    ui,
+                    {.focusable = true, .width = 120.0f, .height = 48.0f},
+                    [&](ICanvas& c, Rect r, const Response& st, const UiTheme& th) {
+                        drawSawFocused = st.focused;
+                        c.DrawRect(r, st.focused ? th.palette.accent : th.palette.surface);
+                    }
+                );
+                otherBtnResp = guikit::Button(ui, "Other Focus Target");
+            }
+            ui.EndFrame(canvas);
+        };
+
+        renderFocusScene();
+        renderFocusScene();
+        CHECK(!cwResp.focused);
+        CHECK(!drawSawFocused);
+
+        // Mouse click on focusable CanvasWidget -> BOTH cwResp.focused and drawSawFocused must be true!
+        ui.OnMouseMove(cwResp.rect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        renderFocusScene();
+        ui.OnMouseUp(MouseButton::Left);
+        renderFocusScene();
+        CHECK(cwResp.focused);
+        CHECK(drawSawFocused);
+
+        // Next idle frame retains logical focus in both places
+        renderFocusScene();
+        CHECK(cwResp.focused);
+        CHECK(drawSawFocused);
+
+        // Clicking another focusable control clears focus in both places
+        ui.OnMouseMove(otherBtnResp.rect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        renderFocusScene();
+        ui.OnMouseUp(MouseButton::Left);
+        renderFocusScene();
+        CHECK(!cwResp.focused);
+        CHECK(!drawSawFocused);
+    }
+
+    keel::println("  [PASS] TestV1OverhaulReviewRegressions completed");
 }
 
 

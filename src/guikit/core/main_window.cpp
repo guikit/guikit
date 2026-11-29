@@ -51,9 +51,24 @@ MainWindow::MainWindow(
     if (!m_config.initialTheme.has_value()) {
         m_shellTheme.SetShellStyle(m_config.initialShellStyle);
     }
+    if (!m_config.iconPixels.Empty()) {
+        AdoptIconPixels(m_config.iconPixels);
+    } else {
+        m_config.iconPixels = {};
+    }
     m_ui.SetDensity(m_config.initialDensity);
     m_ui.SetOpenUrlCallback([this](keel::StringRef url) { OpenUrl(url); });
     SetShellScale(m_config.initialScale);
+}
+
+void MainWindow::AdoptIconPixels(PixelRef pixels) {
+    m_ownedIconPixels.clear();
+    if (pixels.Empty()) {
+        m_config.iconPixels = {};
+        return;
+    }
+    m_ownedIconPixels.append(pixels.Flat());
+    m_config.iconPixels = PixelRef(m_ownedIconPixels.as_ref(), pixels.Width(), pixels.Height());
 }
 
 MainWindow::MainWindow(
@@ -136,12 +151,13 @@ bool MainWindow::Initialize() {
     desc.vsync = m_config.vsync;
     desc.gpuShaders = m_config.gpuShaders;
     desc.graphicsApi = m_graphicsApi;
+    desc.useDefaultIcon = false;
 
     keel::Array<keel::u32> decodedIconPixels;
     if (!m_config.iconPixels.Empty()) {
         desc.iconPixels = m_config.iconPixels;
     } else if (!m_config.iconAsset.empty()) {
-        if (const auto asset = Assets::Find(m_config.iconAsset); asset && !asset->Empty()) {
+        if (const auto asset = Assets::Find(m_config.iconAsset.as_ref()); asset && !asset->Empty()) {
             keel::u32 iconW = 0u;
             keel::u32 iconH = 0u;
             if (DecodeImageFromMemory(asset->Bytes(), iconW, iconH, decodedIconPixels) &&
@@ -713,19 +729,21 @@ void MainWindow::SetTitle(keel::StringRef title) noexcept {
     m_ui.InvalidateAll();
 }
 
-void MainWindow::SetWindowIcon(PixelRef pixels) noexcept {
-    m_config.iconPixels = pixels;
-    if (m_window && !pixels.Empty()) {
-        m_window->SetWindowIcon(pixels);
+void MainWindow::SetWindowIcon(PixelRef pixels) {
+    AdoptIconPixels(pixels);
+    if (m_window && !m_config.iconPixels.Empty()) {
+        m_window->SetWindowIcon(m_config.iconPixels);
     }
 }
 
 bool MainWindow::SetWindowIconAsset(keel::StringRef assetPath) {
-    m_config.iconAsset = assetPath;
+    m_config.iconAsset.assign(assetPath);
+    m_ownedIconPixels.clear();
+    m_config.iconPixels = {};
     if (assetPath.empty()) {
         return false;
     }
-    const auto asset = Assets::Find(assetPath);
+    const auto asset = Assets::Find(m_config.iconAsset.as_ref());
     if (!asset || asset->Empty()) {
         return false;
     }

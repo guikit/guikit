@@ -48,6 +48,14 @@ struct DropTargetOptions {
     bool disabled{false};
 };
 
+namespace detail {
+inline constexpr keel::usize kMaxDragPayloadAlignment = 16u;
+
+struct alignas(kMaxDragPayloadAlignment) DragPayloadBlock {
+    keel::u8 bytes[kMaxDragPayloadAlignment]{};
+};
+} // namespace detail
+
 /// RAII scope returned by `guikit::BeginDragSource`. Evaluates to `true` while dragging from this source.
 class [[nodiscard]] DragSourceScope {
 public:
@@ -63,6 +71,7 @@ public:
     void SetPayload(const T& value, keel::StringRef tag = {}) {
         using D = keel::Decay<T>;
         static_assert(keel::IsTriviallyCopyable<D>, "Drag-and-Drop payload type T must be trivially copyable.");
+        static_assert(alignof(D) <= detail::kMaxDragPayloadAlignment, "Drag-and-Drop payload alignment must not exceed 16 bytes.");
         SetRawPayload(&value, sizeof(D), keel::type_id<D>(), tag);
     }
 
@@ -102,6 +111,7 @@ public:
     [[nodiscard]] const keel::Decay<T>* PeekPayload(keel::StringRef tag = {}) noexcept {
         using D = keel::Decay<T>;
         static_assert(keel::IsTriviallyCopyable<D>, "Drag-and-Drop payload type T must be trivially copyable.");
+        static_assert(alignof(D) <= detail::kMaxDragPayloadAlignment, "Drag-and-Drop payload alignment must not exceed 16 bytes.");
         return static_cast<const D*>(PeekRawPayload(keel::type_id<D>(), sizeof(D), tag));
     }
 
@@ -111,6 +121,7 @@ public:
     [[nodiscard]] const keel::Decay<T>* AcceptPayload(keel::StringRef tag = {}) noexcept {
         using D = keel::Decay<T>;
         static_assert(keel::IsTriviallyCopyable<D>, "Drag-and-Drop payload type T must be trivially copyable.");
+        static_assert(alignof(D) <= detail::kMaxDragPayloadAlignment, "Drag-and-Drop payload alignment must not exceed 16 bytes.");
         return static_cast<const D*>(AcceptRawPayload(keel::type_id<D>(), sizeof(D), tag));
     }
 
@@ -170,8 +181,9 @@ private:
     bool m_dropConsumed{false};
 
     keel::TypeId m_payloadType{};
+    keel::usize m_payloadSize{0};
     bool m_hasPayload{false};
-    keel::SmallArray<keel::u8, 128> m_payloadBytes{};
+    keel::SmallArray<DragPayloadBlock, 8> m_payloadBlocks{};
     keel::SmallString<64> m_payloadTag{};
     keel::SmallString<128> m_previewText{};
     StateColor m_previewColor{};

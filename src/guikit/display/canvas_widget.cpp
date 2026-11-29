@@ -55,8 +55,8 @@ Response detail::CanvasWidget::Run(
     } else {
         if (opts.focusable && res.clicked) {
             ctx.RequestFocus(id);
-            res.focused = true;
         }
+        res.focused = opts.focusable && ctx.IsFocused(id);
         if (res.hovered && opts.cursor.has_value()) {
             ctx.SetCursor(*opts.cursor);
         }
@@ -82,6 +82,7 @@ Response detail::CanvasWidget::Run(
     payload->fnObj = fnObj;
     node->SetPayload(payload);
 
+    const bool focusRingVisible = !effectiveDisabled && opts.focusable && ctx.IsFocusVisible(id);
     const keel::u64 dynamicSalt = optsCopy.alwaysDirty ? ctx.GetFrameIndex() : keel::u64(0);
     if (optsCopy.alwaysDirty) {
         ctx.RequestRepaint(2);
@@ -102,6 +103,7 @@ Response detail::CanvasWidget::Run(
         res.hovered,
         res.pressed,
         res.focused,
+        focusRingVisible,
         effectiveDisabled,
         activeSize
     );
@@ -135,7 +137,6 @@ Response detail::CanvasWidget::Run(
         state.rect = r;
         state.hovered = n->hovered;
         state.pressed = n->pressed;
-        state.focused = n->focused;
 
         if (p->opts.clip) {
             canvas.PushClip(r);
@@ -150,7 +151,7 @@ Response detail::CanvasWidget::Run(
     node->disabled = effectiveDisabled;
     node->hovered = res.hovered;
     node->pressed = res.pressed;
-    node->focused = opts.focusable && ctx.IsFocusVisible(id);
+    node->focused = focusRingVisible;
 
     Control::SetupNode(ctx, node, ctrl);
     if ((!node->parent || node->parent->type != NodeType::Element) &&

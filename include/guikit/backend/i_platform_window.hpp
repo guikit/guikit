@@ -47,6 +47,7 @@ struct PlatformWindowDesc {
     bool gpuShaders{true};
     GraphicsApi graphicsApi{GraphicsApi::OpenGLES3};
     PixelRef iconPixels{}; ///< Optional initial RGBA8888 window icon (`0xAABBGGRR` / `[R,G,B,A]` bytes)
+    bool useDefaultIcon{true}; ///< When `iconPixels` is empty, apply the embedded GuiKit icon if true (`false` disables default icon)
 };
 
 /// Function pointer signature for resolving OpenGL / OpenGL ES entry points from a live context.

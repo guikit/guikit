@@ -39,8 +39,8 @@ struct MainWindowConfig {
     keel::Optional<UiTheme> initialTheme = keel::kNullOpt; ///< Optional complete initial theme override
     TextRenderSettings textRender{};                       ///< Initial text anti-aliasing, hinting, gamma & contrast settings
     VectorCanvasFactory canvasFactory = nullptr;           ///< Optional per-window custom `ICanvas` factory override
-    PixelRef iconPixels{};                                 ///< Optional initial RGBA8888 window icon (takes precedence over `iconAsset`)
-    keel::StringRef iconAsset{"assets/guikit-icon-inter850-1024.png"}; ///< Embedded/registered asset path for default window icon (empty to disable)
+    PixelRef iconPixels{};                                      ///< Optional initial RGBA8888 window icon (copied into `MainWindow` on construction; takes precedence over `iconAsset`)
+    keel::FixedString<128> iconAsset{"assets/guikit-icon-inter850-1024.png"}; ///< Embedded/registered asset path for default window icon (empty `""` to disable)
 };
 
 /// Platform-agnostic window and application loop host for GuiKit applications.
@@ -106,7 +106,7 @@ public:
     /// Window management & native OS dialog convenience helpers.
     void SetTitle(keel::StringRef title) noexcept;
     [[nodiscard]] keel::StringRef GetTitle() const noexcept { return m_config.title.as_ref(); }
-    void SetWindowIcon(PixelRef pixels) noexcept;
+    void SetWindowIcon(PixelRef pixels);
     bool SetWindowIconAsset(keel::StringRef assetPath);
     void Minimize() noexcept;
     void Maximize() noexcept;
@@ -235,8 +235,10 @@ private:
     void PaceFrame(keel::f64 elapsedMs, bool presented) noexcept;
     void RenderFrame();
     void SyncWindowFrameAppearance() noexcept;
+    void AdoptIconPixels(PixelRef pixels);
 
     MainWindowConfig m_config;
+    keel::Array<keel::u32> m_ownedIconPixels;
     keel::UniquePtr<IPlatformWindow> m_window;
     PlatformCanvasFactory m_canvasFactory;
     keel::UniquePtr<ICanvas> m_canvas;
