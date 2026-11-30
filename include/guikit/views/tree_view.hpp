@@ -170,10 +170,7 @@ public:
         TextT&& label,
         TreeItemOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
-    ) {
-        opts.text = UiText(keel::forward<TextT>(label));
-        return Item(keel::move(opts), loc);
-    }
+    );
     [[nodiscard]] TreeItemScope Item(
         bool& open,
         TreeItemOptions opts = {},
@@ -186,10 +183,7 @@ public:
         TextT&& label,
         TreeItemOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
-    ) {
-        opts.text = UiText(keel::forward<TextT>(label));
-        return Item(open, keel::move(opts), loc);
-    }
+    );
 
     /// Emits a leaf node without an expander (`operator bool()` is `true` when the row is inside the virtualized viewport).
     [[nodiscard]] TreeItemScope Leaf(
@@ -202,10 +196,7 @@ public:
         TextT&& label,
         TreeItemOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
-    ) {
-        opts.text = UiText(keel::forward<TextT>(label));
-        return Leaf(keel::move(opts), loc);
-    }
+    );
 
     /// Imperatively expands all branch items inside this TreeView.
     void ExpandAll() noexcept;
@@ -371,6 +362,40 @@ private:
     detail::TreeItemPayload* m_payload{nullptr};
     bool m_active{false};
 };
+
+template <typename TextT>
+    requires (keel::IsConstructible<UiText, TextT> && !keel::IsSame<keel::RemoveCvRef<TextT>, TreeItemOptions> && !keel::IsSame<keel::RemoveCvRef<TextT>, bool>)
+inline TreeItemScope TreeViewScope::Item(
+    TextT&& label,
+    TreeItemOptions opts,
+    keel::SourceLocation loc
+) {
+    opts.text = UiText(keel::forward<TextT>(label));
+    return Item(keel::move(opts), loc);
+}
+
+template <typename TextT>
+    requires (keel::IsConstructible<UiText, TextT> && !keel::IsSame<keel::RemoveCvRef<TextT>, TreeItemOptions>)
+inline TreeItemScope TreeViewScope::Item(
+    bool& open,
+    TextT&& label,
+    TreeItemOptions opts,
+    keel::SourceLocation loc
+) {
+    opts.text = UiText(keel::forward<TextT>(label));
+    return Item(open, keel::move(opts), loc);
+}
+
+template <typename TextT>
+    requires (keel::IsConstructible<UiText, TextT> && !keel::IsSame<keel::RemoveCvRef<TextT>, TreeItemOptions>)
+inline TreeItemScope TreeViewScope::Leaf(
+    TextT&& label,
+    TreeItemOptions opts,
+    keel::SourceLocation loc
+) {
+    opts.text = UiText(keel::forward<TextT>(label));
+    return Leaf(keel::move(opts), loc);
+}
 
 /// Autonomous immediate-mode TreeView and TreeItem implementation.
 namespace detail {
