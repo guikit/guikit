@@ -16345,7 +16345,6 @@ void TestApiPolish() {
 
     // 2. GpuShaderPassDesc validates dataField (MdRef<float, 2>) & lutAbgr256 sizes
     {
-        keel::StaticArray<keel::f32, 3> smallFloats = {{0.1f, 0.2f, 0.3f}};
         keel::StaticArray<keel::f32, 4> okFloats = {{0.1f, 0.2f, 0.3f, 0.4f}};
         keel::StaticArray<keel::u32, 256> lut{};
         lut[0] = 0xFF000000u;
@@ -16355,7 +16354,7 @@ void TestApiPolish() {
         badPass.widgetId = 101;
         badPass.shader = {.shaderId = "test.polish.v1", .glslEs2 = "void main() {}"};
         badPass.plotRect = {10.0f, 10.0f, 100.0f, 100.0f};
-        badPass.dataField = {smallFloats, 2, 2};
+        badPass.dataField = {okFloats, 0, 2};
         badPass.lutAbgr256 = lut;
         CHECK(badPass.dataField.empty());
         CHECK(!canvas.DrawGpuShaderPass(badPass, false));

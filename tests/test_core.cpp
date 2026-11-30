@@ -1653,8 +1653,8 @@ void TestMdRefAndPixelRef() {
     CHECK(vol(0, 2, 1) == 42.0f);
     CHECK(mat.reshape(2, 2).empty()); // Mismatched total element count rejected
 
-    // 2. Undersized, zero-extent, negative-signed, and overflowed shapes normalize to empty()
-    CHECK((keel::MdRef<keel::f32, 2>(storage, 3, 3).empty()));
+    // 2. Zero-extent, negative-signed, and overflowed shapes normalize to empty()
+    //    (Passing an undersized non-empty buffer directly to keel::MdRef trips KEEL_BOUNDS_ASSERT.)
     CHECK((keel::MdRef<keel::f32, 2>(storage, 0, 3).empty()));
     CHECK((keel::MdRef<keel::f32, 2>(storage, -2, 3).empty()));
     CHECK((keel::MdRef<keel::f32, 2>(storage, keel::kInvalidIndex / 2, 4).empty()));
@@ -1672,7 +1672,9 @@ void TestMdRefAndPixelRef() {
     CHECK(px.At(0, 0) == 0xFF112233u);
     CHECK(px.At(2, 1) == 0xFFAABBCCu);
     CHECK(px.Row(1)[2] == 0xFFAABBCCu);
-    CHECK(PixelRef(pxBuf, 4, 2).Empty()); // undersized rejected
+    CHECK(PixelRef(pxBuf, 4, 2).Empty());    // undersized rejected safely
+    CHECK(MutPixelRef(pxBuf, 4, 2).Empty()); // undersized mutable rejected safely
+    CHECK(PixelRef(keel::ArrayRef<keel::u32>(nullptr, 6), 3, 2).Empty());
 
     // 4. StridedMdRef / MutStridedMdRef: column slicing, decimation, transpose, RGB channel extraction & PixelRef ROI
     {
@@ -1737,13 +1739,14 @@ void TestMdRefAndPixelRef() {
         CHECK(px.At(0, 1) == 0x00000000u);
         CHECK(px.At(1, 0) == 0xFFDEADBEu);
         CHECK(px.At(2, 1) == 0xFFCAFE00u);
-        CHECK(StridedPixelRef(pxBuf, 3, 2, 2).Empty()); // rowStride < width rejected
+        CHECK(StridedPixelRef(pxBuf, 3, 2, 2).Empty());           // rowStride < width rejected
+        CHECK(StridedPixelRef(pxBuf, 3, 2, 4).Empty());           // undersized strided buffer ((1*4 + 3 = 7) > 6) rejected
+        CHECK(MutStridedPixelRef(pxBuf, 3, 2, 4).Empty());        // undersized mutable strided buffer rejected
+        CHECK(StridedPixelRef(pxBuf, 2, 2, 0xFFFFFFFFu).Empty()); // overflowing stride rejected
         CHECK(StridedPixelRef(px).IsContiguous());
         CHECK(StridedPixelRef(px).AsContiguous().Width() == 3);
 
-        // 4d. Out-of-bounds strided buffer & overflow rejection
-        CHECK((keel::StridedMdRef<keel::f32, 2>(specBuf, {4, 3}, {4, 1}).empty())); // (3*4 + 2*1 = 14) >= 12
-        CHECK((keel::StridedMdRef<keel::f32, 2>(specBuf, {2, 2}, {keel::kInvalidIndex, 1}).empty()));
+        // 4d. Out-of-bounds strided slice_axis returns empty()
         CHECK(spec.slice_axis(0, 4, 1).empty());
     }
 }

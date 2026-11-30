@@ -1452,14 +1452,52 @@ static_assert(sizeof(Padding) == 16, "Padding must remain exactly 16 bytes for c
 struct StridedPixelRef;
 struct MutStridedPixelRef;
 
+namespace detail {
+[[nodiscard]] constexpr bool HasValidContiguousPixels(
+    const keel::u32* data,
+    keel::usize size,
+    keel::u32 width,
+    keel::u32 height
+) noexcept {
+    if (data == nullptr || width == 0u || height == 0u) {
+        return false;
+    }
+    const keel::usize w = width;
+    const keel::usize h = height;
+    return w <= size / h;
+}
+
+[[nodiscard]] constexpr bool HasValidStridedPixels(
+    const keel::u32* data,
+    keel::usize size,
+    keel::u32 width,
+    keel::u32 height,
+    keel::u32 rowStride
+) noexcept {
+    if (data == nullptr || width == 0u || height == 0u || rowStride < width) {
+        return false;
+    }
+    const keel::usize w = width;
+    const keel::usize h = height;
+    const keel::usize stride = rowStride;
+    if (size < w) {
+        return false;
+    }
+    return (h - 1u) <= (size - w) / stride;
+}
+} // namespace detail
+
 /// Non-owning contiguous 32-bit ABGR8888 2D raster view (`width x height`, row-major top-to-bottom).
 struct PixelRef {
     keel::MdRef<keel::u32, 2> md{};
 
     constexpr PixelRef() noexcept = default;
     constexpr PixelRef(decltype(nullptr)) noexcept {}
-    constexpr PixelRef(keel::ArrayRef<keel::u32> pixels, keel::u32 width, keel::u32 height) noexcept
-        : md(pixels, height, width) {}
+    constexpr PixelRef(keel::ArrayRef<keel::u32> pixels, keel::u32 width, keel::u32 height) noexcept {
+        if (detail::HasValidContiguousPixels(pixels.data(), pixels.size(), width, height)) {
+            md = keel::MdRef<keel::u32, 2>(pixels, height, width);
+        }
+    }
     explicit constexpr PixelRef(keel::MdRef<keel::u32, 2> matrix) noexcept : md(matrix) {}
 
     [[nodiscard]] constexpr bool Empty() const noexcept { return md.empty(); }
@@ -1487,8 +1525,11 @@ struct MutPixelRef {
 
     constexpr MutPixelRef() noexcept = default;
     constexpr MutPixelRef(decltype(nullptr)) noexcept {}
-    constexpr MutPixelRef(keel::MutArrayRef<keel::u32> pixels, keel::u32 width, keel::u32 height) noexcept
-        : md(pixels, height, width) {}
+    constexpr MutPixelRef(keel::MutArrayRef<keel::u32> pixels, keel::u32 width, keel::u32 height) noexcept {
+        if (detail::HasValidContiguousPixels(pixels.data(), pixels.size(), width, height)) {
+            md = keel::MutMdRef<keel::u32, 2>(pixels, height, width);
+        }
+    }
     explicit constexpr MutPixelRef(keel::MutMdRef<keel::u32, 2> matrix) noexcept : md(matrix) {}
 
     [[nodiscard]] constexpr operator PixelRef() const noexcept { return PixelRef(md.as_ref()); }
@@ -1525,7 +1566,7 @@ struct StridedPixelRef {
         keel::u32 height,
         keel::u32 rowStride
     ) noexcept {
-        if (rowStride >= width) {
+        if (detail::HasValidStridedPixels(pixels.data(), pixels.size(), width, height, rowStride)) {
             md = keel::StridedMdRef<keel::u32, 2>(pixels, {height, width}, {rowStride, 1});
         }
     }
@@ -1573,7 +1614,7 @@ struct MutStridedPixelRef {
         keel::u32 height,
         keel::u32 rowStride
     ) noexcept {
-        if (rowStride >= width) {
+        if (detail::HasValidStridedPixels(pixels.data(), pixels.size(), width, height, rowStride)) {
             md = keel::MutStridedMdRef<keel::u32, 2>(pixels, {height, width}, {rowStride, 1});
         }
     }
