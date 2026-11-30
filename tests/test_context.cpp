@@ -2503,7 +2503,7 @@ void TestTabBarWidgetWorkflow() {
         };
 
         BaselineSpyPainter spyPainter;
-        UiTheme win98 = UiTheme::Windows98();
+        UiTheme win98 = UiTheme::Classic98();
         win98.SetStylePainter(&spyPainter);
         Context scopeUi;
         scopeUi.SetTheme(win98);
@@ -2763,7 +2763,7 @@ void TestToolbarWidgetWorkflow() {
         };
 
         Context btnUi;
-        btnUi.SetTheme(UiTheme::Windows98());
+        btnUi.SetTheme(UiTheme::Classic98());
         ToolbarSpyCanvas spy;
         keel::i32 sel = 0;
         Response rSel{};
@@ -9443,7 +9443,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
             return OverlayCounts{spy.roundedPanelCalls, spy.sharpElevatedRects, spy.shadowCalls};
         };
 
-        const OverlayCounts w98Spy = runOverlayChrome(UiTheme::Windows98());
+        const OverlayCounts w98Spy = runOverlayChrome(UiTheme::Classic98());
         CHECK(w98Spy.roundedPanelCalls == 0);
         CHECK(w98Spy.sharpElevatedRects >= 2); // Debug Toolbar + Find Overlay
 
@@ -10370,7 +10370,7 @@ void TestTreeViewAndTreeItemWorkflow() {
 
     // 6. Windows 98 (Classic 3D) TreeView: solid selection highlight, [+] / [-] expander, sunken checkboxes, 3D column headers
     {
-        ui.SetTheme(UiTheme::Windows98());
+        ui.SetTheme(UiTheme::Classic98());
         const ChromeMetrics win98Metrics = ui.GetTheme().Painter().GetChromeMetrics(ui.GetTheme());
         CHECK(win98Metrics.solidSelectionHighlight == true);
         CHECK(win98Metrics.recessedRegions == true);
@@ -11268,7 +11268,7 @@ void TestActivityBarAndLinkedSidebarWorkflow() {
             }
         };
 
-        const UiTheme win98 = UiTheme::Windows98();
+        const UiTheme win98 = UiTheme::Classic98();
         const Color successBg = win98.GetVariant(UiVariant::Success).bg;
         Context styleUi;
         styleUi.SetTheme(win98);
@@ -11519,7 +11519,7 @@ void TestBottomPanelAndStatusBarWorkflow() {
 
         TogglePainterSpy painterSpy;
         ToggleCanvasSpy toggleCanvas;
-        UiTheme win98 = UiTheme::Windows98();
+        UiTheme win98 = UiTheme::Classic98();
         win98.SetStylePainter(&painterSpy);
         Context togUi;
         togUi.SetTheme(win98);
@@ -11568,7 +11568,7 @@ void TestBottomPanelAndStatusBarWorkflow() {
                 }
             };
             FloatingEdgeSpy floatSpy;
-            UiTheme floatWin98 = UiTheme::Windows98();
+            UiTheme floatWin98 = UiTheme::Classic98();
             floatWin98.SetShellStyle(ShellStyle::Floating);
             Context floatUi;
             bool fOpen = true;
@@ -12759,7 +12759,7 @@ int main() {
                 };
 
                 guikit::Context w98Ui;
-                const guikit::UiTheme w98 = guikit::UiTheme::Windows98();
+                const guikit::UiTheme w98 = guikit::UiTheme::Classic98();
                 w98Ui.SetTheme(w98);
                 CpWin98Spy spy;
                 spy.expectedInputBg = w98.palette.inputBackground;
@@ -12912,7 +12912,7 @@ int main() {
                 };
 
                 guikit::Context outUi;
-                guikit::UiTheme outTheme = guikit::UiTheme::Windows98();
+                guikit::UiTheme outTheme = guikit::UiTheme::Classic98();
                 outTheme.SetChromeStyle(guikit::ChromeStyle::Brutalist);
                 outTheme.SetFillStyle(guikit::FillStyle::Outline);
                 outUi.SetTheme(outTheme);
@@ -19214,7 +19214,7 @@ void TestDatePickerPopoverWidgets() {
     keel::println("  -> TestDatePickerPopoverWidgets...");
 
     Context ui;
-    ui.SetTheme(UiTheme::Windows98());
+    ui.SetTheme(UiTheme::Classic98());
     NullCanvas canvas;
 
     DateTime dt{.year = 2026, .month = 10, .day = 20, .hour = 23, .minute = 30, .second = 0};
@@ -19336,7 +19336,7 @@ void TestTableUnlimitedColumnsAndSelection() {
     keel::println("  -> TestTableUnlimitedColumnsAndSelection...");
 
     Context ui;
-    ui.SetTheme(UiTheme::Windows98());
+    ui.SetTheme(UiTheme::Classic98());
     NullCanvas canvas;
 
     // 1. 24-column wide table (proves no 16-column limit, arena allocation, horizontal culling, and O(1) Cell binding)
@@ -19504,7 +19504,7 @@ void TestTableProductionFeatures() {
     {
         Context ui;
         HeaderSpyPainter spyPainter;
-        UiTheme win98 = UiTheme::Windows98();
+        UiTheme win98 = UiTheme::Classic98();
         win98.SetStylePainter(&spyPainter);
         ui.SetTheme(win98);
         TextSpyCanvas canvas;
@@ -19774,7 +19774,7 @@ void TestTableProductionFeatures() {
         };
 
         Context ui;
-        const UiTheme win98 = UiTheme::Windows98();
+        const UiTheme win98 = UiTheme::Classic98();
         ui.SetTheme(win98);
         LineSpyCanvas canvas;
 
@@ -20005,7 +20005,7 @@ void TestClassicBorderOverrides() {
             }
         };
 
-        const UiTheme win98 = UiTheme::Windows98();
+        const UiTheme win98 = UiTheme::Classic98();
         const Color dangerCol = win98.GetVariant(UiVariant::Danger).bg;
 
         // 7a. Box(Flat, borderWidth=0) draws zero bevel/border edges
@@ -21227,7 +21227,7 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
         CHECK(ui.ResolveWindowHitRegion({400.0f, 20.0f}) == WindowHitRegion::Caption);
 
         // Windows 98 (Classic3D / Bevel3D) HeaderBar uses accent caption metrics & compact 20x18 beveled controls
-        const UiTheme win98 = UiTheme::Windows98();
+        const UiTheme win98 = UiTheme::Classic98();
         // Verify Context::GetMousePressPos preserves exact press coordinates even when mouse moves later in the same frame
         {
             Context mpUi;
@@ -21302,7 +21302,7 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
         // 4. StatusBar responsive overflow: compact icon+text actions -> priority-hide telemetry & orphan separators -> zero overlap
         {
             Context sbUi;
-            sbUi.SetTheme(UiTheme::Windows98());
+            sbUi.SetTheme(UiTheme::Classic98());
             Rect cmdRect{};
             Rect codeRect{};
             auto runSb = [&](keel::f32 w) {
@@ -21406,7 +21406,7 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
         // 6. MenuBar `»` overflow: collapses overflowing menus into a cascading submenu and restores when widened
         {
             Context mbUi;
-            mbUi.SetTheme(UiTheme::Windows98());
+            mbUi.SetTheme(UiTheme::Classic98());
             bool anyOpen = false;
             bool viewItemFired = false;
             bool toolsItemFired = false;
@@ -22698,7 +22698,7 @@ void TestPhase6EncapsulationAndDamageTracking() {
         CHECK(!ui.HasDirtyDamage());
 
         // Change ONLY Zone theme (no ui.SetTheme / no ui.InvalidateAll()!) -> must produce dirty damage!
-        zoneTheme = UiTheme::Windows98();
+        zoneTheme = UiTheme::Classic98();
         renderScene();
         CHECK(ui.HasDirtyDamage());
 

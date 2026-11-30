@@ -159,7 +159,7 @@ struct HeaderBarChromeMetrics {
     keel::f32 controlBtnWidth{38.0f};
     keel::f32 controlBtnHeight{0.0f};   ///< <= 0 means barHeight - 6.0f
     keel::f32 controlGap{6.0f};
-    keel::f32 closeExtraGap{0.0f};      ///< Extra separation before Close button (e.g. Win98 `[ _ ][ □ ]  [ × ]`)
+    keel::f32 closeExtraGap{0.0f};      ///< Extra separation before Close button (e.g. Classic 98 `[ _ ][ □ ]  [ × ]`)
     keel::f32 rightEdgePadding{4.0f};
     bool      accentCaption{false};     ///< True when header renders a solid/gradient accent title bar (e.g. Bevel3D)
 };

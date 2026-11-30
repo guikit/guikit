@@ -1188,7 +1188,7 @@ enum class ThemePreset : keel::u8 {
     IndustrialLight,  ///< Daylight brushed-steel & amber SCADA / engineering HMI (Light)
     HighContrastDark, ///< WCAG AAA high-contrast dark (sharp borders, max legibility)
     HighContrastLight,///< WCAG AAA high-contrast light
-    Windows98,        ///< Classic retro Windows 98 silver-gray & navy blue (0dp sharp corners)
+    Classic98,        ///< Classic 98 retro silver-gray & navy blue (0dp sharp corners)
     Pulse,            ///< Signature GuiKit gradient dark theme (Obsidian + Hot Magenta + Electric Lime, Luminous x Gradient)
     PulseLight        ///< Signature GuiKit gradient light theme (Pearl + Berry Magenta + Vivid Lime, Luminous x Gradient)
 };
@@ -1208,7 +1208,7 @@ inline constexpr keel::usize kThemePresetCount = 13u;
         case ThemePreset::IndustrialLight:   return "Industrial Light";
         case ThemePreset::HighContrastDark:  return "High Contrast Dark";
         case ThemePreset::HighContrastLight: return "High Contrast Light";
-        case ThemePreset::Windows98:         return "Windows 98";
+        case ThemePreset::Classic98:         return "Classic 98";
         case ThemePreset::Pulse:             return "Pulse";
         case ThemePreset::PulseLight:        return "Pulse Light";
     }
@@ -1267,7 +1267,7 @@ enum class ShellStyle : keel::u8 {
 enum class ChromeStyle : keel::u8 {
     Modern = 0,  ///< Flat vector surfaces, soft ambient shadows, rounded corners, overlay scrollbars
     Fluent,      ///< Directional 1px lighting, bottom-accent input fields, left-accent selection bars (Win11 style)
-    Classic3D,   ///< 2px raised/sunken/etched 3D bevels, sharp corners, 1dp press shift, 3D controls (Win98 style)
+    Classic3D,   ///< 2px raised/sunken/etched 3D bevels, sharp corners, 1dp press shift, 3D controls (Classic 98 style)
     Brutalist,   ///< Bold 2px borders, hard offset shadows, sharp corners, flat controls
     Glass,       ///< Frosted & refractive translucent glass with GPU backdrop blur and specular rim lighting
     Luminous     ///< Modern studio tonal gradient surfaces with luminous top-left gradient borders (single-pass, zero blur)
@@ -1350,7 +1350,7 @@ struct BevelPalette {
 enum class FrameTreatment : keel::u8 {
     Flat = 0,       ///< Clean vector fill + uniform stroke (Modern)
     Directional1px, ///< Subtle 1px top-bright / bottom-dark directional lighting (Fluent / Win11)
-    Bevel3D,        ///< Classic 2px raised/sunken/etched 3D bevel frames (Classic3D / Win98)
+    Bevel3D,        ///< Classic 2px raised/sunken/etched 3D bevel frames (Classic3D / Classic 98)
     HardShadow,     ///< High-contrast crisp 2px border + hard non-blurred offset shadow (Brutalist)
     Glass,          ///< Refractive & frosted backdrop-blur glass with specular rim lighting (Glass)
     GradientSurface ///< Studio tonal gradient surfaces + directional luminous gradient borders (Luminous)
@@ -1726,7 +1726,7 @@ struct SliderStyleTokens {
 /// OS window outer corner rounding preference synchronized with shell theme geometry.
 enum class WindowCornerStyle : keel::u8 {
     Auto = 0,   ///< Derive from theme geometry (`radius <= 0` -> `Square`, small -> `RoundSmall`, otherwise `Round`)
-    Square,     ///< Sharp 90-degree OS window corners (e.g. Windows 98 / Brutalist / DWMWCP_DONOTROUND)
+    Square,     ///< Sharp 90-degree OS window corners (e.g. Classic 98 / Brutalist / DWMWCP_DONOTROUND)
     Round,      ///< Standard OS rounded corners (DWMWCP_ROUND)
     RoundSmall  ///< Subtle small OS rounded corners (DWMWCP_ROUNDSMALL)
 };

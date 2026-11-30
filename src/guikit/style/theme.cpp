@@ -8,8 +8,8 @@ namespace guikit {
 
 namespace {
 
-void PopulateBevelPalette(UiTheme& theme, bool exactWin98 = false) noexcept {
-    if (exactWin98 && theme.preset == ThemePreset::Windows98) {
+void PopulateBevelPalette(UiTheme& theme, bool exactClassic98 = false) noexcept {
+    if (exactClassic98 && theme.preset == ThemePreset::Classic98) {
         theme.bevel = BevelPalette{
             .highlightOuter = Color::Hex(0xFFFFFFFF),
             .highlightInner = Color::Hex(0xDFDFDFFF),
@@ -731,7 +731,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.focusRingWidth = 3.0f;
             break;
 
-        case ThemePreset::Windows98:
+        case ThemePreset::Classic98:
             theme.mode = ThemeMode::Light;
             theme.chromeStyle = ChromeStyle::Classic3D;
             theme.fillStyle = FillStyle::Solid;
@@ -873,7 +873,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             PopulateShadows(theme, ThemeMode::Light, 0.95f);
             break;
     }
-    PopulateBevelPalette(theme, /*exactWin98=*/(p == ThemePreset::Windows98));
+    PopulateBevelPalette(theme, /*exactClassic98=*/(p == ThemePreset::Classic98));
     PopulateChromeTokens(theme, theme.chromeStyle);
 }
 
@@ -927,7 +927,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
         case ThemePreset::IndustrialLight:   return "IndustrialLight";
         case ThemePreset::HighContrastDark:  return "HighContrastDark";
         case ThemePreset::HighContrastLight: return "HighContrastLight";
-        case ThemePreset::Windows98:         return "Windows98";
+        case ThemePreset::Classic98:         return "Classic98";
         case ThemePreset::Pulse:             return "Pulse";
         case ThemePreset::PulseLight:        return "PulseLight";
     }
@@ -1715,7 +1715,7 @@ void UiTheme::SetChromeStyle(ChromeStyle style) noexcept {
         shell.panelBorderWidth = 1.0f * bwScale;
     }
 
-    PopulateBevelPalette(*this, /*exactWin98=*/(preset == ThemePreset::Windows98 && style == ChromeStyle::Classic3D));
+    PopulateBevelPalette(*this, /*exactClassic98=*/(preset == ThemePreset::Classic98 && style == ChromeStyle::Classic3D));
     PopulateChromeTokens(*this, style);
     SetFillStyle(fillStyle);
 }
@@ -1918,7 +1918,7 @@ UiTheme UiTheme::FromPreset(ThemePreset p) noexcept {
     } else if (p == ThemePreset::HighContrastDark || p == ThemePreset::HighContrastLight) {
         theme.SetRadiusScale(0.45f);
         theme.SetBorderScale(1.5f);
-    } else if (p == ThemePreset::Windows98) {
+    } else if (p == ThemePreset::Classic98) {
         theme.SetRadiusScale(0.0f);
     } else if (p == ThemePreset::Pulse || p == ThemePreset::PulseLight) {
         theme.SetChromeStyle(ChromeStyle::Luminous);
@@ -1937,7 +1937,7 @@ UiTheme UiTheme::Industrial() noexcept        { return FromPreset(ThemePreset::I
 UiTheme UiTheme::IndustrialLight() noexcept   { return FromPreset(ThemePreset::IndustrialLight); }
 UiTheme UiTheme::HighContrastDark() noexcept  { return FromPreset(ThemePreset::HighContrastDark); }
 UiTheme UiTheme::HighContrastLight() noexcept { return FromPreset(ThemePreset::HighContrastLight); }
-UiTheme UiTheme::Windows98() noexcept         { return FromPreset(ThemePreset::Windows98); }
+UiTheme UiTheme::Classic98() noexcept         { return FromPreset(ThemePreset::Classic98); }
 UiTheme UiTheme::Pulse() noexcept             { return FromPreset(ThemePreset::Pulse); }
 UiTheme UiTheme::PulseLight() noexcept        { return FromPreset(ThemePreset::PulseLight); }
 
@@ -1996,7 +1996,7 @@ UiTheme UiTheme::Build(const ThemeSpec& spec) noexcept {
         theme.SetFillStyle(*spec.fillStyle);
     }
     if (customPaletteColors) {
-        PopulateBevelPalette(theme, /*exactWin98=*/false);
+        PopulateBevelPalette(theme, /*exactClassic98=*/false);
     }
     if (spec.syntaxPreset != SyntaxPreset::Auto) {
         theme.SetSyntaxPreset(spec.syntaxPreset);

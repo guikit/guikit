@@ -1878,7 +1878,7 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
             CHECK(!t.shadowsEnabled);
             CHECK(t.focusRingWidth >= 3.0f);
             CHECK(!t.GetShadow(Elevation::Lg).IsVisible());
-        } else if (preset == ThemePreset::Windows98) {
+        } else if (preset == ThemePreset::Classic98) {
             CHECK(t.mode == ThemeMode::Light);
             CHECK(t.chromeStyle == ChromeStyle::Classic3D);
             CHECK(t.chrome.frame == FrameTreatment::Bevel3D);
@@ -1895,8 +1895,8 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
 
     // 3b. Orthogonal 3-axis theme matrix: Palette x ChromeStyle/ChromeTokens x FillStyle
     {
-        const UiTheme w98 = UiTheme::Windows98();
-        CHECK(w98.preset == ThemePreset::Windows98);
+        const UiTheme w98 = UiTheme::Classic98();
+        CHECK(w98.preset == ThemePreset::Classic98);
         CHECK(w98.chromeStyle == ChromeStyle::Classic3D);
         CHECK(w98.fillStyle == FillStyle::Solid);
         CHECK(w98.chrome.frame == FrameTreatment::Bevel3D);
@@ -1915,14 +1915,14 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
 
         // Default ThemeSpec with Windows98 preserves preset's Classic3D chrome
         ThemeSpec w98Spec{};
-        w98Spec.base = ThemePreset::Windows98;
+        w98Spec.base = ThemePreset::Classic98;
         const UiTheme w98Built = UiTheme::Build(w98Spec);
         CHECK(w98Built.chromeStyle == ChromeStyle::Classic3D);
         CHECK(w98Built.chrome.frame == FrameTreatment::Bevel3D);
 
         // Windows98 palette x Modern chrome restores rounded Modern geometry
         ThemeSpec w98ModernSpec{};
-        w98ModernSpec.base = ThemePreset::Windows98;
+        w98ModernSpec.base = ThemePreset::Classic98;
         w98ModernSpec.chrome = ChromeStyle::Modern;
         const UiTheme w98Modern = UiTheme::Build(w98ModernSpec);
         CHECK(w98Modern.chromeStyle == ChromeStyle::Modern);
@@ -1957,7 +1957,8 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
         CHECK(fluent.chrome.badgeShape == BadgeShape::Rounded);
 
         const auto w98Parsed = ThemeSpec::FromJson(w98Spec.ToJson());
-        CHECK(w98Parsed.has_value() && w98Parsed->base == ThemePreset::Windows98);
+        CHECK(w98Parsed.has_value() && w98Parsed->base == ThemePreset::Classic98);
+        CHECK(ThemePresetName(ThemePreset::Classic98) == "Classic 98");
 
         // Custom IStylePainter hook dispatch
         struct CountingPainter final : public DefaultStylePainter {
@@ -1968,7 +1969,7 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
             }
         };
         CountingPainter customPainter{};
-        UiTheme customPainted = UiTheme::Windows98();
+        UiTheme customPainted = UiTheme::Classic98();
         customPainted.SetStylePainter(&customPainter);
         CHECK(&customPainted.Painter() == &customPainter);
         NullCanvas nullCanvas{};
@@ -2235,7 +2236,7 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
     CHECK(UiTheme::Lerp(dark, light, 1.0f).palette.background == light.palette.background);
 
     // Pure color-only LerpColors preserves base chrome, radii, spacing & lineHeight even at t = 1.0
-    const UiTheme win98 = UiTheme::Windows98();
+    const UiTheme win98 = UiTheme::Classic98();
     const UiTheme colorMorphMid = UiTheme::LerpColors(win98, dark, 0.5f);
     const UiTheme colorMorphFull = UiTheme::LerpColors(win98, dark, 1.0f);
     CHECK(colorMorphMid.chromeStyle == ChromeStyle::Classic3D);
@@ -2316,7 +2317,7 @@ void TestScrollbarCustomizationPresetsAndGeometry() {
     CHECK(!dark.scrollbarStyle.showButtons);
     CHECK(keel::abs(dark.GetScrollbar(UiSize::Md).trackWidth - 6.0f) < 0.01f);
 
-    const UiTheme win98 = UiTheme::Windows98();
+    const UiTheme win98 = UiTheme::Classic98();
     CHECK(win98.scrollbarStyle.chrome == ScrollbarChromeStyle::ClassicBevel);
     CHECK(win98.scrollbarStyle.showButtons);
     CHECK(win98.scrollbarStyle.arrowStyle == ScrollbarArrowStyle::Triangle);
@@ -2598,7 +2599,7 @@ void TestScrollbarCustomizationPresetsAndGeometry() {
         };
 
         SpyScrollbarPainter spy{};
-        UiTheme customTheme = UiTheme::Windows98();
+        UiTheme customTheme = UiTheme::Classic98();
         customTheme.stylePainter = &spy;
         NullCanvas nullCanvas{};
         const ScrollbarGeometry g = Scrollbar::ComputeAxis(
@@ -2741,12 +2742,12 @@ void TestDesignSystemOrthogonalityAndCrossCombos() {
     // 2. Windows98 palette + Modern chrome must flatten bevels into modern surfaces while preserving Win98 colors
     {
         ThemeSpec winModern{};
-        winModern.base = ThemePreset::Windows98;
+        winModern.base = ThemePreset::Classic98;
         winModern.chrome = ChromeStyle::Modern;
         winModern.fillStyle = FillStyle::Solid;
 
         const UiTheme t = UiTheme::Build(winModern);
-        CHECK(t.preset == ThemePreset::Windows98);
+        CHECK(t.preset == ThemePreset::Classic98);
         CHECK(t.chromeStyle == ChromeStyle::Modern);
         CHECK(t.chrome.frame == FrameTreatment::Flat);
         CHECK(t.chrome.field == FieldTreatment::Outlined);
@@ -3200,7 +3201,7 @@ void TestStylePainterChromeDispatchAndPolish() {
 
         CHECK(UiTheme::PulseLight().palette.controlKnobActive == Color::Hex(0xFFFFFFFF));
         CHECK(UiTheme::Pulse().palette.controlKnobActive == Color::Hex(0xFFFFFFFF));
-        CHECK(UiTheme::Windows98().palette.controlKnobActive == Color::Hex(0xFFFFFFFF));
+        CHECK(UiTheme::Classic98().palette.controlKnobActive == Color::Hex(0xFFFFFFFF));
 
         ContrastSpyCanvas cspy{};
         cspy.Begin(400, 120, 1.0f);
@@ -4167,7 +4168,7 @@ void TestSplitViewSashChromeStyles() {
         };
 
         SpySashPainter spy{};
-        UiTheme customTheme = UiTheme::Windows98();
+        UiTheme customTheme = UiTheme::Classic98();
         customTheme.stylePainter = &spy;
 
         NullCanvas canvas;
@@ -4260,7 +4261,7 @@ void TestSliderThumbShapesAndContrast() {
 
     // 3. Vector Pointer3D: 0 staircase 1x1 rects, smooth DrawPath + bevel DrawLines, scales with thumbSize (Xs < Md < Xl)
     {
-        const UiTheme w98 = UiTheme::Windows98();
+        const UiTheme w98 = UiTheme::Classic98();
         keel::f32 spanXs = 0.0f, spanMd = 0.0f, spanXl = 0.0f;
         for (bool vert : {false, true}) {
             auto runSize = [&](UiSize sz) -> keel::f32 {
@@ -4381,7 +4382,7 @@ void TestSliderThumbShapesAndContrast() {
 
         // Fill rect must sit strictly inside the 2*step double bevel (6dp) or 1*step thin bevel (4dp)
         // in both horizontal and vertical orientations, including 100% full-span fill and HiDPI scales.
-        const UiTheme w98 = UiTheme::Windows98();
+        const UiTheme w98 = UiTheme::Classic98();
         const Color fillCol = Color::Hex(0x112299FF);
         for (keel::f32 dpi : {1.0f, 1.5f, 2.0f}) {
             cap.End();
@@ -4539,7 +4540,7 @@ void TestPixelGridAndPhysicalBevelConsistency() {
         }
     };
 
-    const UiTheme win98 = UiTheme::Windows98();
+    const UiTheme win98 = UiTheme::Classic98();
     const keel::f32 scales[] = {1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
     const keel::f32 offsets[] = {0.0f, 0.25f, 0.33f, 0.5f, 0.75f};
     const Rect testCards[] = {
