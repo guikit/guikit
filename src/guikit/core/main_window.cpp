@@ -31,6 +31,8 @@ MainWindow::MainWindow(
     GraphicsApi graphicsApi
 )
     : m_config(keel::move(config))
+    , m_restoredLogicalWidth(keel::max(1, m_config.width))
+    , m_restoredLogicalHeight(keel::max(1, m_config.height))
     , m_window(keel::move(window))
     , m_canvas(keel::move(canvas))
     , m_graphicsApi(graphicsApi)
@@ -118,6 +120,7 @@ bool MainWindow::Initialize() {
 
     WindowHostCallbacks hostCallbacks{
         .onCloseRequested = [this]() -> bool {
+            SyncRestoredLogicalSize();
             if (OnCloseRequested()) {
                 m_running = false;
                 return true;
@@ -125,6 +128,7 @@ bool MainWindow::Initialize() {
             return false;
         },
         .onResize = [this](keel::i32 w, keel::i32 h) {
+            SyncRestoredLogicalSize();
             OnResize(w, h);
         },
         .onLiveResizeRender = [this]() {
@@ -170,6 +174,7 @@ bool MainWindow::Initialize() {
     if (!m_window->Create(desc, m_ui, keel::move(hostCallbacks))) {
         return false;
     }
+    SyncRestoredLogicalSize();
 
     m_ui.SetWindowHostService(WindowHostService{
         .setTitle = [this](keel::StringRef title) { SetTitle(title); },
@@ -279,6 +284,7 @@ void MainWindow::Shutdown() noexcept {
     if (!m_initialized) {
         return;
     }
+    SyncRestoredLogicalSize();
     m_running = false;
     OnShutdown();
     m_ui.SetWindowHostService(WindowHostService{});
@@ -314,6 +320,7 @@ bool MainWindow::StepFrame() {
         return false;
     }
     if (m_window->ShouldRenderFrame()) {
+        SyncRestoredLogicalSize();
         RenderFrame();
     }
     return m_running;
@@ -553,12 +560,52 @@ const ICanvas& MainWindow::GetCanvas() const noexcept {
     return const_cast<MainWindow*>(this)->GetCanvas();
 }
 
+void MainWindow::SyncRestoredLogicalSize() noexcept {
+    if (!m_window || m_window->IsMinimized() || m_window->IsMaximized() || m_config.fullscreen) {
+        return;
+    }
+    const keel::i32 lw = m_window->GetLogicalWidth();
+    const keel::i32 lh = m_window->GetLogicalHeight();
+    if (lw > 0 && lh > 0) {
+        m_restoredLogicalWidth = lw;
+        m_restoredLogicalHeight = lh;
+    }
+}
+
+keel::i32 MainWindow::GetFramebufferWidth() const noexcept {
+    return m_window ? m_window->GetFramebufferWidth() : keel::max(1, m_config.width);
+}
+
+keel::i32 MainWindow::GetFramebufferHeight() const noexcept {
+    return m_window ? m_window->GetFramebufferHeight() : keel::max(1, m_config.height);
+}
+
 keel::i32 MainWindow::GetWidth() const noexcept {
-    return m_window ? m_window->GetFramebufferWidth() : m_config.width;
+    return GetFramebufferWidth();
 }
 
 keel::i32 MainWindow::GetHeight() const noexcept {
-    return m_window ? m_window->GetFramebufferHeight() : m_config.height;
+    return GetFramebufferHeight();
+}
+
+keel::i32 MainWindow::GetLogicalWidth() const noexcept {
+    if (m_window) {
+        const keel::i32 lw = m_window->GetLogicalWidth();
+        if (lw > 0) {
+            return lw;
+        }
+    }
+    return m_restoredLogicalWidth;
+}
+
+keel::i32 MainWindow::GetLogicalHeight() const noexcept {
+    if (m_window) {
+        const keel::i32 lh = m_window->GetLogicalHeight();
+        if (lh > 0) {
+            return lh;
+        }
+    }
+    return m_restoredLogicalHeight;
 }
 
 keel::f32 MainWindow::GetDpiScale() const noexcept {

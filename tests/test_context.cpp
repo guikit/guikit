@@ -23211,6 +23211,156 @@ void TestV1OverhaulReviewRegressions() {
         CHECK(!drawSawFocused);
     }
 
+    // 5. MainWindow & IPlatformWindow HiDPI logical `dp` vs physical framebuffer contract & zero-drift round-trip
+    {
+        class HiDpiMockWindow final : public IPlatformWindow {
+        public:
+            explicit HiDpiMockWindow(keel::f32 monitorScale) noexcept : m_monitorScale(monitorScale) {}
+
+            bool Create(const PlatformWindowDesc& desc, Context& /*ui*/, WindowHostCallbacks cb) override {
+                m_callbacks = keel::move(cb);
+                m_dpiScale = desc.highDpi ? m_monitorScale : 1.0f;
+                m_maximized = desc.maximized;
+                m_minimized = false;
+                const keel::i32 reqDpW = keel::max(desc.width, desc.minWidth);
+                const keel::i32 reqDpH = keel::max(desc.height, desc.minHeight);
+                m_fbW = keel::max(1, keel::round_i32(keel::as<keel::f32>(reqDpW) * m_dpiScale));
+                m_fbH = keel::max(1, keel::round_i32(keel::as<keel::f32>(reqDpH) * m_dpiScale));
+                return true;
+            }
+            void Destroy() noexcept override {}
+            bool PumpEvents(Context& /*ui*/, bool /*reactive*/, keel::i32 /*timeoutMs*/) override { return !m_closed; }
+
+            [[nodiscard]] keel::i32 GetFramebufferWidth() const noexcept override { return m_fbW; }
+            [[nodiscard]] keel::i32 GetFramebufferHeight() const noexcept override { return m_fbH; }
+            [[nodiscard]] keel::f32 GetDpiScale() const noexcept override { return m_dpiScale; }
+            [[nodiscard]] bool IsMinimized() const noexcept override { return m_minimized; }
+            [[nodiscard]] bool IsMaximized() const noexcept override { return m_maximized; }
+            [[nodiscard]] keel::StringRef GetPlatformName() const noexcept override { return "HiDpiMock"; }
+
+            void SimulateNormalResizeDp(keel::i32 dpW, keel::i32 dpH) {
+                m_minimized = false;
+                m_maximized = false;
+                m_fbW = keel::round_i32(keel::as<keel::f32>(dpW) * m_dpiScale);
+                m_fbH = keel::round_i32(keel::as<keel::f32>(dpH) * m_dpiScale);
+                if (m_callbacks.onResize) {
+                    m_callbacks.onResize(m_fbW, m_fbH);
+                }
+            }
+
+            void SimulateMaximizeDp(keel::i32 dpW, keel::i32 dpH) {
+                m_minimized = false;
+                m_maximized = true;
+                m_fbW = keel::round_i32(keel::as<keel::f32>(dpW) * m_dpiScale);
+                m_fbH = keel::round_i32(keel::as<keel::f32>(dpH) * m_dpiScale);
+                if (m_callbacks.onResize) {
+                    m_callbacks.onResize(m_fbW, m_fbH);
+                }
+            }
+
+            void SimulateMinimize() noexcept {
+                m_minimized = true;
+                m_fbW = 0;
+                m_fbH = 0;
+            }
+
+            void SimulateCloseRequest() {
+                if (!m_callbacks.onCloseRequested || m_callbacks.onCloseRequested()) {
+                    m_closed = true;
+                }
+            }
+
+        private:
+            WindowHostCallbacks m_callbacks{};
+            keel::f32 m_monitorScale{1.0f};
+            keel::f32 m_dpiScale{1.0f};
+            keel::i32 m_fbW{0};
+            keel::i32 m_fbH{0};
+            bool m_minimized{false};
+            bool m_maximized{false};
+            bool m_closed{false};
+        };
+
+        // 5a: Multi-restart round-trip across 100%, 125%, 150%, 175%, 200% DPI must have zero shrinkage/drift
+        constexpr keel::StaticArray<keel::f32, 5> kDpiScales = {{1.0f, 1.25f, 1.5f, 1.75f, 2.0f}};
+        for (const keel::f32 scale : kDpiScales) {
+            keel::i32 savedW = 1680;
+            keel::i32 savedH = 980;
+            for (keel::i32 launch = 0; launch < 4; ++launch) {
+                MainWindow app(
+                    MainWindowConfig{
+                        .title = "UtScopeRoundTrip",
+                        .width = savedW,
+                        .height = savedH,
+                        .minWidth = 1200,
+                        .minHeight = 720,
+                        .iconAsset = ""
+                    },
+                    keel::make_unique<HiDpiMockWindow>(scale),
+                    keel::make_unique<NullCanvas>(),
+                    GraphicsApi::None
+                );
+                CHECK(app.Initialize());
+                CHECK(app.GetLogicalWidth() == 1680);
+                CHECK(app.GetLogicalHeight() == 980);
+                CHECK(app.GetRestoredLogicalWidth() == 1680);
+                CHECK(app.GetRestoredLogicalHeight() == 980);
+                CHECK(app.GetFramebufferWidth() == keel::round_i32(1680.0f * scale));
+                CHECK(app.GetFramebufferHeight() == keel::round_i32(980.0f * scale));
+                CHECK(app.GetWidth() == app.GetFramebufferWidth());
+                CHECK(app.GetHeight() == app.GetFramebufferHeight());
+
+                savedW = app.GetRestoredLogicalWidth();
+                savedH = app.GetRestoredLogicalHeight();
+                app.Shutdown();
+            }
+            CHECK(savedW == 1680);
+            CHECK(savedH == 980);
+        }
+
+        // 5b: Restored logical size survives Maximize -> Minimize -> Close without corrupting saved normal dimensions
+        {
+            auto mock = keel::make_unique<HiDpiMockWindow>(1.5f);
+            HiDpiMockWindow* raw = mock.get();
+            MainWindow app(
+                MainWindowConfig{
+                    .title = "MaximizeMinimizePersist",
+                    .width = 1400,
+                    .height = 840,
+                    .minWidth = 960,
+                    .minHeight = 600,
+                    .iconAsset = ""
+                },
+                keel::move(mock),
+                keel::make_unique<NullCanvas>(),
+                GraphicsApi::None
+            );
+            CHECK(app.Initialize());
+            CHECK(app.GetRestoredLogicalWidth() == 1400);
+            CHECK(app.GetRestoredLogicalHeight() == 840);
+
+            raw->SimulateNormalResizeDp(1520, 910);
+            CHECK(app.GetLogicalWidth() == 1520);
+            CHECK(app.GetLogicalHeight() == 910);
+            CHECK(app.GetRestoredLogicalWidth() == 1520);
+            CHECK(app.GetRestoredLogicalHeight() == 910);
+
+            raw->SimulateMaximizeDp(2560, 1440);
+            CHECK(app.GetLogicalWidth() == 2560);
+            CHECK(app.GetLogicalHeight() == 1440);
+            CHECK(app.GetRestoredLogicalWidth() == 1520);
+            CHECK(app.GetRestoredLogicalHeight() == 910);
+
+            raw->SimulateMinimize();
+            raw->SimulateCloseRequest();
+            CHECK(app.GetLogicalWidth() == 1520);
+            CHECK(app.GetLogicalHeight() == 910);
+            CHECK(app.GetRestoredLogicalWidth() == 1520);
+            CHECK(app.GetRestoredLogicalHeight() == 910);
+            app.Shutdown();
+        }
+    }
+
     keel::println("  [PASS] TestV1OverhaulReviewRegressions completed");
 }
 

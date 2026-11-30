@@ -10,12 +10,16 @@
 namespace guikit {
 
 /// Configuration options for initializing a `guikit::MainWindow` application host.
+///
+/// All window dimension fields (`width`, `height`, `minWidth`, `minHeight`) are specified in **logical `dp`**
+/// of the client area (`1 dp == 1 physical pixel` at `100%` display scale or when `highDpi == false`),
+/// matching `GetLogicalWidth()` / `GetLogicalHeight()` and `GetRestoredLogicalWidth()` / `GetRestoredLogicalHeight()`.
 struct MainWindowConfig {
     keel::FixedString<128> title{"GuiKit Application"};
-    keel::i32 width = 1380;
-    keel::i32 height = 800;
-    keel::i32 minWidth = 320;
-    keel::i32 minHeight = 240;
+    keel::i32 width = 1380;     ///< Initial client-area width in logical `dp`
+    keel::i32 height = 800;     ///< Initial client-area height in logical `dp`
+    keel::i32 minWidth = 320;   ///< Minimum client-area width in logical `dp`
+    keel::i32 minHeight = 240;  ///< Minimum client-area height in logical `dp`
     bool resizable = true;
     bool maximized = false;
     bool fullscreen = false;
@@ -138,8 +142,22 @@ public:
     [[nodiscard]] const FrameMetrics& GetMetrics() const noexcept { return m_metrics; }
     [[nodiscard]] const MainWindowConfig& GetConfig() const noexcept { return m_config; }
 
+    /// Physical backbuffer width in device pixels (alias for `GetFramebufferWidth()`).
     [[nodiscard]] keel::i32 GetWidth() const noexcept;
+    /// Physical backbuffer height in device pixels (alias for `GetFramebufferHeight()`).
     [[nodiscard]] keel::i32 GetHeight() const noexcept;
+    /// Physical backbuffer width in device pixels.
+    [[nodiscard]] keel::i32 GetFramebufferWidth() const noexcept;
+    /// Physical backbuffer height in device pixels.
+    [[nodiscard]] keel::i32 GetFramebufferHeight() const noexcept;
+    /// Current client-area width in logical `dp` (symmetric with `MainWindowConfig::width`).
+    [[nodiscard]] keel::i32 GetLogicalWidth() const noexcept;
+    /// Current client-area height in logical `dp` (symmetric with `MainWindowConfig::height`).
+    [[nodiscard]] keel::i32 GetLogicalHeight() const noexcept;
+    /// Last non-minimized, non-maximized, non-fullscreen client-area width in logical `dp` (ideal for persisting window size).
+    [[nodiscard]] keel::i32 GetRestoredLogicalWidth() const noexcept { return m_restoredLogicalWidth; }
+    /// Last non-minimized, non-maximized, non-fullscreen client-area height in logical `dp` (ideal for persisting window size).
+    [[nodiscard]] keel::i32 GetRestoredLogicalHeight() const noexcept { return m_restoredLogicalHeight; }
     [[nodiscard]] keel::f32 GetDpiScale() const noexcept;
     [[nodiscard]] keel::f32 GetDisplayPixelsPerMm() const noexcept;
     [[nodiscard]] bool IsLiveResizeFrame() const noexcept;
@@ -216,7 +234,7 @@ protected:
     /// Called every frame to construct the immediate-mode UI tree.
     virtual void OnRender(Context& ui);
 
-    /// Called when the window pixel dimensions change.
+    /// Called when the window physical backbuffer dimensions change (`width` and `height` are device pixels).
     virtual void OnResize(keel::i32 width, keel::i32 height) {
         (void)width;
         (void)height;
@@ -235,9 +253,12 @@ private:
     void PaceFrame(keel::f64 elapsedMs, bool presented) noexcept;
     void RenderFrame();
     void SyncWindowFrameAppearance() noexcept;
+    void SyncRestoredLogicalSize() noexcept;
     void AdoptIconPixels(PixelRef pixels);
 
     MainWindowConfig m_config;
+    keel::i32 m_restoredLogicalWidth{1380};
+    keel::i32 m_restoredLogicalHeight{800};
     keel::Array<keel::u32> m_ownedIconPixels;
     keel::UniquePtr<IPlatformWindow> m_window;
     PlatformCanvasFactory m_canvasFactory;

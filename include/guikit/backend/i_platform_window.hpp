@@ -6,6 +6,7 @@
 #include "guikit/style/tokens.hpp"
 #include "keel/array.h"
 #include "keel/function.h"
+#include "keel/math.h"
 #include "keel/smart_ptr.h"
 #include "keel/string.h"
 
@@ -23,6 +24,7 @@ enum class GraphicsApi : keel::u8 {
 /// Callbacks invoked by an `IPlatformWindow` into its hosting `MainWindow`.
 struct WindowHostCallbacks {
     keel::Function<bool()> onCloseRequested;
+    /// Invoked when the window backbuffer dimensions change (`width` and `height` are physical framebuffer pixels).
     keel::Function<void(keel::i32 width, keel::i32 height)> onResize;
     keel::Function<void()> onLiveResizeRender;
     /// Invoked by the OS windowing system (e.g. WM_NCHITTEST / SDL_SetWindowHitTest)
@@ -31,12 +33,15 @@ struct WindowHostCallbacks {
 };
 
 /// Platform-neutral window creation descriptor passed to `IPlatformWindow::Create(...)`.
+///
+/// All size fields (`width`, `height`, `minWidth`, `minHeight`) specify the window's **client area in logical `dp`**
+/// (`1 dp == 1 physical pixel` at `dpiScale == 1.0f` or when `highDpi == false`).
 struct PlatformWindowDesc {
     keel::FixedString<128> title{"GuiKit Application"};
-    keel::i32 width{1380};
-    keel::i32 height{800};
-    keel::i32 minWidth{320};
-    keel::i32 minHeight{240};
+    keel::i32 width{1380};     ///< Initial client-area width in logical `dp`
+    keel::i32 height{800};     ///< Initial client-area height in logical `dp`
+    keel::i32 minWidth{320};   ///< Minimum client-area width in logical `dp`
+    keel::i32 minHeight{240};  ///< Minimum client-area height in logical `dp`
     bool resizable{true};
     bool maximized{false};
     bool fullscreen{false};
@@ -130,9 +135,32 @@ public:
     /// Enables or disables this window's dedicated GPU shader underlay engine.
     virtual void SetUnderlayShadersEnabled(bool /*enabled*/) noexcept {}
 
+    /// Physical backbuffer width in device pixels.
     [[nodiscard]] virtual keel::i32 GetFramebufferWidth() const noexcept = 0;
+    /// Physical backbuffer height in device pixels.
     [[nodiscard]] virtual keel::i32 GetFramebufferHeight() const noexcept = 0;
+    /// System display scale factor (`physicalPixels / logicalDp`; `1.0f` at 96 DPI or when `highDpi == false`).
     [[nodiscard]] virtual keel::f32 GetDpiScale() const noexcept { return 1.0f; }
+    /// Client-area width in logical `dp` (matches the unit of `PlatformWindowDesc::width`).
+    [[nodiscard]] virtual keel::i32 GetLogicalWidth() const noexcept {
+        const keel::i32 fbW = GetFramebufferWidth();
+        if (fbW <= 0) {
+            return 0;
+        }
+        const keel::f32 dpi = GetDpiScale();
+        const keel::f32 safeDpi = (dpi > 0.1f) ? dpi : 1.0f;
+        return keel::max(1, keel::round_i32(keel::as<keel::f32>(fbW) / safeDpi));
+    }
+    /// Client-area height in logical `dp` (matches the unit of `PlatformWindowDesc::height`).
+    [[nodiscard]] virtual keel::i32 GetLogicalHeight() const noexcept {
+        const keel::i32 fbH = GetFramebufferHeight();
+        if (fbH <= 0) {
+            return 0;
+        }
+        const keel::f32 dpi = GetDpiScale();
+        const keel::f32 safeDpi = (dpi > 0.1f) ? dpi : 1.0f;
+        return keel::max(1, keel::round_i32(keel::as<keel::f32>(fbH) / safeDpi));
+    }
     [[nodiscard]] virtual keel::f32 GetDisplayPixelsPerMm() const noexcept {
         return (96.0f * GetDpiScale()) / 25.4f;
     }
