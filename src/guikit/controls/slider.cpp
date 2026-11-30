@@ -16,16 +16,16 @@ void FormatSliderValue(
 ) noexcept {
     if (!format.empty()) {
         if (isInt) {
-            keel::format_buf(valBuf, bufSize, format, keel::round_i64(value));
+            (void)keel::format_buf(valBuf, bufSize, format, keel::round_i64(value));
         } else {
-            keel::format_buf(valBuf, bufSize, format, value);
+            (void)keel::format_buf(valBuf, bufSize, format, value);
         }
     } else if (isInt) {
-        keel::format_buf(valBuf, bufSize, "{}", keel::round_i64(value));
+        (void)keel::format_buf(valBuf, bufSize, "{}", keel::round_i64(value));
     } else if (keel::abs(value - keel::round(value)) < 0.0001) {
-        keel::format_buf(valBuf, bufSize, "{:.0f}", value);
+        (void)keel::format_buf(valBuf, bufSize, "{:.0f}", value);
     } else {
-        keel::format_buf(valBuf, bufSize, "{:.1f}", value);
+        (void)keel::format_buf(valBuf, bufSize, "{:.1f}", value);
     }
 }
 

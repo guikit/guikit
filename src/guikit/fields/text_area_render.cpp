@@ -1147,8 +1147,8 @@ void detail::TextArea::Render(
             const Rect gTextRect(S.findInputRect.x + inputPadX, S.findInputRect.y, S.findInputRect.w - inputPadX * 2.0f, S.findInputRect.h);
             if (extData->gotoQuery.empty()) {
                 char ph[96]{};
-                keel::format_buf(ph, sizeof(ph), strs.goToLineFormat, totalLogicalLines);
-                canvas.DrawTextBox(ph, gTextRect, badgeFs, pal.textMuted, 0.0f, 0.5f);
+                const keel::usize phLen = keel::format_buf(ph, sizeof(ph), strs.goToLineFormat, totalLogicalLines);
+                canvas.DrawTextBox(keel::StringRef(ph, phLen), gTextRect, badgeFs, pal.textMuted, 0.0f, 0.5f);
             } else {
                 canvas.DrawTextBox(extData->gotoQuery, gTextRect, badgeFs, pal.textPrimary, 0.0f, 0.5f);
             }

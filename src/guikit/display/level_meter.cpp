@@ -45,7 +45,7 @@ void FormatMeterValue(
     keel::f64 value,
     keel::StringRef format
 ) noexcept {
-    keel::format_buf(valBuf, bufSize, format.empty() ? "{:.1f} dB" : format, value);
+    (void)keel::format_buf(valBuf, bufSize, format.empty() ? "{:.1f} dB" : format, value);
 }
 
 void FormatScaleTickLabel(
@@ -58,7 +58,7 @@ void FormatScaleTickLabel(
         val = 0.0;
     }
     const keel::StringRef fmt = (span >= 10.0 && keel::abs(val - keel::round(val)) < 0.05) ? "{:.0f}" : "{:.1f}";
-    keel::format_buf(buf, bufSize, fmt, val);
+    (void)keel::format_buf(buf, bufSize, fmt, val);
 }
 
 keel::f32 GetDefaultBarThickness(UiSize size, const UiTheme& theme) noexcept {

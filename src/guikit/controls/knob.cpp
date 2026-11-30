@@ -83,16 +83,16 @@ void FormatKnobValue(
 ) noexcept {
     if (!opts.valueFormat.empty()) {
         if (isInt) {
-            keel::format_buf(buf, bufSize, opts.valueFormat.text, keel::round_i64(val));
+            (void)keel::format_buf(buf, bufSize, opts.valueFormat.text, keel::round_i64(val));
         } else {
-            keel::format_buf(buf, bufSize, opts.valueFormat.text, val);
+            (void)keel::format_buf(buf, bufSize, opts.valueFormat.text, val);
         }
     } else if (isInt) {
-        keel::format_buf(buf, bufSize, "{}", keel::round_i64(val));
+        (void)keel::format_buf(buf, bufSize, "{}", keel::round_i64(val));
     } else {
         const keel::f64 step = opts.step.value_or(0.0);
         const keel::StringRef fmt = (step >= 1.0) ? "{:.0f}" : ((step >= 0.1) ? "{:.1f}" : "{:.2f}");
-        keel::format_buf(buf, bufSize, fmt, val);
+        (void)keel::format_buf(buf, bufSize, fmt, val);
     }
 }
 

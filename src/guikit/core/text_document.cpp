@@ -1141,11 +1141,9 @@ void TextDocument::WordBoundsAt(
     const keel::usize readLen = ReadRawWindow(winStart, buf, keel::min(maxRead, sizeof(buf)));
     const keel::usize localIdx = keel::min(byteOffset - winStart, readLen);
 
-    keel::usize localStart = 0;
-    keel::usize localEnd = 0;
-    keel::utf8_word_bounds_at(keel::StringRef(buf, readLen), localIdx, localStart, localEnd);
-    outStart = winStart + localStart;
-    outEnd = winStart + localEnd;
+    const keel::Utf8ByteRange bounds = keel::utf8_word_bounds_at(keel::StringRef(buf, readLen), localIdx);
+    outStart = winStart + bounds.start;
+    outEnd = winStart + bounds.end;
 }
 
 // =============================================================================

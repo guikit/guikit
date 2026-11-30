@@ -122,10 +122,11 @@ template <typename FnPtr>
         return false;
     }
 
-    keel::usize totalPx = 0u;
-    if (!keel::checked_mul(keel::as<keel::usize>(img.width), keel::as<keel::usize>(img.height), totalPx)) {
+    const auto totalPxOpt = keel::checked_mul(keel::as<keel::usize>(img.width), keel::as<keel::usize>(img.height));
+    if (!totalPxOpt) {
         return false;
     }
+    const keel::usize totalPx = *totalPxOpt;
 
     const keel::usize sampleBytes = keel::imagefile::sample_byte_size(img.sample_type);
     const keel::usize neededBytes = totalPx * keel::as<keel::usize>(img.channels) * sampleBytes;

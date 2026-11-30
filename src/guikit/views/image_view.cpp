@@ -440,14 +440,15 @@ struct ImageViewInternalState {
         const OrientedDimensions od = OrientedDimensions::Compute(
             data.width, data.height, params.rotation, params.flipHorizontal, params.flipVertical
         );
-        keel::usize pixelCount = 0;
-        if (!keel::checked_mul(keel::as<keel::usize>(od.dispW), keel::as<keel::usize>(od.dispH), pixelCount)) {
+        const auto pixelCountOpt = keel::checked_mul(keel::as<keel::usize>(od.dispW), keel::as<keel::usize>(od.dispH));
+        if (!pixelCountOpt) {
             displayW = 0;
             displayH = 0;
             displayAbgr.clear();
             cachedRenderKey = 0;
             return;
         }
+        const keel::usize pixelCount = *pixelCountOpt;
 
         keel::u64 rKey = detail::HashArgs(
             cachedDataFp,

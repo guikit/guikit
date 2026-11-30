@@ -252,7 +252,7 @@ const keel::StaticArray<keel::u32, 256>& GetColormapLutAbgr(Colormap map, bool i
 void CopyColormapLutAbgr(Colormap map, keel::u32 outAbgr[256], bool invert) noexcept {
     if (!outAbgr) return;
     const auto& lut = GetColormapLutAbgr(map, invert);
-    keel::copy_n(outAbgr, lut.data(), 256);
+    keel::copy_n(lut.data(), 256, outAbgr);
 }
 
 keel::StringRef GetColormapName(Colormap map) noexcept {

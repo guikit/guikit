@@ -326,9 +326,9 @@ void FormatNumericValue(
     const keel::StringRef rawFmt = opts.valueFormat.text;
     if (floatValue != nullptr || doubleValue != nullptr) {
         const keel::f64 dv = (floatValue != nullptr) ? keel::as<keel::f64>(*floatValue) : *doubleValue;
-        keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{:.2f}" : rawFmt, dv);
+        (void)keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{:.2f}" : rawFmt, dv);
     } else if (intValue != nullptr) {
-        keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{}" : rawFmt, *intValue);
+        (void)keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{}" : rawFmt, *intValue);
     }
 }
 

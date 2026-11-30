@@ -576,7 +576,9 @@ keel::usize TextUtil::NextWordBoundary(keel::StringRef text, keel::usize index) 
 }
 
 void TextUtil::SelectWordAt(keel::StringRef text, keel::usize index, keel::usize& outStart, keel::usize& outEnd) noexcept {
-    keel::utf8_word_bounds_at(text, index, outStart, outEnd);
+    const keel::Utf8ByteRange bounds = keel::utf8_word_bounds_at(text, index);
+    outStart = bounds.start;
+    outEnd = bounds.end;
 }
 
 keel::usize TextUtil::HitTestIndex(
@@ -631,7 +633,12 @@ bool TextUtil::FindCaseInsensitive(
     keel::usize& outBytePos,
     keel::usize& outByteLen
 ) noexcept {
-    return keel::utf8_find_case_insensitive(haystack, needle, outBytePos, outByteLen);
+    if (const auto range = keel::utf8_find_case_insensitive_range(haystack, needle)) {
+        outBytePos = range->start;
+        outByteLen = range->len();
+        return true;
+    }
+    return false;
 }
 
 keel::usize TextUtil::FindCaseInsensitive(keel::StringRef haystack, keel::StringRef needle) noexcept {
