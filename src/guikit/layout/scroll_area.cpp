@@ -42,12 +42,19 @@ ContainerScope detail::ScrollArea::Open(
     node->heightMode = opts.height.ResolveMode(SizeMode::Stretch);
     node->fixedHeight = opts.height.IsFixed() ? opts.height.Dp() : 0.0f;
     node->flexGrow = Control::ResolveFlexGrow(node->parent, opts.width, opts.height, 1.0f);
-    node->scroll = ctx.AllocPayload<ScrollData>();
-    node->scroll->orientation = opts.orientation;
-    node->scroll->policy = opts.scrollbar;
-    node->scroll->solverManaged = true;
-    if (!opts.height.IsFixed() && opts.maxHeight.has_value() && *opts.maxHeight > 0.0f) {
-        node->scroll->maxHeight = *opts.maxHeight;
+    if (opts.scrollable) {
+        node->scroll = ctx.AllocPayload<ScrollData>();
+        node->scroll->orientation = opts.orientation;
+        node->scroll->policy = opts.scrollbar;
+        node->scroll->solverManaged = true;
+        if (!opts.height.IsFixed() && opts.maxHeight.has_value() && *opts.maxHeight > 0.0f) {
+            node->scroll->maxHeight = *opts.maxHeight;
+            if (node->heightMode == SizeMode::Stretch) {
+                node->heightMode = SizeMode::Fit;
+            }
+        }
+    } else if (!opts.height.IsFixed() && opts.maxHeight.has_value() && *opts.maxHeight > 0.0f) {
+        node->maxHeight = *opts.maxHeight;
         if (node->heightMode == SizeMode::Stretch) {
             node->heightMode = SizeMode::Fit;
         }
@@ -74,12 +81,22 @@ ContainerScope detail::ScrollArea::Open(
     node->explicitRadius = opts.border.radius.has_value() ? 1 : 0;
     node->explicitBorder = opts.border.HasExplicitStroke() ? 1 : 0;
     node->uiSize = activeSize;
-    node->visualHash = detail::HashArgs(opts.background, opts.border);
-    node->panelHooks = detail::ScrollArea::Hooks();
+    node->visualHash = detail::HashArgs(opts.scrollable, opts.background, opts.border);
 
-    // Retrieve persistent scroll state (mouse wheel is handled bottom-up in ScrollArea::Update)
-    auto& state = ctx.GetOrCreatePersistentState<ScrollState>(id);
-    node->scroll->offset = state.offset;
+    if (opts.scrollable) {
+        node->panelHooks = detail::ScrollArea::Hooks();
+        // Retrieve persistent scroll state (mouse wheel is handled bottom-up in ScrollArea::Update)
+        auto& state = ctx.GetOrCreatePersistentState<ScrollState>(id);
+        node->scroll->offset = state.offset;
+        node->scroll->contentSize = state.contentSize;
+    } else if (auto* state = ctx.FindMutableState<ScrollState>(id)) {
+        state->offset = {0.0f, 0.0f};
+        state->contentSize = {0.0f, 0.0f};
+        state->draggingX = false;
+        state->draggingY = false;
+        state->pressedButtonX = 0u;
+        state->pressedButtonY = 0u;
+    }
 
     ctx.FinishContainer(node);
     return ContainerScope(&ctx, node);
@@ -359,6 +376,7 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
     ScrollData& sd = *node->scroll;
 
     auto& state = ctx.GetOrCreatePersistentState<ScrollState>(node->id);
+    state.contentSize = sd.contentSize;
     if (node->disabled) {
         state.draggingY = false;
         state.draggingX = false;

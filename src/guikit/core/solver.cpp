@@ -79,6 +79,30 @@ static keel::f32 GetScrollAreaMaxHeight(const Node* node) noexcept {
     return node->scroll->maxHeight;
 }
 
+[[nodiscard]] constexpr bool IsDefiniteScrollViewport(const Node* node) noexcept {
+    return node != nullptr &&
+        node->type == NodeType::ScrollArea &&
+        node->IsSolverScrollable() &&
+        node->scroll->policy == VisibilityPolicy::Never;
+}
+
+[[nodiscard]] constexpr bool IsFullStretchScrollChild(const Node* child) noexcept {
+    return child != nullptr &&
+        child->widthMode == SizeMode::Stretch &&
+        child->heightMode == SizeMode::Stretch &&
+        child->clipChildren;
+}
+
+[[nodiscard]] constexpr bool IsScrollViewportWithBar(const Node* node) noexcept {
+    if (node == nullptr || !node->IsSolverScrollable()) {
+        return false;
+    }
+    if (node->type == NodeType::ScrollArea) {
+        return node->scroll->policy != VisibilityPolicy::Never;
+    }
+    return node->type == NodeType::Sidebar || node->type == NodeType::BottomPanel;
+}
+
 static void MeasureNode(Node* node, ICanvas* canvas, const UiTheme& theme, keel::u32 depth);
 static void ArrangeNode(Node* node, Rect availableRect, const UiTheme& theme, ICanvas* canvas, keel::u32 depth);
 static keel::f32 ResolveNodeHeight(Node* node, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme, keel::u32 depth);
@@ -211,7 +235,9 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             return;
         }
 
-        if (node->type == NodeType::ScrollArea || node->type == NodeType::Sidebar || node->type == NodeType::BottomPanel) {
+        if ((node->type == NodeType::ScrollArea && node->IsSolverScrollable()) ||
+            node->type == NodeType::Sidebar ||
+            node->type == NodeType::BottomPanel) {
             if ((node->type == NodeType::Sidebar || node->type == NodeType::BottomPanel) && node->IsCollapsed()) {
                 if (node->scroll) {
                     node->scroll->contentSize = {0.0f, 0.0f};
@@ -767,6 +793,18 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             const keel::f32 fullH = keel::max(0.0f, node->computedRect.h - node->padding.Vertical());
             const bool allowV = (sd.orientation == Orientation::Vertical || sd.orientation == Orientation::Both);
             const bool allowH = (sd.orientation == Orientation::Horizontal || sd.orientation == Orientation::Both);
+            const bool definiteScrollViewport = IsDefiniteScrollViewport(node);
+            const bool definiteScrollHeight = definiteScrollViewport && (node->heightMode != SizeMode::Fit);
+
+            auto scrollChildWidth = [&](const Node* child) noexcept {
+                if (child->widthMode == SizeMode::Fixed) {
+                    return child->fixedWidth;
+                }
+                if (definiteScrollViewport && child->widthMode == SizeMode::Stretch) {
+                    return 0.0f;
+                }
+                return IsFullStretchScrollChild(child) ? child->minWidth : child->intrinsicSize.x;
+            };
 
             // 1. Determine if horizontal scrollbar is required
             keel::f32 naturalContentW = 0.0f;
@@ -776,11 +814,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                     keel::u32 active = 0;
                     for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
                         if (child->isSpacer || child->type == NodeType::Sidebar || child->IsOutOfFlow()) continue;
-                        const bool isFullStretchViewport = (child->widthMode == SizeMode::Stretch && child->heightMode == SizeMode::Stretch && child->clipChildren);
-                        const keel::f32 cw = (child->widthMode == SizeMode::Fixed)
-                            ? child->fixedWidth
-                            : (isFullStretchViewport ? child->minWidth : child->intrinsicSize.x);
-                        sumW += cw;
+                        sumW += scrollChildWidth(child);
                         ++active;
                     }
                     if (active > 1) sumW += keel::as<keel::f32>(active - 1) * node->gap;
@@ -789,11 +823,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                     keel::f32 maxW = 0.0f;
                     for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
                         if (child->isSpacer || child->type == NodeType::Sidebar || child->IsOutOfFlow()) continue;
-                        const bool isFullStretchViewport = (child->widthMode == SizeMode::Stretch && child->heightMode == SizeMode::Stretch && child->clipChildren);
-                        const keel::f32 cw = (child->widthMode == SizeMode::Fixed)
-                            ? child->fixedWidth
-                            : (isFullStretchViewport ? child->minWidth : child->intrinsicSize.x);
-                        maxW = keel::max(maxW, cw);
+                        maxW = keel::max(maxW, scrollChildWidth(child));
                     }
                     naturalContentW = maxW;
                 }
@@ -815,8 +845,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                 keel::u32 active = 0;
                 for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
                     if (child->isSpacer || child->type == NodeType::Sidebar || child->IsOutOfFlow()) continue;
-                    const bool isFullStretchViewport = (child->widthMode == SizeMode::Stretch && child->heightMode == SizeMode::Stretch && child->clipChildren);
-                    testH += isFullStretchViewport
+                    testH += IsFullStretchScrollChild(child)
                         ? keel::max(viewportH, child->minHeight)
                         : ResolveNodeHeight(child, measureW, canvas, activeTheme, depth + 1);
                     ++active;
@@ -840,10 +869,11 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             keel::u32 activeChildren = 0;
             for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
                 if (child->isSpacer || child->type == NodeType::Sidebar || child->IsOutOfFlow()) continue;
-                const bool isFullStretchViewport = (child->widthMode == SizeMode::Stretch && child->heightMode == SizeMode::Stretch && child->clipChildren);
-                const keel::f32 ch = isFullStretchViewport
-                    ? keel::max(viewportH, child->minHeight)
-                    : ResolveNodeHeight(child, effectiveContentW, canvas, activeTheme, depth + 1);
+                const keel::f32 ch = (definiteScrollHeight && child->heightMode == SizeMode::Stretch)
+                    ? 0.0f
+                    : (IsFullStretchScrollChild(child)
+                        ? keel::max(viewportH, child->minHeight)
+                        : ResolveNodeHeight(child, effectiveContentW, canvas, activeTheme, depth + 1));
                 if (node->direction == FlexDirection::Row) {
                     contentH = keel::max(contentH, ch);
                 } else {
@@ -856,16 +886,19 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             }
             contentH += node->padding.Vertical();
 
-            sd.contentSize = {effectiveContentW + node->padding.Horizontal(), contentH};
+            const keel::f32 effectiveContentH = allowV
+                ? keel::max(viewportH, contentH - node->padding.Vertical())
+                : viewportH;
+            sd.contentSize = {
+                effectiveContentW + node->padding.Horizontal(),
+                definiteScrollHeight ? (effectiveContentH + node->padding.Vertical()) : contentH
+            };
 
-            const keel::f32 maxScrollY = allowV ? keel::max(0.0f, contentH - totalViewportH) : 0.0f;
+            const keel::f32 maxScrollY = allowV ? keel::max(0.0f, sd.contentSize.y - totalViewportH) : 0.0f;
             const keel::f32 maxScrollX = allowH ? keel::max(0.0f, sd.contentSize.x - totalViewportW) : 0.0f;
             sd.offset.y = keel::clamp(sd.offset.y, 0.0f, maxScrollY);
             sd.offset.x = keel::clamp(sd.offset.x, 0.0f, maxScrollX);
 
-            const keel::f32 effectiveContentH = allowV
-                ? keel::max(viewportH, contentH - node->padding.Vertical())
-                : viewportH;
             const Rect scrollContentRect(
                 node->computedRect.x + node->padding.left - sd.offset.x,
                 node->computedRect.y + node->padding.top - sd.offset.y,
@@ -1153,7 +1186,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             currentX += childW + itemGap;
         }
 
-        if (node->widthMode == SizeMode::Fit && node->type != NodeType::ScrollArea) {
+        if (node->widthMode == SizeMode::Fit && !(node->type == NodeType::ScrollArea && node->IsSolverScrollable())) {
             node->computedRect.w = (currentX > contentRect.x)
                 ? (currentX - contentRect.x - itemGap) + node->padding.Horizontal()
                 : node->padding.Horizontal();
@@ -1269,20 +1302,14 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
     }
 
     static void ArrangeColumn(Node* node, const Rect& contentRect, const UiTheme& theme, ICanvas* canvas, keel::u32 depth) {
-        const bool isScrollAreaWithVisibleBar = (node->type == NodeType::ScrollArea) &&
-            (!node->scroll || node->scroll->policy != VisibilityPolicy::Never);
-        const bool isDockedScrollable = (node->type == NodeType::Sidebar || node->type == NodeType::BottomPanel) &&
-            node->IsSolverScrollable();
-        const bool isScrollViewport = (node->heightMode != SizeMode::Fit) &&
-            (isScrollAreaWithVisibleBar || isDockedScrollable);
-        const bool parentHasDefiniteHeight = (node->heightMode != SizeMode::Fit) &&
-            !isScrollAreaWithVisibleBar &&
-            !isDockedScrollable;
+        const bool scrollWithBar = IsScrollViewportWithBar(node);
+        const bool isScrollViewport = (node->heightMode != SizeMode::Fit) && scrollWithBar;
+        const bool parentHasDefiniteHeight = (node->heightMode != SizeMode::Fit) && !scrollWithBar;
 
         auto isChildStretchHeight = [&](const Node* child) noexcept {
             if (child->heightMode != SizeMode::Stretch) return false;
             if (parentHasDefiniteHeight) return true;
-            return child->widthMode == SizeMode::Stretch && child->clipChildren;
+            return IsFullStretchScrollChild(child);
         };
 
         auto isChildScrollGrowHeight = [&](const Node* child) noexcept {
@@ -1380,7 +1407,8 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             currentY += child->computedRect.h * child->GetRelativeScale() + itemGap;
         }
 
-        if (node->heightMode == SizeMode::Fit && !node->IsOutOfFlow() && node->type != NodeType::ScrollArea) {
+        if (node->heightMode == SizeMode::Fit && !node->IsOutOfFlow() &&
+            !(node->type == NodeType::ScrollArea && node->IsSolverScrollable())) {
             node->computedRect.h = (currentY > contentRect.y)
                 ? (currentY - contentRect.y - itemGap) + node->padding.Vertical()
                 : node->padding.Vertical();

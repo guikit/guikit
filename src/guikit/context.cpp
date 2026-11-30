@@ -41,6 +41,7 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
     const keel::f32 effScale = effDisplay * effZoom;
     if (m_viewportSize != viewportSize || m_pixelsPerDp != effScale) {
         InvalidateAll();
+        RequestRepaint(2);
     }
     if (m_pixelsPerDp != effScale) {
         // The cursor did not move on screen; only its dp coordinate changed

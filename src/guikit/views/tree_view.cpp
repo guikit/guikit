@@ -1336,6 +1336,7 @@ TreeViewScope detail::TreeView::Open(
     scrollNode->panelHooks = detail::ScrollArea::Hooks();
 
     scrollNode->scroll->offset = scrollState.offset;
+    scrollNode->scroll->contentSize = scrollState.contentSize;
     payload->scrollNode = scrollNode;
 
     // Compute visible virtualized row window [firstVisibleRow .. endVisibleRow)

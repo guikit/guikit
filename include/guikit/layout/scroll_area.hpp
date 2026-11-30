@@ -20,6 +20,7 @@ struct PanelHooks;
 /// Persistent scroll state for ScrollArea and 2D viewports.
 struct ScrollState {
     Vec2 offset{0.0f, 0.0f};
+    Vec2 contentSize{0.0f, 0.0f};
     bool draggingY{false};
     bool draggingX{false};
     keel::f32 dragStartOffset{0.0f};
@@ -38,6 +39,7 @@ struct ScrollState {
 /// Options for configuring a ScrollArea viewport.
 struct ScrollAreaOptions {
     Orientation orientation{Orientation::Vertical};
+    bool scrollable{true};                              ///< When false, acts as a clipped non-scrolling container with stable ID
     VisibilityPolicy scrollbar{VisibilityPolicy::Auto};
     keel::Optional<keel::f32> gap{keel::kNullOpt};        ///< Gap between consecutive scroll items (nullopt = zero)
     keel::Optional<Padding> padding{keel::kNullOpt};   ///< Viewport content padding (nullopt = zero)

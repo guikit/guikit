@@ -2863,6 +2863,7 @@ Node* CreateDockScrollAreaNode(
     scrollNode->panelHooks = detail::ScrollArea::Hooks();
     auto& scrollState = ctx.GetOrCreatePersistentState<ScrollState>(scrollId);
     scrollNode->scroll->offset = scrollState.offset;
+    scrollNode->scroll->contentSize = scrollState.contentSize;
     scrollNode->visualHash = detail::HashArgs(panelId, scrollState.offset.x, scrollState.offset.y);
     return scrollNode;
 }

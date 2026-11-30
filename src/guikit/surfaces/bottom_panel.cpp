@@ -403,6 +403,7 @@ BottomPanelScope detail::BottomPanel::Open(
 
         auto& scrollState = ctx.GetOrCreatePersistentState<ScrollState>(id);
         node->scroll->offset = scrollState.offset;
+        node->scroll->contentSize = scrollState.contentSize;
     }
 
     const bool drawToggle = showToggle;

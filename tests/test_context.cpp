@@ -16824,6 +16824,147 @@ void TestSceneWorldSizeInsideScrollAreaDoesNotOverflow() {
     CHECK(topLeftScreen.y >= sceneVp.y - 1.0f);
     CHECK(botRightScreen.y <= sceneVp.Bottom() + 1.0f);
 
+    // Unclipped Stretch windowSlot inside both ScrollArea(scrollable = false) and ScrollArea(scrollbar = Never)
+    // must never inflate to oversized child intrinsic dimensions (e.g. ImageView 300px sidebar + 780px viewport)
+    // at 100% or 150% zoom, and ScrollArea must preserve stable IDs and in-frame GetScrollContentSize().
+    {
+        Context pvUi;
+        NullCanvas nullCanvas;
+        keel::Array<keel::u16> pixels(64u * 64u, keel::u16(20000));
+        ImageViewParams imgParams{};
+        const ImageViewData imgData = ImageViewData::FromU16(pixels, 64u, 64u, 1u, 777ull);
+
+        Rect slotRect{};
+        Rect hbRect{};
+        Rect ivRect{};
+        Id backdropId = Id::Null();
+        Id slotId = Id::Null();
+        bool backdropWasScrollable = false;
+        Vec2 inFrameScrollContent{};
+        Vec2 postFrameScrollContent{};
+
+        auto runPreview = [&](Vec2 vpSize, keel::f32 previewZoom, bool scrollable, VisibilityPolicy sbPolicy, bool fixedOversized) {
+            const detail::Node* backdropNode = nullptr;
+            pvUi.BeginFrame(vpSize);
+            if (auto backdrop = guikit::ScrollArea(pvUi, {
+                .orientation = Orientation::Both,
+                .scrollable = scrollable,
+                .scrollbar = sbPolicy,
+                .padding = Padding::All(18.0f),
+                .align = fixedOversized ? Alignment::Center : Alignment::Stretch,
+                .justify = fixedOversized ? Justify::Center : Justify::Start
+            })) {
+                backdropId = backdrop.GetId();
+                backdropNode = backdrop.GetNode();
+                backdropWasScrollable = backdropNode && backdropNode->IsScrollable();
+                inFrameScrollContent = backdrop.GetScrollContentSize();
+                if (auto windowSlot = guikit::Box(pvUi, {
+                    .width = fixedOversized ? AxisSize::Fixed(1200.0f) : AxisSize::Stretch(),
+                    .height = fixedOversized ? AxisSize::Fixed(900.0f) : AxisSize::Stretch()
+                })) {
+                    slotId = windowSlot.GetId();
+                    if (auto z = pvUi.Zone({.scale = pvUi.ScaleForZoom(previewZoom)})) {
+                        if (auto windowFrame = guikit::Box(pvUi, {
+                            .gap = 0.0f,
+                            .padding = Padding::All(1.0f),
+                            .width = SizeMode::Stretch,
+                            .height = SizeMode::Stretch,
+                            .surface = SurfaceRole::Raised,
+                            .clipChildren = true
+                        })) {
+                            auto hb = guikit::HeaderBar(pvUi, {
+                                .title = "Image View",
+                                .bindToWindow = false,
+                                .size = UiSize::Sm
+                            });
+                            hbRect = hb.response.rect;
+                            if (auto clientBox = guikit::Box(pvUi, {
+                                .padding = Padding::All(8.0f),
+                                .width = SizeMode::Stretch,
+                                .height = SizeMode::Stretch,
+                                .clipChildren = true
+                            })) {
+                                auto iv = guikit::ImageView(pvUi, imgData, imgParams, {
+                                    .showSidebar = true,
+                                    .sidebarWidth = 300.0f,
+                                    .showTopToolbar = true,
+                                    .showStatusBar = true,
+                                    .height = SizeMode::Stretch
+                                });
+                                ivRect = iv.rect;
+                            }
+                        }
+                    }
+                    slotRect = windowSlot.GetBounds();
+                }
+            }
+            pvUi.EndFrame(nullCanvas);
+            if (backdropNode) {
+                postFrameScrollContent = backdropNode->GetScrollContentSize();
+            }
+        };
+
+        // 1. Clean non-scrolling mode (scrollable = false) at 100% & 150% zoom
+        runPreview({820.0f, 680.0f}, 1.0f, false, VisibilityPolicy::Auto, false);
+        const Id initialBackdropId = backdropId;
+        const Id initialSlotId = slotId;
+        runPreview({820.0f, 680.0f}, 1.0f, false, VisibilityPolicy::Auto, false);
+        CHECK(!backdropWasScrollable);
+        CHECK_NEAR(slotRect.x, 18.0f, 0.5f);
+        CHECK_NEAR(slotRect.y, 18.0f, 0.5f);
+        CHECK_NEAR(slotRect.w, 820.0f - 36.0f, 0.5f);
+        CHECK_NEAR(slotRect.h, 680.0f - 36.0f, 0.5f);
+        CHECK_NEAR(inFrameScrollContent.x, 0.0f, 0.5f);
+        CHECK_NEAR(inFrameScrollContent.y, 0.0f, 0.5f);
+        CHECK(hbRect.w <= slotRect.w + 0.5f);
+        CHECK(ivRect.Right() <= slotRect.Right() + 0.5f);
+        CHECK(ivRect.Bottom() <= slotRect.Bottom() + 0.5f);
+
+        runPreview({820.0f, 680.0f}, 1.5f, false, VisibilityPolicy::Auto, false);
+        runPreview({820.0f, 680.0f}, 1.5f, false, VisibilityPolicy::Auto, false);
+        CHECK_NEAR(slotRect.w, 820.0f - 36.0f, 0.5f);
+        CHECK_NEAR(slotRect.h, 680.0f - 36.0f, 0.5f);
+
+        // 2. Switching to scrollable = true keeps the exact same stable IDs and exposes real in-frame GetScrollContentSize()
+        runPreview({820.0f, 680.0f}, 1.0f, true, VisibilityPolicy::Auto, true);
+        CHECK(backdropId == initialBackdropId);
+        CHECK(slotId == initialSlotId);
+        CHECK(backdropWasScrollable);
+        CHECK_NEAR(postFrameScrollContent.x, 1236.0f, 0.5f);
+        CHECK_NEAR(postFrameScrollContent.y, 936.0f, 0.5f);
+        runPreview({820.0f, 680.0f}, 1.0f, true, VisibilityPolicy::Auto, true);
+        CHECK_NEAR(inFrameScrollContent.x, 1236.0f, 0.5f);
+        CHECK_NEAR(inFrameScrollContent.y, 936.0f, 0.5f);
+
+        // 3. Switching back to scrollable = false resets persisted scroll contentSize cleanly
+        runPreview({820.0f, 680.0f}, 1.0f, false, VisibilityPolicy::Auto, false);
+        CHECK(backdropId == initialBackdropId);
+        CHECK(slotId == initialSlotId);
+        CHECK(!backdropWasScrollable);
+        CHECK_NEAR(inFrameScrollContent.x, 0.0f, 0.5f);
+        CHECK_NEAR(inFrameScrollContent.y, 0.0f, 0.5f);
+
+        // 4. VisibilityPolicy::Never with scrollable = true also stays strictly bounded
+        runPreview({820.0f, 680.0f}, 1.5f, true, VisibilityPolicy::Never, false);
+        runPreview({820.0f, 680.0f}, 1.5f, true, VisibilityPolicy::Never, false);
+        CHECK_NEAR(slotRect.w, 820.0f - 36.0f, 0.5f);
+        CHECK_NEAR(slotRect.h, 680.0f - 36.0f, 0.5f);
+        CHECK_NEAR(inFrameScrollContent.x, 820.0f, 0.5f);
+        CHECK_NEAR(inFrameScrollContent.y, 680.0f, 0.5f);
+        CHECK_NEAR(postFrameScrollContent.x, 820.0f, 0.5f);
+        CHECK_NEAR(postFrameScrollContent.y, 680.0f, 0.5f);
+
+        // 5. Shrinking the host viewport triggers a settle repaint and shrinks slot immediately
+        while (pvUi.NeedsRepaint()) {
+            runPreview({820.0f, 680.0f}, 1.0f, false, VisibilityPolicy::Auto, false);
+        }
+        runPreview({600.0f, 440.0f}, 1.0f, false, VisibilityPolicy::Auto, false);
+        CHECK(pvUi.NeedsRepaint());
+        runPreview({600.0f, 440.0f}, 1.0f, false, VisibilityPolicy::Auto, false);
+        CHECK_NEAR(slotRect.w, 600.0f - 36.0f, 0.5f);
+        CHECK_NEAR(slotRect.h, 440.0f - 36.0f, 0.5f);
+    }
+
     keel::println("  [PASS] TestSceneWorldSizeInsideScrollAreaDoesNotOverflow completed");
 }
 
