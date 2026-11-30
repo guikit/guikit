@@ -1,7 +1,6 @@
 #pragma once
 
 #include "guikit/fields/text_area.hpp"
-#include <cstdio>
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"

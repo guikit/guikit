@@ -1,10 +1,10 @@
 #include "guikit/display/histogram.hpp"
-#include <cstdio>
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
 #include "guikit/core/internal_aliases.hpp"
 #include "keel/core.h"
+#include "keel/format.h"
 #include "keel/math.h"
 #include "keel/static_array.h"
 #include "keel/string.h"
@@ -118,13 +118,13 @@ struct HistogramGeometry {
     return m;
 }
 
-void FormatHistValue(char* buf, keel::usize bufSize, keel::f32 v, keel::f32 span) noexcept {
+keel::StringRef FormatHistValue(char* buf, keel::usize bufSize, keel::f32 v, keel::f32 span) noexcept {
     if (span >= 50.0f) {
-        std::snprintf(buf, bufSize, "%.0f", v);
+        return keel::format_buf(keel::MutStringRef(buf, bufSize), "%.0f", v);
     } else if (span >= 2.0f) {
-        std::snprintf(buf, bufSize, "%.1f", v);
+        return keel::format_buf(keel::MutStringRef(buf, bufSize), "%.1f", v);
     } else {
-        std::snprintf(buf, bufSize, "%.3f", v);
+        return keel::format_buf(keel::MutStringRef(buf, bufSize), "%.3f", v);
     }
 }
 
@@ -524,15 +524,15 @@ HistogramResponse detail::Histogram::Run(
             if (o.showRangeReadout) {
                 char loBuf[24]{};
                 char hiBuf[24]{};
-                FormatHistValue(loBuf, sizeof(loBuf), tp.Low(), domainSpan);
-                FormatHistValue(hiBuf, sizeof(hiBuf), tp.High(), domainSpan);
+                const keel::StringRef loStr = FormatHistValue(loBuf, sizeof(loBuf), tp.Low(), domainSpan);
+                const keel::StringRef hiStr = FormatHistValue(hiBuf, sizeof(hiBuf), tp.High(), domainSpan);
                 char rangeBuf[64]{};
-                std::snprintf(rangeBuf, sizeof(rangeBuf), "[%s .. %s]", loBuf, hiBuf);
+                const keel::StringRef rangeStr = keel::format_buf(rangeBuf, "[%s .. %s]", loStr, hiStr);
                 const keel::f32 maxLabelW = g.hasPills
                     ? keel::max(20.0f, g.pillRects[0].x - g.headerRect.x - 4.0f * scale)
                     : g.headerRect.w;
                 c.DrawTextBox(
-                    rangeBuf,
+                    rangeStr,
                     Rect(g.headerRect.x, g.headerRect.y, maxLabelW, g.headerRect.h),
                     smallFs,
                     th.palette.textSecondary,
@@ -676,10 +676,10 @@ HistogramResponse detail::Histogram::Run(
         // 5. Hovered bin readout pill
         if (resp.hoveredBin >= 0 && pr.w > 80.0f) {
             char hovBuf[48]{};
-            char valStr[24]{};
-            FormatHistValue(valStr, sizeof(valStr), resp.hoveredValue, domainSpan);
-            std::snprintf(hovBuf, sizeof(hovBuf), "v:%s (%u)", valStr, resp.hoveredCount);
-            const Vec2 tw = c.MeasureText(hovBuf, smallFs * 0.88f);
+            char valBuf[24]{};
+            const keel::StringRef valStr = FormatHistValue(valBuf, sizeof(valBuf), resp.hoveredValue, domainSpan);
+            const keel::StringRef hovStr = keel::format_buf(hovBuf, "v:%s (%u)", valStr, resp.hoveredCount);
+            const Vec2 tw = c.MeasureText(hovStr, smallFs * 0.88f);
             const Rect badgeR(
                 pr.Right() - tw.x - 10.0f * scale,
                 pr.y + 4.0f * scale,
@@ -687,7 +687,7 @@ HistogramResponse detail::Histogram::Run(
                 14.0f * scale
             );
             c.DrawRoundRect(badgeR, 3.0f * scale, isDark ? Color(15, 23, 42, 210) : Color(255, 255, 255, 225), borderCol, 1.0f);
-            c.DrawTextBox(hovBuf, badgeR, smallFs * 0.88f, th.palette.textPrimary, 0.5f, 0.5f);
+            c.DrawTextBox(hovStr, badgeR, smallFs * 0.88f, th.palette.textPrimary, 0.5f, 0.5f);
         }
     };
 

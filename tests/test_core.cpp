@@ -1654,10 +1654,14 @@ void TestMdRefAndPixelRef() {
     CHECK(mat.reshape(2, 2).empty()); // Mismatched total element count rejected
 
     // 2. Zero-extent, negative-signed, and overflowed shapes normalize to empty()
-    //    (Passing an undersized non-empty buffer directly to keel::MdRef trips KEEL_BOUNDS_ASSERT.)
+    //    and fallible try_from() safely rejects undersized/nullptr/overflow inputs without asserting
+    static_assert(KEEL_VERSION_CODE >= 10200, "GuiKit expects keel >= 1.2.0");
     CHECK((keel::MdRef<keel::f32, 2>(storage, 0, 3).empty()));
     CHECK((keel::MdRef<keel::f32, 2>(storage, -2, 3).empty()));
     CHECK((keel::MdRef<keel::f32, 2>(storage, keel::kInvalidIndex / 2, 4).empty()));
+    CHECK((!keel::MdRef<keel::f32, 2>::try_from(storage, 3, 3).has_value()));
+    CHECK((!keel::MdRef<keel::f32, 2>::try_from(keel::ArrayRef<keel::f32>(nullptr, 6), 2, 3).has_value()));
+    CHECK((keel::MdRef<keel::f32, 2>::try_from(storage, 2, 3).has_value()));
 
     // 3. Graphics PixelRef & MutPixelRef preserve (width, height) contract over MdRef<u32, 2>
     keel::StaticArray<keel::u32, 6> pxBuf{};
@@ -1797,6 +1801,23 @@ void TestBuiltInImageDecoding() {
     CHECK(tw == 2u && th == 1u && tgaRgba.size() == 2u);
     CHECK(tgaRgba[0] == (30u | (20u << 8) | (10u << 16) | (255u << 24)));
     CHECK(tgaRgba[1] == (60u | (50u << 8) | (40u << 16) | (255u << 24)));
+
+    // Minimal valid 1x1 lossless VP8L WebP (RGBA = 255, 0, 0, 255) verifies native WebP decoding
+    const keel::u8 tinyWebp[30] = {
+        'R', 'I', 'F', 'F', 22u, 0u, 0u, 0u, 'W', 'E', 'B', 'P',
+        'V', 'P', '8', 'L', 10u, 0u, 0u, 0u,
+        0x2Fu, 0x00u, 0x00u, 0x00u, 0x00u,
+        0x88u, 0xFEu, 0x47u, 0xFFu, 0x03u
+    };
+    const keel::ArrayRef<keel::u8> webpRef(tinyWebp, sizeof(tinyWebp));
+    keel::u32 ww = 0u;
+    keel::u32 wh = 0u;
+    keel::Array<keel::u32> webpRgba;
+    CHECK(InspectImageFromMemory(webpRef, ww, wh));
+    CHECK(ww == 1u && wh == 1u);
+    CHECK(DecodeImageFromMemory(webpRef, ww, wh, webpRgba));
+    CHECK(ww == 1u && wh == 1u && webpRgba.size() == 1u);
+    CHECK(webpRgba[0] == (255u | (0u << 8) | (0u << 16) | (255u << 24)));
 
     // Garbage / truncated input must fail cleanly without touching outputs
     const keel::u8 garbage[8] = {0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u, 0x77u};

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "guikit/views/markdown.hpp"
-#include <cstdio>
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"

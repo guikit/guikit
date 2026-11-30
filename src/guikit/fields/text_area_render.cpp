@@ -340,9 +340,8 @@ void detail::TextArea::Render(
 
             if (opts.showLineNumbers) {
                 char numBuf[24]{};
-                const keel::i32 nLen = std::snprintf(numBuf, sizeof(numBuf), "%zu", vl.logicalLine + 1u);
-                if (nLen > 0) {
-                    const keel::StringRef numStr(numBuf, keel::as<keel::usize>(nLen));
+                const keel::StringRef numStr = keel::format_buf(numBuf, "%zu", vl.logicalLine + 1u);
+                if (!numStr.empty()) {
                     const bool isCurrentLine = focused && !disabled && (vl.logicalLine == activeLogicalLine);
                     const Color numCol = disabled
                         ? pal.textDisabled
@@ -1091,19 +1090,20 @@ void detail::TextArea::Render(
             }
 
             char cntBuf[32]{};
+            keel::StringRef cntStr{};
             if (extData->searchQuery.empty()) {
-                std::snprintf(cntBuf, sizeof(cntBuf), "0/0");
+                cntStr = "0/0";
             } else if (searchMatches.empty()) {
-                std::snprintf(cntBuf, sizeof(cntBuf), "0 res");
+                cntStr = "0 res";
             } else if (searchCapped) {
-                std::snprintf(cntBuf, sizeof(cntBuf), "%zu/%zu+", extData->activeMatchIdx + 1u, searchMatches.size());
+                cntStr = keel::format_buf(cntBuf, "%zu/%zu+", extData->activeMatchIdx + 1u, searchMatches.size());
             } else {
-                std::snprintf(cntBuf, sizeof(cntBuf), "%zu/%zu", extData->activeMatchIdx + 1u, searchMatches.size());
+                cntStr = keel::format_buf(cntBuf, "%zu/%zu", extData->activeMatchIdx + 1u, searchMatches.size());
             }
             const Color cntCol = (!extData->searchQuery.empty() && searchMatches.empty())
                 ? theme.GetTextColor(UiVariant::Danger)
                 : pal.textSecondary;
-            canvas.DrawTextBox(cntBuf, S.countRect, badgeFs, cntCol, 0.5f, 0.5f);
+            canvas.DrawTextBox(cntStr, S.countRect, badgeFs, cntCol, 0.5f, 0.5f);
 
             renderSquareToolBtn(S.prevBtnRect, IconId::ArrowUp, false, 3);
             renderSquareToolBtn(S.nextBtnRect, IconId::ArrowDown, false, 4);
@@ -1216,9 +1216,9 @@ void detail::TextArea::Render(
             Icon::Pause().Draw(canvas, Rect(sbX, sbCy - sbIcoSz * 0.5f, sbIcoSz, sbIcoSz), pauseCol);
             sbX += sbIcoSz + 4.0f;
             char dbgBuf[48]{};
-            std::snprintf(dbgBuf, sizeof(dbgBuf), "PAUSED Ln %zu  |", opts.executionLine);
-            const keel::f32 dw = TextUtil::MeasureWidth(dbgBuf, sbFs, &canvas);
-            canvas.DrawTextBox(dbgBuf, Rect(sbX, L.statusBarRect.y, dw + 6.0f, L.statusBarRect.h), sbFs, pauseCol, 0.0f, 0.5f);
+            const keel::StringRef dbgStr = keel::format_buf(dbgBuf, "PAUSED Ln %zu  |", opts.executionLine);
+            const keel::f32 dw = TextUtil::MeasureWidth(dbgStr, sbFs, &canvas);
+            canvas.DrawTextBox(dbgStr, Rect(sbX, L.statusBarRect.y, dw + 6.0f, L.statusBarRect.h), sbFs, pauseCol, 0.0f, 0.5f);
             sbX += dw + 8.0f;
         }
 
@@ -1226,30 +1226,28 @@ void detail::TextArea::Render(
         Icon::Error().Draw(canvas, Rect(sbX, sbCy - sbIcoSz * 0.5f, sbIcoSz, sbIcoSz), errCol);
         sbX += sbIcoSz + 3.0f;
         char errBuf[16]{};
-        std::snprintf(errBuf, sizeof(errBuf), "%zu", errCnt);
-        const keel::f32 ew = TextUtil::MeasureWidth(errBuf, sbFs, &canvas);
-        canvas.DrawTextBox(errBuf, Rect(sbX, L.statusBarRect.y, ew + 4.0f, L.statusBarRect.h), sbFs, errCol, 0.0f, 0.5f);
+        const keel::StringRef errStr = keel::format_buf(errBuf, "%zu", errCnt);
+        const keel::f32 ew = TextUtil::MeasureWidth(errStr, sbFs, &canvas);
+        canvas.DrawTextBox(errStr, Rect(sbX, L.statusBarRect.y, ew + 4.0f, L.statusBarRect.h), sbFs, errCol, 0.0f, 0.5f);
         sbX += ew + 8.0f;
 
         const Color warnCol = (warnCnt > 0u) ? Color(245, 158, 11) : editorTextSecondary;
         Icon::Warning().Draw(canvas, Rect(sbX, sbCy - sbIcoSz * 0.5f, sbIcoSz, sbIcoSz), warnCol);
         sbX += sbIcoSz + 3.0f;
         char warnBuf[16]{};
-        std::snprintf(warnBuf, sizeof(warnBuf), "%zu", warnCnt);
-        const keel::f32 ww = TextUtil::MeasureWidth(warnBuf, sbFs, &canvas);
-        canvas.DrawTextBox(warnBuf, Rect(sbX, L.statusBarRect.y, ww + 4.0f, L.statusBarRect.h), sbFs, warnCol, 0.0f, 0.5f);
+        const keel::StringRef warnStr = keel::format_buf(warnBuf, "%zu", warnCnt);
+        const keel::f32 ww = TextUtil::MeasureWidth(warnStr, sbFs, &canvas);
+        canvas.DrawTextBox(warnStr, Rect(sbX, L.statusBarRect.y, ww + 4.0f, L.statusBarRect.h), sbFs, warnCol, 0.0f, 0.5f);
         sbX += ww + 10.0f;
 
         char leftStatus[128]{};
-        if (hasSelection) {
-            std::snprintf(leftStatus, sizeof(leftStatus), "|  Ln %zu, Col %zu (%zu sel)  |  %zu lines  |  %zu BPs",
-                          curLine1, curCol1, selEnd - selStart, totalLogicalLines, breakpoints.size());
-        } else {
-            std::snprintf(leftStatus, sizeof(leftStatus), "|  Ln %zu, Col %zu  |  %zu lines  |  %zu BPs",
-                          curLine1, curCol1, totalLogicalLines, breakpoints.size());
-        }
+        const keel::StringRef leftStr = hasSelection
+            ? keel::format_buf(leftStatus, "|  Ln %zu, Col %zu (%zu sel)  |  %zu lines  |  %zu BPs",
+                               curLine1, curCol1, selEnd - selStart, totalLogicalLines, breakpoints.size())
+            : keel::format_buf(leftStatus, "|  Ln %zu, Col %zu  |  %zu lines  |  %zu BPs",
+                               curLine1, curCol1, totalLogicalLines, breakpoints.size());
         canvas.DrawTextBox(
-            leftStatus,
+            leftStr,
             Rect(sbX, L.statusBarRect.y, keel::max(10.0f, L.statusBarRect.w * 0.65f - (sbX - L.statusBarRect.x)), L.statusBarRect.h),
             sbFs,
             editorTextSecondary,
@@ -1261,12 +1259,15 @@ void detail::TextArea::Render(
             ? opts.syntax->languageName
             : "Plain Text";
         char rightStatus[96]{};
-        std::snprintf(rightStatus, sizeof(rightStatus), "Spaces: %u  |  UTF-8  |  %d%%  |  %.*s",
-                      keel::as<keel::u32>(keel::clamp<keel::i32>(opts.tabSize, 1, 16)),
-                      keel::round_i32(effZoom * 100.0f),
-                      keel::as<keel::i32>(langName.size()), langName.data());
-        canvas.DrawTextBox(
+        const keel::StringRef rightStr = keel::format_buf(
             rightStatus,
+            "Spaces: %u  |  UTF-8  |  %d%%  |  %s",
+            keel::as<keel::u32>(keel::clamp<keel::i32>(opts.tabSize, 1, 16)),
+            keel::round_i32(effZoom * 100.0f),
+            langName
+        );
+        canvas.DrawTextBox(
+            rightStr,
             Rect(L.statusBarRect.x + L.statusBarRect.w * 0.45f, L.statusBarRect.y, L.statusBarRect.w * 0.55f - 10.0f, L.statusBarRect.h),
             sbFs,
             editorTextSecondary,

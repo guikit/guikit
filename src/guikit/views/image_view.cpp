@@ -4,7 +4,6 @@
 #include "guikit/surfaces/sidebar.hpp"
 #include "guikit/display/histogram.hpp"
 #include "guikit/controls/switch.hpp"
-#include <cstdio>
 #include <cstring>
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
@@ -24,6 +23,7 @@
 #include "keel/array.h"
 #include "keel/bits.h"
 #include "keel/core.h"
+#include "keel/format.h"
 #include "keel/math.h"
 #include "keel/static_array.h"
 #include "keel/string.h"
@@ -1100,19 +1100,20 @@ ImageViewResponse RunViewportNode(
 
             // Right side of top bar: active palette / mode badge
             char modeBuf[64]{};
-            if (d.channels == 1 || prm.displayChannel != ImageDisplayChannel::CompositeRgb) {
-                std::snprintf(modeBuf, sizeof(modeBuf), "%.*s%s | %.0f%%",
-                              keel::as<keel::i32>(GetColormapName(prm.colormap).size()),
-                              GetColormapName(prm.colormap).data(),
-                              prm.channels[0].invert ? " (Inv)" : "",
-                              s.zoom * 100.0f);
-            } else {
-                std::snprintf(modeBuf, sizeof(modeBuf), "RGB Composite | %.0f%%", s.zoom * 100.0f);
-            }
+            const keel::StringRef modeStr =
+                (d.channels == 1 || prm.displayChannel != ImageDisplayChannel::CompositeRgb)
+                    ? keel::format_buf(
+                          modeBuf,
+                          "%s%s | %.0f%%",
+                          GetColormapName(prm.colormap),
+                          prm.channels[0].invert ? " (Inv)" : "",
+                          s.zoom * 100.0f
+                      )
+                    : keel::format_buf(modeBuf, "RGB Composite | %.0f%%", s.zoom * 100.0f);
             const keel::f32 rightX = vg.toolBtnRects[toolLabels.size() - 1].Right() + 10.0f * scale;
             if (vg.topBarRect.Right() - rightX > 40.0f) {
                 c.DrawTextBox(
-                    modeBuf,
+                    modeStr,
                     Rect(rightX, vg.topBarRect.y, vg.topBarRect.Right() - rightX - 10.0f * scale, vg.topBarRect.h),
                     tbCm.companionFontSize,
                     th.palette.textSecondary,
@@ -1194,9 +1195,8 @@ ImageViewResponse RunViewportNode(
 
                 // Header stats inside Profile Box
                 char profHdr[128]{};
-                std::snprintf(
+                const keel::StringRef profHdrStr = keel::format_buf(
                     profHdr,
-                    sizeof(profHdr),
                     "Line Profile: %zu px  |  Min: %.1f  |  Max: %.1f  |  Mean: %.1f  |  \xCE\x94: %.1f",
                     s.profile.samplesLum.size(),
                     s.profile.minVal,
@@ -1204,7 +1204,7 @@ ImageViewResponse RunViewportNode(
                     s.profile.meanVal,
                     s.profile.maxVal - s.profile.minVal
                 );
-                c.DrawText(profHdr, {profBox.x + 10.0f * scale, profBox.y + 5.0f * scale}, smallFs * 0.92f, Color(226, 232, 240, 240));
+                c.DrawText(profHdrStr, {profBox.x + 10.0f * scale, profBox.y + 5.0f * scale}, smallFs * 0.92f, Color(226, 232, 240, 240));
 
                 // Grid lines inside Profile Plot
                 c.DrawLine({profPlot.x, profPlot.y + profPlot.h * 0.5f}, {profPlot.Right(), profPlot.y + profPlot.h * 0.5f}, Color(71, 85, 105, 90), 1.0f);
@@ -1253,9 +1253,8 @@ ImageViewResponse RunViewportNode(
 
             const auto& masterTp = prm.channels[keel::as<keel::usize>(prm.activeHistChannel)];
             char statusLeft[160]{};
-            std::snprintf(
+            const keel::StringRef statusLeftStr = keel::format_buf(
                 statusLeft,
-                sizeof(statusLeft),
                 "%ux%u (%uch)  |  W: %.0f  L: %.0f  \xCE\xB3: %.2f",
                 d.width,
                 d.height,
@@ -1265,7 +1264,7 @@ ImageViewResponse RunViewportNode(
                 masterTp.gamma
             );
             c.DrawTextBox(
-                statusLeft,
+                statusLeftStr,
                 Rect(vg.statusRect.x + 8.0f * scale, vg.statusRect.y, vg.statusRect.w * 0.55f, vg.statusRect.h),
                 smallFs * 0.90f,
                 th.palette.textSecondary,
@@ -1274,20 +1273,19 @@ ImageViewResponse RunViewportNode(
             );
 
             char statusRight[160]{};
+            keel::StringRef statusRightStr{};
             if (resp.cursorInsideImage) {
                 if (d.channels == 1) {
-                    std::snprintf(
+                    statusRightStr = keel::format_buf(
                         statusRight,
-                        sizeof(statusRight),
                         "X: %u  Y: %u  |  Val: %.1f",
                         resp.cursorImageX,
                         resp.cursorImageY,
                         resp.cursorSample[0]
                     );
                 } else {
-                    std::snprintf(
+                    statusRightStr = keel::format_buf(
                         statusRight,
-                        sizeof(statusRight),
                         "X: %u  Y: %u  |  R:%.0f G:%.0f B:%.0f  Lum:%.0f",
                         resp.cursorImageX,
                         resp.cursorImageY,
@@ -1298,10 +1296,10 @@ ImageViewResponse RunViewportNode(
                     );
                 }
             } else {
-                std::snprintf(statusRight, sizeof(statusRight), "LMB: Pan  |  Ctrl+LMB: W/L  |  RMB: Line Profile");
+                statusRightStr = "LMB: Pan  |  Ctrl+LMB: W/L  |  RMB: Line Profile";
             }
             c.DrawTextBox(
-                statusRight,
+                statusRightStr,
                 Rect(vg.statusRect.x + vg.statusRect.w * 0.42f, vg.statusRect.y, vg.statusRect.w * 0.58f - 8.0f * scale, vg.statusRect.h),
                 smallFs * 0.90f,
                 resp.cursorInsideImage ? th.palette.textPrimary : th.palette.textMuted,

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cassert>
 #include "guikit/core/id.hpp"
 #include "guikit/style/tokens.hpp"
 #include "guikit/core/types.hpp"

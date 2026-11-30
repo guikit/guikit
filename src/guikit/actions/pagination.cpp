@@ -1,5 +1,4 @@
 #include "guikit/actions/pagination.hpp"
-#include <cstdio>
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/core/internal_aliases.hpp"
@@ -170,9 +169,9 @@ keel::f32 MeasureUniformSlotWidth(
     const keel::f32 minBtnW = cm.defaultHeight;
 
     char buf[24];
-    std::snprintf(buf, sizeof(buf), "%zu", keel::max<keel::usize>(1, totalPages));
+    const keel::StringRef pageStr = keel::format_buf(buf, "%zu", keel::max<keel::usize>(1, totalPages));
     const keel::f32 fontSize = theme.GetFontSize(TextRole::LabelMedium, size);
-    const keel::f32 textW = TextUtil::MeasureWidth(buf, fontSize, canvas);
+    const keel::f32 textW = TextUtil::MeasureWidth(pageStr, fontSize, canvas);
     const keel::f32 padX = keel::max(8.0f, cm.paddingX * 0.65f);
     return keel::max(minBtnW, keel::ceil(textW + padX * 2.0f));
 }
@@ -656,8 +655,8 @@ void detail::Pagination::Render(
             }
             case PageTokenType::PageNumber: {
                 char buf[24];
-                std::snprintf(buf, sizeof(buf), "%zu", tok.targetPage + 1);
-                theme.Painter().DrawControlText(canvas, theme, buf, shiftedTr, fontSize, fgColor, tokDisabled, 0.5f, 0.5f);
+                const keel::StringRef numStr = keel::format_buf(buf, "%zu", tok.targetPage + 1);
+                theme.Painter().DrawControlText(canvas, theme, numStr, shiftedTr, fontSize, fgColor, tokDisabled, 0.5f, 0.5f);
                 break;
             }
         }

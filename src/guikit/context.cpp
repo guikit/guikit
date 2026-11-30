@@ -6,7 +6,6 @@
 #include "keel/math.h"
 #include "keel/memory.h"
 #include "keel/time.h"
-#include <cassert>
 
 namespace guikit {
 

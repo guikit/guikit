@@ -339,9 +339,9 @@ void RenderMarkdownDocumentLayout(
 
                     if (opts.codeLineNumbers && vline.isFirstSlice) {
                         char lnBuf[16];
-                        std::snprintf(lnBuf, sizeof(lnBuf), "%zu", vline.logicalLine + 1);
+                        const keel::StringRef lnStr = keel::format_buf(lnBuf, "%zu", vline.logicalLine + 1);
                         canvas.DrawTextBox(
-                            lnBuf,
+                            lnStr,
                             Rect(screenBlk.x + 4.0f * s, screenLy, bl.gutterW - 10.0f * s, bl.codeLineH),
                             lineNumFs,
                             lineNumCol,
@@ -1137,13 +1137,11 @@ MarkdownResponse detail::Markdown::Run(
                 0.5f
             );
             char countBuf[32];
-            if (p->searchMatchCount > 0) {
-                std::snprintf(countBuf, sizeof(countBuf), "%d/%d", p->activeSearchMatch + 1, p->searchMatchCount);
-            } else {
-                std::snprintf(countBuf, sizeof(countBuf), "0/0");
-            }
+            const keel::StringRef countStr = (p->searchMatchCount > 0)
+                ? keel::format_buf(countBuf, "%d/%d", p->activeSearchMatch + 1, p->searchMatchCount)
+                : keel::StringRef("0/0");
             canvas.DrawTextBox(
-                countBuf,
+                countStr,
                 Rect(barRect.Right() - 64.0f * s, barRect.y, 56.0f * s, barH),
                 th.GetFontSize(TextRole::LabelSmall),
                 th.palette.textMuted,

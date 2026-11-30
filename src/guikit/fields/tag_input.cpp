@@ -1,5 +1,4 @@
 #include "guikit/fields/tag_input.hpp"
-#include <cstdio>
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/internal_aliases.hpp"
@@ -7,6 +6,7 @@
 #include "guikit/style/field_frame.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "keel/core.h"
+#include "keel/format.h"
 #include "keel/small_array.h"
 #include "keel/string.h"
 #include "keel/utf8.h"
@@ -82,13 +82,10 @@ bool EqualsIgnoreCase(keel::StringRef a, keel::StringRef b) noexcept {
 }
 
 keel::FixedString<48> FormatCounterText(keel::usize count, keel::u32 maxTags) noexcept {
-    char buf[48];
     if (maxTags > 0) {
-        std::snprintf(buf, sizeof(buf), "%zu/%u", count, maxTags);
-    } else {
-        std::snprintf(buf, sizeof(buf), "%zu", count);
+        return keel::format_fixed<48>("%zu/%u", count, maxTags);
     }
-    return keel::FixedString<48>(buf);
+    return keel::format_fixed<48>("%zu", count);
 }
 
 keel::f32 MeasureChipWidth(
@@ -273,9 +270,11 @@ TagLayoutResult ComputeTagLayout(
             for (keel::usize i = 0; i < chips.size(); ++i) {
                 const keel::usize remaining = chips.size() - (i + 1);
                 char ovBuf[32];
-                std::snprintf(ovBuf, sizeof(ovBuf), "+%zu", remaining);
+                const keel::StringRef ovStr = (remaining > 0)
+                    ? keel::format_buf(ovBuf, "+%zu", remaining)
+                    : keel::StringRef{};
                 const keel::f32 ovBadgeW = (remaining > 0)
-                    ? (TextUtil::MeasureWidth(ovBuf, chipFont, canvas) + 12.0f + chipGap)
+                    ? (TextUtil::MeasureWidth(ovStr, chipFont, canvas) + 12.0f + chipGap)
                     : 0.0f;
                 const keel::f32 nextW = usedW + (i > 0 ? chipGap : 0.0f) + chipWidths[i];
                 if (nextW + ovBadgeW <= availW) {
@@ -305,8 +304,8 @@ TagLayoutResult ComputeTagLayout(
             }
             if (out.overflowCount > 0) {
                 char ovBuf[32];
-                std::snprintf(ovBuf, sizeof(ovBuf), "+%zu", out.overflowCount);
-                const keel::f32 ovW = TextUtil::MeasureWidth(ovBuf, chipFont, canvas) + 12.0f;
+                const keel::StringRef ovStr = keel::format_buf(ovBuf, "+%zu", out.overflowCount);
+                const keel::f32 ovW = TextUtil::MeasureWidth(ovStr, chipFont, canvas) + 12.0f;
                 out.overflowRect = Rect(curX, chipY, ovW, chipH);
                 curX += ovW + chipGap;
             }
@@ -992,11 +991,11 @@ void detail::TagInput::Render(const Node* node, ICanvas& canvas, const UiTheme& 
 
     if (!focused && layout.overflowCount > 0 && layout.overflowRect.w > 0.0f) {
         char ovBuf[32];
-        std::snprintf(ovBuf, sizeof(ovBuf), "+%zu", layout.overflowCount);
+        const keel::StringRef ovStr = keel::format_buf(ovBuf, "+%zu", layout.overflowCount);
         const Color ovBg = pal.surfaceHover.WithAlphaF(disabled ? 0.40f : 0.90f);
         const Color ovBorder = pal.border.WithAlphaF(disabled ? 0.25f : 0.55f);
         canvas.DrawRoundRect(layout.overflowRect, 4.0f, ovBg, ovBorder, 1.0f);
-        canvas.DrawTextBox(ovBuf, layout.overflowRect, chipFont, unitCol, 0.5f, 0.5f);
+        canvas.DrawTextBox(ovStr, layout.overflowRect, chipFont, unitCol, 0.5f, 0.5f);
     }
 
     if (!opts.readOnly) {

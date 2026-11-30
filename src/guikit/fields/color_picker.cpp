@@ -1,11 +1,11 @@
 #include "guikit/fields/color_picker.hpp"
-#include <cstdio>
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/text_util.hpp"
 #include "guikit/style/field_frame.hpp"
 #include "guikit/style/style_painter.hpp"
+#include "keel/format.h"
 #include "keel/math.h"
 #include "keel/static_array.h"
 
@@ -189,9 +189,9 @@ void DrawCheckerboardSwatch(ICanvas& canvas, Rect rect, Color color, keel::f32 r
 
 void FormatHexColor(Color c, bool showAlpha, char* buf, keel::usize bufSize) noexcept {
     if (showAlpha) {
-        std::snprintf(buf, bufSize, "#%02X%02X%02X%02X", c.r, c.g, c.b, c.a);
+        (void)keel::format_buf(buf, bufSize, "#%02X%02X%02X%02X", c.r, c.g, c.b, c.a);
     } else {
-        std::snprintf(buf, bufSize, "#%02X%02X%02X", c.r, c.g, c.b);
+        (void)keel::format_buf(buf, bufSize, "#%02X%02X%02X", c.r, c.g, c.b);
     }
 }
 
@@ -695,8 +695,8 @@ void detail::ColorPicker::Render(
         const keel::f32 hexW = canvas.MeasureText(hexText, fontSize).x;
         char alphaBuf[16]{};
         const keel::i32 alphaPct = keel::round_i32((keel::as<keel::f32>(value.a) / 255.0f) * 100.0f);
-        std::snprintf(alphaBuf, sizeof(alphaBuf), "%d%%", alphaPct);
-        const keel::f32 alphaW = opts.showAlpha ? canvas.MeasureText(alphaBuf, fontSize * 0.9f).x : 0.0f;
+        const keel::StringRef alphaStr = keel::format_buf(alphaBuf, "%d%%", alphaPct);
+        const keel::f32 alphaW = opts.showAlpha ? canvas.MeasureText(alphaStr, fontSize * 0.9f).x : 0.0f;
         const bool drawAlpha = opts.showAlpha && (textW >= hexW + alphaW + 14.0f);
         const keel::f32 hexAvailW = drawAlpha ? keel::max(0.0f, textW - alphaW - 10.0f) : textW;
 
@@ -705,7 +705,7 @@ void detail::ColorPicker::Render(
 
         if (drawAlpha) {
             const Rect alphaRect(textStartX, ctrlRect.y, textW, ctrlRect.h);
-            canvas.DrawTextBox(alphaBuf, alphaRect.Inset(4.0f, 0.0f), fontSize * 0.9f, pal.textSecondary, 1.0f, 0.5f);
+            canvas.DrawTextBox(alphaStr, alphaRect.Inset(4.0f, 0.0f), fontSize * 0.9f, pal.textSecondary, 1.0f, 0.5f);
         }
     }
 }
@@ -908,12 +908,10 @@ void detail::ColorPicker::RenderPanel(
     canvas.DrawTextBox(hexText, L.hexTextRect.Inset(4.0f, 0.0f), fontSm, disabled ? pal.textMuted : pal.textPrimary, 0.5f, 0.5f);
 
     char rgbaBuf[32]{};
-    if (opts.showAlpha) {
-        std::snprintf(rgbaBuf, sizeof(rgbaBuf), "%u, %u, %u, %u", value.r, value.g, value.b, value.a);
-    } else {
-        std::snprintf(rgbaBuf, sizeof(rgbaBuf), "RGB(%u, %u, %u)", value.r, value.g, value.b);
-    }
-    canvas.DrawTextBox(rgbaBuf, L.rgbaTextRect, fontSm * 0.92f, pal.textSecondary, 1.0f, 0.5f);
+    const keel::StringRef rgbaStr = opts.showAlpha
+        ? keel::format_buf(rgbaBuf, "%u, %u, %u, %u", value.r, value.g, value.b, value.a)
+        : keel::format_buf(rgbaBuf, "RGB(%u, %u, %u)", value.r, value.g, value.b);
+    canvas.DrawTextBox(rgbaStr, L.rgbaTextRect, fontSm * 0.92f, pal.textSecondary, 1.0f, 0.5f);
 
     // 5. Render Quick Preset Swatches row
     if (opts.showSwatches) {
