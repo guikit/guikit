@@ -4800,9 +4800,21 @@ void TestUiThemeCascadingJsonSerialization() {
         CHECK(keel::abs(t.inputs[mdIdx].cornerRadius - 2.0f) < 1e-4f);
         CHECK(keel::abs(t.headings[0].titleFontSize - 34.0f) < 1e-4f);
 
-        // Full dump of the cascaded theme also round-trips losslessly
-        const auto rt = UiTheme::FromJson(t.ToJson());
-        CHECK(rt.has_value() && themesEqual(t, *rt));
+        // Full dump AND minimal ToJsonDiff() of the cascaded theme both round-trip losslessly
+        const keel::String fullDump = t.ToJson();
+        const keel::String diffDump = t.ToJsonDiff();
+        CHECK(diffDump.size() < fullDump.size() / 3u);
+        const auto rtFull = UiTheme::FromJson(fullDump);
+        const auto rtDiff = UiTheme::FromJson(diffDump);
+        CHECK(rtFull.has_value() && themesEqual(t, *rtFull));
+        CHECK(rtDiff.has_value() && themesEqual(t, *rtDiff));
+
+        // Unmodified preset produces a tiny 1-field diff {"preset": "Nord"}
+        const UiTheme untouchedNord = UiTheme::Nord();
+        const keel::String nordDiff = untouchedNord.ToJsonDiff(false);
+        CHECK(nordDiff.as_ref() == "{\"preset\":\"Nord\"}");
+        const auto rtNord = UiTheme::FromJson(nordDiff.as_ref());
+        CHECK(rtNord.has_value() && themesEqual(untouchedNord, *rtNord));
     }
 
     // 3. Atomic SaveJsonFile / LoadJsonFile & virtual Assets::Register + LoadJsonAsset
@@ -4810,10 +4822,13 @@ void TestUiThemeCascadingJsonSerialization() {
     CHECK(tmpDir.is_ok());
     if (tmpDir.is_ok()) {
         const keel::PathBuf themePath = keel::path_join_buf(tmpDir->as_ref(), "custom_theme.json");
-        const UiTheme pulse = UiTheme::Pulse();
-        CHECK(pulse.SaveJsonFile(themePath.as_ref()).is_ok());
+        UiTheme pulseCustom = UiTheme::Pulse();
+        pulseCustom.chrome.badgeShape = BadgeShape::Sharp;
+        pulseCustom.palette.caret = Color::Hex(0x00FFAAFF);
+        CHECK(pulseCustom.ToJsonDiff().size() < pulseCustom.ToJson().size() / 20u);
+        CHECK(pulseCustom.SaveJsonFile(themePath.as_ref(), /*pretty=*/true, /*minimalDiff=*/true).is_ok());
         const auto loaded = UiTheme::LoadJsonFile(themePath.as_ref());
-        CHECK(loaded.is_ok() && themesEqual(pulse, loaded.value()));
+        CHECK(loaded.is_ok() && themesEqual(pulseCustom, loaded.value()));
         (void)keel::fs_remove_all(tmpDir->as_ref());
     }
 
@@ -4827,13 +4842,30 @@ void TestUiThemeCascadingJsonSerialization() {
     CHECK(fromAsset.has_value() && fromAsset->chrome.badgeShape == BadgeShape::Sharp);
     (void)Assets::Unregister("themes/test_nord_glass.json");
 
-    // 4. Diagnostic errors on malformed syntax or invalid enum/color values
+    // 4. Exact line & column diagnostics on both syntax errors and nested schema/token validation errors
     const auto syntaxErr = UiTheme::FromJsonWithError("{\n  \"base\": \"Dark\",\n  \"palette\": {\n    \"accent\": ???\n  }\n}");
     CHECK(syntaxErr.is_err() && syntaxErr.error().line == 4u);
-    const auto badEnumErr = UiTheme::FromJsonWithError(R"({"chrome": "NonExistentChrome"})");
-    CHECK(badEnumErr.is_err() && badEnumErr.error().code == keel::json::JsonErrorCode::InvalidLiteral);
-    const auto badColorErr = UiTheme::FromJsonWithError(R"({"palette": {"accent": "#ZZZZZZ"}})");
-    CHECK(badColorErr.is_err() && badColorErr.error().code == keel::json::JsonErrorCode::InvalidLiteral);
+
+    const auto badEnumErr = UiTheme::FromJsonWithError(
+        "{\n  \"preset\": \"Nord\",\n  \"chromeTokens\": {\n    \"badgeShape\": \"NonExistentShape\"\n  }\n}"
+    );
+    CHECK(badEnumErr.is_err());
+    CHECK(badEnumErr.error().code == keel::json::JsonErrorCode::InvalidLiteral);
+    CHECK(badEnumErr.error().line == 4u && badEnumErr.error().column == 19u);
+
+    const auto badColorErr = UiTheme::FromJsonWithError(
+        "{\n  \"preset\": \"Dark\",\n  \"palette\": {\n    \"surface\": \"#112233\",\n    \"accent\": \"#ZZZZZZ\"\n  }\n}"
+    );
+    CHECK(badColorErr.is_err());
+    CHECK(badColorErr.error().code == keel::json::JsonErrorCode::InvalidLiteral);
+    CHECK(badColorErr.error().line == 5u && badColorErr.error().column == 15u);
+
+    const auto badNumberErr = UiTheme::FromJsonWithError(
+        "{\n  \"typography\": {\n    \"BodyMedium\": { \"fontSize\": \"not_a_float\" }\n  }\n}"
+    );
+    CHECK(badNumberErr.is_err());
+    CHECK(badNumberErr.error().code == keel::json::JsonErrorCode::InvalidNumber);
+    CHECK(badNumberErr.error().line == 3u && badNumberErr.error().column == 33u);
 }
 
 int main() {

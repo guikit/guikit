@@ -17,6 +17,20 @@ using keel::json::ValueView;
 using keel::json::WriteOptions;
 using keel::json::Writer;
 
+struct ReadCtx {
+    keel::StringRef src{};
+    JsonError err{};
+
+    [[nodiscard]] bool fail(ValueView v, JsonErrorCode code) noexcept {
+        err = v.exists() ? v.error_at(code, src) : keel::json::make_error_at(code, src, 0u);
+        return false;
+    }
+};
+
+[[nodiscard]] constexpr bool SameF(keel::f32 a, keel::f32 b) noexcept {
+    return keel::abs(a - b) <= 1e-6f;
+}
+
 // ==============================================================================
 // Color Formatting & Parsing (#RGB, #RGBA, #RRGGBB, #RRGGBBAA, [r,g,b,a], {r,g,b,a})
 // ==============================================================================
@@ -104,56 +118,69 @@ void WriteColorField(Writer& w, keel::StringRef name, Color c) {
     w.field(name, hex.as_ref());
 }
 
-[[nodiscard]] bool ReadColorField(ValueView obj, keel::StringRef name, Color& target) noexcept {
+void WriteColorDiff(Writer& w, keel::StringRef name, Color c, Color ref) {
+    if (c != ref) WriteColorField(w, name, c);
+}
+
+void WriteFloatDiff(Writer& w, keel::StringRef name, keel::f32 v, keel::f32 ref) {
+    if (!SameF(v, ref)) w.field(name, v);
+}
+
+void WriteBoolDiff(Writer& w, keel::StringRef name, bool v, bool ref) {
+    if (v != ref) w.field(name, v);
+}
+
+[[nodiscard]] bool ReadColorField(ReadCtx& ctx, ValueView obj, keel::StringRef name, Color& target) noexcept {
     const ValueView field = obj[name];
     if (!field.exists()) return true;
     const auto parsed = ParseColorView(field);
-    if (!parsed.has_value()) return false;
+    if (!parsed.has_value()) return ctx.fail(field, JsonErrorCode::InvalidLiteral);
     target = *parsed;
     return true;
 }
 
-[[nodiscard]] bool ReadOptColorField(ValueView obj, keel::StringRef name, keel::Optional<Color>& target) noexcept {
+[[nodiscard]] bool ReadOptColorField(ReadCtx& ctx, ValueView obj, keel::StringRef name, keel::Optional<Color>& target) noexcept {
     const ValueView field = obj[name];
     if (!field.exists() || field.is_null()) return true;
     const auto parsed = ParseColorView(field);
-    if (!parsed.has_value()) return false;
+    if (!parsed.has_value()) return ctx.fail(field, JsonErrorCode::InvalidLiteral);
     target = *parsed;
     return true;
 }
 
-[[nodiscard]] bool ReadFloatField(ValueView obj, keel::StringRef name, keel::f32& target) noexcept {
+[[nodiscard]] bool ReadFloatField(ReadCtx& ctx, ValueView obj, keel::StringRef name, keel::f32& target) noexcept {
     const ValueView field = obj[name];
     if (!field.exists()) return true;
     const auto v = field.as_f32();
-    if (!v.has_value() || !keel::is_finite(*v)) return false;
+    if (!v.has_value() || !keel::is_finite(*v)) return ctx.fail(field, JsonErrorCode::InvalidNumber);
     target = *v;
     return true;
 }
 
-[[nodiscard]] bool ReadBoolField(ValueView obj, keel::StringRef name, bool& target) noexcept {
+[[nodiscard]] bool ReadBoolField(ReadCtx& ctx, ValueView obj, keel::StringRef name, bool& target) noexcept {
     const ValueView field = obj[name];
     if (!field.exists()) return true;
     const auto v = field.as_bool();
-    if (!v.has_value()) return false;
+    if (!v.has_value()) return ctx.fail(field, JsonErrorCode::InvalidLiteral);
     target = *v;
     return true;
 }
 
-[[nodiscard]] bool ReadVec2Field(ValueView obj, keel::StringRef name, Vec2& target) noexcept {
+[[nodiscard]] bool ReadVec2Field(ReadCtx& ctx, ValueView obj, keel::StringRef name, Vec2& target) noexcept {
     const ValueView field = obj[name];
     if (!field.exists()) return true;
     if (field.is_array() && field.size() == 2u) {
         const auto x = field[0u].as_f32();
         const auto y = field[1u].as_f32();
-        if (!x.has_value() || !y.has_value() || !keel::is_finite(*x) || !keel::is_finite(*y)) return false;
+        if (!x.has_value() || !keel::is_finite(*x)) return ctx.fail(field[0u], JsonErrorCode::InvalidNumber);
+        if (!y.has_value() || !keel::is_finite(*y)) return ctx.fail(field[1u], JsonErrorCode::InvalidNumber);
         target = Vec2(*x, *y);
         return true;
     }
     if (field.is_object()) {
-        return ReadFloatField(field, "x", target.x) && ReadFloatField(field, "y", target.y);
+        return ReadFloatField(ctx, field, "x", target.x) && ReadFloatField(ctx, field, "y", target.y);
     }
-    return false;
+    return ctx.fail(field, JsonErrorCode::UnexpectedToken);
 }
 
 void WriteVec2Field(Writer& w, keel::StringRef name, Vec2 v) {
@@ -164,8 +191,14 @@ void WriteVec2Field(Writer& w, keel::StringRef name, Vec2 v) {
     w.end_object();
 }
 
+void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
+    if (!SameF(v.x, ref.x) || !SameF(v.y, ref.y)) {
+        WriteVec2Field(w, name, v);
+    }
+}
+
 // ==============================================================================
-// Enum String Tables (Canonical Keys + Case-Insensitive / Display Name Matching)
+// Enum String Tables
 // ==============================================================================
 
 [[nodiscard]] bool EqKey(keel::StringRef a, keel::StringRef b) noexcept {
@@ -587,212 +620,108 @@ constexpr keel::StaticArray<keel::StringRef, 18> kTextRoleKeys{{
 }};
 
 // ==============================================================================
-// Shared Recipe Extraction (ThemeSpec) from ValueView
+// Shared Recipe Extraction (ThemeSpec) with Exact Error Location
 // ==============================================================================
 
-[[nodiscard]] keel::Result<ThemeSpec, JsonError> ParseThemeSpecFromObject(
-    ValueView root,
-    bool strictEnums
-) noexcept {
+[[nodiscard]] bool ParseThemeSpecFromObject(ReadCtx& ctx, ValueView root, ThemeSpec& spec, bool strictEnums) noexcept {
     if (!root.is_object()) {
-        return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
+        return ctx.fail(root, JsonErrorCode::UnexpectedToken);
     }
 
-    ThemeSpec spec{};
+    auto readEnumOpt = [&](ValueView f, auto& dst, auto parseFn) noexcept -> bool {
+        if (!f.exists()) return true;
+        const auto s = f.as_str();
+        if (!s.has_value()) return ctx.fail(f, JsonErrorCode::UnexpectedToken);
+        const auto parsed = parseFn(*s);
+        if (parsed.has_value()) {
+            dst = *parsed;
+            return true;
+        }
+        return strictEnums ? ctx.fail(f, JsonErrorCode::InvalidLiteral) : true;
+    };
 
     const ValueView baseField = root["base"].exists() ? root["base"] : root["preset"];
-    if (baseField.exists()) {
-        const auto s = baseField.as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        const auto parsed = ParsePresetKey(*s);
-        if (parsed.has_value()) {
-            spec.base = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
-    }
-
-    if (root["mode"].exists()) {
-        const auto s = root["mode"].as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        const auto parsed = ParseModeKey(*s);
-        if (parsed.has_value()) {
-            spec.mode = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
-    }
+    if (!readEnumOpt(baseField, spec.base, ParsePresetKey)) return false;
+    if (!readEnumOpt(root["mode"], spec.mode, ParseModeKey)) return false;
 
     const ValueView chromeField = root["chrome"].is_string()
         ? root["chrome"]
         : (root["chromeStyle"].exists() ? root["chromeStyle"] : ValueView{});
-    if (chromeField.exists()) {
-        const auto s = chromeField.as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        const auto parsed = ParseChromeStyleKey(*s);
-        if (parsed.has_value()) {
-            spec.chrome = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
+    if (!readEnumOpt(chromeField, spec.chrome, ParseChromeStyleKey)) return false;
+    if (!readEnumOpt(root["fillStyle"], spec.fillStyle, ParseFillStyleKey)) return false;
+    if (!readEnumOpt(root["syntaxPreset"], spec.syntaxPreset, ParseSyntaxPresetKey)) return false;
+    if (!readEnumOpt(root["scrollbarChrome"], spec.scrollbarChrome, ParseScrollbarChromeKey)) return false;
+    if (!readEnumOpt(root["sliderThumb"], spec.sliderThumb, ParseSliderThumbKey)) return false;
+    if (!readEnumOpt(root["sliderTrackStyle"], spec.sliderTrackStyle, ParseSliderTrackStyleKey)) return false;
+    if (!readEnumOpt(root["sliderTickStyle"], spec.sliderTickStyle, ParseSliderTickStyleKey)) return false;
+    if (!readEnumOpt(root["sliderTrackCaps"], spec.sliderTrackCaps, ParseSliderTrackCapsKey)) return false;
+    if (!readEnumOpt(root["shellStyle"], spec.shellStyle, ParseShellStyleKey)) return false;
+    if (!readEnumOpt(root["windowCorners"], spec.windowCorners, ParseWindowCornerKey)) return false;
+
+    auto readClampedOptFloat = [&](keel::StringRef name, keel::Optional<keel::f32>& dst, keel::f32 lo, keel::f32 hi) noexcept -> bool {
+        const ValueView f = root[name];
+        if (!f.exists() || f.is_null()) return true;
+        const auto n = f.as_f32();
+        if (!n.has_value() || !keel::is_finite(*n)) return ctx.fail(f, JsonErrorCode::InvalidNumber);
+        dst = keel::clamp(*n, lo, hi);
+        return true;
+    };
+
+    if (!readClampedOptFloat("scrollbarWidth", spec.scrollbarWidth, 4.0f, 28.0f) ||
+        !readClampedOptFloat("sliderTrackHeight", spec.sliderTrackHeight, 2.0f, 12.0f) ||
+        !readClampedOptFloat("sliderThumbSize", spec.sliderThumbSize, 10.0f, 24.0f)) {
+        return false;
     }
 
-    if (root["fillStyle"].exists()) {
-        const auto s = root["fillStyle"].as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        const auto parsed = ParseFillStyleKey(*s);
-        if (parsed.has_value()) {
-            spec.fillStyle = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
-    }
-
-    if (root["syntaxPreset"].exists()) {
-        const auto s = root["syntaxPreset"].as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        const auto parsed = ParseSyntaxPresetKey(*s);
-        if (parsed.has_value()) {
-            spec.syntaxPreset = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
-    }
-
-    if (root["scrollbarChrome"].exists()) {
-        const auto s = root["scrollbarChrome"].as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        const auto parsed = ParseScrollbarChromeKey(*s);
-        if (parsed.has_value()) {
-            spec.scrollbarChrome = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
-    }
-
-    if (root["scrollbarWidth"].exists()) {
-        const auto n = root["scrollbarWidth"].as_f32();
-        if (!n.has_value() || !keel::is_finite(*n)) return JsonError(JsonErrorCode::InvalidNumber, 0u, 1u, 1u, 0);
-        spec.scrollbarWidth = keel::clamp(*n, 4.0f, 28.0f);
-    }
-
-    if (root["sliderThumb"].exists()) {
-        const auto s = root["sliderThumb"].as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        const auto parsed = ParseSliderThumbKey(*s);
-        if (parsed.has_value()) {
-            spec.sliderThumb = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
-    }
-
-    if (root["sliderTrackStyle"].exists()) {
-        const auto s = root["sliderTrackStyle"].as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        const auto parsed = ParseSliderTrackStyleKey(*s);
-        if (parsed.has_value()) {
-            spec.sliderTrackStyle = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
-    }
-
-    if (root["sliderTickStyle"].exists()) {
-        const auto s = root["sliderTickStyle"].as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        const auto parsed = ParseSliderTickStyleKey(*s);
-        if (parsed.has_value()) {
-            spec.sliderTickStyle = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
-    }
-
-    if (root["sliderTrackCaps"].exists()) {
-        const auto s = root["sliderTrackCaps"].as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        const auto parsed = ParseSliderTrackCapsKey(*s);
-        if (parsed.has_value()) {
-            spec.sliderTrackCaps = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
-    }
-
-    if (root["sliderTrackHeight"].exists()) {
-        const auto n = root["sliderTrackHeight"].as_f32();
-        if (!n.has_value() || !keel::is_finite(*n)) return JsonError(JsonErrorCode::InvalidNumber, 0u, 1u, 1u, 0);
-        spec.sliderTrackHeight = keel::clamp(*n, 2.0f, 12.0f);
-    }
-
-    if (root["sliderThumbSize"].exists()) {
-        const auto n = root["sliderThumbSize"].as_f32();
-        if (!n.has_value() || !keel::is_finite(*n)) return JsonError(JsonErrorCode::InvalidNumber, 0u, 1u, 1u, 0);
-        spec.sliderThumbSize = keel::clamp(*n, 10.0f, 24.0f);
-    }
-
-    if (root["shellStyle"].exists()) {
-        const auto s = root["shellStyle"].as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        if (const auto parsed = ParseShellStyleKey(*s); parsed.has_value()) {
-            spec.shellStyle = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
-    }
-
-    if (root["windowCorners"].exists()) {
-        const auto s = root["windowCorners"].as_str();
-        if (!s.has_value()) return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
-        if (const auto parsed = ParseWindowCornerKey(*s); parsed.has_value()) {
-            spec.windowCorners = *parsed;
-        } else if (strictEnums) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
-        }
-    }
-
-    if (!ReadOptColorField(root, "accent", spec.accent) ||
-        !ReadOptColorField(root, "neutral", spec.neutral) ||
-        !ReadOptColorField(root, "background", spec.background) ||
-        !ReadOptColorField(root, "surface", spec.surface) ||
-        !ReadOptColorField(root, "border", spec.border) ||
-        !ReadOptColorField(root, "textPrimary", spec.textPrimary) ||
-        !ReadOptColorField(root, "success", spec.success) ||
-        !ReadOptColorField(root, "warning", spec.warning) ||
-        !ReadOptColorField(root, "danger", spec.danger) ||
-        !ReadOptColorField(root, "info", spec.info)) {
-        return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
+    if (!ReadOptColorField(ctx, root, "accent", spec.accent) ||
+        !ReadOptColorField(ctx, root, "neutral", spec.neutral) ||
+        !ReadOptColorField(ctx, root, "background", spec.background) ||
+        !ReadOptColorField(ctx, root, "surface", spec.surface) ||
+        !ReadOptColorField(ctx, root, "border", spec.border) ||
+        !ReadOptColorField(ctx, root, "textPrimary", spec.textPrimary) ||
+        !ReadOptColorField(ctx, root, "success", spec.success) ||
+        !ReadOptColorField(ctx, root, "warning", spec.warning) ||
+        !ReadOptColorField(ctx, root, "danger", spec.danger) ||
+        !ReadOptColorField(ctx, root, "info", spec.info)) {
+        return false;
     }
 
     auto readClampedScale = [&](keel::StringRef name, keel::f32& dst, keel::f32 lo, keel::f32 hi) noexcept -> bool {
         const ValueView f = root[name];
         if (!f.exists()) return true;
         const auto num = f.as_f32();
-        if (!num.has_value() || !keel::is_finite(*num)) return false;
+        if (!num.has_value() || !keel::is_finite(*num)) return ctx.fail(f, JsonErrorCode::InvalidNumber);
         dst = keel::clamp(*num, lo, hi);
         return true;
     };
 
-    if (!readClampedScale("surfaceContrast", spec.surfaceContrast, 0.5f, 1.8f) ||
-        !readClampedScale("radiusScale", spec.radiusScale, 0.0f, 3.0f) ||
-        !readClampedScale("spacingScale", spec.spacingScale, 0.5f, 2.0f) ||
-        !readClampedScale("fontScale", spec.fontScale, 0.7f, 2.0f) ||
-        !readClampedScale("lineHeightMultiplier", spec.lineHeightMultiplier, 1.05f, 2.0f) ||
-        !readClampedScale("borderScale", spec.borderScale, 0.0f, 3.0f) ||
-        !readClampedScale("shadowIntensity", spec.shadowIntensity, 0.0f, 2.5f) ||
-        !readClampedScale("focusRingWidth", spec.focusRingWidth, 1.0f, 5.0f) ||
-        !readClampedScale("disabledOpacity", spec.disabledOpacity, 0.15f, 0.85f) ||
-        !readClampedScale("animationScale", spec.animationScale, 0.0f, 2.0f)) {
-        return JsonError(JsonErrorCode::InvalidNumber, 0u, 1u, 1u, 0);
-    }
-
-    return spec;
+    return readClampedScale("surfaceContrast", spec.surfaceContrast, 0.5f, 1.8f) &&
+           readClampedScale("radiusScale", spec.radiusScale, 0.0f, 3.0f) &&
+           readClampedScale("spacingScale", spec.spacingScale, 0.5f, 2.0f) &&
+           readClampedScale("fontScale", spec.fontScale, 0.7f, 2.0f) &&
+           readClampedScale("lineHeightMultiplier", spec.lineHeightMultiplier, 1.05f, 2.0f) &&
+           readClampedScale("borderScale", spec.borderScale, 0.0f, 3.0f) &&
+           readClampedScale("shadowIntensity", spec.shadowIntensity, 0.0f, 2.5f) &&
+           readClampedScale("focusRingWidth", spec.focusRingWidth, 1.0f, 5.0f) &&
+           readClampedScale("disabledOpacity", spec.disabledOpacity, 0.15f, 0.85f) &&
+           readClampedScale("animationScale", spec.animationScale, 0.0f, 2.0f);
 }
 
 // ==============================================================================
 // Fine-Grained Section Readers & Writers for UiTheme
 // ==============================================================================
+
+template <typename EnumT, typename ParseFn>
+[[nodiscard]] bool ReadEnumField(ReadCtx& ctx, ValueView obj, keel::StringRef name, EnumT& target, ParseFn parseFn) noexcept {
+    const ValueView f = obj[name];
+    if (!f.exists()) return true;
+    const auto s = f.as_str();
+    if (!s.has_value()) return ctx.fail(f, JsonErrorCode::UnexpectedToken);
+    const auto parsed = parseFn(*s);
+    if (!parsed.has_value()) return ctx.fail(f, JsonErrorCode::InvalidLiteral);
+    target = *parsed;
+    return true;
+}
 
 void WriteShellMetrics(Writer& w, const ShellMetrics& shell) {
     w.key("shell");
@@ -811,37 +740,28 @@ void WriteShellMetrics(Writer& w, const ShellMetrics& shell) {
     w.end_object();
 }
 
-[[nodiscard]] bool ReadShellMetrics(ValueView obj, ShellMetrics& shell) noexcept {
+[[nodiscard]] bool ReadShellMetrics(ReadCtx& ctx, ValueView obj, ShellMetrics& shell) noexcept {
     if (!obj.exists()) return true;
-    if (!obj.is_object()) return false;
+    if (!obj.is_object()) return ctx.fail(obj, JsonErrorCode::UnexpectedToken);
     const ValueView wp = obj["windowPadding"];
     if (wp.exists()) {
         if (const auto uniform = wp.as_f32(); uniform.has_value() && keel::is_finite(*uniform)) {
             shell.windowPadding = Padding::All(*uniform);
         } else if (wp.is_object()) {
-            if (!ReadFloatField(wp, "left", shell.windowPadding.left) ||
-                !ReadFloatField(wp, "top", shell.windowPadding.top) ||
-                !ReadFloatField(wp, "right", shell.windowPadding.right) ||
-                !ReadFloatField(wp, "bottom", shell.windowPadding.bottom)) {
+            if (!ReadFloatField(ctx, wp, "left", shell.windowPadding.left) ||
+                !ReadFloatField(ctx, wp, "top", shell.windowPadding.top) ||
+                !ReadFloatField(ctx, wp, "right", shell.windowPadding.right) ||
+                !ReadFloatField(ctx, wp, "bottom", shell.windowPadding.bottom)) {
                 return false;
             }
         } else {
-            return false;
+            return ctx.fail(wp, JsonErrorCode::UnexpectedToken);
         }
     }
-    if (!ReadFloatField(obj, "panelGap", shell.panelGap) ||
-        !ReadFloatField(obj, "panelRadius", shell.panelRadius) ||
-        !ReadFloatField(obj, "panelBorderWidth", shell.panelBorderWidth)) {
-        return false;
-    }
-    if (obj["windowCorners"].exists()) {
-        const auto s = obj["windowCorners"].as_str();
-        if (!s.has_value()) return false;
-        const auto wc = ParseWindowCornerKey(*s);
-        if (!wc.has_value()) return false;
-        shell.windowCorners = *wc;
-    }
-    return true;
+    return ReadFloatField(ctx, obj, "panelGap", shell.panelGap) &&
+           ReadFloatField(ctx, obj, "panelRadius", shell.panelRadius) &&
+           ReadFloatField(ctx, obj, "panelBorderWidth", shell.panelBorderWidth) &&
+           ReadEnumField(ctx, obj, "windowCorners", shell.windowCorners, ParseWindowCornerKey);
 }
 
 void WriteShadows(Writer& w, const keel::StaticArray<ShadowStyle, 4>& shadows) {
@@ -858,30 +778,30 @@ void WriteShadows(Writer& w, const keel::StaticArray<ShadowStyle, 4>& shadows) {
     w.end_object();
 }
 
-[[nodiscard]] bool ReadShadowEntry(ValueView v, ShadowStyle& dst) noexcept {
-    if (!v.is_object()) return false;
-    return ReadFloatField(v, "blur", dst.blur) &&
-           ReadVec2Field(v, "offset", dst.offset) &&
-           ReadColorField(v, "color", dst.color);
+[[nodiscard]] bool ReadShadowEntry(ReadCtx& ctx, ValueView v, ShadowStyle& dst) noexcept {
+    if (!v.is_object()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
+    return ReadFloatField(ctx, v, "blur", dst.blur) &&
+           ReadVec2Field(ctx, v, "offset", dst.offset) &&
+           ReadColorField(ctx, v, "color", dst.color);
 }
 
-[[nodiscard]] bool ReadShadows(ValueView v, keel::StaticArray<ShadowStyle, 4>& shadows) noexcept {
+[[nodiscard]] bool ReadShadows(ReadCtx& ctx, ValueView v, keel::StaticArray<ShadowStyle, 4>& shadows) noexcept {
     if (!v.exists()) return true;
     if (v.is_array()) {
-        if (v.size() > shadows.size()) return false;
+        if (v.size() > shadows.size()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
         for (keel::usize i = 0u; i < v.size(); ++i) {
-            if (!ReadShadowEntry(v[i], shadows[i])) return false;
+            if (!ReadShadowEntry(ctx, v[i], shadows[i])) return false;
         }
         return true;
     }
     if (v.is_object()) {
         for (keel::usize i = 0u; i < shadows.size(); ++i) {
             const ValueView item = v[kElevationKeys[i]];
-            if (item.exists() && !ReadShadowEntry(item, shadows[i])) return false;
+            if (item.exists() && !ReadShadowEntry(ctx, item, shadows[i])) return false;
         }
         return true;
     }
-    return false;
+    return ctx.fail(v, JsonErrorCode::UnexpectedToken);
 }
 
 void WriteBevelPalette(Writer& w, const BevelPalette& bevel) {
@@ -894,13 +814,13 @@ void WriteBevelPalette(Writer& w, const BevelPalette& bevel) {
     w.end_object();
 }
 
-[[nodiscard]] bool ReadBevelPalette(ValueView v, BevelPalette& bevel) noexcept {
+[[nodiscard]] bool ReadBevelPalette(ReadCtx& ctx, ValueView v, BevelPalette& bevel) noexcept {
     if (!v.exists()) return true;
-    if (!v.is_object()) return false;
-    return ReadColorField(v, "highlightOuter", bevel.highlightOuter) &&
-           ReadColorField(v, "highlightInner", bevel.highlightInner) &&
-           ReadColorField(v, "shadowInner", bevel.shadowInner) &&
-           ReadColorField(v, "shadowOuter", bevel.shadowOuter);
+    if (!v.is_object()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
+    return ReadColorField(ctx, v, "highlightOuter", bevel.highlightOuter) &&
+           ReadColorField(ctx, v, "highlightInner", bevel.highlightInner) &&
+           ReadColorField(ctx, v, "shadowInner", bevel.shadowInner) &&
+           ReadColorField(ctx, v, "shadowOuter", bevel.shadowOuter);
 }
 
 void WriteChromeTokens(Writer& w, const ChromeTokens& c) {
@@ -925,37 +845,25 @@ void WriteChromeTokens(Writer& w, const ChromeTokens& c) {
     w.end_object();
 }
 
-template <typename EnumT, typename ParseFn>
-[[nodiscard]] bool ReadEnumField(ValueView obj, keel::StringRef name, EnumT& target, ParseFn parseFn) noexcept {
-    const ValueView f = obj[name];
-    if (!f.exists()) return true;
-    const auto s = f.as_str();
-    if (!s.has_value()) return false;
-    const auto parsed = parseFn(*s);
-    if (!parsed.has_value()) return false;
-    target = *parsed;
-    return true;
-}
-
-[[nodiscard]] bool ReadChromeTokens(ValueView v, ChromeTokens& c) noexcept {
+[[nodiscard]] bool ReadChromeTokens(ReadCtx& ctx, ValueView v, ChromeTokens& c) noexcept {
     if (!v.exists()) return true;
-    if (!v.is_object()) return false;
-    return ReadEnumField(v, "frame", c.frame, ParseFrameTreatmentKey) &&
-           ReadEnumField(v, "field", c.field, ParseFieldTreatmentKey) &&
-           ReadEnumField(v, "fieldButton", c.fieldButton, ParseFieldButtonKey) &&
-           ReadEnumField(v, "focus", c.focus, ParseFocusStyleKey) &&
-           ReadEnumField(v, "selection", c.selection, ParseSelectionKey) &&
-           ReadEnumField(v, "divider", c.divider, ParseDividerStyleKey) &&
-           ReadEnumField(v, "checkControl", c.checkControl, ParseCheckControlKey) &&
-           ReadEnumField(v, "sliderThumb", c.sliderThumb, ParseSliderThumbKey) &&
-           ReadEnumField(v, "sliderTrack", c.sliderTrack, ParseSliderTrackStyleKey) &&
-           ReadEnumField(v, "progressFill", c.progressFill, ParseProgressFillKey) &&
-           ReadEnumField(v, "tabChrome", c.tabChrome, ParseTabBarChromeKey) &&
-           ReadEnumField(v, "badgeShape", c.badgeShape, ParseBadgeShapeKey) &&
-           ReadEnumField(v, "disabledText", c.disabledText, ParseDisabledTextKey) &&
-           ReadEnumField(v, "scrollbar", c.scrollbar, ParseScrollbarChromeKey) &&
-           ReadFloatField(v, "buttonPressOffset", c.buttonPressOffset) &&
-           ReadFloatField(v, "tabGapOverride", c.tabGapOverride);
+    if (!v.is_object()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
+    return ReadEnumField(ctx, v, "frame", c.frame, ParseFrameTreatmentKey) &&
+           ReadEnumField(ctx, v, "field", c.field, ParseFieldTreatmentKey) &&
+           ReadEnumField(ctx, v, "fieldButton", c.fieldButton, ParseFieldButtonKey) &&
+           ReadEnumField(ctx, v, "focus", c.focus, ParseFocusStyleKey) &&
+           ReadEnumField(ctx, v, "selection", c.selection, ParseSelectionKey) &&
+           ReadEnumField(ctx, v, "divider", c.divider, ParseDividerStyleKey) &&
+           ReadEnumField(ctx, v, "checkControl", c.checkControl, ParseCheckControlKey) &&
+           ReadEnumField(ctx, v, "sliderThumb", c.sliderThumb, ParseSliderThumbKey) &&
+           ReadEnumField(ctx, v, "sliderTrack", c.sliderTrack, ParseSliderTrackStyleKey) &&
+           ReadEnumField(ctx, v, "progressFill", c.progressFill, ParseProgressFillKey) &&
+           ReadEnumField(ctx, v, "tabChrome", c.tabChrome, ParseTabBarChromeKey) &&
+           ReadEnumField(ctx, v, "badgeShape", c.badgeShape, ParseBadgeShapeKey) &&
+           ReadEnumField(ctx, v, "disabledText", c.disabledText, ParseDisabledTextKey) &&
+           ReadEnumField(ctx, v, "scrollbar", c.scrollbar, ParseScrollbarChromeKey) &&
+           ReadFloatField(ctx, v, "buttonPressOffset", c.buttonPressOffset) &&
+           ReadFloatField(ctx, v, "tabGapOverride", c.tabGapOverride);
 }
 
 void WriteScrollbarStyle(Writer& w, const ScrollbarStyleTokens& s) {
@@ -971,16 +879,16 @@ void WriteScrollbarStyle(Writer& w, const ScrollbarStyleTokens& s) {
     w.end_object();
 }
 
-[[nodiscard]] bool ReadScrollbarStyle(ValueView v, ScrollbarStyleTokens& s) noexcept {
+[[nodiscard]] bool ReadScrollbarStyle(ReadCtx& ctx, ValueView v, ScrollbarStyleTokens& s) noexcept {
     if (!v.exists()) return true;
-    if (!v.is_object()) return false;
-    return ReadEnumField(v, "chrome", s.chrome, ParseScrollbarChromeKey) &&
-           ReadEnumField(v, "arrowStyle", s.arrowStyle, ParseScrollbarArrowKey) &&
-           ReadBoolField(v, "showButtons", s.showButtons) &&
-           ReadBoolField(v, "alwaysShowTrack", s.alwaysShowTrack) &&
-           ReadBoolField(v, "showCornerBox", s.showCornerBox) &&
-           ReadFloatField(v, "thumbInset", s.thumbInset) &&
-           ReadFloatField(v, "buttonSize", s.buttonSize);
+    if (!v.is_object()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
+    return ReadEnumField(ctx, v, "chrome", s.chrome, ParseScrollbarChromeKey) &&
+           ReadEnumField(ctx, v, "arrowStyle", s.arrowStyle, ParseScrollbarArrowKey) &&
+           ReadBoolField(ctx, v, "showButtons", s.showButtons) &&
+           ReadBoolField(ctx, v, "alwaysShowTrack", s.alwaysShowTrack) &&
+           ReadBoolField(ctx, v, "showCornerBox", s.showCornerBox) &&
+           ReadFloatField(ctx, v, "thumbInset", s.thumbInset) &&
+           ReadFloatField(ctx, v, "buttonSize", s.buttonSize);
 }
 
 void WriteSliderStyle(Writer& w, const SliderStyleTokens& s) {
@@ -995,15 +903,15 @@ void WriteSliderStyle(Writer& w, const SliderStyleTokens& s) {
     w.end_object();
 }
 
-[[nodiscard]] bool ReadSliderStyle(ValueView v, SliderStyleTokens& s) noexcept {
+[[nodiscard]] bool ReadSliderStyle(ReadCtx& ctx, ValueView v, SliderStyleTokens& s) noexcept {
     if (!v.exists()) return true;
-    if (!v.is_object()) return false;
-    return ReadEnumField(v, "thumbShape", s.thumbShape, ParseSliderThumbKey) &&
-           ReadEnumField(v, "trackStyle", s.trackStyle, ParseSliderTrackStyleKey) &&
-           ReadEnumField(v, "tickStyle", s.tickStyle, ParseSliderTickStyleKey) &&
-           ReadEnumField(v, "trackCaps", s.trackCaps, ParseSliderTrackCapsKey) &&
-           ReadFloatField(v, "trackHeight", s.trackHeight) &&
-           ReadFloatField(v, "thumbSize", s.thumbSize);
+    if (!v.is_object()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
+    return ReadEnumField(ctx, v, "thumbShape", s.thumbShape, ParseSliderThumbKey) &&
+           ReadEnumField(ctx, v, "trackStyle", s.trackStyle, ParseSliderTrackStyleKey) &&
+           ReadEnumField(ctx, v, "tickStyle", s.tickStyle, ParseSliderTickStyleKey) &&
+           ReadEnumField(ctx, v, "trackCaps", s.trackCaps, ParseSliderTrackCapsKey) &&
+           ReadFloatField(ctx, v, "trackHeight", s.trackHeight) &&
+           ReadFloatField(ctx, v, "thumbSize", s.thumbSize);
 }
 
 void WritePalette(Writer& w, const ThemePalette& p) {
@@ -1036,33 +944,33 @@ void WritePalette(Writer& w, const ThemePalette& p) {
     w.end_object();
 }
 
-[[nodiscard]] bool ReadPalette(ValueView v, ThemePalette& p) noexcept {
+[[nodiscard]] bool ReadPalette(ReadCtx& ctx, ValueView v, ThemePalette& p) noexcept {
     if (!v.exists()) return true;
-    if (!v.is_object()) return false;
-    return ReadColorField(v, "background", p.background) &&
-           ReadColorField(v, "surface", p.surface) &&
-           ReadColorField(v, "surfaceHover", p.surfaceHover) &&
-           ReadColorField(v, "surfaceActive", p.surfaceActive) &&
-           ReadColorField(v, "surfaceElevated", p.surfaceElevated) &&
-           ReadColorField(v, "border", p.border) &&
-           ReadColorField(v, "borderHover", p.borderHover) &&
-           ReadColorField(v, "borderSubtle", p.borderSubtle) &&
-           ReadColorField(v, "focusRing", p.focusRing) &&
-           ReadColorField(v, "textPrimary", p.textPrimary) &&
-           ReadColorField(v, "textSecondary", p.textSecondary) &&
-           ReadColorField(v, "textMuted", p.textMuted) &&
-           ReadColorField(v, "textDisabled", p.textDisabled) &&
-           ReadColorField(v, "inputBackground", p.inputBackground) &&
-           ReadColorField(v, "inputBorder", p.inputBorder) &&
-           ReadColorField(v, "caret", p.caret) &&
-           ReadColorField(v, "controlTrack", p.controlTrack) &&
-           ReadColorField(v, "controlTrackHover", p.controlTrackHover) &&
-           ReadColorField(v, "controlKnob", p.controlKnob) &&
-           ReadColorField(v, "controlKnobHover", p.controlKnobHover) &&
-           ReadColorField(v, "controlKnobActive", p.controlKnobActive) &&
-           ReadColorField(v, "accent", p.accent) &&
-           ReadColorField(v, "accentHover", p.accentHover) &&
-           ReadColorField(v, "accentText", p.accentText);
+    if (!v.is_object()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
+    return ReadColorField(ctx, v, "background", p.background) &&
+           ReadColorField(ctx, v, "surface", p.surface) &&
+           ReadColorField(ctx, v, "surfaceHover", p.surfaceHover) &&
+           ReadColorField(ctx, v, "surfaceActive", p.surfaceActive) &&
+           ReadColorField(ctx, v, "surfaceElevated", p.surfaceElevated) &&
+           ReadColorField(ctx, v, "border", p.border) &&
+           ReadColorField(ctx, v, "borderHover", p.borderHover) &&
+           ReadColorField(ctx, v, "borderSubtle", p.borderSubtle) &&
+           ReadColorField(ctx, v, "focusRing", p.focusRing) &&
+           ReadColorField(ctx, v, "textPrimary", p.textPrimary) &&
+           ReadColorField(ctx, v, "textSecondary", p.textSecondary) &&
+           ReadColorField(ctx, v, "textMuted", p.textMuted) &&
+           ReadColorField(ctx, v, "textDisabled", p.textDisabled) &&
+           ReadColorField(ctx, v, "inputBackground", p.inputBackground) &&
+           ReadColorField(ctx, v, "inputBorder", p.inputBorder) &&
+           ReadColorField(ctx, v, "caret", p.caret) &&
+           ReadColorField(ctx, v, "controlTrack", p.controlTrack) &&
+           ReadColorField(ctx, v, "controlTrackHover", p.controlTrackHover) &&
+           ReadColorField(ctx, v, "controlKnob", p.controlKnob) &&
+           ReadColorField(ctx, v, "controlKnobHover", p.controlKnobHover) &&
+           ReadColorField(ctx, v, "controlKnobActive", p.controlKnobActive) &&
+           ReadColorField(ctx, v, "accent", p.accent) &&
+           ReadColorField(ctx, v, "accentHover", p.accentHover) &&
+           ReadColorField(ctx, v, "accentText", p.accentText);
 }
 
 void WriteSyntaxPalette(Writer& w, const SyntaxPalette& s) {
@@ -1084,22 +992,22 @@ void WriteSyntaxPalette(Writer& w, const SyntaxPalette& s) {
     w.end_object();
 }
 
-[[nodiscard]] bool ReadSyntaxPalette(ValueView v, SyntaxPalette& s) noexcept {
+[[nodiscard]] bool ReadSyntaxPalette(ReadCtx& ctx, ValueView v, SyntaxPalette& s) noexcept {
     if (!v.exists()) return true;
-    if (!v.is_object()) return false;
-    return ReadColorField(v, "keyword", s.keyword) &&
-           ReadColorField(v, "type", s.type) &&
-           ReadColorField(v, "function", s.function) &&
-           ReadColorField(v, "string", s.string) &&
-           ReadColorField(v, "number", s.number) &&
-           ReadColorField(v, "comment", s.comment) &&
-           ReadColorField(v, "preprocessor", s.preprocessor) &&
-           ReadColorField(v, "punctuation", s.punctuation) &&
-           ReadColorField(v, "identifier", s.identifier) &&
-           ReadColorField(v, "lineHighlight", s.lineHighlight) &&
-           ReadColorField(v, "selectionBg", s.selectionBg) &&
-           ReadColorField(v, "editorBg", s.editorBg) &&
-           ReadColorField(v, "gutterBg", s.gutterBg);
+    if (!v.is_object()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
+    return ReadColorField(ctx, v, "keyword", s.keyword) &&
+           ReadColorField(ctx, v, "type", s.type) &&
+           ReadColorField(ctx, v, "function", s.function) &&
+           ReadColorField(ctx, v, "string", s.string) &&
+           ReadColorField(ctx, v, "number", s.number) &&
+           ReadColorField(ctx, v, "comment", s.comment) &&
+           ReadColorField(ctx, v, "preprocessor", s.preprocessor) &&
+           ReadColorField(ctx, v, "punctuation", s.punctuation) &&
+           ReadColorField(ctx, v, "identifier", s.identifier) &&
+           ReadColorField(ctx, v, "lineHighlight", s.lineHighlight) &&
+           ReadColorField(ctx, v, "selectionBg", s.selectionBg) &&
+           ReadColorField(ctx, v, "editorBg", s.editorBg) &&
+           ReadColorField(ctx, v, "gutterBg", s.gutterBg);
 }
 
 void WriteVariants(Writer& w, const keel::StaticArray<VariantColors, 9>& variants) {
@@ -1119,22 +1027,22 @@ void WriteVariants(Writer& w, const keel::StaticArray<VariantColors, 9>& variant
     w.end_object();
 }
 
-[[nodiscard]] bool ReadVariantEntry(ValueView v, VariantColors& dst) noexcept {
-    if (!v.is_object()) return false;
-    return ReadColorField(v, "bg", dst.bg) &&
-           ReadColorField(v, "bgHover", dst.bgHover) &&
-           ReadColorField(v, "bgActive", dst.bgActive) &&
-           ReadColorField(v, "text", dst.text) &&
-           ReadColorField(v, "border", dst.border) &&
-           ReadFloatField(v, "borderWidth", dst.borderWidth);
+[[nodiscard]] bool ReadVariantEntry(ReadCtx& ctx, ValueView v, VariantColors& dst) noexcept {
+    if (!v.is_object()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
+    return ReadColorField(ctx, v, "bg", dst.bg) &&
+           ReadColorField(ctx, v, "bgHover", dst.bgHover) &&
+           ReadColorField(ctx, v, "bgActive", dst.bgActive) &&
+           ReadColorField(ctx, v, "text", dst.text) &&
+           ReadColorField(ctx, v, "border", dst.border) &&
+           ReadFloatField(ctx, v, "borderWidth", dst.borderWidth);
 }
 
-[[nodiscard]] bool ReadVariants(ValueView v, keel::StaticArray<VariantColors, 9>& variants) noexcept {
+[[nodiscard]] bool ReadVariants(ReadCtx& ctx, ValueView v, keel::StaticArray<VariantColors, 9>& variants) noexcept {
     if (!v.exists()) return true;
-    if (!v.is_object()) return false;
+    if (!v.is_object()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
     for (keel::usize i = 0u; i < variants.size(); ++i) {
         const ValueView item = v[kVariantKeys[i]];
-        if (item.exists() && !ReadVariantEntry(item, variants[i])) return false;
+        if (item.exists() && !ReadVariantEntry(ctx, item, variants[i])) return false;
     }
     return true;
 }
@@ -1148,24 +1056,24 @@ void WriteFloatScale6(Writer& w, keel::StringRef name, const keel::StaticArray<k
     w.end_object();
 }
 
-[[nodiscard]] bool ReadFloatScale6(ValueView v, keel::StaticArray<keel::f32, 6>& arr) noexcept {
+[[nodiscard]] bool ReadFloatScale6(ReadCtx& ctx, ValueView v, keel::StaticArray<keel::f32, 6>& arr) noexcept {
     if (!v.exists()) return true;
     if (v.is_array()) {
-        if (v.size() > arr.size()) return false;
+        if (v.size() > arr.size()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
         for (keel::usize i = 0u; i < v.size(); ++i) {
             const auto f = v[i].as_f32();
-            if (!f.has_value() || !keel::is_finite(*f)) return false;
+            if (!f.has_value() || !keel::is_finite(*f)) return ctx.fail(v[i], JsonErrorCode::InvalidNumber);
             arr[i] = *f;
         }
         return true;
     }
     if (v.is_object()) {
         for (keel::usize i = 0u; i < arr.size(); ++i) {
-            if (!ReadFloatField(v, kSizeKeys[i], arr[i])) return false;
+            if (!ReadFloatField(ctx, v, kSizeKeys[i], arr[i])) return false;
         }
         return true;
     }
-    return false;
+    return ctx.fail(v, JsonErrorCode::UnexpectedToken);
 }
 
 void WriteTypography(Writer& w, const keel::StaticArray<TypographyMetrics, 18>& typo) {
@@ -1182,16 +1090,16 @@ void WriteTypography(Writer& w, const keel::StaticArray<TypographyMetrics, 18>& 
     w.end_object();
 }
 
-[[nodiscard]] bool ReadTypography(ValueView v, keel::StaticArray<TypographyMetrics, 18>& typo) noexcept {
+[[nodiscard]] bool ReadTypography(ReadCtx& ctx, ValueView v, keel::StaticArray<TypographyMetrics, 18>& typo) noexcept {
     if (!v.exists()) return true;
-    if (!v.is_object()) return false;
+    if (!v.is_object()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
     for (keel::usize i = 0u; i < typo.size(); ++i) {
         const ValueView item = v[kTextRoleKeys[i]];
         if (!item.exists()) continue;
-        if (!item.is_object()) return false;
-        if (!ReadFloatField(item, "fontSize", typo[i].fontSize) ||
-            !ReadFloatField(item, "lineHeight", typo[i].lineHeight) ||
-            !ReadBoolField(item, "isMonospace", typo[i].isMonospace)) {
+        if (!item.is_object()) return ctx.fail(item, JsonErrorCode::UnexpectedToken);
+        if (!ReadFloatField(ctx, item, "fontSize", typo[i].fontSize) ||
+            !ReadFloatField(ctx, item, "lineHeight", typo[i].lineHeight) ||
+            !ReadBoolField(ctx, item, "isMonospace", typo[i].isMonospace)) {
             return false;
         }
     }
@@ -1217,8 +1125,40 @@ void WriteKeyedTable(
     w.end_object();
 }
 
+template <typename T, keel::usize N, typename EqElemFn, typename WriteDiffElemFn>
+void WriteKeyedTableDiff(
+    Writer& w,
+    keel::StringRef sectionName,
+    const keel::StaticArray<keel::StringRef, N>& keys,
+    const keel::StaticArray<T, N>& cur,
+    const keel::StaticArray<T, N>& ref,
+    EqElemFn eqElem,
+    WriteDiffElemFn writeDiffElem
+) {
+    bool anyDiff = false;
+    for (keel::usize i = 0u; i < N; ++i) {
+        if (!eqElem(cur[i], ref[i])) {
+            anyDiff = true;
+            break;
+        }
+    }
+    if (!anyDiff) return;
+
+    w.key(sectionName);
+    w.begin_object();
+    for (keel::usize i = 0u; i < N; ++i) {
+        if (eqElem(cur[i], ref[i])) continue;
+        w.key(keys[i]);
+        w.begin_object();
+        writeDiffElem(w, cur[i], ref[i]);
+        w.end_object();
+    }
+    w.end_object();
+}
+
 template <typename T, keel::usize N, typename ReadElemFn>
 [[nodiscard]] bool ReadKeyedTable(
+    ReadCtx& ctx,
     ValueView v,
     const keel::StaticArray<keel::StringRef, N>& keys,
     keel::StaticArray<T, N>& table,
@@ -1226,9 +1166,10 @@ template <typename T, keel::usize N, typename ReadElemFn>
 ) noexcept {
     if (!v.exists()) return true;
     if (v.is_array()) {
-        if (v.size() > N) return false;
+        if (v.size() > N) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
         for (keel::usize i = 0u; i < v.size(); ++i) {
-            if (!v[i].is_object() || !readElem(v[i], table[i])) return false;
+            if (!v[i].is_object()) return ctx.fail(v[i], JsonErrorCode::UnexpectedToken);
+            if (!readElem(ctx, v[i], table[i])) return false;
         }
         return true;
     }
@@ -1236,11 +1177,12 @@ template <typename T, keel::usize N, typename ReadElemFn>
         for (keel::usize i = 0u; i < N; ++i) {
             const ValueView item = v[keys[i]];
             if (!item.exists()) continue;
-            if (!item.is_object() || !readElem(item, table[i])) return false;
+            if (!item.is_object()) return ctx.fail(item, JsonErrorCode::UnexpectedToken);
+            if (!readElem(ctx, item, table[i])) return false;
         }
         return true;
     }
-    return false;
+    return ctx.fail(v, JsonErrorCode::UnexpectedToken);
 }
 
 } // namespace
@@ -1329,7 +1271,12 @@ keel::Result<ThemeSpec, keel::json::JsonError> ThemeSpec::FromJsonWithError(keel
     if (docRes.is_err()) {
         return docRes.error();
     }
-    return ParseThemeSpecFromObject(docRes->root(), /*strictEnums=*/false);
+    ReadCtx ctx{jsonText, {}};
+    ThemeSpec spec{};
+    if (!ParseThemeSpecFromObject(ctx, docRes->root(), spec, /*strictEnums=*/false)) {
+        return ctx.err;
+    }
+    return spec;
 }
 
 keel::Optional<ThemeSpec> ThemeSpec::FromJson(keel::StringRef json) noexcept {
@@ -1357,7 +1304,7 @@ keel::Error ThemeSpec::SaveJsonFile(keel::StringRef path, bool pretty) const noe
 }
 
 // ==============================================================================
-// UiTheme Full Cascading JSON / JSONC API
+// UiTheme Full & Minimal-Diff Cascading JSON / JSONC API
 // ==============================================================================
 
 keel::String UiTheme::ToJson(bool pretty) const {
@@ -1368,7 +1315,6 @@ keel::String UiTheme::ToJson(bool pretty) const {
 
     w.begin_object();
 
-    // 0. Top-level metadata & global scalars
     w.field("preset", PresetJsonKey(preset));
     w.field("mode", ModeJsonKey(mode));
     w.field("shellStyle", ShellStyleJsonKey(shellStyle));
@@ -1382,7 +1328,6 @@ keel::String UiTheme::ToJson(bool pretty) const {
     w.field("animationScale", animationScale);
     w.field("shadowsEnabled", shadowsEnabled);
 
-    // 1. Shell, shadows, bevel, chrome tokens, scrollbar & slider style tokens
     WriteShellMetrics(w, shell);
     WriteShadows(w, shadows);
     WriteBevelPalette(w, bevel);
@@ -1390,17 +1335,14 @@ keel::String UiTheme::ToJson(bool pretty) const {
     WriteScrollbarStyle(w, scrollbarStyle);
     WriteSliderStyle(w, sliderStyle);
 
-    // 2. Color palettes & semantic state variants
     WritePalette(w, palette);
     WriteSyntaxPalette(w, syntax);
     WriteVariants(w, variants);
 
-    // 3. Layout scales & typography matrix
     WriteFloatScale6(w, "spacing", spacing);
     WriteFloatScale6(w, "radius", radius);
     WriteTypography(w, typography);
 
-    // 4. Component & widget metric tables
     WriteKeyedTable(w, "metrics", kSizeKeys, metrics, [](Writer& wr, const ComponentMetrics& m) {
         wr.field("defaultHeight", m.defaultHeight);
         wr.field("fontSize", m.fontSize);
@@ -1507,6 +1449,468 @@ keel::String UiTheme::ToJson(bool pretty) const {
     return out;
 }
 
+keel::String UiTheme::ToJsonDiff(bool pretty) const {
+    const UiTheme presetDefault = UiTheme::FromPreset(preset);
+
+    ThemeSpec baseSpec{};
+    baseSpec.base = preset;
+    if (mode != presetDefault.mode) baseSpec.mode = mode;
+    if (chromeStyle != presetDefault.chromeStyle) baseSpec.chrome = chromeStyle;
+    if (fillStyle != presetDefault.fillStyle) baseSpec.fillStyle = fillStyle;
+    if (syntaxPreset != presetDefault.syntaxPreset) baseSpec.syntaxPreset = syntaxPreset;
+    baseSpec.shellStyle = shellStyle;
+    baseSpec.windowCorners = shell.windowCorners;
+
+    const UiTheme ref = UiTheme::Build(baseSpec);
+
+    keel::String out;
+    out.reserve(512u);
+    const WriteOptions opts = pretty ? WriteOptions::pretty_print(2u) : WriteOptions::compact();
+    Writer w(out, opts);
+
+    w.begin_object();
+    w.field("preset", PresetJsonKey(preset));
+    if (mode != presetDefault.mode) w.field("mode", ModeJsonKey(mode));
+    if (shellStyle != presetDefault.shellStyle) w.field("shellStyle", ShellStyleJsonKey(shellStyle));
+    if (chromeStyle != presetDefault.chromeStyle) w.field("chromeStyle", ChromeStyleJsonKey(chromeStyle));
+    if (fillStyle != presetDefault.fillStyle) w.field("fillStyle", FillStyleJsonKey(fillStyle));
+    if (syntaxPreset != presetDefault.syntaxPreset) w.field("syntaxPreset", SyntaxPresetJsonKey(syntaxPreset));
+
+    WriteFloatDiff(w, "lineHeightMultiplier", lineHeightMultiplier, ref.lineHeightMultiplier);
+    WriteFloatDiff(w, "focusRingWidth", focusRingWidth, ref.focusRingWidth);
+    WriteFloatDiff(w, "disabledOpacity", disabledOpacity, ref.disabledOpacity);
+    WriteFloatDiff(w, "borderScale", borderScale, ref.borderScale);
+    WriteFloatDiff(w, "animationScale", animationScale, ref.animationScale);
+    WriteBoolDiff(w, "shadowsEnabled", shadowsEnabled, ref.shadowsEnabled);
+
+    // shell
+    if (!(shell.windowPadding == ref.shell.windowPadding) ||
+        !SameF(shell.panelGap, ref.shell.panelGap) ||
+        !SameF(shell.panelRadius, ref.shell.panelRadius) ||
+        !SameF(shell.panelBorderWidth, ref.shell.panelBorderWidth) ||
+        shell.windowCorners != ref.shell.windowCorners) {
+        w.key("shell");
+        w.begin_object();
+        if (!(shell.windowPadding == ref.shell.windowPadding)) {
+            w.key("windowPadding");
+            w.begin_object();
+            w.field("left", shell.windowPadding.left);
+            w.field("top", shell.windowPadding.top);
+            w.field("right", shell.windowPadding.right);
+            w.field("bottom", shell.windowPadding.bottom);
+            w.end_object();
+        }
+        WriteFloatDiff(w, "panelGap", shell.panelGap, ref.shell.panelGap);
+        WriteFloatDiff(w, "panelRadius", shell.panelRadius, ref.shell.panelRadius);
+        WriteFloatDiff(w, "panelBorderWidth", shell.panelBorderWidth, ref.shell.panelBorderWidth);
+        if (shell.windowCorners != ref.shell.windowCorners) {
+            w.field("windowCorners", WindowCornerStyleName(shell.windowCorners));
+        }
+        w.end_object();
+    }
+
+    // shadows
+    WriteKeyedTableDiff(
+        w, "shadows", kElevationKeys, shadows, ref.shadows,
+        [](const ShadowStyle& a, const ShadowStyle& b) {
+            return SameF(a.blur, b.blur) && SameF(a.offset.x, b.offset.x) &&
+                   SameF(a.offset.y, b.offset.y) && a.color == b.color;
+        },
+        [](Writer& wr, const ShadowStyle& a, const ShadowStyle& b) {
+            WriteFloatDiff(wr, "blur", a.blur, b.blur);
+            WriteVec2Diff(wr, "offset", a.offset, b.offset);
+            WriteColorDiff(wr, "color", a.color, b.color);
+        }
+    );
+
+    // bevel
+    if (bevel.highlightOuter != ref.bevel.highlightOuter ||
+        bevel.highlightInner != ref.bevel.highlightInner ||
+        bevel.shadowInner != ref.bevel.shadowInner ||
+        bevel.shadowOuter != ref.bevel.shadowOuter) {
+        w.key("bevel");
+        w.begin_object();
+        WriteColorDiff(w, "highlightOuter", bevel.highlightOuter, ref.bevel.highlightOuter);
+        WriteColorDiff(w, "highlightInner", bevel.highlightInner, ref.bevel.highlightInner);
+        WriteColorDiff(w, "shadowInner", bevel.shadowInner, ref.bevel.shadowInner);
+        WriteColorDiff(w, "shadowOuter", bevel.shadowOuter, ref.bevel.shadowOuter);
+        w.end_object();
+    }
+
+    // chromeTokens
+    if (chrome.frame != ref.chrome.frame || chrome.field != ref.chrome.field ||
+        chrome.fieldButton != ref.chrome.fieldButton || chrome.focus != ref.chrome.focus ||
+        chrome.selection != ref.chrome.selection || chrome.divider != ref.chrome.divider ||
+        chrome.checkControl != ref.chrome.checkControl || chrome.sliderThumb != ref.chrome.sliderThumb ||
+        chrome.sliderTrack != ref.chrome.sliderTrack || chrome.progressFill != ref.chrome.progressFill ||
+        chrome.tabChrome != ref.chrome.tabChrome || chrome.badgeShape != ref.chrome.badgeShape ||
+        chrome.disabledText != ref.chrome.disabledText || chrome.scrollbar != ref.chrome.scrollbar ||
+        !SameF(chrome.buttonPressOffset, ref.chrome.buttonPressOffset) ||
+        !SameF(chrome.tabGapOverride, ref.chrome.tabGapOverride)) {
+        w.key("chromeTokens");
+        w.begin_object();
+        if (chrome.frame != ref.chrome.frame) w.field("frame", FrameTreatmentJsonKey(chrome.frame));
+        if (chrome.field != ref.chrome.field) w.field("field", FieldTreatmentJsonKey(chrome.field));
+        if (chrome.fieldButton != ref.chrome.fieldButton) w.field("fieldButton", FieldButtonJsonKey(chrome.fieldButton));
+        if (chrome.focus != ref.chrome.focus) w.field("focus", FocusStyleJsonKey(chrome.focus));
+        if (chrome.selection != ref.chrome.selection) w.field("selection", SelectionJsonKey(chrome.selection));
+        if (chrome.divider != ref.chrome.divider) w.field("divider", DividerStyleJsonKey(chrome.divider));
+        if (chrome.checkControl != ref.chrome.checkControl) w.field("checkControl", CheckControlJsonKey(chrome.checkControl));
+        if (chrome.sliderThumb != ref.chrome.sliderThumb) w.field("sliderThumb", SliderThumbJsonKey(chrome.sliderThumb));
+        if (chrome.sliderTrack != ref.chrome.sliderTrack) w.field("sliderTrack", SliderTrackStyleJsonKey(chrome.sliderTrack));
+        if (chrome.progressFill != ref.chrome.progressFill) w.field("progressFill", ProgressFillJsonKey(chrome.progressFill));
+        if (chrome.tabChrome != ref.chrome.tabChrome) w.field("tabChrome", TabBarChromeJsonKey(chrome.tabChrome));
+        if (chrome.badgeShape != ref.chrome.badgeShape) w.field("badgeShape", BadgeShapeJsonKey(chrome.badgeShape));
+        if (chrome.disabledText != ref.chrome.disabledText) w.field("disabledText", DisabledTextJsonKey(chrome.disabledText));
+        if (chrome.scrollbar != ref.chrome.scrollbar) w.field("scrollbar", ScrollbarChromeJsonKey(chrome.scrollbar));
+        WriteFloatDiff(w, "buttonPressOffset", chrome.buttonPressOffset, ref.chrome.buttonPressOffset);
+        WriteFloatDiff(w, "tabGapOverride", chrome.tabGapOverride, ref.chrome.tabGapOverride);
+        w.end_object();
+    }
+
+    // scrollbarStyle
+    if (scrollbarStyle.chrome != ref.scrollbarStyle.chrome ||
+        scrollbarStyle.arrowStyle != ref.scrollbarStyle.arrowStyle ||
+        scrollbarStyle.showButtons != ref.scrollbarStyle.showButtons ||
+        scrollbarStyle.alwaysShowTrack != ref.scrollbarStyle.alwaysShowTrack ||
+        scrollbarStyle.showCornerBox != ref.scrollbarStyle.showCornerBox ||
+        !SameF(scrollbarStyle.thumbInset, ref.scrollbarStyle.thumbInset) ||
+        !SameF(scrollbarStyle.buttonSize, ref.scrollbarStyle.buttonSize)) {
+        w.key("scrollbarStyle");
+        w.begin_object();
+        if (scrollbarStyle.chrome != ref.scrollbarStyle.chrome) w.field("chrome", ScrollbarChromeJsonKey(scrollbarStyle.chrome));
+        if (scrollbarStyle.arrowStyle != ref.scrollbarStyle.arrowStyle) w.field("arrowStyle", ScrollbarArrowJsonKey(scrollbarStyle.arrowStyle));
+        WriteBoolDiff(w, "showButtons", scrollbarStyle.showButtons, ref.scrollbarStyle.showButtons);
+        WriteBoolDiff(w, "alwaysShowTrack", scrollbarStyle.alwaysShowTrack, ref.scrollbarStyle.alwaysShowTrack);
+        WriteBoolDiff(w, "showCornerBox", scrollbarStyle.showCornerBox, ref.scrollbarStyle.showCornerBox);
+        WriteFloatDiff(w, "thumbInset", scrollbarStyle.thumbInset, ref.scrollbarStyle.thumbInset);
+        WriteFloatDiff(w, "buttonSize", scrollbarStyle.buttonSize, ref.scrollbarStyle.buttonSize);
+        w.end_object();
+    }
+
+    // sliderStyle
+    if (sliderStyle.thumbShape != ref.sliderStyle.thumbShape ||
+        sliderStyle.trackStyle != ref.sliderStyle.trackStyle ||
+        sliderStyle.tickStyle != ref.sliderStyle.tickStyle ||
+        sliderStyle.trackCaps != ref.sliderStyle.trackCaps ||
+        !SameF(sliderStyle.trackHeight, ref.sliderStyle.trackHeight) ||
+        !SameF(sliderStyle.thumbSize, ref.sliderStyle.thumbSize)) {
+        w.key("sliderStyle");
+        w.begin_object();
+        if (sliderStyle.thumbShape != ref.sliderStyle.thumbShape) w.field("thumbShape", SliderThumbJsonKey(sliderStyle.thumbShape));
+        if (sliderStyle.trackStyle != ref.sliderStyle.trackStyle) w.field("trackStyle", SliderTrackStyleJsonKey(sliderStyle.trackStyle));
+        if (sliderStyle.tickStyle != ref.sliderStyle.tickStyle) w.field("tickStyle", SliderTickStyleJsonKey(sliderStyle.tickStyle));
+        if (sliderStyle.trackCaps != ref.sliderStyle.trackCaps) w.field("trackCaps", SliderTrackCapsJsonKey(sliderStyle.trackCaps));
+        WriteFloatDiff(w, "trackHeight", sliderStyle.trackHeight, ref.sliderStyle.trackHeight);
+        WriteFloatDiff(w, "thumbSize", sliderStyle.thumbSize, ref.sliderStyle.thumbSize);
+        w.end_object();
+    }
+
+    // palette
+    if (palette.background != ref.palette.background || palette.surface != ref.palette.surface ||
+        palette.surfaceHover != ref.palette.surfaceHover || palette.surfaceActive != ref.palette.surfaceActive ||
+        palette.surfaceElevated != ref.palette.surfaceElevated || palette.border != ref.palette.border ||
+        palette.borderHover != ref.palette.borderHover || palette.borderSubtle != ref.palette.borderSubtle ||
+        palette.focusRing != ref.palette.focusRing || palette.textPrimary != ref.palette.textPrimary ||
+        palette.textSecondary != ref.palette.textSecondary || palette.textMuted != ref.palette.textMuted ||
+        palette.textDisabled != ref.palette.textDisabled || palette.inputBackground != ref.palette.inputBackground ||
+        palette.inputBorder != ref.palette.inputBorder || palette.caret != ref.palette.caret ||
+        palette.controlTrack != ref.palette.controlTrack || palette.controlTrackHover != ref.palette.controlTrackHover ||
+        palette.controlKnob != ref.palette.controlKnob || palette.controlKnobHover != ref.palette.controlKnobHover ||
+        palette.controlKnobActive != ref.palette.controlKnobActive || palette.accent != ref.palette.accent ||
+        palette.accentHover != ref.palette.accentHover || palette.accentText != ref.palette.accentText) {
+        w.key("palette");
+        w.begin_object();
+        WriteColorDiff(w, "background", palette.background, ref.palette.background);
+        WriteColorDiff(w, "surface", palette.surface, ref.palette.surface);
+        WriteColorDiff(w, "surfaceHover", palette.surfaceHover, ref.palette.surfaceHover);
+        WriteColorDiff(w, "surfaceActive", palette.surfaceActive, ref.palette.surfaceActive);
+        WriteColorDiff(w, "surfaceElevated", palette.surfaceElevated, ref.palette.surfaceElevated);
+        WriteColorDiff(w, "border", palette.border, ref.palette.border);
+        WriteColorDiff(w, "borderHover", palette.borderHover, ref.palette.borderHover);
+        WriteColorDiff(w, "borderSubtle", palette.borderSubtle, ref.palette.borderSubtle);
+        WriteColorDiff(w, "focusRing", palette.focusRing, ref.palette.focusRing);
+        WriteColorDiff(w, "textPrimary", palette.textPrimary, ref.palette.textPrimary);
+        WriteColorDiff(w, "textSecondary", palette.textSecondary, ref.palette.textSecondary);
+        WriteColorDiff(w, "textMuted", palette.textMuted, ref.palette.textMuted);
+        WriteColorDiff(w, "textDisabled", palette.textDisabled, ref.palette.textDisabled);
+        WriteColorDiff(w, "inputBackground", palette.inputBackground, ref.palette.inputBackground);
+        WriteColorDiff(w, "inputBorder", palette.inputBorder, ref.palette.inputBorder);
+        WriteColorDiff(w, "caret", palette.caret, ref.palette.caret);
+        WriteColorDiff(w, "controlTrack", palette.controlTrack, ref.palette.controlTrack);
+        WriteColorDiff(w, "controlTrackHover", palette.controlTrackHover, ref.palette.controlTrackHover);
+        WriteColorDiff(w, "controlKnob", palette.controlKnob, ref.palette.controlKnob);
+        WriteColorDiff(w, "controlKnobHover", palette.controlKnobHover, ref.palette.controlKnobHover);
+        WriteColorDiff(w, "controlKnobActive", palette.controlKnobActive, ref.palette.controlKnobActive);
+        WriteColorDiff(w, "accent", palette.accent, ref.palette.accent);
+        WriteColorDiff(w, "accentHover", palette.accentHover, ref.palette.accentHover);
+        WriteColorDiff(w, "accentText", palette.accentText, ref.palette.accentText);
+        w.end_object();
+    }
+
+    // syntax
+    if (syntax.keyword != ref.syntax.keyword || syntax.type != ref.syntax.type ||
+        syntax.function != ref.syntax.function || syntax.string != ref.syntax.string ||
+        syntax.number != ref.syntax.number || syntax.comment != ref.syntax.comment ||
+        syntax.preprocessor != ref.syntax.preprocessor || syntax.punctuation != ref.syntax.punctuation ||
+        syntax.identifier != ref.syntax.identifier || syntax.lineHighlight != ref.syntax.lineHighlight ||
+        syntax.selectionBg != ref.syntax.selectionBg || syntax.editorBg != ref.syntax.editorBg ||
+        syntax.gutterBg != ref.syntax.gutterBg) {
+        w.key("syntax");
+        w.begin_object();
+        WriteColorDiff(w, "keyword", syntax.keyword, ref.syntax.keyword);
+        WriteColorDiff(w, "type", syntax.type, ref.syntax.type);
+        WriteColorDiff(w, "function", syntax.function, ref.syntax.function);
+        WriteColorDiff(w, "string", syntax.string, ref.syntax.string);
+        WriteColorDiff(w, "number", syntax.number, ref.syntax.number);
+        WriteColorDiff(w, "comment", syntax.comment, ref.syntax.comment);
+        WriteColorDiff(w, "preprocessor", syntax.preprocessor, ref.syntax.preprocessor);
+        WriteColorDiff(w, "punctuation", syntax.punctuation, ref.syntax.punctuation);
+        WriteColorDiff(w, "identifier", syntax.identifier, ref.syntax.identifier);
+        WriteColorDiff(w, "lineHighlight", syntax.lineHighlight, ref.syntax.lineHighlight);
+        WriteColorDiff(w, "selectionBg", syntax.selectionBg, ref.syntax.selectionBg);
+        WriteColorDiff(w, "editorBg", syntax.editorBg, ref.syntax.editorBg);
+        WriteColorDiff(w, "gutterBg", syntax.gutterBg, ref.syntax.gutterBg);
+        w.end_object();
+    }
+
+    // variants
+    WriteKeyedTableDiff(
+        w, "variants", kVariantKeys, variants, ref.variants,
+        [](const VariantColors& a, const VariantColors& b) {
+            return a.bg == b.bg && a.bgHover == b.bgHover && a.bgActive == b.bgActive &&
+                   a.text == b.text && a.border == b.border && SameF(a.borderWidth, b.borderWidth);
+        },
+        [](Writer& wr, const VariantColors& a, const VariantColors& b) {
+            WriteColorDiff(wr, "bg", a.bg, b.bg);
+            WriteColorDiff(wr, "bgHover", a.bgHover, b.bgHover);
+            WriteColorDiff(wr, "bgActive", a.bgActive, b.bgActive);
+            WriteColorDiff(wr, "text", a.text, b.text);
+            WriteColorDiff(wr, "border", a.border, b.border);
+            WriteFloatDiff(wr, "borderWidth", a.borderWidth, b.borderWidth);
+        }
+    );
+
+    // spacing & radius
+    auto writeScaleDiff = [&](keel::StringRef name, const keel::StaticArray<keel::f32, 6>& a, const keel::StaticArray<keel::f32, 6>& b) {
+        bool diff = false;
+        for (keel::usize i = 0u; i < 6u; ++i) {
+            if (!SameF(a[i], b[i])) {
+                diff = true;
+                break;
+            }
+        }
+        if (!diff) return;
+        w.key(name);
+        w.begin_object();
+        for (keel::usize i = 0u; i < 6u; ++i) {
+            WriteFloatDiff(w, kSizeKeys[i], a[i], b[i]);
+        }
+        w.end_object();
+    };
+    writeScaleDiff("spacing", spacing, ref.spacing);
+    writeScaleDiff("radius", radius, ref.radius);
+
+    // typography
+    WriteKeyedTableDiff(
+        w, "typography", kTextRoleKeys, typography, ref.typography,
+        [](const TypographyMetrics& a, const TypographyMetrics& b) {
+            return SameF(a.fontSize, b.fontSize) && SameF(a.lineHeight, b.lineHeight) && a.isMonospace == b.isMonospace;
+        },
+        [](Writer& wr, const TypographyMetrics& a, const TypographyMetrics& b) {
+            WriteFloatDiff(wr, "fontSize", a.fontSize, b.fontSize);
+            WriteFloatDiff(wr, "lineHeight", a.lineHeight, b.lineHeight);
+            WriteBoolDiff(wr, "isMonospace", a.isMonospace, b.isMonospace);
+        }
+    );
+
+    // metrics & widget tables
+    WriteKeyedTableDiff(
+        w, "metrics", kSizeKeys, metrics, ref.metrics,
+        [](const ComponentMetrics& a, const ComponentMetrics& b) {
+            return SameF(a.defaultHeight, b.defaultHeight) && SameF(a.fontSize, b.fontSize) &&
+                   SameF(a.companionFontSize, b.companionFontSize) && SameF(a.descFontSize, b.descFontSize) &&
+                   SameF(a.paddingX, b.paddingX) && SameF(a.paddingY, b.paddingY) &&
+                   SameF(a.cornerRadius, b.cornerRadius) && SameF(a.iconSize, b.iconSize) &&
+                   SameF(a.minWidth, b.minWidth) && SameF(a.defaultWidth, b.defaultWidth) &&
+                   SameF(a.badgeFontSize, b.badgeFontSize) && SameF(a.itemGap, b.itemGap) &&
+                   SameF(a.badgeGap, b.badgeGap) && SameF(a.lineGap, b.lineGap);
+        },
+        [](Writer& wr, const ComponentMetrics& a, const ComponentMetrics& b) {
+            WriteFloatDiff(wr, "defaultHeight", a.defaultHeight, b.defaultHeight);
+            WriteFloatDiff(wr, "fontSize", a.fontSize, b.fontSize);
+            WriteFloatDiff(wr, "companionFontSize", a.companionFontSize, b.companionFontSize);
+            WriteFloatDiff(wr, "descFontSize", a.descFontSize, b.descFontSize);
+            WriteFloatDiff(wr, "paddingX", a.paddingX, b.paddingX);
+            WriteFloatDiff(wr, "paddingY", a.paddingY, b.paddingY);
+            WriteFloatDiff(wr, "cornerRadius", a.cornerRadius, b.cornerRadius);
+            WriteFloatDiff(wr, "iconSize", a.iconSize, b.iconSize);
+            WriteFloatDiff(wr, "minWidth", a.minWidth, b.minWidth);
+            WriteFloatDiff(wr, "defaultWidth", a.defaultWidth, b.defaultWidth);
+            WriteFloatDiff(wr, "badgeFontSize", a.badgeFontSize, b.badgeFontSize);
+            WriteFloatDiff(wr, "itemGap", a.itemGap, b.itemGap);
+            WriteFloatDiff(wr, "badgeGap", a.badgeGap, b.badgeGap);
+            WriteFloatDiff(wr, "lineGap", a.lineGap, b.lineGap);
+        }
+    );
+
+    WriteKeyedTableDiff(
+        w, "scrollbars", kSizeKeys, scrollbars, ref.scrollbars,
+        [](const ScrollbarMetrics& a, const ScrollbarMetrics& b) {
+            return SameF(a.trackWidth, b.trackWidth) && SameF(a.minThumbLength, b.minThumbLength) &&
+                   SameF(a.cornerRadius, b.cornerRadius) && SameF(a.scrollStep, b.scrollStep) &&
+                   SameF(a.margin, b.margin) && SameF(a.gutter, b.gutter);
+        },
+        [](Writer& wr, const ScrollbarMetrics& a, const ScrollbarMetrics& b) {
+            WriteFloatDiff(wr, "trackWidth", a.trackWidth, b.trackWidth);
+            WriteFloatDiff(wr, "minThumbLength", a.minThumbLength, b.minThumbLength);
+            WriteFloatDiff(wr, "cornerRadius", a.cornerRadius, b.cornerRadius);
+            WriteFloatDiff(wr, "scrollStep", a.scrollStep, b.scrollStep);
+            WriteFloatDiff(wr, "margin", a.margin, b.margin);
+            WriteFloatDiff(wr, "gutter", a.gutter, b.gutter);
+        }
+    );
+
+    WriteKeyedTableDiff(
+        w, "carousels", kSizeKeys, carousels, ref.carousels,
+        [](const CarouselMetrics& a, const CarouselMetrics& b) {
+            return SameF(a.arrowButtonSize, b.arrowButtonSize) && SameF(a.iconSize, b.iconSize) &&
+                   SameF(a.cornerRadius, b.cornerRadius) && SameF(a.margin, b.margin) &&
+                   SameF(a.gap, b.gap) && SameF(a.gutter, b.gutter) && SameF(a.scrollStep, b.scrollStep);
+        },
+        [](Writer& wr, const CarouselMetrics& a, const CarouselMetrics& b) {
+            WriteFloatDiff(wr, "arrowButtonSize", a.arrowButtonSize, b.arrowButtonSize);
+            WriteFloatDiff(wr, "iconSize", a.iconSize, b.iconSize);
+            WriteFloatDiff(wr, "cornerRadius", a.cornerRadius, b.cornerRadius);
+            WriteFloatDiff(wr, "margin", a.margin, b.margin);
+            WriteFloatDiff(wr, "gap", a.gap, b.gap);
+            WriteFloatDiff(wr, "gutter", a.gutter, b.gutter);
+            WriteFloatDiff(wr, "scrollStep", a.scrollStep, b.scrollStep);
+        }
+    );
+
+    WriteKeyedTableDiff(
+        w, "switches", kSizeKeys, switches, ref.switches,
+        [](const SwitchMetrics& a, const SwitchMetrics& b) {
+            return SameF(a.trackSize.x, b.trackSize.x) && SameF(a.trackSize.y, b.trackSize.y) &&
+                   SameF(a.knobDiameter, b.knobDiameter) && SameF(a.knobPadding, b.knobPadding) &&
+                   SameF(a.gap, b.gap) && SameF(a.labelGap, b.labelGap) && SameF(a.descGap, b.descGap);
+        },
+        [](Writer& wr, const SwitchMetrics& a, const SwitchMetrics& b) {
+            WriteVec2Diff(wr, "trackSize", a.trackSize, b.trackSize);
+            WriteFloatDiff(wr, "knobDiameter", a.knobDiameter, b.knobDiameter);
+            WriteFloatDiff(wr, "knobPadding", a.knobPadding, b.knobPadding);
+            WriteFloatDiff(wr, "gap", a.gap, b.gap);
+            WriteFloatDiff(wr, "labelGap", a.labelGap, b.labelGap);
+            WriteFloatDiff(wr, "descGap", a.descGap, b.descGap);
+        }
+    );
+
+    WriteKeyedTableDiff(
+        w, "checkboxes", kSizeKeys, checkboxes, ref.checkboxes,
+        [](const CheckboxMetrics& a, const CheckboxMetrics& b) {
+            return SameF(a.boxSize, b.boxSize) && SameF(a.cornerRadius, b.cornerRadius) &&
+                   SameF(a.gap, b.gap) && SameF(a.labelGap, b.labelGap) &&
+                   SameF(a.descGap, b.descGap) && SameF(a.strokeWidth, b.strokeWidth);
+        },
+        [](Writer& wr, const CheckboxMetrics& a, const CheckboxMetrics& b) {
+            WriteFloatDiff(wr, "boxSize", a.boxSize, b.boxSize);
+            WriteFloatDiff(wr, "cornerRadius", a.cornerRadius, b.cornerRadius);
+            WriteFloatDiff(wr, "gap", a.gap, b.gap);
+            WriteFloatDiff(wr, "labelGap", a.labelGap, b.labelGap);
+            WriteFloatDiff(wr, "descGap", a.descGap, b.descGap);
+            WriteFloatDiff(wr, "strokeWidth", a.strokeWidth, b.strokeWidth);
+        }
+    );
+
+    WriteKeyedTableDiff(
+        w, "inputs", kSizeKeys, inputs, ref.inputs,
+        [](const InputFieldMetrics& a, const InputFieldMetrics& b) {
+            return SameF(a.defaultHeight, b.defaultHeight) && SameF(a.cornerRadius, b.cornerRadius) &&
+                   SameF(a.paddingX, b.paddingX) && SameF(a.labelGap, b.labelGap) &&
+                   SameF(a.descGap, b.descGap) && SameF(a.strokeWidth, b.strokeWidth) &&
+                   SameF(a.iconSize, b.iconSize) && SameF(a.defaultWidth, b.defaultWidth) && SameF(a.minWidth, b.minWidth);
+        },
+        [](Writer& wr, const InputFieldMetrics& a, const InputFieldMetrics& b) {
+            WriteFloatDiff(wr, "defaultHeight", a.defaultHeight, b.defaultHeight);
+            WriteFloatDiff(wr, "cornerRadius", a.cornerRadius, b.cornerRadius);
+            WriteFloatDiff(wr, "paddingX", a.paddingX, b.paddingX);
+            WriteFloatDiff(wr, "labelGap", a.labelGap, b.labelGap);
+            WriteFloatDiff(wr, "descGap", a.descGap, b.descGap);
+            WriteFloatDiff(wr, "strokeWidth", a.strokeWidth, b.strokeWidth);
+            WriteFloatDiff(wr, "iconSize", a.iconSize, b.iconSize);
+            WriteFloatDiff(wr, "defaultWidth", a.defaultWidth, b.defaultWidth);
+            WriteFloatDiff(wr, "minWidth", a.minWidth, b.minWidth);
+        }
+    );
+
+    WriteKeyedTableDiff(
+        w, "selects", kSizeKeys, selects, ref.selects,
+        [](const SelectMetrics& a, const SelectMetrics& b) {
+            return SameF(a.defaultHeight, b.defaultHeight) && SameF(a.cornerRadius, b.cornerRadius) &&
+                   SameF(a.paddingX, b.paddingX) && SameF(a.labelGap, b.labelGap) &&
+                   SameF(a.descGap, b.descGap) && SameF(a.strokeWidth, b.strokeWidth) &&
+                   SameF(a.iconSize, b.iconSize) && SameF(a.itemHeight, b.itemHeight) &&
+                   SameF(a.defaultWidth, b.defaultWidth) && SameF(a.minWidth, b.minWidth);
+        },
+        [](Writer& wr, const SelectMetrics& a, const SelectMetrics& b) {
+            WriteFloatDiff(wr, "defaultHeight", a.defaultHeight, b.defaultHeight);
+            WriteFloatDiff(wr, "cornerRadius", a.cornerRadius, b.cornerRadius);
+            WriteFloatDiff(wr, "paddingX", a.paddingX, b.paddingX);
+            WriteFloatDiff(wr, "labelGap", a.labelGap, b.labelGap);
+            WriteFloatDiff(wr, "descGap", a.descGap, b.descGap);
+            WriteFloatDiff(wr, "strokeWidth", a.strokeWidth, b.strokeWidth);
+            WriteFloatDiff(wr, "iconSize", a.iconSize, b.iconSize);
+            WriteFloatDiff(wr, "itemHeight", a.itemHeight, b.itemHeight);
+            WriteFloatDiff(wr, "defaultWidth", a.defaultWidth, b.defaultWidth);
+            WriteFloatDiff(wr, "minWidth", a.minWidth, b.minWidth);
+        }
+    );
+
+    WriteKeyedTableDiff(
+        w, "headings", kHeadingKeys, headings, ref.headings,
+        [](const HeadingMetrics& a, const HeadingMetrics& b) {
+            return SameF(a.titleFontSize, b.titleFontSize) && SameF(a.subtitleFontSize, b.subtitleFontSize) &&
+                   SameF(a.badgeFontSize, b.badgeFontSize) && SameF(a.iconSize, b.iconSize) &&
+                   SameF(a.gap, b.gap) && SameF(a.badgeGap, b.badgeGap) && SameF(a.lineGap, b.lineGap);
+        },
+        [](Writer& wr, const HeadingMetrics& a, const HeadingMetrics& b) {
+            WriteFloatDiff(wr, "titleFontSize", a.titleFontSize, b.titleFontSize);
+            WriteFloatDiff(wr, "subtitleFontSize", a.subtitleFontSize, b.subtitleFontSize);
+            WriteFloatDiff(wr, "badgeFontSize", a.badgeFontSize, b.badgeFontSize);
+            WriteFloatDiff(wr, "iconSize", a.iconSize, b.iconSize);
+            WriteFloatDiff(wr, "gap", a.gap, b.gap);
+            WriteFloatDiff(wr, "badgeGap", a.badgeGap, b.badgeGap);
+            WriteFloatDiff(wr, "lineGap", a.lineGap, b.lineGap);
+        }
+    );
+
+    WriteKeyedTableDiff(
+        w, "sliders", kSizeKeys, sliders, ref.sliders,
+        [](const SliderMetrics& a, const SliderMetrics& b) {
+            return SameF(a.defaultHeight, b.defaultHeight) && SameF(a.trackHeight, b.trackHeight) &&
+                   SameF(a.thumbSize, b.thumbSize) && SameF(a.cornerRadius, b.cornerRadius) &&
+                   SameF(a.tickSize, b.tickSize) && SameF(a.labelGap, b.labelGap) &&
+                   SameF(a.tickGap, b.tickGap) && SameF(a.descGap, b.descGap) && SameF(a.defaultWidth, b.defaultWidth);
+        },
+        [](Writer& wr, const SliderMetrics& a, const SliderMetrics& b) {
+            WriteFloatDiff(wr, "defaultHeight", a.defaultHeight, b.defaultHeight);
+            WriteFloatDiff(wr, "trackHeight", a.trackHeight, b.trackHeight);
+            WriteFloatDiff(wr, "thumbSize", a.thumbSize, b.thumbSize);
+            WriteFloatDiff(wr, "cornerRadius", a.cornerRadius, b.cornerRadius);
+            WriteFloatDiff(wr, "tickSize", a.tickSize, b.tickSize);
+            WriteFloatDiff(wr, "labelGap", a.labelGap, b.labelGap);
+            WriteFloatDiff(wr, "tickGap", a.tickGap, b.tickGap);
+            WriteFloatDiff(wr, "descGap", a.descGap, b.descGap);
+            WriteFloatDiff(wr, "defaultWidth", a.defaultWidth, b.defaultWidth);
+        }
+    );
+
+    w.end_object();
+    w.finish();
+    return out;
+}
+
 keel::Result<UiTheme, keel::json::JsonError> UiTheme::FromJsonWithError(keel::StringRef jsonText) noexcept {
     auto docRes = keel::json::parse(jsonText, ParseOptions::jsonc());
     if (docRes.is_err()) {
@@ -1514,25 +1918,30 @@ keel::Result<UiTheme, keel::json::JsonError> UiTheme::FromJsonWithError(keel::St
     }
 
     const ValueView root = docRes->root();
+    ReadCtx ctx{jsonText, {}};
     if (!root.is_object()) {
-        return JsonError(JsonErrorCode::UnexpectedToken, 0u, 1u, 1u, 0);
+        (void)ctx.fail(root, JsonErrorCode::UnexpectedToken);
+        return ctx.err;
     }
 
-    // Layer 1: Compile generative ThemeSpec recipe first (strict validation on enum names)
-    auto specRes = ParseThemeSpecFromObject(root, /*strictEnums=*/true);
-    if (specRes.is_err()) {
-        return specRes.error();
+    // Layer 1: Compile generative ThemeSpec recipe first (strict validation with exact source location)
+    ThemeSpec spec{};
+    if (!ParseThemeSpecFromObject(ctx, root, spec, /*strictEnums=*/true)) {
+        return ctx.err;
     }
-    UiTheme theme = UiTheme::Build(specRes.value());
+    if (!root["shellStyle"].exists()) {
+        spec.shellStyle = UiTheme::FromPreset(spec.base).shellStyle;
+    }
+    UiTheme theme = UiTheme::Build(spec);
 
     // Exact top-level scalar overrides (unclamped so full ToJson() round-trips bit-identically)
-    if (!ReadFloatField(root, "lineHeightMultiplier", theme.lineHeightMultiplier) ||
-        !ReadFloatField(root, "focusRingWidth", theme.focusRingWidth) ||
-        !ReadFloatField(root, "disabledOpacity", theme.disabledOpacity) ||
-        !ReadFloatField(root, "borderScale", theme.borderScale) ||
-        !ReadFloatField(root, "animationScale", theme.animationScale) ||
-        !ReadBoolField(root, "shadowsEnabled", theme.shadowsEnabled)) {
-        return JsonError(JsonErrorCode::InvalidNumber, 0u, 1u, 1u, 0);
+    if (!ReadFloatField(ctx, root, "lineHeightMultiplier", theme.lineHeightMultiplier) ||
+        !ReadFloatField(ctx, root, "focusRingWidth", theme.focusRingWidth) ||
+        !ReadFloatField(ctx, root, "disabledOpacity", theme.disabledOpacity) ||
+        !ReadFloatField(ctx, root, "borderScale", theme.borderScale) ||
+        !ReadFloatField(ctx, root, "animationScale", theme.animationScale) ||
+        !ReadBoolField(ctx, root, "shadowsEnabled", theme.shadowsEnabled)) {
+        return ctx.err;
     }
 
     // Layer 2: Cascading fine-grained section overrides
@@ -1546,14 +1955,12 @@ keel::Result<UiTheme, keel::json::JsonError> UiTheme::FromJsonWithError(keel::St
         ? root["sliderStyle"]
         : (root["slider"].is_object() ? root["slider"] : ValueView{});
 
-    // If user customized chromeTokens without explicitly specifying scrollbarStyle/sliderStyle,
-    // sync derived tokens first, then apply explicit scrollbarStyle/sliderStyle & metric tables.
     if (chromeObj.exists()) {
         ChromeTokens ct = theme.chrome;
-        if (!ReadChromeTokens(chromeObj, ct)) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
+        if (!ReadChromeTokens(ctx, chromeObj, ct)) {
+            return ctx.err;
         }
-        if (!scrollbarObj.exists() && !root["scrollbars"].exists()) {
+        if (chromeObj["scrollbar"].exists() && !scrollbarObj.exists() && !root["scrollbars"].exists()) {
             theme.SetChromeTokens(ct);
         } else {
             theme.chrome = ct;
@@ -1562,8 +1969,8 @@ keel::Result<UiTheme, keel::json::JsonError> UiTheme::FromJsonWithError(keel::St
 
     if (scrollbarObj.exists()) {
         ScrollbarStyleTokens sb = theme.scrollbarStyle;
-        if (!ReadScrollbarStyle(scrollbarObj, sb)) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
+        if (!ReadScrollbarStyle(ctx, scrollbarObj, sb)) {
+            return ctx.err;
         }
         if (!root["scrollbars"].exists()) {
             theme.SetScrollbarStyle(sb);
@@ -1574,8 +1981,8 @@ keel::Result<UiTheme, keel::json::JsonError> UiTheme::FromJsonWithError(keel::St
 
     if (sliderObj.exists()) {
         SliderStyleTokens sl = theme.sliderStyle;
-        if (!ReadSliderStyle(sliderObj, sl)) {
-            return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
+        if (!ReadSliderStyle(ctx, sliderObj, sl)) {
+            return ctx.err;
         }
         if (!root["sliders"].exists()) {
             theme.SetSliderStyle(sl);
@@ -1584,122 +1991,114 @@ keel::Result<UiTheme, keel::json::JsonError> UiTheme::FromJsonWithError(keel::St
         }
     }
 
-    if (!ReadShellMetrics(root["shell"], theme.shell) ||
-        !ReadShadows(root["shadows"], theme.shadows) ||
-        !ReadBevelPalette(root["bevel"], theme.bevel) ||
-        !ReadPalette(root["palette"], theme.palette) ||
-        !ReadSyntaxPalette(root["syntax"], theme.syntax) ||
-        !ReadVariants(root["variants"], theme.variants) ||
-        !ReadFloatScale6(root["spacing"], theme.spacing) ||
-        !ReadFloatScale6(root["radius"], theme.radius) ||
-        !ReadTypography(root["typography"], theme.typography)) {
-        return JsonError(JsonErrorCode::InvalidLiteral, 0u, 1u, 1u, 0);
+    if (!ReadShellMetrics(ctx, root["shell"], theme.shell) ||
+        !ReadShadows(ctx, root["shadows"], theme.shadows) ||
+        !ReadBevelPalette(ctx, root["bevel"], theme.bevel) ||
+        !ReadPalette(ctx, root["palette"], theme.palette) ||
+        !ReadSyntaxPalette(ctx, root["syntax"], theme.syntax) ||
+        !ReadVariants(ctx, root["variants"], theme.variants) ||
+        !ReadFloatScale6(ctx, root["spacing"], theme.spacing) ||
+        !ReadFloatScale6(ctx, root["radius"], theme.radius) ||
+        !ReadTypography(ctx, root["typography"], theme.typography)) {
+        return ctx.err;
     }
 
-    const bool okMetrics = ReadKeyedTable(root["metrics"], kSizeKeys, theme.metrics, [](ValueView v, ComponentMetrics& m) {
-        return ReadFloatField(v, "defaultHeight", m.defaultHeight) &&
-               ReadFloatField(v, "fontSize", m.fontSize) &&
-               ReadFloatField(v, "companionFontSize", m.companionFontSize) &&
-               ReadFloatField(v, "descFontSize", m.descFontSize) &&
-               ReadFloatField(v, "paddingX", m.paddingX) &&
-               ReadFloatField(v, "paddingY", m.paddingY) &&
-               ReadFloatField(v, "cornerRadius", m.cornerRadius) &&
-               ReadFloatField(v, "iconSize", m.iconSize) &&
-               ReadFloatField(v, "minWidth", m.minWidth) &&
-               ReadFloatField(v, "defaultWidth", m.defaultWidth) &&
-               ReadFloatField(v, "badgeFontSize", m.badgeFontSize) &&
-               ReadFloatField(v, "itemGap", m.itemGap) &&
-               ReadFloatField(v, "badgeGap", m.badgeGap) &&
-               ReadFloatField(v, "lineGap", m.lineGap);
-    });
+    const bool okTables =
+        ReadKeyedTable(ctx, root["metrics"], kSizeKeys, theme.metrics, [](ReadCtx& c, ValueView v, ComponentMetrics& m) {
+            return ReadFloatField(c, v, "defaultHeight", m.defaultHeight) &&
+                   ReadFloatField(c, v, "fontSize", m.fontSize) &&
+                   ReadFloatField(c, v, "companionFontSize", m.companionFontSize) &&
+                   ReadFloatField(c, v, "descFontSize", m.descFontSize) &&
+                   ReadFloatField(c, v, "paddingX", m.paddingX) &&
+                   ReadFloatField(c, v, "paddingY", m.paddingY) &&
+                   ReadFloatField(c, v, "cornerRadius", m.cornerRadius) &&
+                   ReadFloatField(c, v, "iconSize", m.iconSize) &&
+                   ReadFloatField(c, v, "minWidth", m.minWidth) &&
+                   ReadFloatField(c, v, "defaultWidth", m.defaultWidth) &&
+                   ReadFloatField(c, v, "badgeFontSize", m.badgeFontSize) &&
+                   ReadFloatField(c, v, "itemGap", m.itemGap) &&
+                   ReadFloatField(c, v, "badgeGap", m.badgeGap) &&
+                   ReadFloatField(c, v, "lineGap", m.lineGap);
+        }) &&
+        ReadKeyedTable(ctx, root["scrollbars"], kSizeKeys, theme.scrollbars, [](ReadCtx& c, ValueView v, ScrollbarMetrics& m) {
+            return ReadFloatField(c, v, "trackWidth", m.trackWidth) &&
+                   ReadFloatField(c, v, "minThumbLength", m.minThumbLength) &&
+                   ReadFloatField(c, v, "cornerRadius", m.cornerRadius) &&
+                   ReadFloatField(c, v, "scrollStep", m.scrollStep) &&
+                   ReadFloatField(c, v, "margin", m.margin) &&
+                   ReadFloatField(c, v, "gutter", m.gutter);
+        }) &&
+        ReadKeyedTable(ctx, root["carousels"], kSizeKeys, theme.carousels, [](ReadCtx& c, ValueView v, CarouselMetrics& m) {
+            return ReadFloatField(c, v, "arrowButtonSize", m.arrowButtonSize) &&
+                   ReadFloatField(c, v, "iconSize", m.iconSize) &&
+                   ReadFloatField(c, v, "cornerRadius", m.cornerRadius) &&
+                   ReadFloatField(c, v, "margin", m.margin) &&
+                   ReadFloatField(c, v, "gap", m.gap) &&
+                   ReadFloatField(c, v, "gutter", m.gutter) &&
+                   ReadFloatField(c, v, "scrollStep", m.scrollStep);
+        }) &&
+        ReadKeyedTable(ctx, root["switches"], kSizeKeys, theme.switches, [](ReadCtx& c, ValueView v, SwitchMetrics& m) {
+            return ReadVec2Field(c, v, "trackSize", m.trackSize) &&
+                   ReadFloatField(c, v, "knobDiameter", m.knobDiameter) &&
+                   ReadFloatField(c, v, "knobPadding", m.knobPadding) &&
+                   ReadFloatField(c, v, "gap", m.gap) &&
+                   ReadFloatField(c, v, "labelGap", m.labelGap) &&
+                   ReadFloatField(c, v, "descGap", m.descGap);
+        }) &&
+        ReadKeyedTable(ctx, root["checkboxes"], kSizeKeys, theme.checkboxes, [](ReadCtx& c, ValueView v, CheckboxMetrics& m) {
+            return ReadFloatField(c, v, "boxSize", m.boxSize) &&
+                   ReadFloatField(c, v, "cornerRadius", m.cornerRadius) &&
+                   ReadFloatField(c, v, "gap", m.gap) &&
+                   ReadFloatField(c, v, "labelGap", m.labelGap) &&
+                   ReadFloatField(c, v, "descGap", m.descGap) &&
+                   ReadFloatField(c, v, "strokeWidth", m.strokeWidth);
+        }) &&
+        ReadKeyedTable(ctx, root["inputs"], kSizeKeys, theme.inputs, [](ReadCtx& c, ValueView v, InputFieldMetrics& m) {
+            return ReadFloatField(c, v, "defaultHeight", m.defaultHeight) &&
+                   ReadFloatField(c, v, "cornerRadius", m.cornerRadius) &&
+                   ReadFloatField(c, v, "paddingX", m.paddingX) &&
+                   ReadFloatField(c, v, "labelGap", m.labelGap) &&
+                   ReadFloatField(c, v, "descGap", m.descGap) &&
+                   ReadFloatField(c, v, "strokeWidth", m.strokeWidth) &&
+                   ReadFloatField(c, v, "iconSize", m.iconSize) &&
+                   ReadFloatField(c, v, "defaultWidth", m.defaultWidth) &&
+                   ReadFloatField(c, v, "minWidth", m.minWidth);
+        }) &&
+        ReadKeyedTable(ctx, root["selects"], kSizeKeys, theme.selects, [](ReadCtx& c, ValueView v, SelectMetrics& m) {
+            return ReadFloatField(c, v, "defaultHeight", m.defaultHeight) &&
+                   ReadFloatField(c, v, "cornerRadius", m.cornerRadius) &&
+                   ReadFloatField(c, v, "paddingX", m.paddingX) &&
+                   ReadFloatField(c, v, "labelGap", m.labelGap) &&
+                   ReadFloatField(c, v, "descGap", m.descGap) &&
+                   ReadFloatField(c, v, "strokeWidth", m.strokeWidth) &&
+                   ReadFloatField(c, v, "iconSize", m.iconSize) &&
+                   ReadFloatField(c, v, "itemHeight", m.itemHeight) &&
+                   ReadFloatField(c, v, "defaultWidth", m.defaultWidth) &&
+                   ReadFloatField(c, v, "minWidth", m.minWidth);
+        }) &&
+        ReadKeyedTable(ctx, root["headings"], kHeadingKeys, theme.headings, [](ReadCtx& c, ValueView v, HeadingMetrics& m) {
+            return ReadFloatField(c, v, "titleFontSize", m.titleFontSize) &&
+                   ReadFloatField(c, v, "subtitleFontSize", m.subtitleFontSize) &&
+                   ReadFloatField(c, v, "badgeFontSize", m.badgeFontSize) &&
+                   ReadFloatField(c, v, "iconSize", m.iconSize) &&
+                   ReadFloatField(c, v, "gap", m.gap) &&
+                   ReadFloatField(c, v, "badgeGap", m.badgeGap) &&
+                   ReadFloatField(c, v, "lineGap", m.lineGap);
+        }) &&
+        ReadKeyedTable(ctx, root["sliders"], kSizeKeys, theme.sliders, [](ReadCtx& c, ValueView v, SliderMetrics& m) {
+            return ReadFloatField(c, v, "defaultHeight", m.defaultHeight) &&
+                   ReadFloatField(c, v, "trackHeight", m.trackHeight) &&
+                   ReadFloatField(c, v, "thumbSize", m.thumbSize) &&
+                   ReadFloatField(c, v, "cornerRadius", m.cornerRadius) &&
+                   ReadFloatField(c, v, "tickSize", m.tickSize) &&
+                   ReadFloatField(c, v, "labelGap", m.labelGap) &&
+                   ReadFloatField(c, v, "tickGap", m.tickGap) &&
+                   ReadFloatField(c, v, "descGap", m.descGap) &&
+                   ReadFloatField(c, v, "defaultWidth", m.defaultWidth);
+        });
 
-    const bool okScrollbars = ReadKeyedTable(root["scrollbars"], kSizeKeys, theme.scrollbars, [](ValueView v, ScrollbarMetrics& m) {
-        return ReadFloatField(v, "trackWidth", m.trackWidth) &&
-               ReadFloatField(v, "minThumbLength", m.minThumbLength) &&
-               ReadFloatField(v, "cornerRadius", m.cornerRadius) &&
-               ReadFloatField(v, "scrollStep", m.scrollStep) &&
-               ReadFloatField(v, "margin", m.margin) &&
-               ReadFloatField(v, "gutter", m.gutter);
-    });
-
-    const bool okCarousels = ReadKeyedTable(root["carousels"], kSizeKeys, theme.carousels, [](ValueView v, CarouselMetrics& m) {
-        return ReadFloatField(v, "arrowButtonSize", m.arrowButtonSize) &&
-               ReadFloatField(v, "iconSize", m.iconSize) &&
-               ReadFloatField(v, "cornerRadius", m.cornerRadius) &&
-               ReadFloatField(v, "margin", m.margin) &&
-               ReadFloatField(v, "gap", m.gap) &&
-               ReadFloatField(v, "gutter", m.gutter) &&
-               ReadFloatField(v, "scrollStep", m.scrollStep);
-    });
-
-    const bool okSwitches = ReadKeyedTable(root["switches"], kSizeKeys, theme.switches, [](ValueView v, SwitchMetrics& m) {
-        return ReadVec2Field(v, "trackSize", m.trackSize) &&
-               ReadFloatField(v, "knobDiameter", m.knobDiameter) &&
-               ReadFloatField(v, "knobPadding", m.knobPadding) &&
-               ReadFloatField(v, "gap", m.gap) &&
-               ReadFloatField(v, "labelGap", m.labelGap) &&
-               ReadFloatField(v, "descGap", m.descGap);
-    });
-
-    const bool okCheckboxes = ReadKeyedTable(root["checkboxes"], kSizeKeys, theme.checkboxes, [](ValueView v, CheckboxMetrics& m) {
-        return ReadFloatField(v, "boxSize", m.boxSize) &&
-               ReadFloatField(v, "cornerRadius", m.cornerRadius) &&
-               ReadFloatField(v, "gap", m.gap) &&
-               ReadFloatField(v, "labelGap", m.labelGap) &&
-               ReadFloatField(v, "descGap", m.descGap) &&
-               ReadFloatField(v, "strokeWidth", m.strokeWidth);
-    });
-
-    const bool okInputs = ReadKeyedTable(root["inputs"], kSizeKeys, theme.inputs, [](ValueView v, InputFieldMetrics& m) {
-        return ReadFloatField(v, "defaultHeight", m.defaultHeight) &&
-               ReadFloatField(v, "cornerRadius", m.cornerRadius) &&
-               ReadFloatField(v, "paddingX", m.paddingX) &&
-               ReadFloatField(v, "labelGap", m.labelGap) &&
-               ReadFloatField(v, "descGap", m.descGap) &&
-               ReadFloatField(v, "strokeWidth", m.strokeWidth) &&
-               ReadFloatField(v, "iconSize", m.iconSize) &&
-               ReadFloatField(v, "defaultWidth", m.defaultWidth) &&
-               ReadFloatField(v, "minWidth", m.minWidth);
-    });
-
-    const bool okSelects = ReadKeyedTable(root["selects"], kSizeKeys, theme.selects, [](ValueView v, SelectMetrics& m) {
-        return ReadFloatField(v, "defaultHeight", m.defaultHeight) &&
-               ReadFloatField(v, "cornerRadius", m.cornerRadius) &&
-               ReadFloatField(v, "paddingX", m.paddingX) &&
-               ReadFloatField(v, "labelGap", m.labelGap) &&
-               ReadFloatField(v, "descGap", m.descGap) &&
-               ReadFloatField(v, "strokeWidth", m.strokeWidth) &&
-               ReadFloatField(v, "iconSize", m.iconSize) &&
-               ReadFloatField(v, "itemHeight", m.itemHeight) &&
-               ReadFloatField(v, "defaultWidth", m.defaultWidth) &&
-               ReadFloatField(v, "minWidth", m.minWidth);
-    });
-
-    const bool okHeadings = ReadKeyedTable(root["headings"], kHeadingKeys, theme.headings, [](ValueView v, HeadingMetrics& m) {
-        return ReadFloatField(v, "titleFontSize", m.titleFontSize) &&
-               ReadFloatField(v, "subtitleFontSize", m.subtitleFontSize) &&
-               ReadFloatField(v, "badgeFontSize", m.badgeFontSize) &&
-               ReadFloatField(v, "iconSize", m.iconSize) &&
-               ReadFloatField(v, "gap", m.gap) &&
-               ReadFloatField(v, "badgeGap", m.badgeGap) &&
-               ReadFloatField(v, "lineGap", m.lineGap);
-    });
-
-    const bool okSliders = ReadKeyedTable(root["sliders"], kSizeKeys, theme.sliders, [](ValueView v, SliderMetrics& m) {
-        return ReadFloatField(v, "defaultHeight", m.defaultHeight) &&
-               ReadFloatField(v, "trackHeight", m.trackHeight) &&
-               ReadFloatField(v, "thumbSize", m.thumbSize) &&
-               ReadFloatField(v, "cornerRadius", m.cornerRadius) &&
-               ReadFloatField(v, "tickSize", m.tickSize) &&
-               ReadFloatField(v, "labelGap", m.labelGap) &&
-               ReadFloatField(v, "tickGap", m.tickGap) &&
-               ReadFloatField(v, "descGap", m.descGap) &&
-               ReadFloatField(v, "defaultWidth", m.defaultWidth);
-    });
-
-    if (!okMetrics || !okScrollbars || !okCarousels || !okSwitches || !okCheckboxes ||
-        !okInputs || !okSelects || !okHeadings || !okSliders) {
-        return JsonError(JsonErrorCode::InvalidNumber, 0u, 1u, 1u, 0);
+    if (!okTables) {
+        return ctx.err;
     }
 
     return theme;
@@ -1721,8 +2120,8 @@ keel::Result<UiTheme, keel::json::JsonError> UiTheme::LoadJsonFile(keel::StringR
     return FromJsonWithError(textRes->as_ref());
 }
 
-keel::Error UiTheme::SaveJsonFile(keel::StringRef path, bool pretty) const noexcept {
-    keel::String text = ToJson(pretty);
+keel::Error UiTheme::SaveJsonFile(keel::StringRef path, bool pretty, bool minimalDiff) const noexcept {
+    keel::String text = minimalDiff ? ToJsonDiff(pretty) : ToJson(pretty);
     if (pretty && !text.ends_with('\n')) {
         text.push_back('\n');
     }
