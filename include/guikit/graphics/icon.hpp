@@ -55,7 +55,9 @@ enum class IconId : keel::u16 {
     Replace,
     ReplaceAll,
     SaveAs,
-    RunSection
+    RunSection,
+    Expand,
+    Collapse
 };
 
 /// First-class Value Object representing an icon (procedural vector, asset file, or texture).
@@ -132,6 +134,8 @@ public:
     [[nodiscard]] static constexpr Icon ReplaceAll()    noexcept { return Icon(IconId::ReplaceAll); }
     [[nodiscard]] static constexpr Icon SaveAs()        noexcept { return Icon(IconId::SaveAs); }
     [[nodiscard]] static constexpr Icon RunSection()    noexcept { return Icon(IconId::RunSection); }
+    [[nodiscard]] static constexpr Icon Expand()        noexcept { return Icon(IconId::Expand); }
+    [[nodiscard]] static constexpr Icon Collapse()      noexcept { return Icon(IconId::Collapse); }
 
     // State queries
     [[nodiscard]] constexpr bool IsEmpty() const noexcept { return m_type == SourceType::None; }

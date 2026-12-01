@@ -411,6 +411,38 @@ void Icon::Draw(ICanvas& canvas, Rect bounds, Color tint) const {
                 break;
             }
 
+            case IconId::Expand: {
+                // Opposing outward diagonal corner arrows (maximize / expand)
+                const keel::f32 e = s * 0.36f;
+                const keel::f32 b = s * 0.10f;
+                const keel::f32 m = s * 0.08f;
+                // Top-right outward arrow
+                canvas.DrawLine(Vec2(cx + m, cy - m), Vec2(cx + e, cy - e), tint, stroke);
+                canvas.DrawLine(Vec2(cx + b, cy - e), Vec2(cx + e, cy - e), tint, stroke);
+                canvas.DrawLine(Vec2(cx + e, cy - e), Vec2(cx + e, cy - b), tint, stroke);
+                // Bottom-left outward arrow
+                canvas.DrawLine(Vec2(cx - m, cy + m), Vec2(cx - e, cy + e), tint, stroke);
+                canvas.DrawLine(Vec2(cx - b, cy + e), Vec2(cx - e, cy + e), tint, stroke);
+                canvas.DrawLine(Vec2(cx - e, cy + e), Vec2(cx - e, cy + b), tint, stroke);
+                break;
+            }
+
+            case IconId::Collapse: {
+                // Opposing inward diagonal corner arrows (restore / collapse)
+                const keel::f32 e = s * 0.38f;
+                const keel::f32 m = s * 0.08f;
+                const keel::f32 a = s * 0.30f;
+                // Top-right inward arrow
+                canvas.DrawLine(Vec2(cx + e, cy - e), Vec2(cx + m, cy - m), tint, stroke);
+                canvas.DrawLine(Vec2(cx + m, cy - m), Vec2(cx + a, cy - m), tint, stroke);
+                canvas.DrawLine(Vec2(cx + m, cy - m), Vec2(cx + m, cy - a), tint, stroke);
+                // Bottom-left inward arrow
+                canvas.DrawLine(Vec2(cx - e, cy + e), Vec2(cx - m, cy + m), tint, stroke);
+                canvas.DrawLine(Vec2(cx - m, cy + m), Vec2(cx - a, cy + m), tint, stroke);
+                canvas.DrawLine(Vec2(cx - m, cy + m), Vec2(cx - m, cy + a), tint, stroke);
+                break;
+            }
+
             default:
                 break;
         }

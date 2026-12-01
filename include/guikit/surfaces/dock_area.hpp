@@ -21,8 +21,55 @@ class ICanvas;
 /// Fixed-capacity UTF-8 panel identifier stored inline without heap allocations.
 using DockPanelId = keel::FixedString<64>;
 
+/// Fixed-capacity UTF-8 docking group identifier (e.g. `"scripts"`, `"variables"`).
+using DockGroupId = keel::FixedString<32>;
+
+/// Clamps an arbitrary UTF-8 string reference into a fixed-capacity `DockGroupId`.
+[[nodiscard]] inline DockGroupId MakeDockGroupId(keel::StringRef group) noexcept {
+    return DockGroupId(group.size() >= 32u ? group.substr(0u, 31u) : group);
+}
+
 /// Sentinel index indicating an absent or uninitialized node in `DockLayout`.
 inline constexpr keel::u32 kDockInvalidNode = 0xFFFFFFFFu;
+
+/// Bitmask of structural drag-and-drop operations permitted for a dock panel.
+enum class DockDragFlags : keel::u8 {
+    None      = 0u,
+    Reorder   = 1u << 0, ///< Reorder tabs within own tab group
+    TabMerge  = 1u << 1, ///< Merge as a tab into a compatible tab group (Center / tab strip)
+    SplitPane = 1u << 2, ///< Split a compatible pane (Left / Right / Top / Bottom)
+    RootEdge  = 1u << 3, ///< Dock onto the outer perimeter of the DockArea
+    Float     = 1u << 4, ///< Detach into an in-window floating card
+
+    /// Unrestricted docking (default for general-purpose apps).
+    Freeform  = Reorder | TabMerge | SplitPane | RootEdge | Float,
+    /// Typed document tab (e.g. scripts): reorder, tab-merge, and side-by-side split strictly inside its group.
+    Document  = Reorder | TabMerge | SplitPane,
+    /// Single-pane tab group (e.g. Variable Inspector): reorder and tab-merge within its group, no splitting.
+    TabGroup  = Reorder | TabMerge,
+    /// Singleton tool panel (e.g. Workspace, Files, Console): never merges as a tab; repositions via split or root edge.
+    ToolPane  = SplitPane | RootEdge
+};
+
+[[nodiscard]] constexpr DockDragFlags operator|(DockDragFlags a, DockDragFlags b) noexcept {
+    return keel::from_underlying<DockDragFlags>(keel::as<keel::u8>(keel::as<keel::u8>(a) | keel::as<keel::u8>(b)));
+}
+
+[[nodiscard]] constexpr DockDragFlags operator&(DockDragFlags a, DockDragFlags b) noexcept {
+    return keel::from_underlying<DockDragFlags>(keel::as<keel::u8>(keel::as<keel::u8>(a) & keel::as<keel::u8>(b)));
+}
+
+[[nodiscard]] constexpr DockDragFlags operator~(DockDragFlags a) noexcept {
+    return keel::from_underlying<DockDragFlags>(keel::as<keel::u8>(~keel::as<keel::u8>(a)));
+}
+
+[[nodiscard]] constexpr bool HasDockFlag(DockDragFlags flags, DockDragFlags bit) noexcept {
+    return (keel::as<keel::u8>(flags) & keel::as<keel::u8>(bit)) == keel::as<keel::u8>(bit);
+}
+
+[[nodiscard]] constexpr bool HasAnyDockFlag(DockDragFlags flags, DockDragFlags mask) noexcept {
+    return (keel::as<keel::u8>(flags) & keel::as<keel::u8>(mask)) != 0u;
+}
 
 /// Target side when docking or splitting a panel relative to another panel or the DockArea root.
 enum class DockSide : keel::u8 {
@@ -46,6 +93,7 @@ struct DockNode {
     keel::f32 ratio{0.5f};                            ///< First-child fraction clamped to [0.05..0.95]
     keel::u32 first{kDockInvalidNode};                ///< Left/Top child node index
     keel::u32 second{kDockInvalidNode};               ///< Right/Bottom child node index
+    DockGroupId group{};                              ///< Typed group owning this tab leaf (empty = unrestricted)
     keel::SmallArray<DockPanelId, 8> panelIds;        ///< Ordered tab IDs when `kind == DockNodeKind::Tabs`
     keel::usize activeTab{0};                         ///< Selected tab index within `panelIds`
 };
@@ -103,6 +151,26 @@ public:
         DockSide side = DockSide::Center,
         keel::StringRef targetPanelId = {},
         keel::f32 ratio = 0.5f
+    );
+
+    /// Associates panel `panelId` with typed docking `group` (empty clears group association).
+    /// Also updates its hosting `Tabs` node's group when the node is ungrouped or single-panel.
+    void SetPanelGroup(keel::StringRef panelId, keel::StringRef group);
+
+    /// Returns the registered docking group for `panelId` (or empty if ungrouped).
+    [[nodiscard]] keel::StringRef PanelGroup(keel::StringRef panelId) const noexcept;
+
+    /// Returns the most recently active docked `Tabs` node belonging to `group`, or `kDockInvalidNode`.
+    [[nodiscard]] keel::u32 FindActiveGroupNode(keel::StringRef group) const noexcept;
+
+    /// Docks `id` as a tab inside the active pane of `group`, or uses `(fallbackSide, fallbackTarget, fallbackRatio)`
+    /// if no pane for `group` currently exists in the tree.
+    bool DockPanelInGroup(
+        keel::StringRef id,
+        keel::StringRef group,
+        DockSide fallbackSide = DockSide::Center,
+        keel::StringRef fallbackTarget = {},
+        keel::f32 fallbackRatio = 0.5f
     );
 
     /// Docks (or moves) `id` onto an outer edge of the entire root tree (`Left`, `Right`, `Top`, `Bottom`, or `Center`).
@@ -207,6 +275,17 @@ private:
         keel::f32 lastDockRatio{0.5f};
     };
 
+    struct PanelGroupRecord {
+        DockPanelId panelId{};
+        DockGroupId group{};
+    };
+
+    struct GroupActiveRecord {
+        DockGroupId group{};
+        DockPanelId activePanelId{};
+    };
+
+    void RecordGroupActivity(keel::StringRef panelId);
     void CaptureRestoreHint(
         keel::StringRef id,
         DockPanelId& outTarget,
@@ -225,6 +304,8 @@ private:
     keel::Array<DockFloatCard> m_floating;
     keel::Array<DockPanelId> m_closedPanels;
     keel::Array<ClosedPanelRecord> m_closedHistory;
+    keel::Array<PanelGroupRecord> m_panelGroups;
+    keel::SmallArray<GroupActiveRecord, 8> m_groupActivePanels;
     DockPanelId m_expandedPanelId{};
     bool m_expandedFullscreen{false};
     keel::u64 m_revision{1};
@@ -235,9 +316,9 @@ struct DockPanelOptions {
     UiText title{};
     Icon icon{};
     UiText badge{};
+    keel::StringRef group{};                            ///< Typed docking group (empty = unrestricted / singleton tool)
+    DockDragFlags dragFlags{DockDragFlags::Freeform};   ///< Allowed drag/drop/split/float capabilities
     bool closable{false};
-    bool floatable{true};
-    bool allowDock{true};
     bool expandable{true};
     keel::Optional<keel::f32> gap{0.0f};
     keel::Optional<Padding> padding{Padding::All(0.0f)};

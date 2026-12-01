@@ -1574,7 +1574,7 @@ TableScope detail::Table::Open(
                     ctx.SetCursor(CursorType::ResizeEW);
                     if (mouseClicked) {
                         const keel::f64 now = (ctx.GetCurrentTime)();
-                        if (state.lastDividerCol == hitDivCol && (now - state.lastDividerClickTime) <= 0.35) {
+                        if (state.lastDividerCol == hitDivCol && (now - state.lastDividerClickTime) <= Context::kDoubleClickThresholdSec) {
                             for (keel::usize k = 0; k < state.hasUserColWidth.size(); ++k) {
                                 state.hasUserColWidth[k] = 0u;
                             }
@@ -1672,11 +1672,16 @@ TableScope detail::Table::Open(
                     if (mouseClicked) {
                         data->clickedRow = iHitRow;
                         const keel::f64 now = (ctx.GetCurrentTime)();
-                        if (state.lastClickRow == iHitRow && (now - state.lastClickTime) <= 0.35) {
+                        const bool isDoubleClick = ctx.IsMouseDoubleClicked() ||
+                            (state.lastClickRow == iHitRow && (now - state.lastClickTime) <= Context::kDoubleClickThresholdSec);
+                        if (isDoubleClick) {
                             data->doubleClickedRow = iHitRow;
+                            state.lastClickTime = -10.0;
+                            state.lastClickRow = -1;
+                        } else {
+                            state.lastClickTime = now;
+                            state.lastClickRow = iHitRow;
                         }
-                        state.lastClickTime = now;
-                        state.lastClickRow = iHitRow;
 
                         const KeyModifiers mods = ctx.GetKeyModifiers();
                         const bool ctrlOrCmd = mods.ctrl;

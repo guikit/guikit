@@ -11339,6 +11339,64 @@ void TestModalContextMenuAndToastWorkflow() {
     guikit::ClearToasts(ui);
     CHECK(guikit::GetActiveToastCount(ui) == 0);
 
+    // 7. Regression: Repeatedly opening a centered Modal from a corner button outside `contentRect`
+    //    must NEVER self-dismiss on the opening click (2nd and 3rd reopen)!
+    {
+        Context uiReopen;
+        NullCanvas cvReopen;
+        bool reopenModal = false;
+        Rect openBtnRect{};
+        Rect modalCardRect{};
+        auto frameReopen = [&]() {
+            uiReopen.BeginFrame({800.0f, 600.0f});
+            if (auto root = guikit::Column(uiReopen, {.padding = Padding::All(12.0f), .align = Alignment::Start})) {
+                const Response b = guikit::Button(uiReopen, "Corner Trigger");
+                openBtnRect = b.rect;
+                if (b.clicked) {
+                    reopenModal = true;
+                }
+            }
+            if (auto m = guikit::Modal(uiReopen, reopenModal, {.closeOnBackdrop = true, .closeOnEscape = true})) {
+                if (auto card = guikit::Card(uiReopen, {.width = 320.0f, .height = 220.0f})) {
+                    modalCardRect = m->rect;
+                    guikit::Text(uiReopen, "Modal Content");
+                }
+            }
+            uiReopen.EndFrame(cvReopen);
+        };
+        auto clickReopen = [&](Vec2 pt) {
+            uiReopen.AdvanceTime(0.6);
+            uiReopen.OnMouseMove(pt);
+            frameReopen();
+            uiReopen.OnMouseDown(MouseButton::Left);
+            frameReopen();
+            uiReopen.OnMouseUp(MouseButton::Left);
+            frameReopen();
+        };
+
+        frameReopen();
+        frameReopen();
+        CHECK(openBtnRect.w > 10.0f);
+
+        // Open #1 via corner button -> close via backdrop click
+        clickReopen(openBtnRect.Center());
+        CHECK(reopenModal);
+        CHECK(!modalCardRect.Contains(openBtnRect.Center())); // Confirm trigger lies outside modal card!
+        clickReopen({780.0f, 580.0f});
+        CHECK(!reopenModal);
+
+        // Open #2 via the exact same corner button (outside previous contentRect!) -> MUST stay open!
+        clickReopen(openBtnRect.Center());
+        CHECK(reopenModal);
+        uiReopen.OnKeyDown(Key::Escape);
+        frameReopen();
+        CHECK(!reopenModal);
+
+        // Open #3 via corner button -> MUST stay open again!
+        clickReopen(openBtnRect.Center());
+        CHECK(reopenModal);
+    }
+
     keel::println("  [PASS] TestModalContextMenuAndToastWorkflow completed");
 }
 
@@ -21125,6 +21183,135 @@ void TestDockAreaInteractiveWorkflow() {
             click4({763.0f, 16.0f});
             frame4();
             CHECK(l4.IsPanelFloating("right"));
+        }
+
+        // 8. Typed dock groups & DockDragFlags (Document / TabGroup / ToolPane isolation)
+        {
+            Context ui5;
+            ui5.SetCurrentTime(1.0);
+            NullCanvas cv5;
+            DockLayout l5;
+            CHECK(l5.DockPanelInGroup("s1", "scripts", DockSide::Center, {}, 0.5f));
+            CHECK(l5.DockPanelInGroup("s2", "scripts"));
+            CHECK(l5.DockPanelInGroup("v1", "variables", DockSide::Right, "s1", 0.35f));
+            CHECK(l5.DockPanelToRoot("files", DockSide::Left, 0.25f));
+            CHECK(l5.DockPanel("workspace", DockSide::Bottom, "files", 0.5f));
+
+            Rect filesRect{}, wsRect{}, s1Rect{}, s2Rect{}, v1Rect{};
+            auto frame5 = [&]() {
+                ui5.BeginFrame({800.0f, 600.0f});
+                if (auto dock = DockArea(ui5, l5, {
+                    .tearable = false,
+                    .animateLayout = false,
+                    .width = 800.0f,
+                    .height = 600.0f
+                })) {
+                    if (auto p = dock.Panel("files", {.title = "Files", .dragFlags = DockDragFlags::ToolPane})) {
+                        filesRect = p.Bounds();
+                    }
+                    if (auto p = dock.Panel("workspace", {.title = "Workspace", .dragFlags = DockDragFlags::ToolPane})) {
+                        wsRect = p.Bounds();
+                    }
+                    if (auto p = dock.Panel("s1", {.title = "s1.m", .group = "scripts", .dragFlags = DockDragFlags::Document})) {
+                        s1Rect = p.Bounds();
+                    }
+                    if (auto p = dock.Panel("s2", {.title = "s2.m", .group = "scripts", .dragFlags = DockDragFlags::Document})) {
+                        s2Rect = p.Bounds();
+                    }
+                    if (auto p = dock.Panel("v1", {.title = "A", .group = "variables", .dragFlags = DockDragFlags::TabGroup})) {
+                        v1Rect = p.Bounds();
+                    }
+                    if (l5.HasPanel("s3")) {
+                        (void)dock.Panel("s3", {.title = "s3.m", .group = "scripts", .dragFlags = DockDragFlags::Document});
+                    }
+                }
+                ui5.EndFrame(cv5);
+            };
+
+            auto drag5 = [&](Vec2 from, Vec2 to) {
+                ui5.AdvanceTime(0.5);
+                ui5.OnMouseMove(from);
+                frame5();
+                ui5.OnMouseDown(MouseButton::Left);
+                frame5();
+                ui5.OnMouseMove({(from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f});
+                frame5();
+                ui5.OnMouseMove(to);
+                frame5();
+                ui5.OnMouseUp(MouseButton::Left);
+                frame5();
+            };
+
+            frame5();
+            frame5();
+            CHECK(l5.FindPanelNode("s1") == l5.FindPanelNode("s2"));
+            CHECK(l5.FindPanelNode("files") != l5.FindPanelNode("workspace"));
+            CHECK(l5.PanelGroup("s1") == "scripts");
+            CHECK(l5.PanelGroup("v1") == "variables");
+
+            // 8a. Drag Workspace tab onto Current Folder tab strip & center -> MUST NOT tab-merge!
+            const Vec2 wsTabPt{wsRect.x + 36.0f, wsRect.y - 14.0f};
+            const Vec2 filesTabPt{filesRect.x + 36.0f, filesRect.y - 14.0f};
+            drag5(wsTabPt, filesTabPt);
+            CHECK(l5.FindPanelNode("workspace") != l5.FindPanelNode("files"));
+            drag5(wsTabPt, filesRect.Center());
+            CHECK(l5.FindPanelNode("workspace") != l5.FindPanelNode("files"));
+
+            // 8b. Drag script s2 onto Workspace tab strip & center -> MUST stay in "scripts"!
+            const Vec2 s2TabPt{s2Rect.x + 76.0f, s2Rect.y - 14.0f};
+            drag5(s2TabPt, wsTabPt);
+            CHECK(l5.FindPanelNode("s2") == l5.FindPanelNode("s1"));
+            drag5(s2TabPt, wsRect.Center());
+            CHECK(l5.FindPanelNode("s2") == l5.FindPanelNode("s1"));
+
+            // 8c. Drag script s2 onto outer right edge -> NO RootEdge for Document, MUST stay in "scripts"!
+            drag5(s2TabPt, {786.0f, 300.0f});
+            CHECK(l5.FindPanelNode("s2") == l5.FindPanelNode("s1"));
+
+            // 8d. Drag script s2 onto s1's Right compass tile -> side-by-side split INSIDE "scripts" succeeds!
+            const Vec2 s1RightCompass{s2Rect.Center().x + 32.0f, s2Rect.Center().y};
+            drag5(s2TabPt, s1RightCompass);
+            frame5();
+            const keel::u32 s1Node = l5.FindPanelNode("s1");
+            const keel::u32 s2Node = l5.FindPanelNode("s2");
+            CHECK(s1Node != s2Node);
+            CHECK(l5.Nodes()[s1Node].group == "scripts");
+            CHECK(l5.Nodes()[s2Node].group == "scripts");
+
+            // 8e. New script s3 docks into the active "scripts" pane (s2Node) via DockPanelInGroup!
+            CHECK(l5.SetActivePanel("s2"));
+            CHECK(l5.DockPanelInGroup("s3", "scripts"));
+            frame5();
+            CHECK(l5.FindPanelNode("s3") == l5.FindPanelNode("s2"));
+
+            // 8f. Workspace (ToolPane) CANNOT wedge inside split "scripts" (2 script panes active)!
+            const Vec2 s1RightDuringSplit{s1Rect.Center().x + 32.0f, s1Rect.Center().y};
+            const keel::u32 wsNodeBefore = l5.FindPanelNode("workspace");
+            drag5({wsRect.x + 36.0f, wsRect.y - 14.0f}, s1RightDuringSplit);
+            CHECK(l5.FindPanelNode("workspace") == wsNodeBefore);
+
+            // 8g. Workspace (ToolPane) CAN dock to outer right edge (RootEdge)!
+            drag5({wsRect.x + 36.0f, wsRect.y - 14.0f}, {786.0f, 300.0f});
+            frame5();
+            CHECK(wsRect.x > v1Rect.x);
+            CHECK(l5.FindPanelNode("workspace") != l5.FindPanelNode("v1"));
+
+            // 8h. New typed group with Center fallback NEVER merges into an unrelated/untyped pane (e.g. files)
+            CHECK(l5.DockPanelInGroup("n1", "notes", DockSide::Center));
+            const keel::u32 n1Node = l5.FindPanelNode("n1");
+            const keel::u32 filesNodeAfter = l5.FindPanelNode("files");
+            CHECK(n1Node != kDockInvalidNode);
+            CHECK(n1Node != filesNodeAfter);
+            CHECK(l5.Nodes()[n1Node].group == "notes");
+            CHECK(l5.Nodes()[filesNodeAfter].group.empty());
+
+            // 8i. RemovePanel cleans up group registration; ClosePanel preserves it for ReopenPanel
+            CHECK(l5.RemovePanel("n1"));
+            CHECK(l5.PanelGroup("n1").empty());
+            CHECK(l5.ClosePanel("s3"));
+            CHECK(l5.PanelGroup("s3") == "scripts");
+            CHECK(l5.ReopenPanel("s3"));
+            CHECK(l5.FindPanelNode("s3") == l5.FindPanelNode("s2"));
         }
     }
 

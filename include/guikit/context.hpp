@@ -788,6 +788,9 @@ public:
         return idx > 0u && idx < kKeyCount && m_keyReleased[idx];
     }
 
+    /// Standard maximum interval in seconds between two clicks to qualify as a double-click.
+    static constexpr keel::f64 kDoubleClickThresholdSec = 0.45;
+
     void SetKeyModifiers(KeyModifiers mods) noexcept { m_keyMods = mods; }
     [[nodiscard]] KeyModifiers GetKeyModifiers() const noexcept { return m_keyMods; }
     [[nodiscard]] Vec2 GetViewportSize() const noexcept { return m_viewportSize; }
@@ -907,6 +910,7 @@ private:
     keel::f32 m_pixelsPerDp{1.0f}; ///< m_displayScale * m_rootZoom
 
     // Time & Cursor animation state
+    void SyncAutoClock() noexcept;
     CursorConfig m_cursorConfig{};
     keel::u64 m_startTimeNs{0};
     keel::f64 m_currentTimeSec{0.0};

@@ -59,8 +59,15 @@ void ModalScope::EndModalIfNeeded() noexcept {
     if (m_activeModal && m_ctx) {
         const bool stillOpen = m_openPtr ? *m_openPtr : false;
         const Id modalId = m_node ? m_node->id : Id::Null();
-        if (!stillOpen && m_node && m_node->parent) {
-            m_node->parent->RemoveChild(m_node);
+        if (!stillOpen) {
+            if (m_node && m_node->parent) {
+                m_node->parent->RemoveChild(m_node);
+            }
+            if (modalId.IsValid()) {
+                if (auto* st = m_ctx->FindMutableState<ModalPersistState>(modalId)) {
+                    st->contentRect = {};
+                }
+            }
         }
         m_ctx->EndModalScope(stillOpen, modalId);
         m_activeModal = false;
@@ -79,6 +86,9 @@ ModalScope detail::Modal::Open(
             ctx.ClearModalBlock(id);
             ctx.InvalidateAll();
         }
+        if (auto* st = ctx.FindMutableState<ModalPersistState>(id)) {
+            st->contentRect = {};
+        }
         return ModalScope{};
     }
 
@@ -91,6 +101,10 @@ ModalScope detail::Modal::Open(
     }
 
     auto& state = ctx.GetOrCreateState<ModalPersistState>(id);
+    const bool wasOpenPrevFrame = ctx.HasPrevFrameModal(id);
+    if (!wasOpenPrevFrame) {
+        state.contentRect = {};
+    }
 
     Response res{};
     res.id = id;
@@ -102,13 +116,14 @@ ModalScope detail::Modal::Open(
     const bool isTopModal = ctx.IsTopModal(id);
     const bool hasPopoverAbove = ctx.HasPrevFramePopoverOver(id);
 
-    if (opts.closeOnBackdrop && !popupOpen && isTopModal) {
+    if (wasOpenPrevFrame && opts.closeOnBackdrop && !popupOpen && isTopModal) {
         auto hitScope = ctx.ScopedOverlayHitCheck(id, OverlayLayer::Portal);
         const bool hasPrevContent = (state.contentRect.w > 0.5f && state.contentRect.h > 0.5f);
         const bool occluded = ctx.IsOverlayOccluded(id, mouse, OverlayLayer::Portal);
         if (hasPrevContent && !occluded && ctx.IsMouseClicked() &&
             backdropRect.Contains(mouse) && !state.contentRect.Contains(mouse)) {
             open = false;
+            state.contentRect = {};
             res.changed = true;
             ctx.ClearModalBlock(id);
             ctx.ConsumeMouseClick();
@@ -117,8 +132,9 @@ ModalScope detail::Modal::Open(
         }
     }
 
-    if (opts.closeOnEscape && !popupOpen && isTopModal && !hasPopoverAbove && ctx.ConsumeKey(Key::Escape)) {
+    if (wasOpenPrevFrame && opts.closeOnEscape && !popupOpen && isTopModal && !hasPopoverAbove && ctx.ConsumeKey(Key::Escape)) {
         open = false;
+        state.contentRect = {};
         res.changed = true;
         ctx.ClearModalBlock(id);
         ctx.InvalidateAll();

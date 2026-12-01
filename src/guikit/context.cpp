@@ -53,12 +53,7 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
     m_rootZoom = effZoom;
     m_pixelsPerDp = effScale;
 
-    if (!m_manualTime) {
-        const keel::u64 nowNs = keel::monotonic_ns();
-        m_currentTimeSec = (nowNs >= m_startTimeNs)
-            ? keel::as<keel::f64>(nowNs - m_startTimeNs) * 1e-9
-            : 0.0;
-    }
+    SyncAutoClock();
 
     m_overlays.BeginFrame();
     m_focus.BeginFrame();
@@ -698,10 +693,11 @@ void Context::OnMouseDown(MouseButton button) {
     if (button == MouseButton::Left) {
         m_mousePressPos = m_mousePos;
         m_mousePressPosPx = m_mousePosPx;
+        SyncAutoClock();
         const keel::f64 now = m_currentTimeSec;
         const keel::f32 dx = m_mousePos.x - m_lastClickPos.x;
         const keel::f32 dy = m_mousePos.y - m_lastClickPos.y;
-        if (m_lastClickTimeSec >= 0.0 && (now - m_lastClickTimeSec) <= 0.36 && (dx * dx + dy * dy) <= 64.0f) {
+        if (m_lastClickTimeSec >= 0.0 && (now - m_lastClickTimeSec) <= kDoubleClickThresholdSec && (dx * dx + dy * dy) <= 64.0f) {
             m_mouseDoubleClicked = true;
             m_lastClickTimeSec = -1.0;
         } else {
@@ -1683,6 +1679,15 @@ bool Context::GetTextEditSelection(Id id, keel::usize& outStart, keel::usize& ou
     outStart = 0;
     outEnd = 0;
     return false;
+}
+
+void Context::SyncAutoClock() noexcept {
+    if (!m_manualTime) {
+        const keel::u64 nowNs = keel::monotonic_ns();
+        m_currentTimeSec = (nowNs >= m_startTimeNs)
+            ? keel::as<keel::f64>(nowNs - m_startTimeNs) * 1e-9
+            : 0.0;
+    }
 }
 
 void Context::ResetCursorBlink() noexcept {
