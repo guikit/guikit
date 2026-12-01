@@ -443,6 +443,71 @@ void Icon::Draw(ICanvas& canvas, Rect bounds, Color tint) const {
                 break;
             }
 
+            case IconId::ExternalLink: {
+                // Open-in-window / pop-out: open square frame + top-right diagonal arrow
+                const keel::f32 l = cx - s * 0.36f;
+                const keel::f32 r = cx + s * 0.36f;
+                const keel::f32 t = cy - s * 0.36f;
+                const keel::f32 b = cy + s * 0.36f;
+                const keel::f32 mid = s * 0.02f;
+                // Left, bottom, partial top & partial right edges of the box
+                canvas.DrawLine(Vec2(l, t + s * 0.14f), Vec2(l, b), tint, stroke);
+                canvas.DrawLine(Vec2(l, b), Vec2(r - s * 0.14f, b), tint, stroke);
+                canvas.DrawLine(Vec2(l, t + s * 0.14f), Vec2(cx - mid, t + s * 0.14f), tint, stroke);
+                canvas.DrawLine(Vec2(r - s * 0.14f, b), Vec2(r - s * 0.14f, cy + mid), tint, stroke);
+                // Outward arrow to top-right
+                canvas.DrawLine(Vec2(cx - s * 0.04f, cy + s * 0.04f), Vec2(r, t), tint, stroke);
+                canvas.DrawLine(Vec2(r - s * 0.28f, t), Vec2(r, t), tint, stroke);
+                canvas.DrawLine(Vec2(r, t), Vec2(r, t + s * 0.28f), tint, stroke);
+                break;
+            }
+
+            case IconId::LineChart: {
+                // Crisp 4-point polyline sparkline (inline plot toggle)
+                const Vec2 p0(cx - s * 0.38f, cy + s * 0.24f);
+                const Vec2 p1(cx - s * 0.12f, cy - s * 0.10f);
+                const Vec2 p2(cx + s * 0.10f, cy + s * 0.08f);
+                const Vec2 p3(cx + s * 0.38f, cy - s * 0.28f);
+                canvas.DrawLine(p0, p1, tint, stroke);
+                canvas.DrawLine(p1, p2, tint, stroke);
+                canvas.DrawLine(p2, p3, tint, stroke);
+                break;
+            }
+
+            case IconId::Download: {
+                // Downward arrow into bottom tray (export / save-as)
+                const keel::f32 topY = cy - s * 0.36f;
+                const keel::f32 tipY = cy + s * 0.14f;
+                const keel::f32 trayY = cy + s * 0.36f;
+                canvas.DrawLine(Vec2(cx, topY), Vec2(cx, tipY), tint, stroke);
+                canvas.DrawLine(Vec2(cx - s * 0.22f, tipY - s * 0.20f), Vec2(cx, tipY), tint, stroke);
+                canvas.DrawLine(Vec2(cx + s * 0.22f, tipY - s * 0.20f), Vec2(cx, tipY), tint, stroke);
+                canvas.DrawLine(Vec2(cx - s * 0.34f, trayY), Vec2(cx + s * 0.34f, trayY), tint, stroke);
+                break;
+            }
+
+            case IconId::Heatmap: {
+                // 4-band perceptual color ramp bar (blue -> teal -> amber -> terracotta)
+                const keel::f32 x0 = cx - s * 0.36f;
+                const keel::f32 y0 = cy - s * 0.34f;
+                const keel::f32 totalW = s * 0.72f;
+                const keel::f32 h = s * 0.68f;
+                const keel::f32 bandW = totalW * 0.25f;
+                const Color bands[4] = {
+                    Color(92, 134, 186, tint.a),
+                    Color(76, 152, 152, tint.a),
+                    Color(178, 138, 76, tint.a),
+                    Color(186, 102, 74, tint.a)
+                };
+                for (keel::usize bi = 0u; bi < 4u; ++bi) {
+                    canvas.DrawRect(
+                        Rect(x0 + keel::as<keel::f32>(bi) * bandW, y0, bandW + 0.5f, h),
+                        bands[bi]
+                    );
+                }
+                break;
+            }
+
             default:
                 break;
         }

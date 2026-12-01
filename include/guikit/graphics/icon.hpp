@@ -57,7 +57,11 @@ enum class IconId : keel::u16 {
     SaveAs,
     RunSection,
     Expand,
-    Collapse
+    Collapse,
+    ExternalLink,
+    LineChart,
+    Download,
+    Heatmap
 };
 
 /// First-class Value Object representing an icon (procedural vector, asset file, or texture).
@@ -136,6 +140,10 @@ public:
     [[nodiscard]] static constexpr Icon RunSection()    noexcept { return Icon(IconId::RunSection); }
     [[nodiscard]] static constexpr Icon Expand()        noexcept { return Icon(IconId::Expand); }
     [[nodiscard]] static constexpr Icon Collapse()      noexcept { return Icon(IconId::Collapse); }
+    [[nodiscard]] static constexpr Icon ExternalLink()  noexcept { return Icon(IconId::ExternalLink); }
+    [[nodiscard]] static constexpr Icon LineChart()     noexcept { return Icon(IconId::LineChart); }
+    [[nodiscard]] static constexpr Icon Download()      noexcept { return Icon(IconId::Download); }
+    [[nodiscard]] static constexpr Icon Heatmap()       noexcept { return Icon(IconId::Heatmap); }
 
     // State queries
     [[nodiscard]] constexpr bool IsEmpty() const noexcept { return m_type == SourceType::None; }

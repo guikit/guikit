@@ -789,7 +789,7 @@ bool TextBuffer::HandleKey(Context& ctx, Key key, KeyModifiers mods, bool& outLo
             return true;
 
         case KeyAction::Cancel:
-            if (HasSelection()) {
+            if (multiline && HasSelection()) {
                 selectionAnchor = cursor;
                 return true;
             }

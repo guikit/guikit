@@ -111,6 +111,7 @@ struct InputFieldState {
     keel::usize wordDragEnd{0};
     bool passwordRevealed{false};
     bool actionBtnDown{false};
+    bool prevFocused{false};
 };
 
 struct InputBoxRects {
@@ -370,7 +371,7 @@ Response detail::InputField::Run(
 
     if (isFocused || ctx.HasActiveTextEdit(id)) {
         keel::StringRef currentEditText = ctx.EnsureTextEdit(id, valStr, /*multiline=*/false, opts.readOnly);
-        const bool justGainedFocus = (!wasFocused && isFocused);
+        const bool justGainedFocus = isFocused && (!wasFocused || !state.prevFocused);
         if (opts.selectAllOnFocus && justGainedFocus && !state.actionBtnDown) {
             ctx.SetTextEditCursor(id, currentEditText.size(), 0);
         }
@@ -538,6 +539,7 @@ Response detail::InputField::Run(
     } else {
         state.scrollX = 0.0f;
     }
+    state.prevFocused = isFocused;
 
     const keel::usize selStart = keel::min(cursor, selAnchor);
     const keel::usize selEnd = keel::max(cursor, selAnchor);
