@@ -174,11 +174,30 @@ struct DebugToolbarRects {
     keel::StaticArray<Rect, 6> btnRects{}; ///< Continue, StepOver, StepInto, StepOut, Restart, Stop
 };
 
+/// Single source of truth for horizontal gutter columns (all X coordinates relative to `innerBounds.x`).
+struct GutterGeometry {
+    keel::f32 bpColX{0.0f};
+    keel::f32 bpColWidth{0.0f};
+    keel::f32 numColX{0.0f};
+    keel::f32 numColWidth{0.0f};
+    keel::f32 foldColX{0.0f};
+    keel::f32 foldColWidth{0.0f};
+    keel::f32 totalWidth{0.0f};
+};
+
+[[nodiscard]] GutterGeometry ComputeGutterGeometry(
+    const TextAreaOptions& opts,
+    const EditorFontMetrics& metrics,
+    keel::usize lineCount,
+    keel::f32 effZoom
+) noexcept;
+
 struct EditorLayoutRects {
     Rect editorBox{};
     Rect innerBounds{};
     Rect statusBarRect{};
     Rect gutterRect{};
+    GutterGeometry gutter{};
     Rect minimapRect{};
     Rect textViewport{};
     Rect vTrackRect{};

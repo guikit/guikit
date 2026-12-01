@@ -190,6 +190,35 @@ void Icon::Draw(ICanvas& canvas, Rect bounds, Color tint) const {
                 break;
             }
 
+            case IconId::SaveAs: {
+                // Floppy disk shifted top-left + crisp '+' badge in bottom-right corner
+                const keel::f32 sz = s * 0.50f;
+                const keel::f32 fx = cx - s * 0.36f;
+                const keel::f32 fy = cy - s * 0.36f;
+                canvas.DrawRoundRect(Rect(fx, fy, sz, sz), 1.8f, Color(0, 0, 0, 0), tint, stroke);
+                canvas.DrawRect(Rect(fx + sz * 0.20f, fy + stroke, sz * 0.60f, sz * 0.32f), tint);
+
+                const keel::f32 px = cx + s * 0.25f;
+                const keel::f32 py = cy + s * 0.25f;
+                const keel::f32 pr = s * 0.13f;
+                canvas.DrawLine(Vec2(px - pr, py), Vec2(px + pr, py), tint, stroke);
+                canvas.DrawLine(Vec2(px, py - pr), Vec2(px, py + pr), tint, stroke);
+                break;
+            }
+
+            case IconId::RunSection: {
+                // Section header divider (%%) + left code lines + filled Play triangle on the right
+                canvas.DrawLine(Vec2(cx - s * 0.36f, cy - s * 0.28f), Vec2(cx + s * 0.34f, cy - s * 0.28f), tint, stroke * 1.15f);
+                canvas.DrawLine(Vec2(cx - s * 0.36f, cy - s * 0.02f), Vec2(cx - s * 0.08f, cy - s * 0.02f), tint, stroke);
+                canvas.DrawLine(Vec2(cx - s * 0.36f, cy + s * 0.20f), Vec2(cx - s * 0.08f, cy + s * 0.20f), tint, stroke);
+
+                const Vec2 pTop(cx + s * 0.02f, cy - s * 0.08f);
+                const Vec2 pBot(cx + s * 0.02f, cy + s * 0.32f);
+                const Vec2 pRight(cx + s * 0.36f, cy + s * 0.12f);
+                canvas.DrawTriangle(pTop, pBot, pRight, tint, tint, stroke * 0.55f);
+                break;
+            }
+
             case IconId::Search: {
                 const keel::f32 r = s * 0.22f;
                 const Vec2 lCenter(cx - s * 0.08f, cy - s * 0.08f);

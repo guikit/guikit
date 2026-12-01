@@ -1254,9 +1254,9 @@ TextAreaResponse RunTextAreaCore(
     keel::i32 hoveredGutterLine = -1;
     keel::i32 hoveredFoldLine = -1;
     const Rect foldHitBand(
-        L.gutterRect.Right() - L.foldColWidth - 4.0f,
+        L.innerBounds.x + L.gutter.foldColX - 2.0f,
         L.gutterRect.y,
-        L.foldColWidth + 6.0f,
+        L.gutter.foldColWidth + 4.0f,
         L.gutterRect.h
     );
     if (res.hovered && L.gutterRect.w > 0.0f &&
@@ -2098,6 +2098,7 @@ TextAreaResponse RunTextAreaCore(
         optsCopy.executionLine,
         optsCopy.showDebugToolbar,
         keel::as<keel::u8>(optsCopy.debugToolbarAlign),
+        keel::as<keel::u8>(optsCopy.breakpointPlacement),
         state.debugToolbarRatio,
         state.draggingDebugToolbar,
         optsCopy.toolbarSize.value_or(activeSize),

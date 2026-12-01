@@ -1326,6 +1326,100 @@ keel::usize HitTestVisualRowX(
 // Box & Editor Layout Measurement (O(1) / O(viewport))
 // =============================================================================
 
+GutterGeometry ComputeGutterGeometry(
+    const TextAreaOptions& opts,
+    const EditorFontMetrics& metrics,
+    keel::usize lineCount,
+    keel::f32 effZoom
+) noexcept {
+    GutterGeometry g{};
+    const bool hasNum = opts.showLineNumbers;
+    const bool hasBp = opts.breakpoints.has_target() || opts.enableBreakpoints ||
+        (opts.executionLine > 0u) ||
+        (opts.executionLineBinding.has_target() && *opts.executionLineBinding > 0u);
+    const bool hasFold = opts.codeFolding;
+
+    if (!hasNum && !hasBp && !hasFold) {
+        return g;
+    }
+
+    keel::usize digits = 2u;
+    keel::usize n = keel::max<keel::usize>(1u, lineCount);
+    while (n >= 100u) {
+        ++digits;
+        n /= 10u;
+    }
+
+    const keel::f32 numColW = hasNum ? (keel::as<keel::f32>(digits) * metrics.digitAdvance) : 0.0f;
+
+    // Backwards-compatible exact geometry for plain line-numbers-only editors (no breakpoints, no folding).
+    if (hasNum && !hasBp && !hasFold) {
+        const keel::f32 pad = metrics.spaceAdvance * 1.25f;
+        g.numColX = pad;
+        g.numColWidth = numColW;
+        g.totalWidth = pad + numColW + pad;
+        return g;
+    }
+
+    const keel::f32 bpColW = hasBp ? keel::max(18.0f * effZoom, metrics.spaceAdvance * 2.2f) : 0.0f;
+    const keel::f32 foldColW = hasFold ? keel::max(14.0f * effZoom, metrics.spaceAdvance * 1.75f) : 0.0f;
+    const keel::f32 outerPad = keel::max(5.0f * effZoom, metrics.spaceAdvance * 0.70f);
+    const keel::f32 innerGap = keel::max(3.0f * effZoom, metrics.spaceAdvance * 0.40f);
+    const keel::f32 edgePad = 2.0f * effZoom;
+    const keel::f32 rightPadNoFold = keel::max(6.0f * effZoom, metrics.spaceAdvance * 0.85f);
+
+    keel::f32 x = 0.0f;
+    if (opts.breakpointPlacement == BreakpointPlacement::AfterLineNumbers) {
+        if (hasNum) {
+            x = outerPad;
+            g.numColX = x;
+            g.numColWidth = numColW;
+            x += numColW;
+        }
+        if (hasBp) {
+            x += hasNum ? innerGap : edgePad;
+            g.bpColX = x;
+            g.bpColWidth = bpColW;
+            x += bpColW;
+        }
+        if (hasFold) {
+            if (!hasBp && hasNum) {
+                x += innerGap;
+            }
+            g.foldColX = x;
+            g.foldColWidth = foldColW;
+            x += foldColW + edgePad;
+        } else {
+            x += hasBp ? edgePad : rightPadNoFold;
+        }
+    } else {
+        if (hasBp) {
+            g.bpColX = edgePad;
+            g.bpColWidth = bpColW;
+            x = g.bpColX + bpColW;
+        }
+        if (hasNum) {
+            x += hasBp ? innerGap : outerPad;
+            g.numColX = x;
+            g.numColWidth = numColW;
+            x += numColW;
+        }
+        if (hasFold) {
+            if (hasNum || hasBp) {
+                x += innerGap;
+            }
+            g.foldColX = x;
+            g.foldColWidth = foldColW;
+            x += foldColW + edgePad;
+        } else {
+            x += hasNum ? rightPadNoFold : edgePad;
+        }
+    }
+
+    g.totalWidth = x;
+    return g;
+}
+
 Vec2 MeasureEditorBoxFromStats(
     keel::usize lineCount,
     keel::usize maxLineBytes,
@@ -1363,20 +1457,8 @@ Vec2 MeasureEditorBoxFromStats(
         boxH = 4.0f * lineHeight + padY * 2.0f + statusH;
     }
 
-    keel::usize digits = 2u;
-    keel::usize n = safeLines;
-    while (n >= 100u) {
-        ++digits;
-        n /= 10u;
-    }
-    const bool hasBpGutter = opts.breakpoints.has_target() || opts.enableBreakpoints ||
-        (opts.executionLine > 0u) || (opts.executionLineBinding.has_target() && *opts.executionLineBinding > 0u);
-    const keel::f32 bpWidth = hasBpGutter ? keel::max(28.0f * effZoom, fm.spaceAdvance * 3.4f) : 0.0f;
-    const keel::f32 foldWidth = opts.codeFolding ? keel::max(14.0f * effZoom, fm.spaceAdvance * 1.85f) : 0.0f;
-    const keel::f32 gutterPadX = fm.spaceAdvance * 1.25f;
-    const keel::f32 gutterWidth = opts.showLineNumbers
-        ? (bpWidth + keel::as<keel::f32>(digits) * fm.digitAdvance + gutterPadX * 2.0f + foldWidth)
-        : (bpWidth + foldWidth);
+    const GutterGeometry measureGutter = ComputeGutterGeometry(opts, fm, safeLines, effZoom);
+    const keel::f32 gutterWidth = measureGutter.totalWidth;
 
     keel::f32 boxW = 280.0f;
     if (opts.width.IsFixed()) {
@@ -1464,29 +1546,13 @@ EditorLayoutRects ComputeEditorLayout(
     const keel::f32 padX = keel::max(10.0f, cm.paddingX);
 
     const keel::usize logicalLineCount = source.LineCount();
-    keel::usize digits = 2u;
-    keel::usize n = keel::max<keel::usize>(1u, logicalLineCount);
-    while (n >= 100u) {
-        ++digits;
-        n /= 10u;
-    }
-
-    const bool hasBpGutter = opts.breakpoints.has_target() || opts.enableBreakpoints ||
-        (opts.executionLine > 0u) || (opts.executionLineBinding.has_target() && *opts.executionLineBinding > 0u);
-    L.bpColWidth = hasBpGutter ? keel::max(28.0f * effZoom, L.metrics.spaceAdvance * 3.4f) : 0.0f;
-    L.foldColWidth = opts.codeFolding ? keel::max(14.0f * effZoom, L.metrics.spaceAdvance * 1.85f) : 0.0f;
-    const keel::f32 gutterPadX = L.metrics.spaceAdvance * 1.25f;
-    L.gutterWidth = opts.showLineNumbers
-        ? (L.bpColWidth + keel::as<keel::f32>(digits) * L.metrics.digitAdvance + gutterPadX * 2.0f + L.foldColWidth)
-        : (L.bpColWidth + L.foldColWidth);
+    L.gutter = ComputeGutterGeometry(opts, L.metrics, logicalLineCount, effZoom);
+    L.bpColWidth = L.gutter.bpColWidth;
+    L.foldColWidth = L.gutter.foldColWidth;
+    L.gutterWidth = L.gutter.totalWidth;
 
     const EditorFontMetrics baseMetrics = ResolveEditorFontMetrics(canvas, theme, baseFontSize, 1.0f, textStyle, opts.tabSize);
-    const keel::f32 baseBpColW = hasBpGutter ? keel::max(28.0f, baseMetrics.spaceAdvance * 3.4f) : 0.0f;
-    const keel::f32 baseFoldColW = opts.codeFolding ? keel::max(14.0f, baseMetrics.spaceAdvance * 1.85f) : 0.0f;
-    const keel::f32 baseGutterPadX = baseMetrics.spaceAdvance * 1.25f;
-    const keel::f32 baseGutterW = opts.showLineNumbers
-        ? (baseBpColW + keel::as<keel::f32>(digits) * baseMetrics.digitAdvance + baseGutterPadX * 2.0f + baseFoldColW)
-        : (baseBpColW + baseFoldColW);
+    const keel::f32 baseGutterW = ComputeGutterGeometry(opts, baseMetrics, logicalLineCount, 1.0f).totalWidth;
 
     const Rect fullInner(
         L.editorBox.x + 1.0f,

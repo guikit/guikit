@@ -9458,6 +9458,227 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
         CHECK(modSpy.shadowCalls >= 2);
     }
 
+    // 11. Gutter BreakpointPlacement: BeforeLineNumbers (VS Code) vs AfterLineNumbers (MATLAB)
+    {
+        struct GutterSpy final : public NullCanvas {
+            bool hasBp{false};
+            bool hasAmberRing{false};
+            Rect bpRect{};
+            bool hasInscribedTri{false};
+            Rect triBounds{};
+            bool hasFlagArrow{false};
+            keel::f32 flagCenterX{0.0f};
+            bool hasLine3{false};
+            keel::f32 line3X{0.0f};
+            keel::f32 line3W{0.0f};
+
+            void DrawRoundRect(
+                Rect rect,
+                keel::f32 radius,
+                Color fill,
+                Color stroke = Color(0, 0, 0, 0),
+                keel::f32 strokeWidth = 0.0f
+            ) override {
+                if (fill.r >= 220 && fill.g <= 70 && fill.b <= 70 && fill.a > 200) {
+                    hasBp = true;
+                    bpRect = rect;
+                    if (stroke.r == 251 && stroke.g == 191 && stroke.b == 36 && strokeWidth >= 1.2f) {
+                        hasAmberRing = true;
+                    }
+                }
+                NullCanvas::DrawRoundRect(rect, radius, fill, stroke, strokeWidth);
+            }
+
+            void DrawTriangle(
+                Vec2 p1,
+                Vec2 p2,
+                Vec2 p3,
+                Color fill,
+                Color stroke = Color(0, 0, 0, 0),
+                keel::f32 strokeWidth = 0.0f
+            ) override {
+                if (fill.r == 255 && fill.g == 255 && fill.b == 255 && fill.a > 200) {
+                    hasInscribedTri = true;
+                    const keel::f32 minX = keel::min(p1.x, keel::min(p2.x, p3.x));
+                    const keel::f32 maxX = keel::max(p1.x, keel::max(p2.x, p3.x));
+                    const keel::f32 minY = keel::min(p1.y, keel::min(p2.y, p3.y));
+                    const keel::f32 maxY = keel::max(p1.y, keel::max(p2.y, p3.y));
+                    triBounds = Rect(minX, minY, maxX - minX, maxY - minY);
+                }
+                NullCanvas::DrawTriangle(p1, p2, p3, fill, stroke, strokeWidth);
+            }
+
+            void DrawPath(const VectorPath& path, const PathPaint& paint) override {
+                if (paint.renderFill &&
+                    paint.fillColor.r == 251 && paint.fillColor.g == 191 && paint.fillColor.b == 36 &&
+                    path.points.size() == 5u) {
+                    hasFlagArrow = true;
+                    keel::f32 minX = path.points[0].x;
+                    keel::f32 maxX = path.points[0].x;
+                    for (const Vec2& pt : path.points) {
+                        minX = keel::min(minX, pt.x);
+                        maxX = keel::max(maxX, pt.x);
+                    }
+                    flagCenterX = (minX + maxX) * 0.5f;
+                }
+                NullCanvas::DrawPath(path, paint);
+            }
+
+            void DrawTextStyled(
+                keel::StringRef text,
+                Vec2 pos,
+                keel::f32 fontSize,
+                Color color,
+                FontStyle style,
+                keel::f32 angleDeg = 0.0f
+            ) override {
+                if (!hasLine3 && text == "3") {
+                    hasLine3 = true;
+                    line3X = pos.x;
+                    line3W = MeasureTextStyled(text, fontSize, style).x;
+                }
+                NullCanvas::DrawTextStyled(text, pos, fontSize, color, style, angleDeg);
+            }
+        };
+
+        auto measurePlacement = [&](BreakpointPlacement placement) {
+            Context gUi;
+            gUi.SetTheme(UiTheme::Dark());
+            GutterSpy spy;
+            keel::String src = keel::String::from("a = 1;\nb = 2;\nc = 3;\nd = 4;\n");
+            keel::Array<keel::usize> bps;
+            bps.push_back(3u);
+            TextAreaResponse resp{};
+
+            auto runFrame = [&]() {
+                spy.hasBp = false;
+                spy.hasAmberRing = false;
+                spy.hasInscribedTri = false;
+                spy.hasFlagArrow = false;
+                spy.hasLine3 = false;
+                spy.Begin(640u, 320u);
+                gUi.BeginFrame({640.0f, 320.0f});
+                resp = CodeEditor(gUi, src, {
+                    .showLineNumbers = true,
+                    .width = 520.0f,
+                    .height = 240.0f,
+                    .codeFolding = true,
+                    .enableBreakpoints = true,
+                    .breakpointPlacement = placement,
+                    .breakpoints = bps,
+                    .executionLine = 3u
+                });
+                gUi.EndFrame(spy);
+                spy.End();
+            };
+
+            runFrame();
+
+            struct Result {
+                bool hasBp;
+                bool hasAmberRing;
+                Rect bpRect;
+                bool hasInscribedTri;
+                Rect triBounds;
+                bool hasFlagAfterClick;
+                keel::f32 flagCenterXAfterClick;
+                bool hasLine3;
+                keel::f32 line3X;
+                keel::f32 line3W;
+                Rect editorRect;
+                keel::usize bpCountAfterClick;
+            };
+
+            const bool hadBp = spy.hasBp;
+            const bool hadAmberRing = spy.hasAmberRing;
+            const Rect bpRect = spy.bpRect;
+            const bool hadInscribedTri = spy.hasInscribedTri;
+            const Rect triBounds = spy.triBounds;
+            const bool hadLine3 = spy.hasLine3;
+            const keel::f32 line3X = spy.line3X;
+            const keel::f32 line3W = spy.line3W;
+
+            // Verify runtime placement toggle invalidates damage cache and moves line numbers
+            const BreakpointPlacement altPlacement = (placement == BreakpointPlacement::BeforeLineNumbers)
+                ? BreakpointPlacement::AfterLineNumbers
+                : BreakpointPlacement::BeforeLineNumbers;
+            spy.hasBp = false;
+            spy.hasLine3 = false;
+            spy.Begin(640u, 320u);
+            gUi.BeginFrame({640.0f, 320.0f});
+            (void)CodeEditor(gUi, src, {
+                .showLineNumbers = true,
+                .width = 520.0f,
+                .height = 240.0f,
+                .codeFolding = true,
+                .enableBreakpoints = true,
+                .breakpointPlacement = altPlacement,
+                .breakpoints = bps,
+                .executionLine = 3u
+            });
+            gUi.EndFrame(spy);
+            spy.End();
+            CHECK(spy.hasBp && spy.hasLine3);
+            CHECK(keel::abs(spy.line3X - line3X) > 10.0f);
+
+            // Switch back to original placement and click breakpoint circle to toggle it off -> standalone amber flag arrow appears
+            runFrame();
+            const Vec2 clickPt = bpRect.Center();
+            gUi.OnMouseMove(clickPt);
+            gUi.OnMouseDown(MouseButton::Left);
+            runFrame();
+            const bool hadFlagAfterClick = spy.hasFlagArrow;
+            const keel::f32 flagCenterX = spy.flagCenterX;
+            gUi.OnMouseUp(MouseButton::Left);
+            runFrame();
+
+            return Result{
+                hadBp,
+                hadAmberRing,
+                bpRect,
+                hadInscribedTri,
+                triBounds,
+                hadFlagAfterClick,
+                flagCenterX,
+                hadLine3,
+                line3X,
+                line3W,
+                resp.rect,
+                bps.size()
+            };
+        };
+
+        const auto before = measurePlacement(BreakpointPlacement::BeforeLineNumbers);
+        CHECK(before.hasBp);
+        CHECK(before.hasAmberRing);
+        CHECK(before.hasInscribedTri);
+        CHECK(before.hasLine3);
+        CHECK(before.bpRect.w > 8.0f);
+        CHECK(before.triBounds.x > before.bpRect.x && before.triBounds.Right() < before.bpRect.Right());
+        CHECK(before.triBounds.y > before.bpRect.y && before.triBounds.Bottom() < before.bpRect.Bottom());
+        CHECK(before.bpRect.Right() < before.line3X);
+        CHECK((before.line3X - before.bpRect.Right()) < 20.0f);
+        CHECK(before.bpCountAfterClick == 0u);
+        CHECK(before.hasFlagAfterClick);
+        CHECK(keel::abs(before.flagCenterXAfterClick - before.bpRect.Center().x) < 2.0f);
+
+        const auto after = measurePlacement(BreakpointPlacement::AfterLineNumbers);
+        CHECK(after.hasBp);
+        CHECK(after.hasAmberRing);
+        CHECK(after.hasInscribedTri);
+        CHECK(after.hasLine3);
+        CHECK(after.bpRect.w > 8.0f);
+        CHECK(after.triBounds.x > after.bpRect.x && after.triBounds.Right() < after.bpRect.Right());
+        CHECK(after.triBounds.y > after.bpRect.y && after.triBounds.Bottom() < after.bpRect.Bottom());
+        const keel::f32 line3Right = after.line3X + after.line3W;
+        CHECK(line3Right < after.bpRect.x);
+        CHECK((after.bpRect.x - line3Right) >= 3.0f && (after.bpRect.x - line3Right) <= 12.0f);
+        CHECK((after.bpRect.x - after.editorRect.x) >= 20.0f);
+        CHECK(after.bpCountAfterClick == 0u);
+        CHECK(after.hasFlagAfterClick);
+        CHECK(keel::abs(after.flagCenterXAfterClick - after.bpRect.Center().x) < 2.0f);
+    }
+
     keel::println("  [PASS] TestCodeEditorIdeAndDebuggerWorkflow completed");
 }
 

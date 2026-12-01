@@ -193,6 +193,12 @@ enum class CodeDebugAction : keel::u8 {
     ToggleBreakpoint    ///< F9 or click in breakpoint gutter
 };
 
+/// Placement of the breakpoint / execution-marker column relative to line numbers in the code gutter.
+enum class BreakpointPlacement : keel::u8 {
+    BeforeLineNumbers = 0, ///< Classic IDE layout (VS Code / CLion): `[•/▶] [Line#] [Fold]`
+    AfterLineNumbers       ///< MATLAB-style layout: `[Line#] [•/▶] [Fold]`
+};
+
 /// Extended response returned by TextArea with live cursor, search, and debugger telemetry.
 struct TextAreaResponse : Response {
     keel::usize cursorLine{1};                                       ///< 1-based current cursor line number
@@ -252,6 +258,7 @@ struct TextAreaOptions {
 
     // --- Debugger & Diagnostics Interface ---
     bool enableBreakpoints{false};                      ///< Enable gutter breakpoint toggling even if breakpoints == nullptr
+    BreakpointPlacement breakpointPlacement{BreakpointPlacement::BeforeLineNumbers}; ///< Position of breakpoint/exec markers relative to line numbers
     IndexListSink breakpoints{};                        ///< Optional external 1-based breakpoint line numbers
     keel::usize executionLine{0};                       ///< Active debugger instruction pointer (1-based line, 0 = none)
     ValueSink<keel::usize> executionLineBinding{};      ///< Optional bound external executionLine shifted automatically on edits

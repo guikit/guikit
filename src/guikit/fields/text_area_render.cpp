@@ -317,28 +317,67 @@ void detail::TextArea::Render(
 
             const bool hasBp = ContainsSizeT(breakpoints, vl.logicalLine + 1u);
             const bool hovBp = extData && (extData->hoveredGutterLine == keel::as<keel::i32>(vl.logicalLine));
-            if (hasBp || hovBp) {
-                const keel::f32 bpR = keel::min(L.lineHeight * 0.28f, 5.0f * effZoom);
-                const keel::f32 bpX = innerBounds.x + keel::max(bpR + 3.5f, L.bpColWidth * 0.25f);
-                const Color bpCol = hasBp ? Color(239, 68, 68, 245) : Color(239, 68, 68, 105);
-                canvas.DrawRoundRect(Rect(bpX - bpR, centerY - bpR, bpR * 2.0f, bpR * 2.0f), bpR, bpCol, hasBp ? Color(254, 202, 202, 180) : Color(0, 0, 0, 0), 1.0f);
+            if (L.gutter.bpColWidth > 0.0f) {
+                const keel::f32 bpCenterX = innerBounds.x + L.gutter.bpColX + L.gutter.bpColWidth * 0.5f;
+                if (hasBp && isExecLine) {
+                    // Composite active-breakpoint badge: red circle + amber ring + inscribed white play arrow
+                    const keel::f32 bpR = keel::min(L.lineHeight * 0.32f, 5.75f * effZoom);
+                    const keel::f32 ringW = keel::max(1.5f, 1.5f * effZoom);
+                    canvas.DrawRoundRect(
+                        Rect(bpCenterX - bpR, centerY - bpR, bpR * 2.0f, bpR * 2.0f),
+                        bpR,
+                        Color(228, 46, 46, 250),
+                        Color(251, 191, 36, 255),
+                        ringW
+                    );
+                    const keel::f32 innerR = keel::max(1.5f, bpR - ringW - 0.55f * effZoom);
+                    const keel::f32 triL = bpCenterX - innerR * 0.48f;
+                    const keel::f32 triR = bpCenterX + innerR * 0.68f;
+                    const keel::f32 triH = innerR * 0.68f;
+                    canvas.DrawTriangle(
+                        {triL, centerY - triH},
+                        {triL, centerY + triH},
+                        {triR, centerY},
+                        Color(255, 255, 255, 252),
+                        Color(0, 0, 0, 0),
+                        0.0f
+                    );
+                } else if (isExecLine) {
+                    // Standalone execution pointer: sleek 5-vertex convex amber arrow-flag
+                    const keel::f32 halfW = 5.25f * effZoom;
+                    const keel::f32 halfH = 4.25f * effZoom;
+                    const keel::f32 xL = bpCenterX - halfW;
+                    const keel::f32 xMid = bpCenterX + 0.25f * effZoom;
+                    const keel::f32 xR = bpCenterX + halfW;
+                    VectorPath arrowPath;
+                    arrowPath.Reserve(6u, 5u);
+                    arrowPath.MoveTo({xL, centerY - halfH});
+                    arrowPath.LineTo({xMid, centerY - halfH});
+                    arrowPath.LineTo({xR, centerY});
+                    arrowPath.LineTo({xMid, centerY + halfH});
+                    arrowPath.LineTo({xL, centerY + halfH});
+                    arrowPath.Close();
+                    PathPaint arrowPaint;
+                    arrowPaint.fillColor = Color(251, 191, 36, 255);
+                    arrowPaint.strokeColor = Color(180, 83, 9, 240);
+                    arrowPaint.strokeWidthPx = 1.0f;
+                    arrowPaint.renderFill = true;
+                    arrowPaint.renderStroke = true;
+                    canvas.DrawPath(arrowPath, arrowPaint);
+                } else if (hasBp || hovBp) {
+                    const keel::f32 bpR = keel::min(L.lineHeight * 0.28f, 4.75f * effZoom);
+                    const Color bpCol = hasBp ? Color(239, 68, 68, 245) : Color(239, 68, 68, 105);
+                    canvas.DrawRoundRect(
+                        Rect(bpCenterX - bpR, centerY - bpR, bpR * 2.0f, bpR * 2.0f),
+                        bpR,
+                        bpCol,
+                        hasBp ? Color(254, 202, 202, 180) : Color(0, 0, 0, 0),
+                        1.0f
+                    );
+                }
             }
 
-            if (isExecLine) {
-                const keel::f32 ax = innerBounds.x + keel::max(14.5f * effZoom, L.bpColWidth * 0.56f);
-                const keel::f32 aw = 7.5f * effZoom;
-                const keel::f32 ah = 5.0f * effZoom;
-                canvas.DrawTriangle(
-                    {ax, centerY - ah},
-                    {ax, centerY + ah},
-                    {ax + aw, centerY},
-                    Color(251, 191, 36, 255),
-                    Color(180, 83, 9, 255),
-                    1.0f
-                );
-            }
-
-            if (opts.showLineNumbers) {
+            if (opts.showLineNumbers && L.gutter.numColWidth > 0.0f) {
                 char numBuf[24]{};
                 const keel::StringRef numStr = keel::format_buf(numBuf, "%zu", vl.logicalLine + 1u);
                 if (!numStr.empty()) {
@@ -347,19 +386,18 @@ void detail::TextArea::Render(
                         ? pal.textDisabled
                         : (isExecLine ? Color(251, 191, 36) : (isCurrentLine ? editorTextPrimary : editorTextMuted));
                     const keel::f32 numW = MeasureChunkNoTabs(&canvas, numStr, L.fontSize, FontStyle::Monospace);
-                    const keel::f32 gutterPadRight = L.metrics.spaceAdvance * 1.15f + L.foldColWidth;
-                    const keel::f32 numX = innerBounds.x + keel::max(2.0f, L.gutterWidth - gutterPadRight - numW);
+                    const keel::f32 numX = innerBounds.x + L.gutter.numColX + keel::max(0.0f, L.gutter.numColWidth - numW);
                     canvas.DrawTextStyled(numStr, Vec2{numX, textY}, L.fontSize, numCol, FontStyle::Monospace);
                 }
             }
 
-            if (opts.codeFolding) {
+            if (opts.codeFolding && L.gutter.foldColWidth > 0.0f) {
                 if (FindFoldRegionStartingAt(foldRegions, vl.logicalLine) != nullptr) {
                     const bool isFolded = IsLineFoldedStart(foldedLines, vl.logicalLine);
                     const bool hovFold = extData && (extData->hoveredFoldLine == keel::as<keel::i32>(vl.logicalLine));
                     const Color chevCol = hovFold ? editorTextPrimary : editorTextSecondary;
-                    const keel::f32 cx = L.gutterRect.Right() - L.foldColWidth * 0.5f;
-                    const keel::f32 icoSz = keel::min(L.foldColWidth * 0.85f, 11.0f);
+                    const keel::f32 cx = innerBounds.x + L.gutter.foldColX + L.gutter.foldColWidth * 0.5f;
+                    const keel::f32 icoSz = keel::min(L.gutter.foldColWidth * 0.85f, 11.0f);
                     const Rect chevRect(cx - icoSz * 0.5f, centerY - icoSz * 0.5f, icoSz, icoSz);
                     if (hovFold) {
                         canvas.DrawRoundRect(chevRect, 2.5f, editorBorderSubtle);
