@@ -53,6 +53,19 @@ if (NOT TARGET keel::keel)
     endif()
 endif()
 
+if (NOT TARGET keel::json)
+    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/json/CMakeLists.txt")
+        set(KEEL_JSON_BUILD_TESTS OFF)
+        if (GUIKIT_INSTALL)
+            add_subdirectory(third_party/json)
+        else()
+            add_subdirectory(third_party/json EXCLUDE_FROM_ALL)
+        endif()
+    else()
+        find_package(keel_json REQUIRED)
+    endif()
+endif()
+
 if (NOT TARGET keel::compress)
     if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/compress/CMakeLists.txt")
         set(KEEL_COMPRESS_BUILD_TESTS OFF)
@@ -106,6 +119,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/core/text_buffer.cpp
     src/guikit/core/text_document.cpp
     src/guikit/style/theme.cpp
+    src/guikit/style/theme_json.cpp
     src/guikit/core/assets.cpp
     src/guikit/core/text_util.cpp
     src/guikit/core/rich_text.cpp
@@ -228,7 +242,7 @@ target_include_directories(guikit_core
     PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
-target_link_libraries(guikit_core PUBLIC keel::keel)
+target_link_libraries(guikit_core PUBLIC keel::keel keel::json)
 set(GUIKIT_HAS_KEEL_IMAGEFILE OFF)
 if (TARGET keel::imagefile)
     target_link_libraries(guikit_core PRIVATE keel::imagefile)

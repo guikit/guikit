@@ -2,7 +2,9 @@
 
 #include "guikit/core/types.hpp"
 #include "guikit/graphics/icon.hpp"
+#include "keel/json/error.h"
 #include "keel/optional.h"
+#include "keel/result.h"
 #include "keel/string.h"
 
 namespace guikit {
@@ -1783,11 +1785,22 @@ struct ThemeSpec {
     keel::Optional<keel::f32>        sliderThumbSize{keel::kNullOpt};     ///< Optional Md slider thumb size in dp (10..24)
     WindowCornerStyle                windowCorners{WindowCornerStyle::Auto}; ///< OS window corner preference (`Auto`, `Square`, `Round`, `RoundSmall`)
 
-    /// Serializes this `ThemeSpec` to a compact, human-readable JSON object.
-    [[nodiscard]] keel::String ToJson() const;
+    /// Serializes this `ThemeSpec` to a human-readable (or compact) JSON object.
+    [[nodiscard]] keel::String ToJson(bool pretty = true) const;
 
-    /// Parses a `ThemeSpec` from JSON produced by `ToJson()` (returns `kNullOpt` on invalid input).
+    /// Parses a `ThemeSpec` from JSON / JSONC (`//`, `/* */`, trailing commas) with detailed diagnostics.
+    [[nodiscard]] static keel::Result<ThemeSpec, keel::json::JsonError> FromJsonWithError(
+        keel::StringRef jsonText
+    ) noexcept;
+
+    /// Parses a `ThemeSpec` from JSON / JSONC (returns `kNullOpt` on invalid input).
     [[nodiscard]] static keel::Optional<ThemeSpec> FromJson(keel::StringRef json) noexcept;
+
+    /// Loads a `ThemeSpec` from a UTF-8 JSON / JSONC file on disk.
+    [[nodiscard]] static keel::Result<ThemeSpec, keel::json::JsonError> LoadJsonFile(keel::StringRef path) noexcept;
+
+    /// Atomically writes this `ThemeSpec` as UTF-8 JSON to `path`.
+    [[nodiscard]] keel::Error SaveJsonFile(keel::StringRef path, bool pretty = true) const noexcept;
 };
 
 /// Theme-resolved geometric tokens for application shell framing.

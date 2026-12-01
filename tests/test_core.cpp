@@ -4651,6 +4651,191 @@ void TestPixelGridAndPhysicalBevelConsistency() {
     }
 }
 
+void TestUiThemeCascadingJsonSerialization() {
+    using namespace guikit;
+    keel::println("  -> TestUiThemeCascadingJsonSerialization...");
+
+    auto themesEqual = [](const UiTheme& a, const UiTheme& b) noexcept -> bool {
+        if (a.mode != b.mode || a.preset != b.preset || a.shellStyle != b.shellStyle ||
+            a.chromeStyle != b.chromeStyle || a.fillStyle != b.fillStyle ||
+            a.syntaxPreset != b.syntaxPreset || a.shadowsEnabled != b.shadowsEnabled) {
+            return false;
+        }
+        auto nearF = [](keel::f32 x, keel::f32 y) noexcept -> bool { return keel::abs(x - y) <= 1e-5f; };
+        if (!nearF(a.lineHeightMultiplier, b.lineHeightMultiplier) ||
+            !nearF(a.focusRingWidth, b.focusRingWidth) ||
+            !nearF(a.disabledOpacity, b.disabledOpacity) ||
+            !nearF(a.borderScale, b.borderScale) ||
+            !nearF(a.animationScale, b.animationScale)) {
+            return false;
+        }
+        if (!(a.shell.windowPadding == b.shell.windowPadding) ||
+            !nearF(a.shell.panelGap, b.shell.panelGap) ||
+            !nearF(a.shell.panelRadius, b.shell.panelRadius) ||
+            !nearF(a.shell.panelBorderWidth, b.shell.panelBorderWidth) ||
+            a.shell.windowCorners != b.shell.windowCorners) {
+            return false;
+        }
+        if (a.bevel.highlightOuter != b.bevel.highlightOuter ||
+            a.bevel.highlightInner != b.bevel.highlightInner ||
+            a.bevel.shadowInner != b.bevel.shadowInner ||
+            a.bevel.shadowOuter != b.bevel.shadowOuter) {
+            return false;
+        }
+        if (a.chrome.frame != b.chrome.frame || a.chrome.field != b.chrome.field ||
+            a.chrome.fieldButton != b.chrome.fieldButton || a.chrome.focus != b.chrome.focus ||
+            a.chrome.selection != b.chrome.selection || a.chrome.divider != b.chrome.divider ||
+            a.chrome.checkControl != b.chrome.checkControl || a.chrome.sliderThumb != b.chrome.sliderThumb ||
+            a.chrome.sliderTrack != b.chrome.sliderTrack || a.chrome.progressFill != b.chrome.progressFill ||
+            a.chrome.tabChrome != b.chrome.tabChrome || a.chrome.badgeShape != b.chrome.badgeShape ||
+            a.chrome.disabledText != b.chrome.disabledText || a.chrome.scrollbar != b.chrome.scrollbar ||
+            !nearF(a.chrome.buttonPressOffset, b.chrome.buttonPressOffset) ||
+            !nearF(a.chrome.tabGapOverride, b.chrome.tabGapOverride)) {
+            return false;
+        }
+        if (a.palette.background != b.palette.background ||
+            a.palette.surface != b.palette.surface ||
+            a.palette.accent != b.palette.accent ||
+            a.palette.inputBackground != b.palette.inputBackground ||
+            a.palette.textPrimary != b.palette.textPrimary ||
+            a.syntax.keyword != b.syntax.keyword ||
+            a.syntax.editorBg != b.syntax.editorBg) {
+            return false;
+        }
+        for (keel::usize i = 0u; i < a.variants.size(); ++i) {
+            if (a.variants[i].bg != b.variants[i].bg ||
+                a.variants[i].text != b.variants[i].text ||
+                a.variants[i].border != b.variants[i].border ||
+                !nearF(a.variants[i].borderWidth, b.variants[i].borderWidth)) {
+                return false;
+            }
+        }
+        for (keel::usize i = 0u; i < a.typography.size(); ++i) {
+            if (!nearF(a.typography[i].fontSize, b.typography[i].fontSize) ||
+                !nearF(a.typography[i].lineHeight, b.typography[i].lineHeight) ||
+                a.typography[i].isMonospace != b.typography[i].isMonospace) {
+                return false;
+            }
+        }
+        for (keel::usize i = 0u; i < a.metrics.size(); ++i) {
+            if (!nearF(a.spacing[i], b.spacing[i]) ||
+                !nearF(a.radius[i], b.radius[i]) ||
+                !nearF(a.metrics[i].defaultHeight, b.metrics[i].defaultHeight) ||
+                !nearF(a.inputs[i].cornerRadius, b.inputs[i].cornerRadius) ||
+                !nearF(a.selects[i].itemHeight, b.selects[i].itemHeight) ||
+                !nearF(a.sliders[i].thumbSize, b.sliders[i].thumbSize) ||
+                !nearF(a.headings[i].titleFontSize, b.headings[i].titleFontSize)) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // 1. Lossless UiTheme::ToJson -> UiTheme::FromJson round-trip across all 13 curated presets
+    for (keel::usize i = 0u; i < kThemePresetCount; ++i) {
+        const auto preset = keel::from_underlying<ThemePreset>(i);
+        const UiTheme orig = UiTheme::FromPreset(preset);
+        const keel::String jsonPretty = orig.ToJson(true);
+        const keel::String jsonCompact = orig.ToJson(false);
+        const auto parsedPretty = UiTheme::FromJson(jsonPretty.as_ref());
+        const auto parsedCompact = UiTheme::FromJson(jsonCompact.as_ref());
+        CHECK(parsedPretty.has_value() && themesEqual(orig, *parsedPretty));
+        CHECK(parsedCompact.has_value() && themesEqual(orig, *parsedCompact));
+    }
+
+    // 2. Cascading JSONC (comments + trailing commas + Layer 1 Recipe + Layer 2 fine-grained overrides)
+    const keel::StringRef cascadingJsonc = R"({
+        // Layer 1: Generative Recipe
+        "base": "Nord",
+        "chrome": "Glass",
+        "fillStyle": "Soft",
+        "accent": "#FF6B6B",
+        "radiusScale": 1.25,
+        /* Layer 2: Fine-grained token overrides */
+        "palette": {
+            "inputBackground": "#0A0E14",
+            "caret": "#FFF", // 3-digit hex shorthand
+            "borderHover": [120, 180, 240, 200],
+        },
+        "chromeTokens": {
+            "badgeShape": "Sharp",
+            "selection": "LeftAccentBar",
+            "buttonPressOffset": 1.5,
+        },
+        "syntax": {
+            "keyword": "#FF79C6",
+        },
+        "typography": {
+            "CodeMedium": { "fontSize": 15.0, "lineHeight": 21.0, "isMonospace": true },
+        },
+        "inputs": {
+            "Md": { "defaultHeight": 38.0, "cornerRadius": 2.0 },
+        },
+        "headings": {
+            "H1": { "titleFontSize": 34.0 },
+        },
+    })";
+
+    const auto cascRes = UiTheme::FromJsonWithError(cascadingJsonc);
+    CHECK(cascRes.is_ok());
+    if (cascRes.is_ok()) {
+        const UiTheme& t = cascRes.value();
+        CHECK(t.preset == ThemePreset::Nord);
+        CHECK(t.chromeStyle == ChromeStyle::Glass);
+        CHECK(t.fillStyle == FillStyle::Soft);
+        CHECK(t.palette.accent == Color::Hex(0xFF6B6BFF));
+        CHECK(t.palette.inputBackground == Color::Hex(0x0A0E14FF));
+        CHECK(t.palette.caret == Color::Hex(0xFFFFFFFF));
+        CHECK(t.palette.borderHover == Color(120, 180, 240, 200));
+        CHECK(t.chrome.frame == FrameTreatment::Glass); // inherited from Glass recipe
+        CHECK(t.chrome.badgeShape == BadgeShape::Sharp); // overridden in chromeTokens
+        CHECK(t.chrome.selection == SelectionHighlightStyle::LeftAccentBar);
+        CHECK(keel::abs(t.chrome.buttonPressOffset - 1.5f) < 1e-4f);
+        CHECK(t.syntax.keyword == Color::Hex(0xFF79C6FF));
+        const keel::usize codeMedIdx = keel::as<keel::usize>(TextRole::CodeMedium);
+        CHECK(keel::abs(t.typography[codeMedIdx].fontSize - 15.0f) < 1e-4f);
+        CHECK(keel::abs(t.typography[codeMedIdx].lineHeight - 21.0f) < 1e-4f);
+        const keel::usize mdIdx = UiSize::Md.TableIndex();
+        CHECK(keel::abs(t.inputs[mdIdx].defaultHeight - 38.0f) < 1e-4f);
+        CHECK(keel::abs(t.inputs[mdIdx].cornerRadius - 2.0f) < 1e-4f);
+        CHECK(keel::abs(t.headings[0].titleFontSize - 34.0f) < 1e-4f);
+
+        // Full dump of the cascaded theme also round-trips losslessly
+        const auto rt = UiTheme::FromJson(t.ToJson());
+        CHECK(rt.has_value() && themesEqual(t, *rt));
+    }
+
+    // 3. Atomic SaveJsonFile / LoadJsonFile & virtual Assets::Register + LoadJsonAsset
+    auto tmpDir = keel::fs_create_temp_dir("guikit_theme_json_");
+    CHECK(tmpDir.is_ok());
+    if (tmpDir.is_ok()) {
+        const keel::PathBuf themePath = keel::path_join_buf(tmpDir->as_ref(), "custom_theme.json");
+        const UiTheme pulse = UiTheme::Pulse();
+        CHECK(pulse.SaveJsonFile(themePath.as_ref()).is_ok());
+        const auto loaded = UiTheme::LoadJsonFile(themePath.as_ref());
+        CHECK(loaded.is_ok() && themesEqual(pulse, loaded.value()));
+        (void)keel::fs_remove_all(tmpDir->as_ref());
+    }
+
+    Assets::Register(
+        "themes/test_nord_glass.json",
+        reinterpret_cast<const keel::u8*>(cascadingJsonc.data()),
+        cascadingJsonc.size(),
+        "json"
+    );
+    const auto fromAsset = UiTheme::LoadJsonAsset("themes/test_nord_glass.json");
+    CHECK(fromAsset.has_value() && fromAsset->chrome.badgeShape == BadgeShape::Sharp);
+    (void)Assets::Unregister("themes/test_nord_glass.json");
+
+    // 4. Diagnostic errors on malformed syntax or invalid enum/color values
+    const auto syntaxErr = UiTheme::FromJsonWithError("{\n  \"base\": \"Dark\",\n  \"palette\": {\n    \"accent\": ???\n  }\n}");
+    CHECK(syntaxErr.is_err() && syntaxErr.error().line == 4u);
+    const auto badEnumErr = UiTheme::FromJsonWithError(R"({"chrome": "NonExistentChrome"})");
+    CHECK(badEnumErr.is_err() && badEnumErr.error().code == keel::json::JsonErrorCode::InvalidLiteral);
+    const auto badColorErr = UiTheme::FromJsonWithError(R"({"palette": {"accent": "#ZZZZZZ"}})");
+    CHECK(badColorErr.is_err() && badColorErr.error().code == keel::json::JsonErrorCode::InvalidLiteral);
+}
+
 int main() {
     keel::println("[RUN] Testing GuiKit Core Foundation...");
 
@@ -4688,6 +4873,7 @@ int main() {
     TestSplitViewSashChromeStyles();
     TestSliderThumbShapesAndContrast();
     TestPixelGridAndPhysicalBevelConsistency();
+    TestUiThemeCascadingJsonSerialization();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Core tests passed successfully!");

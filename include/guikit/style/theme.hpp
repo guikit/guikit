@@ -1025,6 +1025,35 @@ struct UiTheme {
 
     /// Applies an independent curated syntax highlighting palette (`Auto` preserves the active theme preset's syntax colors).
     void SetSyntaxPreset(SyntaxPreset preset) noexcept;
+
+    // --- Full Cascading JSON / JSONC Serialization ---
+
+    /// Exports the entire resolved `UiTheme` (all palettes, chrome tokens, variants, shadows, bevels,
+    /// typography roles, spacing/radius scales, and widget metric tables) to lossless JSON.
+    [[nodiscard]] keel::String ToJson(bool pretty = true) const;
+
+    /// Parses a `UiTheme` from JSON or JSONC (`//` and `/* */` comments + trailing commas allowed).
+    /// Supports 2-layer cascading configuration:
+    /// 1. Generative `ThemeSpec` recipe keys (`base`, `mode`, `chrome`, `fillStyle`, `accent`, scales, etc.)
+    /// 2. Fine-grained token overrides (`palette`, `chromeTokens`, `syntax`, `variants`, `bevel`, `shadows`,
+    ///    `shell`, `scrollbarStyle`, `sliderStyle`, `typography`, `spacing`, `radius`, `metrics`,
+    ///    `scrollbars`, `carousels`, `switches`, `checkboxes`, `inputs`, `selects`, `headings`, `sliders`),
+    /// as well as lossless round-trip of full `UiTheme::ToJson()` exports.
+    [[nodiscard]] static keel::Result<UiTheme, keel::json::JsonError> FromJsonWithError(
+        keel::StringRef jsonText
+    ) noexcept;
+
+    /// Convenience wrapper around `FromJsonWithError` returning `kNullOpt` on malformed input.
+    [[nodiscard]] static keel::Optional<UiTheme> FromJson(keel::StringRef jsonText) noexcept;
+
+    /// Loads a cascading `UiTheme` JSON / JSONC file from disk with line/column diagnostics.
+    [[nodiscard]] static keel::Result<UiTheme, keel::json::JsonError> LoadJsonFile(keel::StringRef path) noexcept;
+
+    /// Atomically saves this `UiTheme` as UTF-8 JSON to `path`.
+    [[nodiscard]] keel::Error SaveJsonFile(keel::StringRef path, bool pretty = true) const noexcept;
+
+    /// Loads a cascading `UiTheme` JSON / JSONC asset from the virtual `guikit::Assets` registry (Desktop & WASM).
+    [[nodiscard]] static keel::Optional<UiTheme> LoadJsonAsset(keel::StringRef virtualPath) noexcept;
 };
 
 /// Backward-compatible alias for UiTheme.
