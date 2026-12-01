@@ -193,6 +193,7 @@ bool MainWindow::Initialize() {
         .isMaximized = [this]() -> bool { return IsMaximized(); },
         .isFocused = [this]() -> bool { return IsFocused(); },
         .supportsCustomTitleBar = [this]() -> bool { return SupportsCustomTitleBar(); },
+        .supportsServerTitleBar = [this]() -> bool { return SupportsServerTitleBar(); },
         .isCustomTitleBar = [this]() -> bool { return IsCustomTitleBar(); },
         .setCustomTitleBar = [this](bool enabled) -> bool { return SetCustomTitleBar(enabled); },
         .isResizable = [this]() -> bool { return m_config.resizable; },
@@ -836,6 +837,10 @@ bool MainWindow::IsFocused() const noexcept {
 
 bool MainWindow::SupportsCustomTitleBar() const noexcept {
     return m_window ? m_window->SupportsCustomTitleBar() : false;
+}
+
+bool MainWindow::SupportsServerTitleBar() const noexcept {
+    return m_window ? m_window->SupportsServerTitleBar() : true;
 }
 
 bool MainWindow::IsCustomTitleBar() const noexcept {

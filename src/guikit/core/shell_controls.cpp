@@ -268,12 +268,17 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
             }
 
             const bool csdSupported = win.SupportsCustomTitleBar();
+            const bool ssdSupported = win.SupportsServerTitleBar();
+            const bool canToggleCsd = csdSupported && ssdSupported;
             bool customHeader = csdSupported && win.IsCustomTitleBar();
+            const keel::StringRef csdDesc = !csdSupported
+                ? "Unavailable on this platform"
+                : (!ssdSupported ? "Required by compositor (CSD-only)" : "Client-Side Decorations (CSD)");
             if (auto el = guikit::Element(ui, {
                 .label = "Custom HeaderBar",
-                .description = csdSupported ? "Client-Side Decorations (CSD)" : "Unavailable on this platform",
+                .description = csdDesc,
                 .layout = ElementLayout::Leading,
-                .disabled = !csdSupported
+                .disabled = !canToggleCsd
             })) {
                 if (guikit::Switch(ui, customHeader, {.size = UiSize::Sm})) {
                     (void)win.SetCustomTitleBar(customHeader);

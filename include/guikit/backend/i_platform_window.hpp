@@ -185,6 +185,9 @@ public:
     [[nodiscard]] virtual bool IsMaximized() const noexcept { return false; }
     [[nodiscard]] virtual bool IsFocused() const noexcept { return true; }
     [[nodiscard]] virtual bool SupportsCustomTitleBar() const noexcept { return false; }
+    /// Returns `true` if the OS/compositor supports native server-side title bars (`SetCustomTitleBar(false)`).
+    /// Returns `false` on CSD-only Wayland compositors (e.g. GNOME Mutter without `zxdg_decoration_manager_v1`).
+    [[nodiscard]] virtual bool SupportsServerTitleBar() const noexcept { return true; }
     [[nodiscard]] virtual bool IsCustomTitleBar() const noexcept { return false; }
     virtual bool SetCustomTitleBar(bool /*enabled*/) noexcept { return false; }
     virtual void SetWindowCornerStyle(WindowCornerStyle /*style*/) noexcept {}

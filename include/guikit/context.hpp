@@ -48,6 +48,7 @@ struct WindowHostService {
     keel::Function<bool()> isMaximized;
     keel::Function<bool()> isFocused;
     keel::Function<bool()> supportsCustomTitleBar;
+    keel::Function<bool()> supportsServerTitleBar;
     keel::Function<bool()> isCustomTitleBar;
     keel::Function<bool(bool)> setCustomTitleBar;
     keel::Function<bool()> isResizable;
