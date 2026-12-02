@@ -1279,16 +1279,18 @@ void TestCodeFoldingWithCursorInsideBlock() {
     CHECK(resp.focused);
     CHECK(resp.cursorLine == 3u); // 1-based line 3 == 0-based line 2
 
-    // Compute exact fold chevron hit coordinates on line 0
+    // Compute exact fold chevron hit coordinates on line 0 (matching ComputeGutterGeometry)
     const keel::f32 baseFs = theme.GetTypography(TextRole::CodeMedium).fontSize;
     const keel::f32 spW = canvas.MeasureTextStyled(" ", baseFs, FontStyle::Monospace).x;
     const keel::f32 digW = canvas.MeasureTextStyled("8", baseFs, FontStyle::Monospace).x;
-    const keel::f32 foldColW = keel::max(14.0f, spW * 1.85f);
-    const keel::f32 gutterW = 2.0f * digW + spW * 2.5f + foldColW;
+    const keel::f32 outerPad = keel::max(5.0f, spW * 0.70f);
+    const keel::f32 innerGap = keel::max(3.0f, spW * 0.40f);
+    const keel::f32 foldColW = keel::max(14.0f, spW * 1.75f);
+    const keel::f32 foldColX = outerPad + 2.0f * digW + innerGap;
     const keel::f32 padY = keel::max(8.0f, theme.GetMetrics(UiSize::Md).paddingY);
     const keel::f32 lh = keel::max(theme.GetLineHeight(baseFs), canvas.MeasureTextStyled("Mg", baseFs, FontStyle::Monospace).y * 1.14f);
     const Vec2 chevronPos{
-        resp.rect.x + 1.0f + gutterW - foldColW * 0.5f,
+        resp.rect.x + 1.0f + foldColX + foldColW * 0.5f,
         resp.rect.y + 1.0f + padY + lh * 0.5f
     };
 
