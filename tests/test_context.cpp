@@ -24370,6 +24370,97 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         CHECK(rootAfterLayoutToday == "Today");
     }
 
+    // 4. MainWindow::Shutdown() teardown order (regression for issue #2: DetachCanvas before ~ICanvas before Destroy)
+    {
+        struct LifecycleTrace {
+            bool canvasAlive{false};
+            bool windowDestroyed{false};
+            bool makeCurrentBeforeDetach{false};
+            bool detachSawLiveCanvas{false};
+            bool canvasDestroyedWhileWindowAlive{false};
+            bool destroySawDetachedCanvas{false};
+            keel::i32 step{0};
+            keel::i32 attachStep{0};
+            keel::i32 makeCurrentStep{0};
+            keel::i32 detachStep{0};
+            keel::i32 canvasDtorStep{0};
+            keel::i32 windowDestroyStep{0};
+        } trace{};
+
+        class TrackedCanvas final : public NullCanvas {
+        public:
+            explicit TrackedCanvas(LifecycleTrace& t) noexcept : m_trace(t) {
+                m_trace.canvasAlive = true;
+            }
+            ~TrackedCanvas() override {
+                m_trace.canvasDestroyedWhileWindowAlive = !m_trace.windowDestroyed;
+                m_trace.canvasAlive = false;
+                m_trace.canvasDtorStep = ++m_trace.step;
+            }
+        private:
+            LifecycleTrace& m_trace;
+        };
+
+        class TrackedWindow final : public IPlatformWindow {
+        public:
+            explicit TrackedWindow(LifecycleTrace& t) noexcept : m_trace(t) {}
+            bool Create(const PlatformWindowDesc&, Context& ui, WindowHostCallbacks) override {
+                ui.SetClipboardCallbacks(
+                    []() { return keel::String::from("live-clip"); },
+                    [](keel::StringRef) {}
+                );
+                return true;
+            }
+            void AttachCanvas(ICanvas& c) noexcept override {
+                m_attached = &c;
+                m_trace.attachStep = ++m_trace.step;
+            }
+            bool MakeContextCurrent() noexcept override {
+                m_trace.makeCurrentStep = ++m_trace.step;
+                return true;
+            }
+            void DetachCanvas() noexcept override {
+                m_trace.detachSawLiveCanvas = (m_attached != nullptr) && m_trace.canvasAlive;
+                m_trace.makeCurrentBeforeDetach = (m_trace.makeCurrentStep > 0);
+                m_attached = nullptr;
+                m_trace.detachStep = ++m_trace.step;
+            }
+            void Destroy() noexcept override {
+                m_trace.destroySawDetachedCanvas = (m_attached == nullptr) && !m_trace.canvasAlive;
+                m_trace.windowDestroyed = true;
+                m_trace.windowDestroyStep = ++m_trace.step;
+            }
+            bool PumpEvents(Context&, bool, keel::i32) override { return true; }
+            keel::i32 GetFramebufferWidth() const noexcept override { return 640; }
+            keel::i32 GetFramebufferHeight() const noexcept override { return 480; }
+            keel::StringRef GetPlatformName() const noexcept override { return "Tracked"; }
+        private:
+            LifecycleTrace& m_trace;
+            ICanvas* m_attached{nullptr};
+        };
+
+        MainWindow mw(
+            MainWindowConfig{.width = 640, .height = 480},
+            keel::make_unique<TrackedWindow>(trace),
+            keel::make_unique<TrackedCanvas>(trace)
+        );
+        CHECK(mw.Initialize());
+        CHECK(mw.GetUi().GetClipboardText() == "live-clip");
+        CHECK(mw.StepFrame());
+        CHECK(mw.GetUi().GetCanvas() != nullptr);
+        mw.Shutdown();
+
+        CHECK(trace.detachSawLiveCanvas);
+        CHECK(trace.makeCurrentBeforeDetach);
+        CHECK(trace.canvasDestroyedWhileWindowAlive);
+        CHECK(trace.destroySawDetachedCanvas);
+        CHECK(trace.attachStep < trace.detachStep);
+        CHECK(trace.detachStep < trace.canvasDtorStep);
+        CHECK(trace.canvasDtorStep < trace.windowDestroyStep);
+        CHECK(mw.GetUi().GetCanvas() == nullptr);
+        CHECK(mw.GetUi().GetClipboardText().empty());
+    }
+
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");
 }
 

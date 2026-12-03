@@ -103,6 +103,9 @@ public:
     /// (e.g. binding `SdlCanvas` to `SDL_Renderer`).
     virtual void AttachCanvas(ICanvas& /*canvas*/) noexcept {}
 
+    /// Optional hook called before the attached `ICanvas` is destroyed so the window can drop any raw pointer to it.
+    virtual void DetachCanvas() noexcept {}
+
     /// Optional hook called before `ui.BeginFrame(...)` each frame (e.g. ticking shader caches or clearing renderer).
     virtual void BeginFrameTarget(ICanvas& /*canvas*/, Context& /*ui*/) {}
 

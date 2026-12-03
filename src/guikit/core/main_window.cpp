@@ -300,12 +300,15 @@ void MainWindow::Shutdown() noexcept {
     m_running = false;
     OnShutdown();
     m_ui.SetWindowHostService(WindowHostService{});
+    m_ui.SetClipboardCallbacks({}, {});
+    m_ui.ClearCanvas();
     m_initialized = false;
     m_cpuFramebuffer.clear();
     m_fbWidth = 0;
     m_fbHeight = 0;
     if (m_window) {
         (void)m_window->MakeContextCurrent();
+        m_window->DetachCanvas();
     }
     m_canvas.reset();
     if (m_window) {

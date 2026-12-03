@@ -621,6 +621,7 @@ public:
     [[nodiscard]] bool IsDrawListEnabled() const noexcept { return m_drawListEnabled; }
     [[nodiscard]] const DrawList& GetLastDrawList() const noexcept { return m_drawList; }
     [[nodiscard]] ICanvas* GetCanvas() const noexcept { return m_lastCanvas; }
+    void ClearCanvas() noexcept { m_lastCanvas = nullptr; }
 
     // --- Clipboard & Host Services ---
     using ClipboardGetFn = keel::Function<keel::String()>;
