@@ -12,20 +12,25 @@ void FormatSliderValue(
     keel::usize bufSize,
     keel::f64 value,
     bool isInt,
-    keel::StringRef format
+    keel::StringRef format,
+    const NumberFormat& nf
 ) noexcept {
+    keel::usize len = 0u;
     if (!format.empty()) {
         if (isInt) {
-            (void)keel::format_buf(valBuf, bufSize, format, keel::round_i64(value));
+            len = keel::format_buf(valBuf, bufSize, format, keel::round_i64(value));
         } else {
-            (void)keel::format_buf(valBuf, bufSize, format, value);
+            len = keel::format_buf(valBuf, bufSize, format, value);
         }
     } else if (isInt) {
-        (void)keel::format_buf(valBuf, bufSize, "{}", keel::round_i64(value));
+        len = keel::format_buf(valBuf, bufSize, "{}", keel::round_i64(value));
     } else if (keel::abs(value - keel::round(value)) < 0.0001) {
-        (void)keel::format_buf(valBuf, bufSize, "{:.0f}", value);
+        len = keel::format_buf(valBuf, bufSize, "{:.0f}", value);
     } else {
-        (void)keel::format_buf(valBuf, bufSize, "{:.1f}", value);
+        len = keel::format_buf(valBuf, bufSize, "{:.1f}", value);
+    }
+    if (!isInt) {
+        ApplyNumberFormatInPlace(valBuf, len, nf);
     }
 }
 
@@ -597,7 +602,7 @@ Response detail::Slider::Run(
 
     // Format current value string
     char valBuf[64];
-    FormatSliderValue(valBuf, sizeof(valBuf), currentVal, valInt != nullptr, optsCopy.valueFormat.text);
+    FormatSliderValue(valBuf, sizeof(valBuf), currentVal, valInt != nullptr, optsCopy.valueFormat.text, ctx.GetLocale().number);
     const keel::StringRef formattedStr = ctx.AllocString(valBuf);
 
     Node* node = ctx.CreateNode(NodeType::Slider, id);
@@ -654,7 +659,7 @@ Response detail::Slider::Run(
         const auto* d = n->As<SliderData>();
         if (!d) return;
         detail::Slider::Render(canvas, n->computedRect, d->value, d->min, d->max,
-                       d->opts, n->uiSize, n->hovered, n->pressed, n->disabled, theme, n->focused);
+                       d->opts, n->uiSize, n->hovered, n->pressed, n->disabled, theme, n->focused, d->formattedValue);
     };
 
     Control::SetupNode(ctx, node, ctrl);
@@ -713,7 +718,8 @@ void detail::Slider::Render(
     bool active,
     bool disabled,
     const UiTheme& theme,
-    bool focused
+    bool focused,
+    keel::StringRef formattedOverride
 ) {
     if (bounds.w <= 0.0f || bounds.h <= 0.0f) return;
 
@@ -725,11 +731,15 @@ void detail::Slider::Render(
                            keel::abs(rangeMin - keel::round(rangeMin)) < 0.0001;
 
     char valBuf[64];
-    FormatSliderValue(valBuf, sizeof(valBuf), value, isIntStep, opts.valueFormat.text);
+    keel::StringRef effectiveValStr = formattedOverride;
+    if (effectiveValStr.empty()) {
+        FormatSliderValue(valBuf, sizeof(valBuf), value, isIntStep, opts.valueFormat.text);
+        effectiveValStr = valBuf;
+    }
 
     const ControlSpec ctrl = EffectiveSliderControl(opts, size, theme);
     const SliderControlMetrics cm = ComputeSliderControlMetrics(
-        opts.textLeft, opts.textRight, opts.valueFormat, valBuf,
+        opts.textLeft, opts.textRight, opts.valueFormat, effectiveValStr,
         opts.showValue, opts.valuePlacement, ctrl.width,
         0.0f, size, &canvas, theme,
         {}, true, rangeMin, rangeMax, isIntStep, opts.orientation
@@ -748,13 +758,13 @@ void detail::Slider::Render(
     if (vertical) {
         RenderSliderCompanionTextsVertical(
             canvas, ctrlRect, layout, thumbCenter, m.thumbSize,
-            cm, opts.textLeft, opts.textRight, opts.valueFormat, valBuf,
+            cm, opts.textLeft, opts.textRight, opts.valueFormat, effectiveValStr,
             opts.showValue, opts.valuePlacement, disabled, theme
         );
     } else {
         RenderSliderCompanionTexts(
             canvas, ctrlRect, layout.region.x, layout.region.w, layout.region.y, thumbCenter.x,
-            cm, opts.textLeft, opts.textRight, opts.valueFormat, valBuf,
+            cm, opts.textLeft, opts.textRight, opts.valueFormat, effectiveValStr,
             opts.showValue, opts.valuePlacement, disabled, theme
         );
     }
@@ -927,7 +937,18 @@ Response detail::StepSlider::Run(
     data->opts.textRight = ctx.AllocText(optsCopy.textRight);
     data->opts.tooltip = ctx.AllocText(optsCopy.tooltip);
     data->opts.valueText = ctx.AllocText(optsCopy.valueText);
-    node->text = initStepStr;
+
+    keel::u64 labelsHash = optsCopy.stepLabels.size();
+    if (!optsCopy.stepLabels.empty()) {
+        auto* arenaLabels = ctx.GetArena().alloc_array<keel::StringRef>(optsCopy.stepLabels.size());
+        for (keel::usize i = 0; i < optsCopy.stepLabels.size(); ++i) {
+            arenaLabels[i] = ctx.AllocString(optsCopy.stepLabels[i]);
+            labelsHash = detail::HashArgs(labelsHash, arenaLabels[i]);
+        }
+        data->opts.stepLabels = keel::ArrayRef<keel::StringRef>(arenaLabels, optsCopy.stepLabels.size());
+    }
+
+    node->text = ctx.AllocString(initStepStr);
     data->index = curIdx;
     data->totalSteps = totalSteps;
     node->SetPayload(data);
@@ -935,6 +956,7 @@ Response detail::StepSlider::Run(
     node->visualHash = detail::HashArgs(
         curIdx,
         totalSteps,
+        labelsHash,
         keel::as<keel::u8>(data->opts.orientation),
         keel::as<keel::u8>(data->opts.variant),
         data->opts.color,

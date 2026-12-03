@@ -52,6 +52,35 @@ const Zone* ResolveZone(
         }
         resolved->theme = arenaTheme;
     }
+    if (opts.HasLocaleOverride()) {
+        Locale* arenaLocale = nullptr;
+        if (opts.locale.has_value()) {
+            arenaLocale = arena.create<Locale>(*opts.locale);
+        } else if (opts.builtinLocale.has_value()) {
+            const I18nCatalog* inheritedCat = (base->locale != nullptr) ? base->locale->catalog : nullptr;
+            arenaLocale = arena.create<Locale>(Locale::FromBuiltin(*opts.builtinLocale, inheritedCat));
+        } else if (base->locale != nullptr) {
+            arenaLocale = arena.create<Locale>(*base->locale);
+        } else {
+            arenaLocale = arena.create<Locale>();
+        }
+        if (opts.catalog != nullptr) {
+            arenaLocale->catalog = opts.catalog;
+        }
+        if (arenaLocale->builtinCatalog == nullptr) {
+            arenaLocale->builtinCatalog = &GetBuiltinCatalog(BuiltinLocale::English);
+        }
+        if (opts.strings.has_value()) {
+            arenaLocale->strings = *opts.strings;
+        }
+        if (opts.numberFormat.has_value()) {
+            arenaLocale->number = *opts.numberFormat;
+        }
+        if (opts.dateTimeFormat.has_value()) {
+            arenaLocale->dateTime = *opts.dateTimeFormat;
+        }
+        resolved->locale = arenaLocale;
+    }
     if (opts.scale.has_value() && *opts.scale > 0.0f) {
         resolved->scale *= (*opts.scale);
     }

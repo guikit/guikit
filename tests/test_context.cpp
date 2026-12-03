@@ -12306,6 +12306,7 @@ void TestPhase4ErgonomicsImageAndCanvasWidget();
 void TestPhase5DragDropTreeVirtualizationAndTable();
 void TestPhase6EncapsulationAndDamageTracking();
 void TestV1OverhaulReviewRegressions();
+void TestFullI18nSubsystemAndRegionalWidgets();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15356,6 +15357,7 @@ int main() {
     TestPhase5DragDropTreeVirtualizationAndTable();
     TestPhase6EncapsulationAndDamageTracking();
     TestV1OverhaulReviewRegressions();
+    TestFullI18nSubsystemAndRegionalWidgets();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -23770,6 +23772,364 @@ void TestV1OverhaulReviewRegressions() {
     }
 
     keel::println("  [PASS] TestV1OverhaulReviewRegressions completed");
+}
+
+void TestFullI18nSubsystemAndRegionalWidgets() {
+    using namespace guikit;
+    keel::println("  -> TestFullI18nSubsystemAndRegionalWidgets...");
+
+    // 1. CLDR Cardinal Plural Rules (constexpr)
+    static_assert(PluralRules::English(0) == PluralCategory::Other);
+    static_assert(PluralRules::English(1) == PluralCategory::One);
+    static_assert(PluralRules::English(-1) == PluralCategory::One);
+    static_assert(PluralRules::English(2) == PluralCategory::Other);
+
+    static_assert(PluralRules::French(0) == PluralCategory::One);
+    static_assert(PluralRules::French(1) == PluralCategory::One);
+    static_assert(PluralRules::French(2) == PluralCategory::Other);
+
+    static_assert(PluralRules::EastSlavic(0) == PluralCategory::Many);
+    static_assert(PluralRules::EastSlavic(1) == PluralCategory::One);
+    static_assert(PluralRules::EastSlavic(2) == PluralCategory::Few);
+    static_assert(PluralRules::EastSlavic(4) == PluralCategory::Few);
+    static_assert(PluralRules::EastSlavic(5) == PluralCategory::Many);
+    static_assert(PluralRules::EastSlavic(11) == PluralCategory::Many);
+    static_assert(PluralRules::EastSlavic(14) == PluralCategory::Many);
+    static_assert(PluralRules::EastSlavic(21) == PluralCategory::One);
+    static_assert(PluralRules::EastSlavic(-21) == PluralCategory::One);
+    static_assert(PluralRules::EastSlavic(22) == PluralCategory::Few);
+    static_assert(PluralRules::EastSlavic(25) == PluralCategory::Many);
+
+    static_assert(PluralRules::Polish(1) == PluralCategory::One);
+    static_assert(PluralRules::Polish(21) == PluralCategory::Many);
+    static_assert(PluralRules::Polish(22) == PluralCategory::Few);
+
+    static_assert(PluralRules::Czech(1) == PluralCategory::One);
+    static_assert(PluralRules::Czech(3) == PluralCategory::Few);
+    static_assert(PluralRules::Czech(5) == PluralCategory::Other);
+    static_assert(PluralRules::Invariant(1) == PluralCategory::Other);
+
+    // 2. I18nCatalog: static entries, LoadJson (nested, \uXXXX, "ctx|key", plurals), fallback & revision
+    static constexpr TranslationEntry kBaseEn[] = {
+        {"only.english", "Fallback English"},
+        {"copy.msg",     "Copied {0} into {1}"}
+    };
+    I18nCatalog enCat(kBaseEn);
+
+    I18nCatalog ruCat;
+    ruCat.SetFallback(&enCat);
+    const keel::u64 revBefore = ruCat.GetRevision();
+    const bool jsonOk = ruCat.LoadJson(R"({
+        "copy": {
+            "msg": "В папку {1} скопирован {0}"
+        },
+        "unicode": "\u041F\u0440\u0438\u0432\u0435\u0442",
+        "menu|Open": "Открыть",
+        "status|Open": "Открыт",
+        "files": {
+            "one": "{0} файл",
+            "few": "{0} файла",
+            "many": "{0} файлов",
+            "other": "{0} файла"
+        }
+    })");
+    CHECK(jsonOk);
+    CHECK(ruCat.GetRevision() > revBefore);
+    CHECK(ruCat.Find("unicode").value_or("") == "Привет");
+    CHECK(ruCat.Find("Open", "menu").value_or("") == "Открыть");
+    CHECK(ruCat.Find("Open", "status").value_or("") == "Открыт");
+    CHECK(ruCat.Find("only.english").value_or("") == "Fallback English");
+    CHECK(!ruCat.LoadJson("{invalid json"));
+
+    // 3. Locale::FromTag normalization & OS locale query safety
+    CHECK(Locale::FromTag("ru_RU.UTF-8").tag.as_ref() == "ru-RU");
+    CHECK(Locale::FromTag("uk-UA").tag.as_ref() == "ru-RU");
+    CHECK(Locale::FromTag("de_AT@euro").tag.as_ref() == "de-DE");
+    CHECK(Locale::FromTag("fr-CA").tag.as_ref() == "fr-FR");
+    CHECK(Locale::FromTag("en_GB").tag.as_ref() == "en-US");
+    (void)QueryOsLocaleTag();
+
+    // 4. Context::Tr positional {0}/{1} reordering, TrPlural, TrCtx, FormatNumber, FormatDate
+    {
+        Context ui;
+        NullCanvas canvas;
+        ui.SetLocale(Locale::Russian(&ruCat));
+
+        ui.BeginFrame({800.0f, 600.0f});
+        CHECK(ui.Tr("copy.msg", "calib.bin", "Data") == "В папку Data скопирован calib.bin");
+        CHECK(ui.Tr("only.english") == "Fallback English");
+        CHECK(ui.TrOr("missing.key", "Safe Fallback") == "Safe Fallback");
+        CHECK(ui.TrCtx("menu", "Open") == "Открыть");
+        CHECK(ui.TrCtx("status", "Open") == "Открыт");
+
+        CHECK(ui.TrPlural("files", 1, 1) == "1 файл");
+        CHECK(ui.TrPlural("files", 2, 2) == "2 файла");
+        CHECK(ui.TrPlural("files", 5, 5) == "5 файлов");
+        CHECK(ui.TrPlural("files", 11, 11) == "11 файлов");
+        CHECK(ui.TrPlural("files", 21, 21) == "21 файл");
+
+        CHECK(ui.FormatNumber(12845.75, 2) == "12 845,75");
+        CHECK(ui.FormatDate(DateTime{2026, 12, 3, 14, 30, 0}) == "03.12.2026");
+        CHECK(ui.FormatDateTime(DateTime{2026, 12, 3, 14, 30, 5}, true) == "03.12.2026 14:30:05");
+        ui.EndFrame(canvas);
+
+        ui.SetLocale(Locale::German(&enCat));
+        ui.BeginFrame({800.0f, 600.0f});
+        CHECK(ui.Tr("copy.msg", "calib.bin", "Data") == "Copied calib.bin into Data");
+        CHECK(ui.FormatNumber(12845.75, 2) == "12.845,75");
+        CHECK(ui.FormatDate(DateTime{2026, 12, 3, 14, 30, 0}) == "03.12.2026");
+        ui.EndFrame(canvas);
+
+        ui.SetLocale(Locale::English(&enCat));
+        ui.BeginFrame({800.0f, 600.0f});
+        CHECK(ui.FormatNumber(12845.75, 2) == "12,845.75");
+        CHECK(ui.FormatDate(DateTime{2026, 12, 3, 14, 30, 0}) == "12/03/2026");
+        ui.EndFrame(canvas);
+    }
+
+    // 5. SpinBox localized display (',') AND universal '.' / ',' decimal input
+    {
+        Context ui;
+        NullCanvas canvas;
+        ui.SetLocale(Locale::Russian());
+        keel::f64 val = 3.5;
+        Response spinRes{};
+
+        auto runSpinFrame = [&]() {
+            ui.BeginFrame({400.0f, 200.0f});
+            if (auto col = guikit::Column(ui, {.padding = Padding::All(12.0f)})) {
+                spinRes = guikit::SpinBox(ui, val, {.min = -100.0, .max = 100.0, .step = 0.25, .width = 200.0f});
+            }
+            ui.EndFrame(canvas);
+        };
+
+        runSpinFrame();
+        runSpinFrame();
+        CHECK(spinRes.id.IsValid());
+
+        // Focus SpinBox, select all, and type "12,75" with comma separator
+        ui.RequestFocus(spinRes.id, FocusReason::Keyboard);
+        runSpinFrame();
+        ui.OnKeyDown(Key::A, {.ctrl = true});
+        runSpinFrame();
+        ui.OnTextInput("12,75");
+        ui.OnKeyDown(Key::Enter);
+        runSpinFrame();
+        CHECK_NEAR(val, 12.75, 1e-6);
+
+        // Select all and type "6.25" with ASCII dot separator under Russian locale — must ALSO parse!
+        ui.OnKeyDown(Key::A, {.ctrl = true});
+        runSpinFrame();
+        ui.OnTextInput("6.25");
+        ui.OnKeyDown(Key::Enter);
+        runSpinFrame();
+        CHECK_NEAR(val, 6.25, 1e-6);
+    }
+
+    // 6. DatePicker regional formatting + Scoped ui.Zone({.locale = ...}) + Focus/ID stability across SetLocale
+    {
+        Context ui;
+        NullCanvas canvas;
+        DateTime dt{2026, 12, 3, 9, 15, 0};
+
+        // Default Context{} keeps ISO YYYY-MM-DD
+        ui.BeginFrame({800.0f, 600.0f});
+        (void)guikit::DatePicker(ui, dt);
+        ui.EndFrame(canvas);
+        CHECK(detail::DatePicker::FormatDateTime(dt, DatePickerMode::Date, false, ui.GetLocale().dateTime).as_ref() == "2026-12-03");
+
+        // Scoped multi-locale zones in the same frame + live SetLocale focus stability
+        ui.SetLocale(Locale::English(&enCat));
+        keel::String editVal = keel::String::from("KeepFocus");
+        Response inputRes{};
+        keel::FixedString<32> rootFmt{};
+        keel::FixedString<32> ruZoneFmt{};
+        keel::FixedString<32> frZoneFmt{};
+
+        auto runMultiZoneFrame = [&]() {
+            ui.BeginFrame({800.0f, 600.0f});
+            if (auto col = guikit::Column(ui, {.gap = 8.0f, .padding = Padding::All(10.0f)})) {
+                inputRes = guikit::InputField(ui, editVal, {.placeholder = ui.GetStrings().findPlaceholder});
+                (void)guikit::Button(ui, {.text = ui.GetStrings().copy});
+                rootFmt = keel::FixedString<32>(ui.FormatDate(dt));
+
+                if (auto zRu = ui.Zone(Locale::Russian(&ruCat))) {
+                    ruZoneFmt = keel::FixedString<32>(ui.FormatDate(dt));
+                    CHECK(ui.GetStrings().today == "Сегодня");
+                }
+                if (auto zFr = ui.Zone({.builtinLocale = BuiltinLocale::French, .catalog = &enCat})) {
+                    frZoneFmt = keel::FixedString<32>(ui.FormatDate(dt));
+                    CHECK(ui.GetStrings().today == "Aujourd'hui");
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        static_assert(sizeof(ZoneOptions) <= 160);
+
+        runMultiZoneFrame();
+        const Id initialInputId = inputRes.id;
+        ui.RequestFocus(initialInputId, FocusReason::Keyboard);
+        runMultiZoneFrame();
+        CHECK(ui.GetFocusedId() == initialInputId);
+        CHECK(rootFmt.as_ref() == "12/03/2026");
+        CHECK(ruZoneFmt.as_ref() == "03.12.2026");
+        CHECK(frZoneFmt.as_ref() == "03/12/2026");
+
+        // Settle damage, then switch root locale live to Russian:
+        // must preserve widget Id & focus AND trigger dirty damage automatically!
+        runMultiZoneFrame();
+        CHECK(!ui.HasDirtyDamage());
+
+        ui.SetLocale(Locale::Russian(&ruCat));
+        runMultiZoneFrame();
+        CHECK(ui.HasDirtyDamage());
+        CHECK(inputRes.id == initialInputId);
+        CHECK(ui.GetFocusedId() == initialInputId);
+        CHECK(rootFmt.as_ref() == "03.12.2026");
+
+        // Single-field UiStrings mutation must change Locale::Fingerprint() and trigger dirty damage
+        Locale customStringsLoc = Locale::Russian(&ruCat);
+        const keel::u64 fpBefore = customStringsLoc.Fingerprint();
+        customStringsLoc.strings.expandAll = "Раскрыть всё";
+        CHECK(customStringsLoc.Fingerprint() != fpBefore);
+
+        // Verify NumberFormat propagation across Knob, RangeSlider, HybridSlider, Readout, LevelMeter, and Histogram
+        struct TextCaptureCanvas final : NullCanvas {
+            keel::Array<keel::String> drawn;
+            void Record(keel::StringRef s) {
+                if (!s.empty()) drawn.push_back(keel::String::from(s));
+            }
+            void DrawText(keel::StringRef text, Vec2 pos, keel::f32 fontSize, Color color) override {
+                Record(text);
+                NullCanvas::DrawText(text, pos, fontSize, color);
+            }
+            void DrawTextStyled(keel::StringRef text, Vec2 pos, keel::f32 fontSize, Color color, FontStyle style, keel::f32 angleDeg = 0.0f) override {
+                Record(text);
+                NullCanvas::DrawTextStyled(text, pos, fontSize, color, style, angleDeg);
+            }
+            void DrawTextBox(keel::StringRef text, Rect bounds, keel::f32 fontSize, Color color, keel::f32 alignX = 0.0f, keel::f32 alignY = 0.5f) override {
+                Record(text);
+                NullCanvas::DrawTextBox(text, bounds, fontSize, color, alignX, alignY);
+            }
+            void DrawTextBoxStyled(keel::StringRef text, Rect bounds, keel::f32 fontSize, Color color, FontStyle style, keel::f32 alignX = 0.0f, keel::f32 alignY = 0.5f) override {
+                Record(text);
+                NullCanvas::DrawTextBoxStyled(text, bounds, fontSize, color, style, alignX, alignY);
+            }
+            bool Contains(keel::StringRef needle) const {
+                for (const auto& s : drawn) {
+                    if (s.as_ref() == needle) return true;
+                }
+                return false;
+            }
+        };
+
+        TextCaptureCanvas spyCanvas;
+        Context numUi;
+        keel::f64 knobVal = 3.5;
+        keel::f64 rangeLo = 1.25;
+        keel::f64 rangeHi = 4.75;
+        bool hybEnabled = true;
+        keel::f64 hybVal = 2.5;
+        keel::i32 readoutUnit = 0;
+        keel::i32 readoutPrec = 2;
+        keel::StaticArray<keel::u32, 8> histBins = {{4, 12, 24, 30, 18, 10, 6, 2}};
+        HistogramData histData{};
+        histData.binsLum = histBins.as_ref();
+        histData.channelCount = 1;
+        histData.minValue = 0.0f;
+        histData.maxValue = 1.0f;
+        ChannelTransferParams histTp{};
+        histTp.SetLowHigh(0.125f, 0.875f);
+
+        auto renderNumericSuite = [&](const Locale& loc) {
+            spyCanvas.drawn.clear();
+            numUi.SetLocale(loc);
+            numUi.BeginFrame({900.0f, 700.0f});
+            if (auto col = guikit::Column(numUi, {.gap = 8.0f, .padding = Padding::All(12.0f)})) {
+                (void)guikit::Knob(numUi, knobVal, 0.0, 10.0, {.step = 0.1, .showValue = true});
+                (void)guikit::RangeSlider(numUi, rangeLo, rangeHi, 0.0, 10.0, {.valueFormat = "{:.2f} .. {:.2f} Hz"});
+                (void)guikit::HybridSlider(numUi, hybEnabled, hybVal, 0.0, 10.0, {.valueFormat = "{:.1f} dB"});
+                (void)guikit::Readout(numUi, "Sensor", 42.75, readoutUnit, readoutPrec);
+                (void)guikit::LevelMeter(numUi, -12.5, -60.0, 0.0, {.showValue = true});
+                (void)guikit::Histogram(numUi, histData, histTp, {.showRangeReadout = true});
+            }
+            numUi.EndFrame(spyCanvas);
+        };
+
+        renderNumericSuite(Locale::Russian());
+        CHECK(spyCanvas.Contains("3,5"));
+        CHECK(spyCanvas.Contains("1,25 .. 4,75 Hz"));
+        CHECK(spyCanvas.Contains("2,5 dB"));
+        CHECK(spyCanvas.Contains("42,75"));
+        CHECK(spyCanvas.Contains("-12,5 dB"));
+        CHECK(spyCanvas.Contains("[0,125 .. 0,875]"));
+
+        renderNumericSuite(Locale::English());
+        CHECK(spyCanvas.Contains("3.5"));
+        CHECK(spyCanvas.Contains("1.25 .. 4.75 Hz"));
+        CHECK(spyCanvas.Contains("2.5 dB"));
+        CHECK(spyCanvas.Contains("42.75"));
+        CHECK(spyCanvas.Contains("-12.5 dB"));
+        CHECK(spyCanvas.Contains("[0.125 .. 0.875]"));
+
+        // Orthogonal ZoneOptions{.numberFormat, .dateTimeFormat}, per-widget .numberFormat,
+        // Readout thousands grouping, and DatePicker 12h AM/PM + localized time suffixes
+        spyCanvas.drawn.clear();
+        Locale ruCustom = Locale::Russian();
+        ruCustom.strings.am = "ДП";
+        ruCustom.strings.pm = "ПП";
+        numUi.SetLocale(ruCustom);
+
+        keel::f64 spinOverrideVal = 7.25;
+        DateTime dpVal{2026, 12, 3, 14, 30, 0};
+        Response dpRes{};
+        keel::FixedString<32> zoneTime12{};
+
+        auto runFormatOverridesFrame = [&]() {
+            spyCanvas.drawn.clear();
+            numUi.BeginFrame({900.0f, 700.0f});
+            if (auto col = guikit::Column(numUi, {.gap = 8.0f, .padding = Padding::All(12.0f)})) {
+                // Russian locale has groupSeparator=' ' and decimalSeparator=',' -> Readout renders "+12 845,75"
+                (void)guikit::Readout(numUi, "Telemetry", 12845.75, readoutUnit, readoutPrec, {}, {.showPlusSign = true});
+                // Per-widget SpinBox override forces '.' even inside Russian locale
+                (void)guikit::SpinBox(numUi, spinOverrideVal, {.numberFormat = NumberFormat{.decimalSeparator = '.'}});
+
+                // Lightweight ZoneOptions override without constructing a Locale
+                if (auto zFmt = numUi.Zone({
+                    .numberFormat = NumberFormat{.decimalSeparator = '.', .groupSeparator = '\''},
+                    .dateTimeFormat = DateTimeFormat{
+                        .dateOrder = DateOrder::YMD,
+                        .dateSeparator = '-',
+                        .firstDayMonday = true,
+                        .use24Hour = false
+                    }
+                })) {
+                    CHECK(numUi.FormatNumber(12845.75, 2) == "12'845.75");
+                    zoneTime12 = keel::FixedString<32>(numUi.FormatTime(dpVal, false));
+                    dpRes = guikit::DatePicker(numUi, dpVal, {.mode = DatePickerMode::DateTime});
+                }
+            }
+            numUi.EndFrame(spyCanvas);
+        };
+
+        runFormatOverridesFrame();
+        CHECK(spyCanvas.Contains("+12 845,75"));
+        CHECK(spyCanvas.Contains("7.25"));
+        CHECK(zoneTime12.as_ref() == "02:30 ПП");
+        CHECK(spyCanvas.Contains("2026-12-03 02:30 ПП"));
+
+        // Open the DatePicker popover in 12h Russian zone: must show "02", "ч", "м", and "ПП" button
+        numUi.RequestFocus(dpRes.id, FocusReason::Keyboard);
+        numUi.OnKeyDown(Key::Space);
+        runFormatOverridesFrame();
+        CHECK(spyCanvas.Contains("02"));
+        CHECK(spyCanvas.Contains("ч"));
+        CHECK(spyCanvas.Contains("м"));
+        CHECK(spyCanvas.Contains("ПП"));
+    }
+
+    keel::println("  [PASS] TestFullI18nSubsystemAndRegionalWidgets completed");
 }
 
 

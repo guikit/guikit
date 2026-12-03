@@ -109,6 +109,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/core/focus_manager.cpp
     src/guikit/core/frame_metrics.cpp
     src/guikit/core/hit_test_tree.cpp
+    src/guikit/core/i18n.cpp
     src/guikit/core/image_cache.cpp
     src/guikit/core/main_window.cpp
     src/guikit/core/overlay_manager.cpp
@@ -235,6 +236,9 @@ add_library(guikit::core ALIAS guikit_core)
 set_target_properties(guikit_core PROPERTIES EXPORT_NAME core)
 
 target_compile_features(guikit_core PUBLIC cxx_std_20)
+target_compile_options(guikit_core PUBLIC
+    $<$<CXX_COMPILER_ID:MSVC>:/utf-8 /Zc:__cplusplus>
+)
 target_include_directories(guikit_core
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

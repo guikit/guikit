@@ -27,6 +27,7 @@ using detail::TextEditOp;
 
 Context::Context()
     : m_startTimeNs(keel::monotonic_ns()) {
+    m_locale.builtinCatalog = &GetBuiltinCatalog(BuiltinLocale::English);
 }
 
 Context::~Context() {
@@ -156,6 +157,7 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
 
     m_rootZone = guikit::Zone{
         .theme = &m_theme,
+        .locale = &m_locale,
         .scale = 1.0f,
         .density = m_rootDensity,
         .debugBounds = keel::kNullOpt,
@@ -192,6 +194,11 @@ void ZoneScope::PopIfNeeded() noexcept {
 
 ZoneScope Context::Zone(const ZoneOptions& opts) {
     PushZone(opts);
+    return ZoneScope(this);
+}
+
+ZoneScope Context::Zone(const Locale& locale) {
+    PushZone(ZoneOptions{.locale = locale});
     return ZoneScope(this);
 }
 
@@ -592,6 +599,78 @@ keel::StringRef Context::String(keel::StringRef text) {
 keel::StringRef Context::AllocString(keel::StringRef text) {
     if (text.empty()) return keel::StringRef{};
     return m_arena.alloc_string(text);
+}
+
+keel::StringRef Context::FormatNumber(keel::f64 value, keel::i32 decimals) {
+    char buf[96];
+    const keel::usize len = FormatLocalizedNumber(buf, sizeof(buf), value, decimals, GetLocale().number);
+    return AllocString(keel::StringRef(buf, len));
+}
+
+keel::StringRef Context::FormatDate(const DateTime& dt) {
+    const Locale& loc = GetLocale();
+    char buf[64];
+    const keel::usize len = FormatLocalizedDateTime(
+        buf,
+        sizeof(buf),
+        dt.year,
+        dt.month,
+        dt.day,
+        dt.hour,
+        dt.minute,
+        dt.second,
+        /*includeDate=*/true,
+        /*includeTime=*/false,
+        /*includeSeconds=*/false,
+        loc.dateTime,
+        loc.strings.am,
+        loc.strings.pm
+    );
+    return AllocString(keel::StringRef(buf, len));
+}
+
+keel::StringRef Context::FormatTime(const DateTime& dt, bool showSeconds) {
+    const Locale& loc = GetLocale();
+    char buf[64];
+    const keel::usize len = FormatLocalizedDateTime(
+        buf,
+        sizeof(buf),
+        dt.year,
+        dt.month,
+        dt.day,
+        dt.hour,
+        dt.minute,
+        dt.second,
+        /*includeDate=*/false,
+        /*includeTime=*/true,
+        showSeconds,
+        loc.dateTime,
+        loc.strings.am,
+        loc.strings.pm
+    );
+    return AllocString(keel::StringRef(buf, len));
+}
+
+keel::StringRef Context::FormatDateTime(const DateTime& dt, bool showSeconds) {
+    const Locale& loc = GetLocale();
+    char buf[64];
+    const keel::usize len = FormatLocalizedDateTime(
+        buf,
+        sizeof(buf),
+        dt.year,
+        dt.month,
+        dt.day,
+        dt.hour,
+        dt.minute,
+        dt.second,
+        /*includeDate=*/true,
+        /*includeTime=*/true,
+        showSeconds,
+        loc.dateTime,
+        loc.strings.am,
+        loc.strings.pm
+    );
+    return AllocString(keel::StringRef(buf, len));
 }
 
 void Context::RequestFocus(Id id, FocusReason reason) {

@@ -105,7 +105,8 @@ void DamageTracker::ComputeFrameDamage(
                 keel::as<keel::u8>(activeTheme.chrome.frame),
                 keel::as<keel::u8>(activeTheme.chrome.field),
                 n->GetScale(),
-                n->GetDensity()
+                n->GetDensity(),
+                (n->zone && n->zone->locale) ? n->zone->locale->Fingerprint() : keel::u64(0u)
             );
             keel::u64 h = n->visualHash != 0 ? n->visualHash : detail::HashStringView(n->text);
             h = detail::HashArgs(

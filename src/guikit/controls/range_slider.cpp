@@ -35,6 +35,7 @@ struct RangeSliderData {
     keel::u8 activeThumb{1};
     keel::u8 hoveredMask{0};
     keel::u8 activeMask{0};
+    keel::StringRef formattedValue{};
 };
 
 RangeDragMode ClassifyRangeTarget(
@@ -88,7 +89,8 @@ void FormatRangeSliderPair(
     keel::f64 lowVal,
     keel::f64 highVal,
     bool isInt,
-    keel::StringRef format
+    keel::StringRef format,
+    const NumberFormat& nf = {}
 ) noexcept {
     keel::i32 braceCount = 0;
     for (keel::usize i = 0; i < format.size(); ++i) {
@@ -111,15 +113,16 @@ void FormatRangeSliderPair(
                 keel::round_i64(highVal)
             );
         } else {
-            (void)keel::format_buf(outBuf, bufSize, format, lowVal, highVal);
+            const keel::usize len = keel::format_buf(outBuf, bufSize, format, lowVal, highVal);
+            ApplyNumberFormatInPlace(outBuf, len, nf);
         }
         return;
     }
 
     char lowBuf[48]{};
     char highBuf[48]{};
-    FormatSliderValue(lowBuf, sizeof(lowBuf), lowVal, isInt, format);
-    FormatSliderValue(highBuf, sizeof(highBuf), highVal, isInt, format);
+    FormatSliderValue(lowBuf, sizeof(lowBuf), lowVal, isInt, format, nf);
+    FormatSliderValue(highBuf, sizeof(highBuf), highVal, isInt, format, nf);
     (void)keel::format_buf(outBuf, bufSize, "{} .. {}", keel::StringRef(lowBuf), keel::StringRef(highBuf));
 }
 
@@ -166,10 +169,11 @@ Response detail::RangeSlider::Run(
         curLow = keel::max(rangeMin, curHigh - minSpan);
     }
 
+    const NumberFormat& nf = ctx.GetLocale().number;
     char initValBuf[96];
-    FormatRangeSliderPair(initValBuf, sizeof(initValBuf), curLow, curHigh, isInt, optsCopy.valueFormat.text);
+    FormatRangeSliderPair(initValBuf, sizeof(initValBuf), curLow, curHigh, isInt, optsCopy.valueFormat.text, nf);
     char maxSpanBuf[96];
-    FormatRangeSliderPair(maxSpanBuf, sizeof(maxSpanBuf), rangeMin, rangeMax, isInt, optsCopy.valueFormat.text);
+    FormatRangeSliderPair(maxSpanBuf, sizeof(maxSpanBuf), rangeMin, rangeMax, isInt, optsCopy.valueFormat.text, nf);
     const keel::StringRef maxSpanView(maxSpanBuf);
 
     Rect prevBounds = ctx.GetPrevFrameBounds(id);
@@ -335,13 +339,17 @@ Response detail::RangeSlider::Run(
         hoveredMask = activeMask;
     }
 
+    char finalValBuf[96];
+    FormatRangeSliderPair(finalValBuf, sizeof(finalValBuf), curLow, curHigh, isInt, optsCopy.valueFormat.text, nf);
+
     auto* data = ctx.AllocPayload<RangeSliderData>();
     data->opts = optsCopy;
     data->opts.textLeft = ctx.AllocText(optsCopy.textLeft);
     data->opts.textRight = ctx.AllocText(optsCopy.textRight);
     data->opts.tooltip = ctx.AllocText(optsCopy.tooltip);
     data->opts.valueFormat = ctx.AllocText(optsCopy.valueFormat);
-    node->text = ctx.AllocString(initValBuf);
+    data->formattedValue = ctx.AllocString(finalValBuf);
+    node->text = data->formattedValue;
     data->lowValue = curLow;
     data->highValue = curHigh;
     data->min = rangeMin;
@@ -372,7 +380,8 @@ Response detail::RangeSlider::Run(
         data->opts.showValue,
         data->opts.textLeft,
         data->opts.textRight,
-        data->opts.valueFormat
+        data->opts.valueFormat,
+        data->formattedValue
     );
 
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
@@ -393,7 +402,7 @@ Response detail::RangeSlider::Run(
         detail::RangeSlider::Render(
             canvas, n->computedRect, d->lowValue, d->highValue, d->min, d->max,
             d->opts, n->uiSize, n->hovered, n->pressed, n->disabled, theme, n->focused,
-            d->activeThumb, d->hoveredMask, d->activeMask
+            d->activeThumb, d->hoveredMask, d->activeMask, d->formattedValue
         );
     };
 
@@ -462,7 +471,8 @@ void detail::RangeSlider::Render(
     bool focused,
     keel::u8 activeThumb,
     keel::u8 hoveredMask,
-    keel::u8 activeMask
+    keel::u8 activeMask,
+    keel::StringRef formattedOverride
 ) {
     if (bounds.w <= 0.0f || bounds.h <= 0.0f) return;
 
@@ -474,13 +484,14 @@ void detail::RangeSlider::Render(
 
     char valBuf[96];
     FormatRangeSliderPair(valBuf, sizeof(valBuf), lowValue, highValue, isIntStep, opts.valueFormat.text);
+    const keel::StringRef effectiveValStr = !formattedOverride.empty() ? formattedOverride : keel::StringRef(valBuf);
     char maxSpanBuf[96];
     FormatRangeSliderPair(maxSpanBuf, sizeof(maxSpanBuf), rangeMin, rangeMax, isIntStep, opts.valueFormat.text);
     const keel::StringRef maxSpanView(maxSpanBuf);
 
     const ControlSpec ctrl = EffectiveSliderControl(opts, size, theme);
     const SliderControlMetrics cm = ComputeSliderControlMetrics(
-        opts.textLeft, opts.textRight, opts.valueFormat, valBuf,
+        opts.textLeft, opts.textRight, opts.valueFormat, effectiveValStr,
         opts.showValue, opts.valuePlacement, ctrl.width,
         0.0f, size, &canvas, theme,
         keel::ArrayRef<keel::StringRef>(&maxSpanView, 1), false, 0.0, 1.0, false, opts.orientation
@@ -501,13 +512,13 @@ void detail::RangeSlider::Render(
     if (vertical) {
         RenderSliderCompanionTextsVertical(
             canvas, ctrlRect, layout, midCenter, m.thumbSize,
-            cm, opts.textLeft, opts.textRight, opts.valueFormat, valBuf,
+            cm, opts.textLeft, opts.textRight, opts.valueFormat, effectiveValStr,
             opts.showValue, opts.valuePlacement, disabled, theme
         );
     } else {
         RenderSliderCompanionTexts(
             canvas, ctrlRect, layout.region.x, layout.region.w, layout.region.y, midCenter.x,
-            cm, opts.textLeft, opts.textRight, opts.valueFormat, valBuf,
+            cm, opts.textLeft, opts.textRight, opts.valueFormat, effectiveValStr,
             opts.showValue, opts.valuePlacement, disabled, theme
         );
     }

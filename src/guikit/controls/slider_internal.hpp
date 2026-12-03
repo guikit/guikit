@@ -38,7 +38,8 @@ void FormatSliderValue(
     keel::usize bufSize,
     keel::f64 value,
     bool isInt,
-    keel::StringRef format
+    keel::StringRef format,
+    const NumberFormat& nf = {}
 ) noexcept;
 
 struct SliderControlMetrics {

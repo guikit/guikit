@@ -79,20 +79,25 @@ void FormatKnobValue(
     keel::usize bufSize,
     keel::f64 val,
     bool isInt,
-    const KnobOptions& opts
+    const KnobOptions& opts,
+    const NumberFormat& nf = {}
 ) noexcept {
+    keel::usize len = 0;
     if (!opts.valueFormat.empty()) {
         if (isInt) {
-            (void)keel::format_buf(buf, bufSize, opts.valueFormat.text, keel::round_i64(val));
+            len = keel::format_buf(buf, bufSize, opts.valueFormat.text, keel::round_i64(val));
         } else {
-            (void)keel::format_buf(buf, bufSize, opts.valueFormat.text, val);
+            len = keel::format_buf(buf, bufSize, opts.valueFormat.text, val);
         }
     } else if (isInt) {
-        (void)keel::format_buf(buf, bufSize, "{}", keel::round_i64(val));
+        len = keel::format_buf(buf, bufSize, "{}", keel::round_i64(val));
     } else {
         const keel::f64 step = opts.step.value_or(0.0);
         const keel::StringRef fmt = (step >= 1.0) ? "{:.0f}" : ((step >= 0.1) ? "{:.1f}" : "{:.2f}");
-        (void)keel::format_buf(buf, bufSize, fmt, val);
+        len = keel::format_buf(buf, bufSize, fmt, val);
+    }
+    if (!isInt) {
+        ApplyNumberFormatInPlace(buf, len, nf);
     }
 }
 
@@ -251,15 +256,16 @@ Response detail::Knob::Run(
     optsCopy.valueFormat = ctx.AllocText(opts.valueFormat);
 
     char valBuf[64]{};
+    const NumberFormat& nf = ctx.GetLocale().number;
     if (optsCopy.showValue) {
-        FormatKnobValue(valBuf, sizeof(valBuf), currentVal, isInt, optsCopy);
+        FormatKnobValue(valBuf, sizeof(valBuf), currentVal, isInt, optsCopy, nf);
         if (optsCopy.valueFormat.variants.empty()) {
             char minBuf[64]{};
             char maxBuf[64]{};
             char midBuf[64]{};
-            FormatKnobValue(minBuf, sizeof(minBuf), minVal, isInt, optsCopy);
-            FormatKnobValue(maxBuf, sizeof(maxBuf), maxVal, isInt, optsCopy);
-            FormatKnobValue(midBuf, sizeof(midBuf), minVal + span * 0.888, isInt, optsCopy);
+            FormatKnobValue(minBuf, sizeof(minBuf), minVal, isInt, optsCopy, nf);
+            FormatKnobValue(maxBuf, sizeof(maxBuf), maxVal, isInt, optsCopy, nf);
+            FormatKnobValue(midBuf, sizeof(midBuf), minVal + span * 0.888, isInt, optsCopy, nf);
 
             auto* varArr = ctx.GetArena().alloc_array<keel::StringRef>(3);
             varArr[0] = ctx.AllocString(minBuf);

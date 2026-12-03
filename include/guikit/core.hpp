@@ -19,6 +19,7 @@
 #include "guikit/core/drag_drop.hpp"
 #include "guikit/core/element.hpp"
 #include "guikit/core/frame_metrics.hpp"
+#include "guikit/core/i18n.hpp"
 #include "guikit/core/id.hpp"
 #include "guikit/core/image_cache.hpp"
 #include "guikit/core/main_window.hpp"

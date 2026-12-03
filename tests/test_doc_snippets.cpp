@@ -443,6 +443,42 @@ void TestPolishV2TextSugarAndFullLocalization() {
     CHECK(drv.Exists("Сегодня"));
 }
 
+void TestAgentsI18nDocSnippet() {
+    static constexpr guikit::TranslationEntry kAppRu[] = {
+        {"audio.save", "Сохранить"},
+        {"status.copied", "В папку «{1}» скопирован «{0}»"},
+        {"Open", "Открыть файл", "menu"}
+    };
+    static constexpr guikit::PluralEntry kAppPluralsRu[] = {
+        {"files.selected", {
+            .one = "Выбран {0} файл",
+            .few = "Выбрано {0} файла",
+            .many = "Выбрано {0} файлов",
+            .other = "Выбрано {0} файла"
+        }}
+    };
+    static const guikit::I18nCatalog kCatalogRu(kAppRu, kAppPluralsRu);
+
+    guikit::TestDriver drv({640.0f, 360.0f});
+    drv.Mount([&](guikit::Context& ui) {
+        if (auto root = guikit::Column(ui, {.gap = 8.0f, .padding = guikit::Padding::All(12.0f)})) {
+            if (auto zone = ui.Zone({.builtinLocale = guikit::BuiltinLocale::Russian, .catalog = &kCatalogRu})) {
+                (void)guikit::Button(ui, ui.TrOr("audio.save", "Save"));
+                guikit::Text(ui, ui.Tr("status.copied", "telemetry.csv", "Archive"));
+                guikit::Text(ui, ui.TrPlural("files.selected", 3));
+                guikit::Text(ui, ui.TrCtx("menu", "Open"));
+                guikit::Text(ui, ui.FormatNumber(12845.5, 2)); // "12 845,50"
+            }
+        }
+    });
+
+    CHECK(drv.Exists("Сохранить"));
+    CHECK(drv.Exists("В папку «Archive» скопирован «telemetry.csv»"));
+    CHECK(drv.Exists("Выбрано 3 файла"));
+    CHECK(drv.Exists("Открыть файл"));
+    CHECK(drv.Exists("12 845,50"));
+}
+
 } // namespace
 
 int main() {
@@ -452,6 +488,7 @@ int main() {
     TestDriverErgonomicsDragDropAndVirtualization();
     TestSceneDocSnippet();
     TestPolishV2TextSugarAndFullLocalization();
+    TestAgentsI18nDocSnippet();
 
     if (g_failures == 0) {
         keel::println("[PASS] All documentation snippets & TestDriver checks passed!");

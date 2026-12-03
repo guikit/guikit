@@ -292,7 +292,7 @@ keel::StringRef ExtractNumericPrefix(keel::StringRef text, bool allowFloat) noex
         ++i;
     }
     if (allowFloat) {
-        if (i < text.size() && text[i] == '.') {
+        if (i < text.size() && (text[i] == '.' || text[i] == ',')) {
             ++i;
             while (i < text.size() && text[i] >= '0' && text[i] <= '9') {
                 hasDigits = true;
@@ -315,18 +315,35 @@ keel::StringRef ExtractNumericPrefix(keel::StringRef text, bool allowFloat) noex
     return hasDigits ? text.substr(start, i - start) : keel::StringRef{};
 }
 
+[[nodiscard]] keel::Optional<keel::f64> ParseLocalizedFloatPrefix(keel::StringRef text) noexcept {
+    const keel::StringRef prefix = ExtractNumericPrefix(text, /*allowFloat=*/true);
+    if (prefix.empty() || prefix.size() >= 64u) {
+        return keel::kNullOpt;
+    }
+    char norm[64];
+    for (keel::usize i = 0u; i < prefix.size(); ++i) {
+        norm[i] = (prefix[i] == ',') ? '.' : prefix[i];
+    }
+    if (const auto parsed = keel::parse_f64(keel::StringRef(norm, prefix.size()))) {
+        return *parsed;
+    }
+    return keel::kNullOpt;
+}
+
 void FormatNumericValue(
     char* valBuf,
     keel::usize bufSize,
     keel::f32* floatValue,
     keel::f64* doubleValue,
     keel::i64* intValue,
-    const SpinBoxOptions& opts
+    const SpinBoxOptions& opts,
+    const NumberFormat& nf
 ) noexcept {
     const keel::StringRef rawFmt = opts.valueFormat.text;
     if (floatValue != nullptr || doubleValue != nullptr) {
         const keel::f64 dv = (floatValue != nullptr) ? keel::as<keel::f64>(*floatValue) : *doubleValue;
-        (void)keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{:.2f}" : rawFmt, dv);
+        const keel::usize len = keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{:.2f}" : rawFmt, dv);
+        ApplyNumberFormatInPlace(valBuf, len, nf);
     } else if (intValue != nullptr) {
         (void)keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{}" : rawFmt, *intValue);
     }
@@ -385,8 +402,9 @@ Response detail::SpinBox::Run(
         WriteNumericValue(ReadNumericValue(floatValue, doubleValue, intValue), floatValue, doubleValue, intValue, opts);
     }
 
+    const NumberFormat numFmt = opts.numberFormat.value_or(ctx.GetLocale().number);
     char valBuf[64]{};
-    FormatNumericValue(valBuf, sizeof(valBuf), floatValue, doubleValue, intValue, optsCopy);
+    FormatNumericValue(valBuf, sizeof(valBuf), floatValue, doubleValue, intValue, optsCopy, numFmt);
     keel::StringRef valStr = valBuf;
 
     auto& state = ctx.GetOrCreateState<SpinBoxState>(id);
@@ -471,7 +489,7 @@ Response detail::SpinBox::Run(
         if (stepDelta != 0.0) {
             const keel::f64 curVal = ReadNumericValue(floatValue, doubleValue, intValue);
             WriteNumericValue(curVal + stepDelta, floatValue, doubleValue, intValue, opts);
-            FormatNumericValue(valBuf, sizeof(valBuf), floatValue, doubleValue, intValue, optsCopy);
+            FormatNumericValue(valBuf, sizeof(valBuf), floatValue, doubleValue, intValue, optsCopy, numFmt);
             valStr = valBuf;
             ctx.SetTextEditBuffer(id, valStr);
             res.changed = true;
@@ -557,11 +575,11 @@ Response detail::SpinBox::Run(
 
         if (changed && !opts.readOnly) {
             if (floatValue != nullptr) {
-                if (const auto f = keel::parse_f32(ExtractNumericPrefix(displayText, true))) {
-                    *floatValue = keel::as<keel::f32>(ClampNumericValue(keel::as<keel::f64>(*f), opts));
+                if (const auto d = ParseLocalizedFloatPrefix(displayText)) {
+                    *floatValue = keel::as<keel::f32>(ClampNumericValue(*d, opts));
                 }
             } else if (doubleValue != nullptr) {
-                if (const auto d = keel::parse_f64(ExtractNumericPrefix(displayText, true))) {
+                if (const auto d = ParseLocalizedFloatPrefix(displayText)) {
                     *doubleValue = ClampNumericValue(*d, opts);
                 }
             } else if (intValue != nullptr) {
@@ -576,7 +594,7 @@ Response detail::SpinBox::Run(
         if (submitted) {
             res.submitted = true;
             if (!opts.readOnly) {
-                FormatNumericValue(valBuf, sizeof(valBuf), floatValue, doubleValue, intValue, optsCopy);
+                FormatNumericValue(valBuf, sizeof(valBuf), floatValue, doubleValue, intValue, optsCopy, numFmt);
                 valStr = valBuf;
                 ctx.SetTextEditBuffer(id, valStr);
                 displayText = valStr;

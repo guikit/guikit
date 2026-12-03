@@ -100,13 +100,37 @@ if (auto zone = ui.Zone({
 }
 ```
 
-### Rule 4: `keel::format` (`{}`) Everywhere, `ui.Format(...)` for Per-Frame Strings, & `UiStrings` Localization
+### Rule 4: `keel::format` (`{}`), `ui.Format(...)`, & Full Internationalization (`i18n`)
 - **All `.valueFormat` options across `Slider`, `RangeSlider`, `HybridSlider`, `Knob`, `SpinBox`, `ProgressBar`, and `Pagination` use `keel::format` (`"{:.1f} dB"`, `"{:.0f}%"`)** — never C `printf` (`%.1f`).
 - Use `ui.Format(fmt, args...)` and `ui.String(text)` for zero-heap per-frame strings allocated in the frame `keel::Arena`.
-- Localize built-in widget strings (`Search...`, `Expand`, `Collapse`, `Find`, `Replace`, `Copy`, `Copied`, `Today`, `Now`, `Done`, `Fit`, `Reset`, `Flip H`, `Flip V`, `Page {} of {}`, `No results`) globally via `ui.SetStrings(UiStrings{...})`.
+- **Internationalization (`guikit/core/i18n.hpp`)**:
+  - Set application-wide locale & catalog on `MainWindowConfig` (`.locale = Locale::FromOs()`, `.catalog = &appCatalog`) or `ui.SetLocale(...)` / `ui.SetCatalog(...)`, and scope regional/language subtrees locally via `ui.Zone({.builtinLocale = ..., .numberFormat = ..., .dateTimeFormat = ..., .catalog = ...})` or `ui.Zone(localeObj)` / `ui.Zone({.locale = lvalueLocale})` (note: like `.theme`, `ZoneOptions::locale` is `Optional<const Locale&>` and binds to lvalues; use `.builtinLocale` or `ui.Zone(Locale::Russian(&cat))` for temporaries).
+  - Translate application UI strings via `ui.Tr(key, args...)`, `ui.TrOr(key, fallback, args...)` (supports `{0}`, `{1}` positional reordering), `ui.TrPlural(key, count, args...)` (CLDR cardinal rules), and `ui.TrCtx(context, key, args...)` (homonym disambiguation) backed by zero-heap `constexpr` `TranslationEntry` / `PluralEntry` tables or runtime UTF-8 JSON (`I18nCatalog::LoadJson`).
+  - Format numbers and dates regionally via `ui.FormatNumber(val, decimals)` (`NumberFormat`: `decimalSeparator`, `groupSeparator`) and `ui.FormatDate(y, m, d)` / `ui.FormatDateTime(...)` / `ui.FormatTime(...)` (`DateTimeFormat`: `DateOrder`, `dateSeparator`, `use24Hour`, `firstDayMonday`). `SpinBox`, `Readout`, `DatePicker`, `Slider`, `Knob`, `Pagination`, `Select`, and `TagInput` inherit active `Locale` formats & `UiStrings` automatically (with optional per-widget `.numberFormat` / `.dateTimeFormat` overrides).
 
 ```cpp
-guikit::Text(ui, ui.Format("FPS: {:.1f} | Nodes: {}", fps, nodeCount));
+static constexpr guikit::TranslationEntry kAppRu[] = {
+    {"audio.save", "Сохранить"},
+    {"status.copied", "В папку «{1}» скопирован «{0}»"},
+    {"Open", "Открыть файл", "menu"}
+};
+static constexpr guikit::PluralEntry kAppPluralsRu[] = {
+    {"files.selected", {
+        .one = "Выбран {0} файл",
+        .few = "Выбрано {0} файла",
+        .many = "Выбрано {0} файлов",
+        .other = "Выбрано {0} файла"
+    }}
+};
+static const guikit::I18nCatalog kCatalogRu(kAppRu, kAppPluralsRu);
+
+if (auto zone = ui.Zone({.builtinLocale = guikit::BuiltinLocale::Russian, .catalog = &kCatalogRu})) {
+    (void)guikit::Button(ui, ui.TrOr("audio.save", "Save"));
+    guikit::Text(ui, ui.Tr("status.copied", "telemetry.csv", "Archive"));
+    guikit::Text(ui, ui.TrPlural("files.selected", 3));
+    guikit::Text(ui, ui.TrCtx("menu", "Open"));
+    guikit::Text(ui, ui.FormatNumber(12845.5, 2)); // "12 845,50"
+}
 ```
 
 ### Rule 5: `UiText::Rich(...)`, `guikit::Markdown(...)`, Custom `CanvasWidget`, & `Image(PixelRef)`

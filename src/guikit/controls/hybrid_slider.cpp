@@ -19,6 +19,8 @@ struct HybridSliderData {
     keel::f64 min{0.0};
     keel::f64 max{1.0};
     bool isInt{false};
+    NumberFormat numberFormat{};
+    keel::StringRef formattedValue{};
 };
 
 [[nodiscard]] keel::StringRef ResolveStopLabel(
@@ -213,7 +215,9 @@ struct HybridTrackZones {
     const UiTheme& theme,
     char* outValBuf,
     keel::usize outValBufSize,
-    keel::StringRef& outCompanionValStr
+    keel::StringRef& outCompanionValStr,
+    const NumberFormat& nf = {},
+    keel::StringRef formattedOverride = {}
 ) noexcept {
     const SliderMetrics& m = theme.GetSlider(size);
     const keel::f32 tickFont = theme.ResolveFontSize(TextRole::LabelSmall, size);
@@ -226,8 +230,8 @@ struct HybridTrackZones {
     );
     const bool isManual = (modeIndex >= stopCount);
 
-    FormatSliderValue(outValBuf, outValBufSize, value, isInt, opts.valueFormat.text);
-    const keel::StringRef numericStr(outValBuf);
+    FormatSliderValue(outValBuf, outValBufSize, value, isInt, opts.valueFormat.text, nf);
+    const keel::StringRef numericStr = !formattedOverride.empty() ? formattedOverride : keel::StringRef(outValBuf);
     const keel::StringRef stopStr = isManual ? keel::StringRef{} : ResolveStopLabel(opts.stops, modeIndex);
 
     const bool delegatedShowValue = opts.showValue && !inlineBottom && !inlineVertical;
@@ -314,6 +318,7 @@ Response detail::HybridSlider::Run(
     const ControlSpec ctrl = EffectiveSliderControl(opts, activeSize, activeTheme);
     Response res = ctx.Interact(id);
 
+    const NumberFormat& nf = ctx.GetLocale().number;
     if (effectiveDisabled) {
         res.clicked = false;
         res.hovered = false;
@@ -326,7 +331,7 @@ Response detail::HybridSlider::Run(
         const SliderControlMetrics cm = ComputeHybridMetrics(
             opts, curMode, effStopCount, curVal, rangeMin, rangeMax, isInt,
             ctrl, activeSize, measureCanvas, activeTheme,
-            initValBuf, sizeof(initValBuf), companionStr
+            initValBuf, sizeof(initValBuf), companionStr, nf
         );
         const SliderTrackLayout layout =
             ComputeSliderTrackLayout(prevBounds, cm, m, IsVerticalSlider(opts.orientation));
@@ -518,13 +523,15 @@ Response detail::HybridSlider::Run(
     data->min = rangeMin;
     data->max = rangeMax;
     data->isInt = isInt;
+    data->numberFormat = nf;
     node->SetPayload(data);
 
     char finalValBuf[64];
-    FormatSliderValue(finalValBuf, sizeof(finalValBuf), curVal, isInt, data->opts.valueFormat.text);
+    FormatSliderValue(finalValBuf, sizeof(finalValBuf), curVal, isInt, data->opts.valueFormat.text, nf);
+    data->formattedValue = ctx.AllocString(keel::StringRef(finalValBuf));
     node->text = (curMode < effStopCount)
         ? data->opts.stops[curMode]
-        : ctx.AllocString(keel::StringRef(finalValBuf));
+        : data->formattedValue;
 
     keel::u64 stopsHash = effStopCount;
     for (keel::usize i = 0; i < effStopCount; ++i) {
@@ -552,7 +559,8 @@ Response detail::HybridSlider::Run(
         data->opts.showValue,
         data->opts.textLeft,
         data->opts.textRight,
-        data->opts.valueFormat
+        data->opts.valueFormat,
+        data->formattedValue
     );
 
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
@@ -569,7 +577,7 @@ Response detail::HybridSlider::Run(
         if (!d) return;
         detail::HybridSlider::Render(
             canvas, n->computedRect, d->modeIndex, d->stopCount, d->value, d->min, d->max, d->isInt,
-            d->opts, n->uiSize, n->hovered, n->pressed, n->disabled, theme, n->focused
+            d->opts, n->uiSize, n->hovered, n->pressed, n->disabled, theme, n->focused, d->formattedValue
         );
     };
 
@@ -635,7 +643,8 @@ void detail::HybridSlider::Render(
     bool active,
     bool disabled,
     const UiTheme& theme,
-    bool focused
+    bool focused,
+    keel::StringRef formattedOverride
 ) {
     if (bounds.w <= 0.0f || bounds.h <= 0.0f) return;
 
@@ -655,8 +664,10 @@ void detail::HybridSlider::Render(
     keel::StringRef companionStr{};
     const SliderControlMetrics cm = ComputeHybridMetrics(
         opts, curMode, effStopCount, curVal, rangeMin, rangeMax, isInt,
-        ctrl, size, &canvas, theme, valBuf, sizeof(valBuf), companionStr
+        ctrl, size, &canvas, theme, valBuf, sizeof(valBuf), companionStr,
+        NumberFormat{}, formattedOverride
     );
+    const keel::StringRef effectiveManualVal = !formattedOverride.empty() ? formattedOverride : keel::StringRef(valBuf);
 
     const Rect ctrlRect = bounds;
     const bool vertical = IsVerticalSlider(opts.orientation);
@@ -769,7 +780,7 @@ void detail::HybridSlider::Render(
                 const keel::f32 valH = canvas.GetLineHeight(valFont);
                 const Color valCol = theme.ResolveTextColor(opts.valueFormat, UiVariant::Secondary, disabled);
                 if (regionTop + valH + 4.0f <= prevTop) {
-                    canvas.DrawText(keel::StringRef(valBuf), Vec2(labelsX, regionTop), valFont, valCol);
+                    canvas.DrawText(effectiveManualVal, Vec2(labelsX, regionTop), valFont, valCol);
                 }
             }
         } else {
@@ -791,11 +802,11 @@ void detail::HybridSlider::Render(
 
             if (inlineBottom && opts.showValue && isManual) {
                 const keel::f32 valFont = theme.ResolveFontSize(opts.valueFormat, TextRole::LabelSmall, size);
-                const Vec2 valDims = canvas.MeasureText(keel::StringRef(valBuf), valFont);
+                const Vec2 valDims = canvas.MeasureText(effectiveManualVal, valFont);
                 const keel::f32 valX = trackRegionX + trackRegionW - valDims.x;
                 if (valX >= prevRight + minGap) {
                     const Color valCol = theme.ResolveTextColor(opts.valueFormat, UiVariant::Secondary, disabled);
-                    canvas.DrawText(keel::StringRef(valBuf), Vec2(valX, labelsY), valFont, valCol);
+                    canvas.DrawText(effectiveManualVal, Vec2(valX, labelsY), valFont, valCol);
                 }
             }
         }

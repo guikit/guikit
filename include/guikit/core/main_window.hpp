@@ -41,6 +41,8 @@ struct MainWindowConfig {
     keel::f32 initialDensity = 1.0f; ///< Initial layout gap/padding density multiplier (1.0f = standard)
     ShellStyle initialShellStyle = ShellStyle::Docked;
     keel::Optional<UiTheme> initialTheme = keel::kNullOpt; ///< Optional complete initial theme override
+    keel::Optional<Locale> initialLocale = keel::kNullOpt; ///< Optional initial UI locale (`Locale::Russian()`, etc.)
+    bool followSystemLocale = false; ///< If true (and `initialLocale` is unset), adopts host OS / browser locale on startup
     TextRenderSettings textRender{};                       ///< Initial text anti-aliasing, hinting, gamma & contrast settings
     VectorCanvasFactory canvasFactory = nullptr;           ///< Optional per-window custom `ICanvas` factory override
     PixelRef iconPixels{};                                      ///< Optional initial RGBA8888 window icon (copied into `MainWindow` on construction; takes precedence over `iconAsset`)
@@ -184,6 +186,17 @@ public:
     [[nodiscard]] const TextRenderSettings& GetTextRenderSettings() const noexcept;
     void SetTextRenderSettings(const TextRenderSettings& settings) noexcept;
 
+    /// Replaces the root application `Locale` (strings, regional number/date formats, plural rules, and catalog).
+    void SetLocale(const Locale& locale) noexcept;
+    [[nodiscard]] const Locale& GetLocale() const noexcept { return m_ui.GetLocale(); }
+
+    /// Appends a fallback font (`.ttf`, `.ttc`, `.otf`) from `Assets` or filesystem for CJK / extended scripts.
+    bool AddFallbackFontFile(keel::StringRef path);
+    /// Appends a fallback font directly from memory for CJK / extended scripts.
+    bool AddFallbackFontMemory(keel::ArrayRef<keel::u8> data, bool copyData = true);
+    /// Clears all registered fallback fonts on the active canvas.
+    void ClearFallbackFonts() noexcept;
+
     [[nodiscard]] UiTheme& GetShellTheme() noexcept { return m_shellTheme; }
     [[nodiscard]] const UiTheme& GetShellTheme() const noexcept { return m_shellTheme; }
     void SetShellTheme(const UiTheme& theme) noexcept;
@@ -286,6 +299,7 @@ private:
     bool m_running = false;
     bool m_reactiveMode = true;
     bool m_gpuShadersEnabled = true;
+    bool m_hasExplicitLocale = false;
     bool m_inRenderFrame = false;
 };
 

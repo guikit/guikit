@@ -15,21 +15,6 @@ namespace guikit {
 class Context;
 class ICanvas;
 
-/// Structured calendar date and time value for DatePicker.
-struct DateTime {
-    keel::i32 year{2026};
-    keel::i32 month{10};  ///< Month [1..12]
-    keel::i32 day{20};    ///< Day [1..31]
-    keel::i32 hour{14};   ///< Hour [0..23]
-    keel::i32 minute{30}; ///< Minute [0..59]
-    keel::i32 second{0};  ///< Second [0..59]
-
-    /// Returns the current local system date and time.
-    [[nodiscard]] static DateTime Today() noexcept;
-
-    constexpr bool operator==(const DateTime&) const noexcept = default;
-};
-
 /// Display and editing mode for DatePicker widget.
 enum class DatePickerMode : keel::u8 {
     Date,     ///< YYYY-MM-DD
@@ -41,10 +26,12 @@ enum class DatePickerMode : keel::u8 {
 struct DatePickerLabels {
     keel::ArrayRef<keel::StringRef> monthNames{};   ///< Optional 12 localized month names [January .. December]
     keel::ArrayRef<keel::StringRef> weekdayNames{}; ///< Optional 7 localized short weekday labels [Sunday .. Saturday]
-    keel::ArrayRef<keel::StringRef> timeSuffixes{}; ///< Optional 3 localized time unit suffixes [h, m, s]
+    keel::ArrayRef<keel::StringRef> timeSuffixes{}; ///< Optional 3 localized time unit suffixes [h, m, s] (empty = inherit `UiStrings::timeUnitsShort`)
     keel::StringRef today{};                        ///< Footer button label in `DatePickerMode::Date` (empty = inherit `UiStrings::today`)
     keel::StringRef now{};                          ///< Footer button label in `DateTime` / `Time` modes (empty = inherit `UiStrings::now`)
     keel::StringRef done{};                         ///< Footer confirmation button label (empty = inherit `UiStrings::done`)
+    keel::StringRef am{};                           ///< 12-hour morning period label (empty = inherit `UiStrings::am`)
+    keel::StringRef pm{};                           ///< 12-hour afternoon period label (empty = inherit `UiStrings::pm`)
 };
 
 /// Configuration options for DatePicker control widget.
@@ -52,7 +39,8 @@ struct DatePickerOptions {
     DatePickerMode mode{DatePickerMode::Date};
     bool showSeconds{false};
     bool showTodayButton{true};
-    bool firstDayMonday{true};
+    keel::Optional<bool> firstDayMonday{keel::kNullOpt};        ///< First weekday override (`true` = Monday, `false` = Sunday, `kNullOpt` = inherit `Locale::dateTime`)
+    keel::Optional<DateTimeFormat> dateTimeFormat{keel::kNullOpt}; ///< Regional date/time format override (`kNullOpt` = inherit `Locale::dateTime`)
     keel::Optional<DateTime> minDate{keel::kNullOpt};       ///< Optional lower bound for selectable date/time
     keel::Optional<DateTime> maxDate{keel::kNullOpt};       ///< Optional upper bound for selectable date/time
     keel::Optional<DateTime> todayOverride{keel::kNullOpt}; ///< Optional deterministic override for "Today"/"Now" (nullopt = DateTime::Today())
@@ -135,11 +123,14 @@ public:
         return (dow < 0) ? (dow + 7) : dow;
     }
 
-    /// Formats a DateTime value according to mode and seconds visibility.
+    /// Formats a DateTime value according to mode, seconds visibility, and regional `DateTimeFormat`.
     [[nodiscard]] static keel::FixedString<32> FormatDateTime(
         const DateTime& dt,
         DatePickerMode mode,
-        bool showSeconds = false
+        bool showSeconds = false,
+        const DateTimeFormat& fmt = {},
+        keel::StringRef amLabel = "AM",
+        keel::StringRef pmLabel = "PM"
     );
 };
 

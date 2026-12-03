@@ -28,6 +28,7 @@ struct SpinBoxOptions {
     UiAffix prefix{};                                          ///< Leading icon and/or symbol/text inside field on left (e.g. "$", "X:")
     UiAffix suffix{};                                          ///< Trailing unit/symbol/text and/or icon inside field on right (e.g. "MHz", "mm", "%")
     UiText valueFormat{};                                      ///< Format string for numeric values (e.g. "{:.2f}", "{:04d}"; empty = "{:.2f}" for float, "{}" for int) and/or candidate width variants
+    keel::Optional<NumberFormat> numberFormat{keel::kNullOpt}; ///< Optional regional number format override (`kNullOpt` = inherit `Locale::number`)
     keel::Optional<CursorBlinkMode> cursorMode{keel::kNullOpt}; ///< Cursor blink override when editing text
     keel::Optional<keel::f64> min{keel::kNullOpt};                ///< Optional minimum numeric value constraint
     keel::Optional<keel::f64> max{keel::kNullOpt};                ///< Optional maximum numeric value constraint

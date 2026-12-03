@@ -37,28 +37,36 @@ struct LevelMeterData {
     keel::f64 max{0.0};
     keel::usize channelCount{1};
     keel::StaticArray<LevelMeterChannelData, kMaxLevelMeterChannels> channels{};
+    NumberFormat numberFormat{};
 };
 
 void FormatMeterValue(
     char* valBuf,
     keel::usize bufSize,
     keel::f64 value,
-    keel::StringRef format
+    keel::StringRef format,
+    const NumberFormat& nf = {}
 ) noexcept {
-    (void)keel::format_buf(valBuf, bufSize, format.empty() ? "{:.1f} dB" : format, value);
+    const keel::usize len = keel::format_buf(valBuf, bufSize, format.empty() ? "{:.1f} dB" : format, value);
+    ApplyNumberFormatInPlace(valBuf, len, nf);
 }
 
 void FormatScaleTickLabel(
     char* buf,
     keel::usize bufSize,
     keel::f64 val,
-    keel::f64 span
+    keel::f64 span,
+    const NumberFormat& nf = {}
 ) noexcept {
     if (keel::abs(val) < 1e-4) {
         val = 0.0;
     }
-    const keel::StringRef fmt = (span >= 10.0 && keel::abs(val - keel::round(val)) < 0.05) ? "{:.0f}" : "{:.1f}";
-    (void)keel::format_buf(buf, bufSize, fmt, val);
+    const bool isWhole = (span >= 10.0 && keel::abs(val - keel::round(val)) < 0.05);
+    const keel::StringRef fmt = isWhole ? "{:.0f}" : "{:.1f}";
+    const keel::usize len = keel::format_buf(buf, bufSize, fmt, val);
+    if (!isWhole) {
+        ApplyNumberFormatInPlace(buf, len, nf);
+    }
 }
 
 keel::f32 GetDefaultBarThickness(UiSize size, const UiTheme& theme) noexcept {
@@ -150,7 +158,8 @@ LevelMeterMetrics ComputeLevelMeterMetrics(
     const LevelMeterOptions& opts,
     UiSize size,
     ICanvas* canvas,
-    const UiTheme& theme
+    const UiTheme& theme,
+    const NumberFormat& nf = {}
 ) noexcept {
     const SliderMetrics& sm = theme.GetSlider(size);
     const keel::usize numCh = keel::clamp<keel::usize>(channelCount, 1, kMaxLevelMeterChannels);
@@ -188,7 +197,7 @@ LevelMeterMetrics ComputeLevelMeterMetrics(
 
         auto measureSample = [&](keel::f64 v) {
             char buf[64];
-            FormatMeterValue(buf, sizeof(buf), v, fmt);
+            FormatMeterValue(buf, sizeof(buf), v, fmt, nf);
             mm.valReserveW = keel::max(mm.valReserveW, TextUtil::MeasureWidth(keel::StringRef(buf), mm.valFont, canvas));
         };
         measureSample(rangeMin);
@@ -241,7 +250,7 @@ LevelMeterMetrics ComputeLevelMeterMetrics(
             for (keel::i32 i = 0; i <= 5; ++i) {
                 const keel::f64 t = keel::as<keel::f64>(i) / 5.0;
                 char sbuf[32];
-                FormatScaleTickLabel(sbuf, sizeof(sbuf), rangeMin + t * span, span);
+                FormatScaleTickLabel(sbuf, sizeof(sbuf), rangeMin + t * span, span, nf);
                 maxScaleLblW = keel::max(maxScaleLblW, TextUtil::MeasureWidth(keel::StringRef(sbuf), mm.scaleFont, canvas));
             }
             mm.scaleRegionW = maxScaleLblW + 4.0f + mm.scaleTickLen + 4.0f;
@@ -599,6 +608,7 @@ Response RunLevelMeterImpl(
         ctx.SetTooltip(optsCopy.tooltip, ctx.GetPrevFrameBounds(id));
     }
 
+    const NumberFormat& nf = ctx.GetLocale().number;
     auto* data = ctx.AllocPayload<LevelMeterData>();
     data->opts = optsCopy;
     data->opts.tooltip = ctx.AllocText(optsCopy.tooltip);
@@ -606,6 +616,7 @@ Response RunLevelMeterImpl(
     data->min = rangeMin;
     data->max = rangeMax;
     data->channelCount = numCh;
+    data->numberFormat = nf;
 
     const keel::StringRef fmt = optsCopy.valueFormat.text.empty() ? "{:.1f} dB" : optsCopy.valueFormat.text;
     bool needsDecayRepaint = false;
@@ -650,7 +661,7 @@ Response RunLevelMeterImpl(
         }
 
         char valBuf[64]{};
-        FormatMeterValue(valBuf, sizeof(valBuf), clampedVal, fmt);
+        FormatMeterValue(valBuf, sizeof(valBuf), clampedVal, fmt, nf);
 
         LevelMeterChannelData& cd = data->channels[ch];
         cd.value = clampedVal;
@@ -716,7 +727,8 @@ Response RunLevelMeterImpl(
         data->opts.maxWidth.value_or(0.0f),
         data->opts.minHeight.value_or(0.0f),
         data->opts.maxHeight.value_or(0.0f),
-        data->opts.valueFormat
+        data->opts.valueFormat,
+        keel::as<keel::u8>(data->numberFormat.decimalSeparator)
     );
 
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
@@ -809,7 +821,7 @@ void detail::LevelMeter::Render(const Node* node, ICanvas& canvas, const UiTheme
     if (ctrlRect.w <= 2.0f || ctrlRect.h <= 2.0f) return;
 
     const auto& pal = theme.palette;
-    const LevelMeterMetrics mm = ComputeLevelMeterMetrics(numCh, d->min, d->max, opts, size, &canvas, theme);
+    const LevelMeterMetrics mm = ComputeLevelMeterMetrics(numCh, d->min, d->max, opts, size, &canvas, theme, d->numberFormat);
     const keel::f64 span = keel::max(1e-6, d->max - d->min);
 
     const Color labelCol = disabled ? pal.textSecondary.WithAlphaF(theme.disabledOpacity) : pal.textSecondary;
@@ -912,7 +924,7 @@ void detail::LevelMeter::Render(const Node* node, ICanvas& canvas, const UiTheme
                 const keel::f32 tx = keel::round(trackX + t * trackW);
                 auto& ml = majorLabels[keel::as<keel::usize>(m)];
                 ml.tx = tx;
-                FormatScaleTickLabel(ml.text, sizeof(ml.text), d->min + keel::as<keel::f64>(t) * span, span);
+                FormatScaleTickLabel(ml.text, sizeof(ml.text), d->min + keel::as<keel::f64>(t) * span, span, d->numberFormat);
                 ml.tw = keel::max(10.0f, TextUtil::MeasureWidth(keel::StringRef(ml.text), mm.scaleFont, &canvas));
                 if (m == 0) {
                     ml.leftX = tx;
@@ -1009,7 +1021,7 @@ void detail::LevelMeter::Render(const Node* node, ICanvas& canvas, const UiTheme
                     const bool fitsAbovePrev = (lastDrawnY - ty >= minGapY);
                     if (isTopEndpoint || (fitsBelowTop && fitsAbovePrev)) {
                         char sbuf[32];
-                        FormatScaleTickLabel(sbuf, sizeof(sbuf), d->min + keel::as<keel::f64>(t) * span, span);
+                        FormatScaleTickLabel(sbuf, sizeof(sbuf), d->min + keel::as<keel::f64>(t) * span, span, d->numberFormat);
                         canvas.DrawTextBox(
                             sbuf,
                             Rect(assemblyStartX, ty - mm.scaleLineH * 0.5f, labelW, mm.scaleLineH),

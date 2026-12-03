@@ -270,20 +270,41 @@ public:
     /// Explicitly invalidates a rectangular region to be repainted in the next frame.
     void InvalidateRect(Rect rect) noexcept;
 
-    /// Replaces the centralized UI localization table and marks the frame dirty if any string changed.
+    /// Replaces the root `Locale` (strings, plural rules, number/date formats, and catalog) and triggers a redraw.
+    void SetLocale(const Locale& locale) noexcept {
+        const keel::u64 prevFp = m_locale.Fingerprint();
+        m_locale = locale;
+        if (m_locale.builtinCatalog == nullptr) {
+            m_locale.builtinCatalog = &GetBuiltinCatalog(BuiltinLocale::English);
+        }
+        if (m_locale.Fingerprint() != prevFp) {
+            InvalidateAll();
+            RequestRepaint(2);
+        }
+    }
+
+    /// Returns the active `Locale` for the current `Zone` (or the root `Context` locale when not overridden).
+    [[nodiscard]] const Locale& GetLocale() const noexcept {
+        const guikit::Zone* z = GetZone();
+        return (z != nullptr && z->locale != nullptr) ? *z->locale : m_locale;
+    }
+
+    /// Replaces the root UI localization table and marks the frame dirty if any string changed.
     void SetStrings(const UiStrings& strings) noexcept {
-        if (m_strings != strings) {
-            m_strings = strings;
+        if (m_locale.strings != strings) {
+            m_locale.strings = strings;
             InvalidateAll();
         }
     }
 
-    /// Returns the active UI localization table used by built-in widget placeholders, buttons, and labels.
-    [[nodiscard]] const UiStrings& GetStrings() const noexcept { return m_strings; }
+    /// Returns the active UI localization table (zone-aware) used by built-in widget placeholders, buttons, and labels.
+    [[nodiscard]] const UiStrings& GetStrings() const noexcept { return GetLocale().strings; }
 
     // --- Environment Zone & Identity Scope Wrappers ---
-    /// Opens a transparent environment scope overriding `theme`, `scale`, `density`, `debugBounds`, or `inspectMode`.
+    /// Opens a transparent environment scope overriding `theme`, `locale`, `scale`, `density`, `debugBounds`, or `inspectMode`.
     [[nodiscard]] ZoneScope Zone(const ZoneOptions& opts = {});
+    /// Convenience overload opening a transparent environment scope with an inline `Locale` (safe with temporaries).
+    [[nodiscard]] ZoneScope Zone(const Locale& locale);
 
     void PushZone(const ZoneOptions& opts);
     void PopZone() noexcept;
@@ -369,6 +390,79 @@ public:
     [[nodiscard]] keel::StringRef Format(keel::StringRef fmt, const Args&... args) {
         return keel::format_arena(m_arena, fmt, args...);
     }
+
+    // --- Internationalization (i18n) & Regional Formatting Services ---
+
+    /// Looks up `key` in the active `Locale` catalog (zone-aware); returns `key` if absent. Zero frame allocations.
+    [[nodiscard]] keel::StringRef Tr(keel::StringRef key) const noexcept {
+        return GetLocale().TranslateOr(key, key);
+    }
+
+    /// Translates `key` and formats positional (`{0}`, `{1}`) or sequential (`{}`) arguments into the frame arena.
+    template <typename Arg0, typename... Args>
+    [[nodiscard]] keel::StringRef Tr(keel::StringRef key, const Arg0& arg0, const Args&... args) {
+        return keel::format_arena(m_arena, GetLocale().TranslateOr(key, key), arg0, args...);
+    }
+
+    /// Looks up `key` in the active `Locale` catalog, returning `fallback` when absent. Zero frame allocations.
+    [[nodiscard]] keel::StringRef TrOr(keel::StringRef key, keel::StringRef fallback) const noexcept {
+        return GetLocale().TranslateOr(key, fallback);
+    }
+
+    /// Looks up `key` (or `fallback`) and formats arguments into the frame arena.
+    template <typename Arg0, typename... Args>
+    [[nodiscard]] keel::StringRef TrOr(
+        keel::StringRef key,
+        keel::StringRef fallback,
+        const Arg0& arg0,
+        const Args&... args
+    ) {
+        return keel::format_arena(m_arena, GetLocale().TranslateOr(key, fallback), arg0, args...);
+    }
+
+    /// Context-disambiguated translation lookup (e.g. `ui.TrCtx("menu", "Open")` vs `ui.TrCtx("status", "Open")`).
+    [[nodiscard]] keel::StringRef TrCtx(keel::StringRef context, keel::StringRef key) const noexcept {
+        return GetLocale().TranslateOr(key, key, context);
+    }
+
+    /// Context-disambiguated translation with formatted arguments in the frame arena.
+    template <typename Arg0, typename... Args>
+    [[nodiscard]] keel::StringRef TrCtx(
+        keel::StringRef context,
+        keel::StringRef key,
+        const Arg0& arg0,
+        const Args&... args
+    ) {
+        return keel::format_arena(m_arena, GetLocale().TranslateOr(key, key, context), arg0, args...);
+    }
+
+    /// Resolves the CLDR plural form of `key` for `count` in the active `Locale` and formats `{0} = count` in the arena.
+    [[nodiscard]] keel::StringRef TrPlural(keel::StringRef key, keel::i64 count) {
+        return keel::format_arena(m_arena, GetLocale().TranslatePluralOr(key, count, key), count);
+    }
+
+    /// Resolves the CLDR plural form of `key` for `count` and formats custom positional arguments `{0}`, `{1}`, ...
+    template <typename Arg0, typename... Args>
+    [[nodiscard]] keel::StringRef TrPlural(
+        keel::StringRef key,
+        keel::i64 count,
+        const Arg0& arg0,
+        const Args&... args
+    ) {
+        return keel::format_arena(m_arena, GetLocale().TranslatePluralOr(key, count, key), arg0, args...);
+    }
+
+    /// Formats a floating-point number into the frame arena using the active `Locale`'s `NumberFormat`.
+    [[nodiscard]] keel::StringRef FormatNumber(keel::f64 value, keel::i32 decimals = 2);
+
+    /// Formats a calendar `DateTime` (date only) into the frame arena using the active `Locale`'s `DateTimeFormat`.
+    [[nodiscard]] keel::StringRef FormatDate(const DateTime& dt);
+
+    /// Formats a `DateTime` (clock time only) into the frame arena using the active `Locale`'s `DateTimeFormat`.
+    [[nodiscard]] keel::StringRef FormatTime(const DateTime& dt, bool showSeconds = false);
+
+    /// Formats a `DateTime` (date + clock time) into the frame arena using the active `Locale`'s `DateTimeFormat`.
+    [[nodiscard]] keel::StringRef FormatDateTime(const DateTime& dt, bool showSeconds = false);
 
     /// @}
 
@@ -889,13 +983,14 @@ private:
     Rect m_lastItemRect{};
 
     UiTheme m_theme{UiTheme::Dark()};
+    Locale m_locale{};
     Color m_clearColor{11, 15, 25, 255}; // Tailwind Slate-950 #0B0F19
     bool m_liveResizeEnabled{true};
     bool m_drawListEnabled{true};
 
     keel::Arena m_arena;
     DrawList m_drawList;
-    guikit::Zone m_rootZone{&m_theme, 1.0f, 1.0f};
+    guikit::Zone m_rootZone{&m_theme, &m_locale, 1.0f, 1.0f};
     keel::SmallArray<const guikit::Zone*, 16> m_zoneStack;
     keel::SmallArray<keel::u64, 16> m_idStack;
     keel::SmallArray<detail::Node*, 16> m_containerStack;
@@ -957,7 +1052,6 @@ private:
     WindowHostService m_windowHost{};
     keel::String m_clipboardText{};
     CursorType m_cursor{CursorType::Default};
-    UiStrings m_strings{};
 
     // Per-frame & retained Client-Side Decoration (CSD) window drag and control regions
     struct WindowControlRect {

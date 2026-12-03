@@ -1430,7 +1430,7 @@ ImageViewResponse RunImageViewImpl(
             .padding = Padding::All(10.0f)
         })) {
             // --- Section 1: Histogram & Interactive Window/Level ---
-            guikit::Text(ctx, "Histogram & Window/Level", {.role = TextRole::LabelLarge});
+            guikit::Text(ctx, ctx.TrOr("guikit.image_view.histogram_wl", "Histogram & Window/Level"), {.role = TextRole::LabelLarge});
 
             const HistogramData histData = (data.channels >= 3)
                 ? HistogramData::Rgb(st.binsLum, st.binsR, st.binsG, st.binsB, st.dataMin, st.dataMax)
@@ -1449,7 +1449,10 @@ ImageViewResponse RunImageViewImpl(
             histOpts.showChannelPills = (data.channels >= 3);
             histOpts.multiChannelParams = params.channels;
             histOpts.size = UiSize::Sm;
-            histOpts.tooltip = "Drag left/right markers for black/white points, center band for level, double-click to reset";
+            histOpts.tooltip = ctx.TrOr(
+                "guikit.image_view.hist_tooltip",
+                "Drag left/right markers for black/white points, center band for level, double-click to reset"
+            );
 
             const HistogramResponse hRes = guikit::Histogram(ctx, histData, activeTp, histOpts);
             if (hRes.channelChanged) {
@@ -1462,16 +1465,16 @@ ImageViewResponse RunImageViewImpl(
 
             // Multi-channel isolation selector when image has >= 3 channels
             if (data.channels >= 3) {
-                static constexpr keel::StaticArray<keel::StringRef, 5> kDispChNames = {
-                    "Full RGB Composite",
-                    "Isolate Red Channel",
-                    "Isolate Green Channel",
-                    "Isolate Blue Channel",
-                    "Isolate Luminance"
+                const keel::StaticArray<keel::StringRef, 5> dispChNames = {
+                    ctx.TrOr("guikit.image_view.ch_rgb", "Full RGB Composite"),
+                    ctx.TrOr("guikit.image_view.ch_red", "Isolate Red Channel"),
+                    ctx.TrOr("guikit.image_view.ch_green", "Isolate Green Channel"),
+                    ctx.TrOr("guikit.image_view.ch_blue", "Isolate Blue Channel"),
+                    ctx.TrOr("guikit.image_view.ch_lum", "Isolate Luminance")
                 };
                 keel::i32 dispChIdx = keel::as<keel::i32>(params.displayChannel);
-                if (auto el = guikit::Element(ctx, {.label = "View Mode", .size = UiSize::Sm})) {
-                    if (guikit::Select(ctx, dispChIdx, kDispChNames, {.size = UiSize::Sm}).changed) {
+                if (auto el = guikit::Element(ctx, {.label = ctx.TrOr("guikit.image_view.view_mode", "View Mode"), .size = UiSize::Sm})) {
+                    if (guikit::Select(ctx, dispChIdx, dispChNames, {.size = UiSize::Sm}).changed) {
                         params.displayChannel = keel::from_underlying<ImageDisplayChannel>(dispChIdx);
                         if (params.displayChannel == ImageDisplayChannel::RedOnly) params.activeHistChannel = HistogramChannel::Red;
                         else if (params.displayChannel == ImageDisplayChannel::GreenOnly) params.activeHistChannel = HistogramChannel::Green;
@@ -1488,7 +1491,7 @@ ImageViewResponse RunImageViewImpl(
             ChannelTransferParams& curTp = params.channels[keel::as<keel::usize>((data.channels >= 3) ? params.activeHistChannel : HistogramChannel::Master)];
             const keel::StringRef wlFmt = (span >= 50.0f) ? "%.0f" : "%.2f";
 
-            if (auto el = guikit::Element(ctx, {.label = "W (Window)", .size = UiSize::Sm})) {
+            if (auto el = guikit::Element(ctx, {.label = ctx.TrOr("guikit.image_view.window_w", "W (Window)"), .size = UiSize::Sm})) {
                 if (guikit::Slider(ctx, curTp.window, minW, span * 1.5f, {
                     .valueFormat = wlFmt,
                     .showValue = true,
@@ -1499,7 +1502,7 @@ ImageViewResponse RunImageViewImpl(
                 }
             }
 
-            if (auto el = guikit::Element(ctx, {.label = "L (Level)", .size = UiSize::Sm})) {
+            if (auto el = guikit::Element(ctx, {.label = ctx.TrOr("guikit.image_view.level_l", "L (Level)"), .size = UiSize::Sm})) {
                 if (guikit::Slider(ctx, curTp.level, st.dataMin, st.dataMax, {
                     .valueFormat = wlFmt,
                     .showValue = true,
@@ -1510,7 +1513,7 @@ ImageViewResponse RunImageViewImpl(
                 }
             }
 
-            if (auto el = guikit::Element(ctx, {.label = "Gamma", .size = UiSize::Sm})) {
+            if (auto el = guikit::Element(ctx, {.label = ctx.TrOr("guikit.image_view.gamma", "Gamma"), .size = UiSize::Sm})) {
                 if (guikit::Slider(ctx, curTp.gamma, 0.15f, 4.0f, {
                     .valueFormat = "{:.2f}",
                     .step = 0.05,
@@ -1522,13 +1525,17 @@ ImageViewResponse RunImageViewImpl(
             }
 
             if (auto invRow = guikit::Row(ctx, {.gap = 8.0f, .align = Alignment::Center})) {
-                if (auto el = guikit::Element(ctx, {.label = "Invert", .size = UiSize::Sm})) {
+                if (auto el = guikit::Element(ctx, {.label = ctx.TrOr("guikit.image_view.invert", "Invert"), .size = UiSize::Sm})) {
                     if (guikit::Checkbox(ctx, curTp.invert, {.size = UiSize::Sm}).changed) {
                         sidebarChangedParams = true;
                     }
                 }
                 guikit::Spacer(ctx);
-                if (guikit::Button(ctx, {.text = "Reset W/L", .size = UiSize::Sm, .variant = UiVariant::Secondary}).clicked) {
+                if (guikit::Button(ctx, {
+                    .text = ctx.TrOr("guikit.image_view.reset_wl", "Reset W/L"),
+                    .size = UiSize::Sm,
+                    .variant = UiVariant::Secondary
+                }).clicked) {
                     for (auto& ch : params.channels) {
                         ch.ResetToRange(st.dataMin, st.dataMax);
                     }
@@ -1542,8 +1549,10 @@ ImageViewResponse RunImageViewImpl(
             {
                 keel::i32 cmapIdx = keel::as<keel::i32>(params.colormap);
                 if (auto el = guikit::Element(ctx, {
-                    .label = "Colormap",
-                    .description = canUseColormap ? keel::StringRef{} : "Select an isolated channel to apply Colormap",
+                    .label = ctx.TrOr("guikit.image_view.colormap", "Colormap"),
+                    .description = canUseColormap
+                        ? keel::StringRef{}
+                        : ctx.TrOr("guikit.image_view.colormap_hint", "Select an isolated channel to apply Colormap"),
                     .size = UiSize::Sm,
                     .disabled = !canUseColormap
                 })) {
@@ -1555,10 +1564,14 @@ ImageViewResponse RunImageViewImpl(
             }
 
             // --- Section 3: Auto Window (Quantile Clipping) ---
-            guikit::Text(ctx, "Auto Window", {.role = TextRole::LabelLarge});
-            static constexpr keel::StaticArray<keel::StringRef, 3> kAutoTargets = {"Black", "White", "All"};
+            guikit::Text(ctx, ctx.TrOr("guikit.image_view.auto_window", "Auto Window"), {.role = TextRole::LabelLarge});
+            const keel::StaticArray<keel::StringRef, 3> autoTargets = {
+                ctx.TrOr("guikit.image_view.black", "Black"),
+                ctx.TrOr("guikit.image_view.white", "White"),
+                ctx.TrOr("guikit.image_view.all", "All")
+            };
             keel::i32 targetIdx = keel::as<keel::i32>(params.autoTarget);
-            if (guikit::StepSlider(ctx, targetIdx, kAutoTargets, {.showValue = false, .size = UiSize::Sm}).changed) {
+            if (guikit::StepSlider(ctx, targetIdx, autoTargets, {.showValue = false, .size = UiSize::Sm}).changed) {
                 params.autoTarget = keel::from_underlying<AutoWindowTarget>(targetIdx);
                 if (params.autoStrength != AutoWindowStrength::Off) {
                     keel::ArrayRef<keel::u32> targetBins = st.binsLum;
@@ -1573,12 +1586,16 @@ ImageViewResponse RunImageViewImpl(
             }
 
             if (auto strRow = guikit::Row(ctx, {.gap = 6.0f})) {
-                static constexpr keel::StaticArray<keel::StringRef, 3> kStrengthNames = {"Off", "Medium", "Strong"};
+                const keel::StaticArray<keel::StringRef, 3> strengthNames = {
+                    ctx.TrOr("guikit.image_view.off", "Off"),
+                    ctx.TrOr("guikit.image_view.medium", "Medium"),
+                    ctx.TrOr("guikit.image_view.strong", "Strong")
+                };
                 for (keel::usize i = 0; i < 3; ++i) {
                     const auto sMode = keel::from_underlying<AutoWindowStrength>(i);
                     const bool isSel = (params.autoStrength == sMode);
                     if (guikit::Button(ctx, {
-                        .text = kStrengthNames[i],
+                        .text = strengthNames[i],
                         .size = UiSize::Sm,
                         .width = SizeMode::Stretch,
                         .variant = isSel ? UiVariant::Primary : UiVariant::Secondary
@@ -1598,7 +1615,7 @@ ImageViewResponse RunImageViewImpl(
 
             if (data.channels >= 3) {
                 if (guikit::Button(ctx, {
-                    .text = "Auto White Balance (Per-Channel R/G/B)",
+                    .text = ctx.TrOr("guikit.image_view.auto_wb", "Auto White Balance (Per-Channel R/G/B)"),
                     .size = UiSize::Sm,
                     .width = SizeMode::Stretch,
                     .variant = UiVariant::Secondary
@@ -1616,7 +1633,7 @@ ImageViewResponse RunImageViewImpl(
 
             // --- Section 4: Transform & View ---
             const UiStrings& uiStrs = ctx.GetStrings();
-            guikit::Text(ctx, "Transform & View", {.role = TextRole::LabelLarge});
+            guikit::Text(ctx, ctx.TrOr("guikit.image_view.transform_view", "Transform & View"), {.role = TextRole::LabelLarge});
             if (auto zRow = guikit::Row(ctx, {.gap = 6.0f, .align = Alignment::Center})) {
                 if (guikit::Button(ctx, {.text = uiStrs.fit.empty() ? keel::StringRef("Fit") : uiStrs.fit, .size = UiSize::Sm, .width = SizeMode::Stretch, .variant = UiVariant::Secondary}).clicked) {
                     st.fitPending = true;
@@ -1629,7 +1646,7 @@ ImageViewResponse RunImageViewImpl(
 
             static constexpr keel::StaticArray<keel::StringRef, 4> kRotLabels = {"0\xC2\xB0", "90\xC2\xB0", "180\xC2\xB0", "270\xC2\xB0"};
             keel::i32 rotIdx = keel::as<keel::i32>(params.rotation);
-            if (auto el = guikit::Element(ctx, {.label = "Rotate", .size = UiSize::Sm})) {
+            if (auto el = guikit::Element(ctx, {.label = ctx.TrOr("guikit.image_view.rotate", "Rotate"), .size = UiSize::Sm})) {
                 if (guikit::StepSlider(ctx, rotIdx, kRotLabels, {.showValue = false, .size = UiSize::Sm}).changed) {
                     params.rotation = keel::from_underlying<ImageRotation>(rotIdx);
                     st.fitPending = true;

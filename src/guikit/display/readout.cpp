@@ -235,7 +235,8 @@ keel::StringRef FormatNumericValue(
     keel::f64 val,
     keel::i32 precision,
     bool showPlusSign,
-    keel::StringRef invalidText
+    keel::StringRef invalidText,
+    const NumberFormat& nf
 ) {
     if (!keel::is_finite(val)) {
         return ctx.AllocString(invalidText.empty() ? keel::StringRef{"---"} : invalidText);
@@ -250,29 +251,33 @@ keel::StringRef FormatNumericValue(
         val = 0.0;
     }
 
-    static constexpr keel::StaticArray<keel::StringRef, 9> kFmt = {{
-        "{:.0f}", "{:.1f}", "{:.2f}", "{:.3f}", "{:.4f}",
-        "{:.5f}", "{:.6f}", "{:.7f}", "{:.8f}"
-    }};
-
     char buf[96]{};
     keel::usize offset = 0;
     if (showPlusSign && val > 0.0) {
         buf[0] = '+';
         offset = 1;
     }
-    const keel::usize written = keel::format_buf(buf + offset, sizeof(buf) - offset, kFmt[keel::as<keel::usize>(p)], val);
+    const keel::usize written = FormatLocalizedNumber(buf + offset, sizeof(buf) - offset, val, p, nf);
     return ctx.AllocString(keel::StringRef(buf, offset + written));
 }
 
-keel::StringRef FormatDefaultPrecisionLabel(Context& ctx, keel::i32 precision) {
+keel::StringRef FormatDefaultPrecisionLabel(Context& ctx, keel::i32 precision, const NumberFormat& nf) {
     static constexpr keel::StaticArray<keel::StringRef, 9> kExamples = {{
         "0", "0.0", "0.00", "0.000", "0.0000", "0.00000", "0.000000", "0.0000000", "0.00000000"
     }};
     const keel::i32 p = keel::clamp(precision, 0, 8);
+    const keel::StringRef rawEx = kExamples[keel::as<keel::usize>(p)];
+    char exBuf[16]{};
+    const keel::usize exLen = keel::min(rawEx.size(), sizeof(exBuf) - 1);
+    for (keel::usize i = 0; i < exLen; ++i) {
+        exBuf[i] = rawEx[i];
+    }
+    if (p > 0) {
+        ApplyNumberFormatInPlace(exBuf, exLen, nf);
+    }
     char buf[64]{};
     const keel::StringRef fmt = (p == 1) ? "{} decimal ({})" : "{} decimals ({})";
-    const keel::usize written = keel::format_buf(buf, sizeof(buf), fmt, p, kExamples[keel::as<keel::usize>(p)]);
+    const keel::usize written = keel::format_buf(buf, sizeof(buf), fmt, p, keel::StringRef(exBuf, exLen));
     return ctx.AllocString(keel::StringRef(buf, written));
 }
 
@@ -567,13 +572,14 @@ ReadoutResponse detail::Readout::Run(
         : activeCh.value;
     res.displayedValue = displayedVal;
 
+    const NumberFormat effNf = opts.numberFormat.value_or(ctx.GetLocale().number);
     const bool hasCustomFormatted = !activeCh.formattedValue.empty();
     const keel::StringRef headerText = !activeCh.headerLabel.empty()
         ? ctx.AllocString(activeCh.headerLabel.text)
         : ctx.AllocString(activeCh.label.text);
     const keel::StringRef valueText = hasCustomFormatted
         ? ctx.AllocString(activeCh.formattedValue.text)
-        : FormatNumericValue(ctx, displayedVal, state.precision, opts.showPlusSign, opts.invalidText.text);
+        : FormatNumericValue(ctx, displayedVal, state.precision, opts.showPlusSign, opts.invalidText.text, effNf);
     const keel::StringRef unitText = hasUnit
         ? ctx.AllocString(activeCh.units[keel::as<keel::usize>(state.unitIndex)].label.text)
         : keel::StringRef{};
@@ -697,7 +703,7 @@ ReadoutResponse detail::Readout::Run(
                 ContextMenuItem item{};
                 item.text = (labelIdx < opts.precisionLabels.size() && !opts.precisionLabels[labelIdx].empty())
                     ? opts.precisionLabels[labelIdx]
-                    : UiText(FormatDefaultPrecisionLabel(ctx, p));
+                    : UiText(FormatDefaultPrecisionLabel(ctx, p, effNf));
                 item.hasCheck = true;
                 item.checked = (p == state.precision);
                 menuItems.push_back(item);

@@ -118,14 +118,24 @@ struct HistogramGeometry {
     return m;
 }
 
-keel::StringRef FormatHistValue(char* buf, keel::usize bufSize, keel::f32 v, keel::f32 span) noexcept {
+keel::StringRef FormatHistValue(
+    char* buf,
+    keel::usize bufSize,
+    keel::f32 v,
+    keel::f32 span,
+    const NumberFormat& nf = {}
+) noexcept {
+    keel::StringRef res{};
     if (span >= 50.0f) {
-        return keel::format_buf(keel::MutStringRef(buf, bufSize), "%.0f", v);
+        res = keel::format_buf(keel::MutStringRef(buf, bufSize), "%.0f", v);
     } else if (span >= 2.0f) {
-        return keel::format_buf(keel::MutStringRef(buf, bufSize), "%.1f", v);
+        res = keel::format_buf(keel::MutStringRef(buf, bufSize), "%.1f", v);
+        ApplyNumberFormatInPlace(buf, res.size(), nf);
     } else {
-        return keel::format_buf(keel::MutStringRef(buf, bufSize), "%.3f", v);
+        res = keel::format_buf(keel::MutStringRef(buf, bufSize), "%.3f", v);
+        ApplyNumberFormatInPlace(buf, res.size(), nf);
     }
+    return res;
 }
 
 [[nodiscard]] Color GetChannelAccentColor(HistogramChannel ch, bool isDark) noexcept {
@@ -212,6 +222,7 @@ struct HistogramPayload {
     HistogramOptions opts{};
     HistogramResponse resp{};
     HistogramInternalState* state{nullptr};
+    NumberFormat numberFormat{};
 };
 
 constexpr keel::f32 kDefaultHistogramHeightDp = 136.0f;
@@ -415,6 +426,7 @@ HistogramResponse detail::Histogram::Run(
     payload->opts.activeChannel = res.activeChannel;
     payload->resp = res;
     payload->state = &st;
+    payload->numberFormat = ctx.GetLocale().number;
     node->SetPayload(payload);
 
     node->uiSize = activeSize;
@@ -476,7 +488,8 @@ HistogramResponse detail::Histogram::Run(
         res.hoveredBin,
         keel::as<keel::u8>(st.dragMode),
         activeSize,
-        effectiveDisabled
+        effectiveDisabled,
+        keel::as<keel::u8>(payload->numberFormat.decimalSeparator)
     );
 
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* c, const UiTheme& th) noexcept -> Vec2 {
@@ -524,8 +537,8 @@ HistogramResponse detail::Histogram::Run(
             if (o.showRangeReadout) {
                 char loBuf[24]{};
                 char hiBuf[24]{};
-                const keel::StringRef loStr = FormatHistValue(loBuf, sizeof(loBuf), tp.Low(), domainSpan);
-                const keel::StringRef hiStr = FormatHistValue(hiBuf, sizeof(hiBuf), tp.High(), domainSpan);
+                const keel::StringRef loStr = FormatHistValue(loBuf, sizeof(loBuf), tp.Low(), domainSpan, p->numberFormat);
+                const keel::StringRef hiStr = FormatHistValue(hiBuf, sizeof(hiBuf), tp.High(), domainSpan, p->numberFormat);
                 char rangeBuf[64]{};
                 const keel::StringRef rangeStr = keel::format_buf(rangeBuf, "[%s .. %s]", loStr, hiStr);
                 const keel::f32 maxLabelW = g.hasPills
@@ -677,7 +690,7 @@ HistogramResponse detail::Histogram::Run(
         if (resp.hoveredBin >= 0 && pr.w > 80.0f) {
             char hovBuf[48]{};
             char valBuf[24]{};
-            const keel::StringRef valStr = FormatHistValue(valBuf, sizeof(valBuf), resp.hoveredValue, domainSpan);
+            const keel::StringRef valStr = FormatHistValue(valBuf, sizeof(valBuf), resp.hoveredValue, domainSpan, p->numberFormat);
             const keel::StringRef hovStr = keel::format_buf(hovBuf, "v:%s (%u)", valStr, resp.hoveredCount);
             const Vec2 tw = c.MeasureText(hovStr, smallFs * 0.88f);
             const Rect badgeR(

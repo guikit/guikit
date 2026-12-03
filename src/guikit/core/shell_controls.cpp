@@ -36,6 +36,11 @@ bool ShellControls::RenderSidebarCycleButton(
     const Icon& icon
 ) {
     Context& ui = win.GetUi();
+    const keel::StringRef effLabel = (label == "Nav") ? ui.TrOr("guikit.shell.nav", "Nav") : label;
+    const keel::StringRef effTitle = (sidebarTitle == "Navigation Sidebar")
+        ? ui.TrOr("guikit.shell.nav_sidebar", "Navigation Sidebar")
+        : sidebarTitle;
+
     const ButtonStyle btnStyle = (mode == SidebarMode::Collapsed)
         ? ButtonStyle::Ghost
         : ButtonStyle::Default;
@@ -46,13 +51,13 @@ bool ShellControls::RenderSidebarCycleButton(
             : UiVariant::Default;
 
     const keel::StringRef tooltip = (mode == SidebarMode::Expanded)
-        ? ui.Format("{}: Expanded (Click for Compact Icons, Right-click to Collapse)", sidebarTitle)
+        ? ui.Format(ui.TrOr("guikit.shell.sidebar_expanded_cycle", "{0}: Expanded (Click for Compact Icons, Right-click to Collapse)"), effTitle)
         : (mode == SidebarMode::Compact)
-            ? ui.Format("{}: Compact Icons (Click to Collapse, Right-click to Expand)", sidebarTitle)
-            : ui.Format("{}: Collapsed (Click to Expand)", sidebarTitle);
+            ? ui.Format(ui.TrOr("guikit.shell.sidebar_compact_cycle", "{0}: Compact Icons (Click to Collapse, Right-click to Expand)"), effTitle)
+            : ui.Format(ui.TrOr("guikit.shell.sidebar_collapsed_cycle", "{0}: Collapsed (Click to Expand)"), effTitle);
 
     const auto btn = tb.Action({
-        .text = label,
+        .text = effLabel,
         .icon = icon,
         .active = (mode != SidebarMode::Collapsed),
         .tooltip = tooltip,
@@ -90,13 +95,17 @@ bool ShellControls::RenderSidebarToggle(
     const Icon& icon
 ) {
     Context& ui = win.GetUi();
+    const keel::StringRef effLabel = (label == "Inspector") ? ui.TrOr("guikit.shell.inspector", "Inspector") : label;
+    const keel::StringRef effTitle = (sidebarTitle == "Inspector Sidebar")
+        ? ui.TrOr("guikit.shell.inspector_sidebar", "Inspector Sidebar")
+        : sidebarTitle;
     bool visible = (mode != SidebarMode::Collapsed);
     const keel::StringRef tooltip = visible
-        ? ui.Format("{}: Expanded (Click to Collapse)", sidebarTitle)
-        : ui.Format("{}: Collapsed (Click to Expand)", sidebarTitle);
+        ? ui.Format(ui.TrOr("guikit.shell.sidebar_expanded_toggle", "{0}: Expanded (Click to Collapse)"), effTitle)
+        : ui.Format(ui.TrOr("guikit.shell.sidebar_collapsed_toggle", "{0}: Collapsed (Click to Expand)"), effTitle);
 
     if (tb.Toggle(visible, {
-        .text = label,
+        .text = effLabel,
         .icon = icon,
         .tooltip = tooltip,
         .variant = UiVariant::Primary
@@ -141,12 +150,15 @@ void ShellControls::RenderThemeControls(MainWindow& win, ToolbarScope& tb, bool 
     }
 
     if (showShellStyle) {
-        static constexpr keel::StaticArray<keel::StringRef, 2> kShellLabels = {{"Docked", "Floating"}};
+        static constexpr keel::StaticArray<keel::StringRef, 2> kShellLabels = {{
+            "Docked",
+            "Floating"
+        }};
         keel::usize shellIdx = win.IsShellFloating() ? 1u : 0u;
         if (guikit::Select(ui, shellIdx, kShellLabels, {
-            .tooltip = "Application Shell Frame (Docked vs Floating)",
+            .tooltip = ui.TrOr("guikit.shell.shell_frame_tooltip", "Application Shell Frame (Docked vs Floating)"),
             .size = UiSize::Sm,
-            .width = 104.0f
+            .width = 112.0f
         }).changed) {
             win.SetShellFloating(shellIdx == 1u);
         }
@@ -157,8 +169,9 @@ void ShellControls::RenderDebugControls(MainWindow& win, ToolbarScope& tb) {
     Context& ui = win.GetUi();
     bool boundsActive = ui.IsDebugBounds();
     if (tb.Toggle(boundsActive, {
-        .text = "Bounds",
+        .text = ui.TrOr("guikit.shell.bounds", "Bounds"),
         .icon = boundsActive ? Icon::Eye() : Icon::EyeOff(),
+        .tooltip = ui.TrOr("guikit.shell.bounds_tooltip", "Show Layout Bounding Boxes (Ctrl+B)"),
         .variant = UiVariant::Info
     }).changed) {
         ui.SetDebugBounds(boundsActive);
@@ -166,8 +179,9 @@ void ShellControls::RenderDebugControls(MainWindow& win, ToolbarScope& tb) {
 
     bool inspectActive = ui.IsInspectMode();
     if (tb.Toggle(inspectActive, {
-        .text = "Inspect",
+        .text = ui.TrOr("guikit.shell.inspect", "Inspect"),
         .icon = Icon::Search(),
+        .tooltip = ui.TrOr("guikit.shell.inspect_tooltip", "Interactive Widget Inspector (Ctrl+I)"),
         .variant = UiVariant::Warning
     }).changed) {
         ui.SetInspectMode(inspectActive);
@@ -185,10 +199,10 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
     }};
 
     const Response engineBtn = tb.Toggle(m_enginePopoverOpen, {
-        .text = "Engine",
+        .text = ui.TrOr("guikit.shell.engine", "Engine"),
         .icon = Icon::ChevronDown(),
         .iconPlacement = Placement::Trailing,
-        .tooltip = "Engine & Render Pipeline Settings"
+        .tooltip = ui.TrOr("guikit.shell.engine_tooltip", "Engine & Render Pipeline Settings")
     });
 
     if (auto pop = guikit::Popover(ui, m_enginePopoverOpen, {
@@ -197,19 +211,19 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
         if (auto card = guikit::Card(ui, {
             .gap = 8.0f,
             .padding = Padding::All(14.0f),
-            .width = 296.0f,
+            .width = 308.0f,
             .surface = SurfaceRole::Raised
         })) {
             guikit::Heading(ui, {
-                .label = "Engine Pipeline",
+                .label = ui.TrOr("guikit.shell.engine_pipeline", "Engine Pipeline"),
                 .level = HeadingLevel::H5,
                 .separator = HeadingSeparator::Bottom
             });
 
             bool gpuEnabled = win.IsGpuShadersEnabled();
             if (auto el = guikit::Element(ui, {
-                .label = "GPU Shaders",
-                .description = "Hardware shader underlays",
+                .label = ui.TrOr("guikit.shell.gpu_shaders", "GPU Shaders"),
+                .description = ui.TrOr("guikit.shell.gpu_shaders_desc", "Hardware shader underlays"),
                 .layout = ElementLayout::Leading,
                 .disabled = !win.IsGpuShadersAvailable()
             })) {
@@ -220,8 +234,8 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
 
             bool vsync = win.IsVsyncEnabled();
             if (auto el = guikit::Element(ui, {
-                .label = "VSync",
-                .description = "Synchronize swap interval",
+                .label = ui.TrOr("guikit.shell.vsync", "VSync"),
+                .description = ui.TrOr("guikit.shell.vsync_desc", "Synchronize swap interval"),
                 .layout = ElementLayout::Leading
             })) {
                 if (guikit::Switch(ui, vsync, {.size = UiSize::Sm})) {
@@ -231,8 +245,8 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
 
             bool reactive = win.IsReactiveMode();
             if (auto el = guikit::Element(ui, {
-                .label = "Reactive Loop",
-                .description = "Idle sleep at 0% CPU",
+                .label = ui.TrOr("guikit.shell.reactive_sleep", "Reactive Loop"),
+                .description = ui.TrOr("guikit.shell.reactive_sleep_desc", "Idle sleep at 0% CPU"),
                 .layout = ElementLayout::Leading
             })) {
                 if (guikit::Switch(ui, reactive, {.size = UiSize::Sm})) {
@@ -243,8 +257,10 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
             const bool dirtyAvailable = win.IsDirtyRectAvailable();
             bool dirtyActive = dirtyAvailable && ui.IsDirtyRectEnabled();
             if (auto el = guikit::Element(ui, {
-                .label = "Dirty-Rect Raster",
-                .description = dirtyAvailable ? "Disjoint partial redraws" : "CPU framebuffer only (GPU swapchain)",
+                .label = ui.TrOr("guikit.shell.dirty_rects", "Dirty-Rect Raster"),
+                .description = dirtyAvailable
+                    ? ui.TrOr("guikit.shell.dirty_rects_desc_on", "Disjoint partial redraws")
+                    : ui.TrOr("guikit.shell.dirty_rects_desc_off", "CPU framebuffer only (GPU swapchain)"),
                 .layout = ElementLayout::Leading,
                 .disabled = !dirtyAvailable
             })) {
@@ -258,8 +274,8 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
 
             bool liveResizeActive = ui.IsLiveResizeEnabled();
             if (auto el = guikit::Element(ui, {
-                .label = "Live Window Resize",
-                .description = "Reflow while dragging edge",
+                .label = ui.TrOr("guikit.shell.live_resize", "Live Window Resize"),
+                .description = ui.TrOr("guikit.shell.live_resize_desc", "Reflow while dragging edge"),
                 .layout = ElementLayout::Leading
             })) {
                 if (guikit::Switch(ui, liveResizeActive, {.size = UiSize::Sm})) {
@@ -272,10 +288,12 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
             const bool canToggleCsd = csdSupported && ssdSupported;
             bool customHeader = csdSupported && win.IsCustomTitleBar();
             const keel::StringRef csdDesc = !csdSupported
-                ? "Unavailable on this platform"
-                : (!ssdSupported ? "Required by compositor (CSD-only)" : "Client-Side Decorations (CSD)");
+                ? ui.TrOr("guikit.shell.csd_unavailable", "Unavailable on this platform")
+                : (!ssdSupported
+                    ? ui.TrOr("guikit.shell.csd_required", "Required by compositor (CSD-only)")
+                    : ui.TrOr("guikit.shell.csd_desc", "Client-Side Decorations (CSD)"));
             if (auto el = guikit::Element(ui, {
-                .label = "Custom HeaderBar",
+                .label = ui.TrOr("guikit.shell.custom_title_bar", "Custom HeaderBar"),
                 .description = csdDesc,
                 .layout = ElementLayout::Leading,
                 .disabled = !canToggleCsd
@@ -288,7 +306,7 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
             guikit::Separator(ui);
 
             if (auto el = guikit::Element(ui, {
-                .label = "Idle Heartbeat",
+                .label = ui.TrOr("guikit.shell.idle_heartbeat", "Idle Heartbeat"),
                 .layout = ElementLayout::Leading,
                 .disabled = !win.IsReactiveMode()
             })) {
@@ -303,7 +321,7 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
 
             ICanvas& canvas = win.GetCanvas();
             guikit::Heading(ui, {
-                .label = "Text Rendering",
+                .label = ui.TrOr("guikit.shell.typography", "Text Rendering"),
                 .badge = {canvas.GetTextEngineName(), StateColor::Primary()},
                 .level = HeadingLevel::H5
             });
@@ -326,7 +344,7 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
             bool textChanged = false;
 
             if (auto el = guikit::Element(ui, {
-                .label = "Smoothing",
+                .label = ui.TrOr("guikit.shell.font_smoothing", "Smoothing"),
                 .layout = ElementLayout::Leading
             })) {
                 keel::usize smoothIdx = keel::as<keel::usize>(textCfg.smoothing);
@@ -337,7 +355,7 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
             }
 
             if (auto el = guikit::Element(ui, {
-                .label = "Hinting",
+                .label = ui.TrOr("guikit.shell.font_hinting", "Hinting"),
                 .layout = ElementLayout::Leading,
                 .disabled = !supportsHinting
             })) {
@@ -349,8 +367,8 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
             }
 
             if (auto el = guikit::Element(ui, {
-                .label = "Gamma Blending",
-                .description = "Linear sRGB text compositing",
+                .label = ui.TrOr("guikit.shell.gamma_blending", "Gamma Blending"),
+                .description = ui.TrOr("guikit.shell.gamma_blending_desc", "Linear sRGB text compositing"),
                 .layout = ElementLayout::Leading
             })) {
                 if (guikit::Switch(ui, textCfg.gammaCorrectBlending, {.size = UiSize::Sm})) {
@@ -359,7 +377,7 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
             }
 
             if (auto el = guikit::Element(ui, {
-                .label = "Contrast",
+                .label = ui.TrOr("guikit.shell.contrast", "Contrast"),
                 .layout = ElementLayout::Leading
             })) {
                 if (guikit::Slider(ui, textCfg.contrast, 0.6f, 1.8f, {
@@ -372,7 +390,7 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
             }
 
             if (auto el = guikit::Element(ui, {
-                .label = "Stem Darkening",
+                .label = ui.TrOr("guikit.shell.stem_darkening", "Stem Darkening"),
                 .layout = ElementLayout::Leading
             })) {
                 if (guikit::Slider(ui, textCfg.stemDarkening, 0.0f, 0.45f, {
@@ -392,13 +410,16 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
 }
 
 void ShellControls::RenderTelemetryStatus(MainWindow& win, StatusBarScope& sb, bool gpuSceneActive) {
+    Context& ui = win.GetUi();
     const UiTheme& theme = win.GetShellTheme();
     const FrameMetrics& metrics = win.GetMetrics();
     if (win.IsGpuShadersAvailable()) {
+        const keel::StringRef gpuActiveLbl = ui.TrOr("guikit.shell.gpu_active", "GPU Shaders: Active");
+        const keel::StringRef gpuReadyLbl  = ui.TrOr("guikit.shell.gpu_ready", "GPU Shaders: Ready");
         sb.Segment({
             .text = {
-                gpuSceneActive ? "GPU Shaders: Active" : "GPU Shaders: Ready",
-                {"GPU Shaders: Active", "GPU Shaders: Ready"}
+                gpuSceneActive ? gpuActiveLbl : gpuReadyLbl,
+                {gpuActiveLbl, gpuReadyLbl}
             },
             .dotColor = gpuSceneActive
                 ? theme.GetSemanticAccent(UiVariant::Success)
@@ -408,7 +429,7 @@ void ShellControls::RenderTelemetryStatus(MainWindow& win, StatusBarScope& sb, b
         });
     } else {
         sb.Segment({
-            .text = "GPU Shaders: CPU Fallback",
+            .text = ui.TrOr("guikit.shell.gpu_cpu_fallback", "GPU Shaders: CPU Fallback"),
             .dotColor = theme.GetSemanticAccent(UiVariant::Warning),
             .color = StateColor::Warning(),
             .priority = -1
@@ -453,15 +474,18 @@ CommandPaletteResponse ShellControls::RenderCommandPalette(
         ui.InvalidateAll();
     }
     if (sb.Action({
-        .text = "Command Palette",
+        .text = ui.TrOr("guikit.shell.command_palette", "Command Palette"),
         .icon = Icon::Search(),
-        .tooltip = "Open Global Command Palette (Ctrl+K)",
+        .tooltip = ui.TrOr("guikit.shell.command_palette_tooltip", "Open Global Command Palette (Ctrl+K)"),
         .active = m_commandPaletteOpen
     }).clicked) {
         m_commandPaletteOpen = true;
         ui.InvalidateAll();
     }
-    return guikit::CommandPalette(ui, m_commandPaletteOpen, items, {.placeholder = placeholder});
+    const UiText effPlaceholder = (placeholder.text == "Jump to screen or run command...")
+        ? UiText{ui.GetStrings().commandPalettePlaceholder}
+        : placeholder;
+    return guikit::CommandPalette(ui, m_commandPaletteOpen, items, {.placeholder = effPlaceholder});
 }
 
 } // namespace guikit

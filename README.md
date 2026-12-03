@@ -38,7 +38,7 @@
   }
   ```
 - **Type-Safe Internal Drag-and-Drop & Custom Vector Widgets**: Built-in zero-STL payload Drag-and-Drop (`BeginDragSource` / `BeginDropTarget` with `DropZone::Before`/`Inside`/`After` indicators and Escape cancellation) plus first-class `CanvasWidget`, `CanvasUnderlay`, and `CanvasOverlay` for custom `ICanvas` drawing.
-- **Headless UI Testing (`guikit::TestDriver`) & Localization (`UiStrings`)**: Built-in deterministic headless UI automation driver (`Click("Save")`, `TypeText(...)`, `Drag(...)`, `PressChord(...)`) and runtime `UiStrings` localization table.
+- **Headless UI Testing (`guikit::TestDriver`) & Internationalization (`i18n`)**: Built-in deterministic headless UI automation driver (`Click("Save")`, `TypeText(...)`, `Drag(...)`, `PressChord(...)`) plus dependency-free `i18n` (`Locale`, `QueryOsLocaleTag`, `I18nCatalog` static `constexpr` slices & UTF-8 JSON loader, `{0}`/`{1}` positional arguments, CLDR cardinal plural rules, regional `NumberFormat` & `DateTimeFormat`, and `ui.Zone` subtree locales).
 - **Zero-File Embedded Assets (Native + WebAssembly)**: Automatic build-time asset embedding (`guikit::Assets`) compiles fonts and icons directly into the binary so both Native and `.wasm` builds run as self-contained bundles.
 - **Reactive Event Loop & Dirty Rect Tracking**: Sleeps at 0% CPU when idle and repaints only damaged screen regions at sub-millisecond frame times.
 
@@ -69,7 +69,7 @@ Platform backends, text rendering, and domain-specific visualization modules liv
 
 | Repository | CMake Target | Components |
 | :--- | :--- | :--- |
-| **[`guikit/bundle`](https://github.com/guikit/bundle)** | `guikit::all` | Unified workspace combining all modules + full 39-screen interactive showcase (Desktop & WebAssembly) |
+| **[`guikit/bundle`](https://github.com/guikit/bundle)** | `guikit::all` | Unified workspace combining all modules + full 40-screen interactive showcase (Desktop & WebAssembly) |
 | **[`guikit/native`](https://github.com/guikit/native)** | `guikit::native` | GuiKit's own native platform windowing (Win32 / X11 / Wayland / Emscripten) & OpenGL ES 3.0 / GL 3.3 / WebGL2 2D vector renderer (zero SDL3, zero ThorVG) |
 | **[`guikit/text`](https://github.com/guikit/text)** | `guikit::text` | Standalone glyph rasterizer & LRU glyph cache powered by built-in `keel::font` (TrueType/OpenType) with optional **FreeType** backend |
 | **[`guikit/sdl`](https://github.com/guikit/sdl)** | `guikit::sdl` | *(Optional)* **SDL3** windowing, GLSL shader underlays & **ThorVG** CPU vector rasterizer backend |
@@ -86,7 +86,7 @@ Platform backends, text rendering, and domain-specific visualization modules liv
 guikit/
 ├── include/guikit/      # Public C++20 headers (zero-STL pure)
 │   ├── backend/         # Abstract ICanvas, IPlatformWindow, NullCanvas & SystemDialogs interfaces
-│   ├── core/            # Types, Key/Keymap, DragDrop, Control, Element, MainWindow, Assets, TextDocument
+│   ├── core/            # Types, Key/Keymap, i18n/Locale, DragDrop, Control, Element, MainWindow, Assets, TextDocument
 │   ├── style/           # Orthogonal ThemePalette × ChromeTokens × FillStyle, IStylePainter, FieldFrame
 │   ├── graphics/        # Procedural vector Icons, DrawList & Colormaps
 │   ├── layout/          # Flexbox & 12-column Grid solver (Row, Column, Wrap, Grid, SplitView, ScrollArea)
@@ -133,7 +133,7 @@ ctest --test-dir build -C Release --output-on-failure
 ./build/guikit_headless
 ```
 
-For the full 39-screen interactive showcase (`guikit_demo_native` / `guikit_demo`), native & optional SDL3/ThorVG/FreeType backends, and WebAssembly build/publish pipeline, clone [`guikit/bundle`](https://github.com/guikit/bundle).
+For the full 40-screen interactive showcase (`guikit_demo_native` / `guikit_demo`), native & optional SDL3/ThorVG/FreeType backends, and WebAssembly build/publish pipeline, clone [`guikit/bundle`](https://github.com/guikit/bundle).
 
 ---
 

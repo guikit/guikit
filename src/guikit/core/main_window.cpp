@@ -5,6 +5,7 @@
 #include "guikit/layout/column.hpp"
 #include "keel/core.h"
 #include "keel/format.h"
+#include "keel/fs.h"
 #include "keel/math.h"
 #include "keel/time.h"
 
@@ -59,6 +60,10 @@ MainWindow::MainWindow(
         m_config.iconPixels = {};
     }
     m_ui.SetDensity(m_config.initialDensity);
+    if (m_config.initialLocale.has_value()) {
+        m_ui.SetLocale(*m_config.initialLocale);
+        m_hasExplicitLocale = true;
+    }
     m_ui.SetOpenUrlCallback([this](keel::StringRef url) { OpenUrl(url); });
     SetShellScale(m_config.initialScale);
 }
@@ -258,6 +263,12 @@ bool MainWindow::Initialize() {
         !m_config.initialThemePreset.has_value()) {
         if (const keel::Optional<ThemeMode> sysTheme = QuerySystemTheme(); sysTheme.has_value()) {
             SetShellLightMode(*sysTheme == ThemeMode::Light);
+        }
+    }
+
+    if (m_config.followSystemLocale && !m_hasExplicitLocale) {
+        if (const auto sysLocale = QueryOsLocaleTag(); sysLocale.has_value()) {
+            m_ui.SetLocale(Locale::FromTag(sysLocale->as_ref()));
         }
     }
 
@@ -686,6 +697,55 @@ void MainWindow::SetTextRenderSettings(const TextRenderSettings& settings) noexc
     }
     m_ui.InvalidateAll();
     m_ui.RequestRepaint(2);
+}
+
+void MainWindow::SetLocale(const Locale& locale) noexcept {
+    m_hasExplicitLocale = true;
+    m_ui.SetLocale(locale);
+}
+
+bool MainWindow::AddFallbackFontFile(keel::StringRef path) {
+    if (!m_canvas || path.empty()) {
+        return false;
+    }
+    if (const auto asset = Assets::Find(path); asset && !asset->Empty()) {
+        const bool ok = m_canvas->AddFallbackFontMemory(asset->Bytes(), /*copyData=*/false);
+        if (ok) {
+            m_ui.InvalidateAll();
+            m_ui.RequestRepaint(2);
+        }
+        return ok;
+    }
+    auto fileRes = keel::fs_read_file(path);
+    if (!fileRes || fileRes->empty()) {
+        return false;
+    }
+    const bool ok = m_canvas->AddFallbackFontMemory(fileRes->as_ref(), /*copyData=*/true);
+    if (ok) {
+        m_ui.InvalidateAll();
+        m_ui.RequestRepaint(2);
+    }
+    return ok;
+}
+
+bool MainWindow::AddFallbackFontMemory(keel::ArrayRef<keel::u8> data, bool copyData) {
+    if (!m_canvas || data.empty()) {
+        return false;
+    }
+    const bool ok = m_canvas->AddFallbackFontMemory(data, copyData);
+    if (ok) {
+        m_ui.InvalidateAll();
+        m_ui.RequestRepaint(2);
+    }
+    return ok;
+}
+
+void MainWindow::ClearFallbackFonts() noexcept {
+    if (m_canvas) {
+        m_canvas->ClearFallbackFonts();
+        m_ui.InvalidateAll();
+        m_ui.RequestRepaint(2);
+    }
 }
 
 void MainWindow::SyncWindowFrameAppearance() noexcept {

@@ -73,6 +73,7 @@ struct ReadoutOptions {
     bool allowPrecisionMenu{true};                 ///< Clicking numeric value opens decimal precision dropdown
     bool allowUnitMenu{true};                      ///< Clicking unit label opens unit dropdown when units.size() > 1
     bool showPlusSign{false};                      ///< Prefix strictly positive numbers with '+'
+    keel::Optional<NumberFormat> numberFormat{keel::kNullOpt}; ///< Optional regional number format override (`kNullOpt` = inherit `Locale::number`)
     UiText invalidText{"---"};                     ///< Placeholder shown when value is NaN or Inf
 
     // Trailing action button (default: ◎ Target / Tare)

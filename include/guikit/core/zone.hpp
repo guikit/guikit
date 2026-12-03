@@ -14,6 +14,7 @@ struct UiTheme;
 /// Resolved subtree environment inherited down UI nodes (`Context::GetZone()` / `Node::zone`).
 struct Zone {
     UiTheme* theme{nullptr};                          ///< Active theme (context theme or arena copy)
+    Locale* locale{nullptr};                          ///< Active locale (context locale or arena copy)
     keel::f32 scale{1.0f};                                ///< Accumulated geometric scale (relative to root)
     keel::f32 density{1.0f};                              ///< Accumulated spacing/gap/padding multiplier
     keel::Optional<bool> debugBounds{keel::kNullOpt}; ///< Debug bounding boxes (`kNullOpt` = the context setting)
@@ -27,6 +28,12 @@ inline constexpr Zone kDefaultZone{};
 /// Anything left unset inherits from the enclosing zone; `scale` and `density` compose multiplicatively.
 struct ZoneOptions {
     keel::Optional<const UiTheme&> theme{keel::kNullOpt}; ///< Replaces inherited theme (copied into the frame arena)
+    keel::Optional<const Locale&> locale{keel::kNullOpt}; ///< Replaces inherited locale, formats & catalog (copied into the frame arena)
+    keel::Optional<const UiStrings&> strings{keel::kNullOpt}; ///< Lightweight subtree `UiStrings` override
+    keel::Optional<BuiltinLocale> builtinLocale{keel::kNullOpt}; ///< Lightweight subtree built-in locale override (`English`, `Russian`, `German`, `French`)
+    keel::Optional<NumberFormat> numberFormat{keel::kNullOpt}; ///< Lightweight subtree numeric format override (`.` vs `,`, thousands grouping)
+    keel::Optional<DateTimeFormat> dateTimeFormat{keel::kNullOpt}; ///< Lightweight subtree calendar/clock format override (`DMY`/`YMD`/`MDY`, separator, 24h/12h)
+    const I18nCatalog* catalog{nullptr};                  ///< Optional subtree translation catalog override
     keel::Optional<ThemePreset> preset{keel::kNullOpt};   ///< Lightweight subtree preset override (Nord, Dracula, Industrial, ...)
     keel::Optional<ThemeMode> mode{keel::kNullOpt};       ///< Lightweight subtree Dark/Light flip
     keel::Optional<ChromeStyle> chrome{keel::kNullOpt};    ///< Lightweight subtree structural chrome override (`Modern`, `Fluent`, `Classic3D`, `Brutalist`)
@@ -50,8 +57,18 @@ struct ZoneOptions {
             || shadowIntensity.has_value();
     }
 
+    [[nodiscard]] constexpr bool HasLocaleOverride() const noexcept {
+        return locale.has_value()
+            || strings.has_value()
+            || builtinLocale.has_value()
+            || numberFormat.has_value()
+            || dateTimeFormat.has_value()
+            || catalog != nullptr;
+    }
+
     [[nodiscard]] constexpr bool IsEmpty() const noexcept {
         return !HasThemeOverride()
+            && !HasLocaleOverride()
             && !scale.has_value()
             && !density.has_value()
             && !debugBounds.has_value()

@@ -31,18 +31,6 @@ struct DatePickerData {
 } // namespace detail
 using detail::DatePickerData;
 
-DateTime DateTime::Today() noexcept {
-    const keel::CalendarTime now = keel::local_time();
-    return DateTime{
-        .year = now.year,
-        .month = now.month,
-        .day = now.day,
-        .hour = now.hour,
-        .minute = now.minute,
-        .second = now.second
-    };
-}
-
 namespace {
 
 template <typename Pal>
@@ -325,8 +313,9 @@ void RenderCalendarGridNode(const Node* node, ICanvas& canvas, const UiTheme& th
 
     // Weekday column headers (indexed 0 = Sunday .. 6 = Saturday)
     static constexpr keel::StaticArray<keel::StringRef, 7> kDefaultWeekdaysSun = {"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"};
+    const bool mondayFirst = d->opts.firstDayMonday.value_or(d->opts.dateTimeFormat.value_or(DateTimeFormat{}).firstDayMonday);
     for (keel::i32 col = 0; col < 7; ++col) {
-        const keel::i32 dow = (col + (d->opts.firstDayMonday ? 1 : 0)) % 7;
+        const keel::i32 dow = (col + (mondayFirst ? 1 : 0)) % 7;
         const keel::StringRef wLabel = (d->opts.labels.weekdayNames.size() >= 7 && !d->opts.labels.weekdayNames[keel::as<keel::usize>(dow)].empty())
             ? d->opts.labels.weekdayNames[keel::as<keel::usize>(dow)]
             : kDefaultWeekdaysSun[keel::as<keel::usize>(dow)];
@@ -336,7 +325,7 @@ void RenderCalendarGridNode(const Node* node, ICanvas& canvas, const UiTheme& th
 
     // 6x7 day grid (42 cells)
     const DateTime todayRef = d->opts.todayOverride.value_or(DateTime::Today());
-    const auto cells = BuildCalendarGrid(d->viewYear, d->viewMonth, d->opts.firstDayMonday);
+    const auto cells = BuildCalendarGrid(d->viewYear, d->viewMonth, mondayFirst);
     for (keel::i32 idx = 0; idx < 42; ++idx) {
         const keel::i32 row = idx / 7;
         const keel::i32 col = idx % 7;
@@ -390,7 +379,14 @@ void RenderCalendarGridNode(const Node* node, ICanvas& canvas, const UiTheme& th
 
 } // namespace
 
-keel::FixedString<32> detail::DatePicker::FormatDateTime(const DateTime& dt, DatePickerMode mode, bool showSeconds) {
+keel::FixedString<32> detail::DatePicker::FormatDateTime(
+    const DateTime& dt,
+    DatePickerMode mode,
+    bool showSeconds,
+    const DateTimeFormat& fmt,
+    keel::StringRef amLabel,
+    keel::StringRef pmLabel
+) {
     const keel::i32 month = keel::clamp(dt.month, 1, 12);
     const keel::i32 maxDay = DaysInMonth(dt.year, month);
     const keel::i32 day = keel::clamp(dt.day, 1, maxDay);
@@ -398,28 +394,26 @@ keel::FixedString<32> detail::DatePicker::FormatDateTime(const DateTime& dt, Dat
     const keel::i32 minute = keel::clamp(dt.minute, 0, 59);
     const keel::i32 second = keel::clamp(dt.second, 0, 59);
 
-    char buf[32];
-    keel::StringRef res;
-    switch (mode) {
-        case DatePickerMode::Date:
-            res = keel::format_buf(buf, "%04d-%02d-%02d", dt.year, month, day);
-            break;
-        case DatePickerMode::DateTime:
-            if (showSeconds) {
-                res = keel::format_buf(buf, "%04d-%02d-%02d %02d:%02d:%02d", dt.year, month, day, hour, minute, second);
-            } else {
-                res = keel::format_buf(buf, "%04d-%02d-%02d %02d:%02d", dt.year, month, day, hour, minute);
-            }
-            break;
-        case DatePickerMode::Time:
-            if (showSeconds) {
-                res = keel::format_buf(buf, "%02d:%02d:%02d", hour, minute, second);
-            } else {
-                res = keel::format_buf(buf, "%02d:%02d", hour, minute);
-            }
-            break;
-    }
-    return keel::FixedString<32>(res);
+    char buf[32]{};
+    const bool includeDate = (mode != DatePickerMode::Time);
+    const bool includeTime = (mode != DatePickerMode::Date);
+    const keel::usize len = FormatLocalizedDateTime(
+        buf,
+        sizeof(buf),
+        dt.year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        includeDate,
+        includeTime,
+        showSeconds,
+        fmt,
+        amLabel,
+        pmLabel
+    );
+    return keel::FixedString<32>(keel::StringRef(buf, len));
 }
 
 Vec2 detail::DatePicker::Measure(
@@ -432,7 +426,15 @@ Vec2 detail::DatePicker::Measure(
     const SelectMetrics& m = theme.GetSelect(size);
     const ControlSpec ctrl = EffectiveDatePickerControl(opts, size, theme);
 
-    const keel::FixedString<32> formatted = FormatDateTime(value, opts.mode, opts.showSeconds);
+    const DateTimeFormat effFmt = opts.dateTimeFormat.value_or(DateTimeFormat{});
+    const keel::FixedString<32> formatted = FormatDateTime(
+        value,
+        opts.mode,
+        opts.showSeconds,
+        effFmt,
+        opts.labels.am,
+        opts.labels.pm
+    );
     const keel::f32 font = theme.ResolveFontSize(UiText{}, TextRole::LabelMedium, size);
     const keel::f32 textW = TextUtil::MeasureWidth(formatted, font, canvas);
     const keel::f32 minContentW = m.paddingX * 2.0f + m.iconSize * 2.0f + 22.0f + textW;
@@ -506,17 +508,29 @@ Response detail::DatePicker::Run(
         }
         return keel::ArrayRef<keel::StringRef>(arr, src.size());
     };
-    const UiStrings& uiStrs = ctx.GetStrings();
+    const Locale& activeLocale = ctx.GetLocale();
+    DateTimeFormat effDtf = opts.dateTimeFormat.value_or(activeLocale.dateTime);
+    if (opts.firstDayMonday.has_value()) {
+        effDtf.firstDayMonday = *opts.firstDayMonday;
+    }
+    optsCopy.dateTimeFormat = effDtf;
+    optsCopy.firstDayMonday = effDtf.firstDayMonday;
+
+    const UiStrings& uiStrs = activeLocale.strings;
     optsCopy.labels.monthNames = opts.labels.monthNames.empty()
         ? copyLabelList(uiStrs.months.as_ref())
         : copyLabelList(opts.labels.monthNames);
     optsCopy.labels.weekdayNames = opts.labels.weekdayNames.empty()
         ? copyLabelList(uiStrs.weekdaysShort.as_ref())
         : copyLabelList(opts.labels.weekdayNames);
-    optsCopy.labels.timeSuffixes = copyLabelList(opts.labels.timeSuffixes);
+    optsCopy.labels.timeSuffixes = opts.labels.timeSuffixes.empty()
+        ? copyLabelList(uiStrs.timeUnitsShort.as_ref())
+        : copyLabelList(opts.labels.timeSuffixes);
     optsCopy.labels.today = ctx.AllocString(opts.labels.today.empty() ? uiStrs.today : opts.labels.today);
     optsCopy.labels.now = ctx.AllocString(opts.labels.now.empty() ? uiStrs.now : opts.labels.now);
     optsCopy.labels.done = ctx.AllocString(opts.labels.done.empty() ? uiStrs.done : opts.labels.done);
+    optsCopy.labels.am = ctx.AllocString(opts.labels.am.empty() ? uiStrs.am : opts.labels.am);
+    optsCopy.labels.pm = ctx.AllocString(opts.labels.pm.empty() ? uiStrs.pm : opts.labels.pm);
 
     const Vec2 intrinsicDims = detail::DatePicker::Measure(value, optsCopy, activeSize, canvas, theme);
 
@@ -652,7 +666,7 @@ Response detail::DatePicker::Run(
                             const keel::i32 col = keel::clamp(keel::as<keel::i32>((mouse.x - gridRect.x) / cellW), 0, 6);
                             const keel::i32 row = keel::clamp(keel::as<keel::i32>((mouse.y - gridRect.y) / hitCellH), 0, 5);
                             const keel::i32 cellIdx = row * 7 + col;
-                            const auto cells = BuildCalendarGrid(state.viewYear, state.viewMonth, optsCopy.firstDayMonday);
+                            const auto cells = BuildCalendarGrid(state.viewYear, state.viewMonth, effDtf.firstDayMonday);
                             const DayCellEntry& chosen = cells[keel::as<keel::usize>(cellIdx)];
                             const bool cellDisabled = IsDayCellDisabled(chosen.year, chosen.month, chosen.day, optsCopy);
                             if (!cellDisabled) {
@@ -709,7 +723,7 @@ Response detail::DatePicker::Run(
                         value.day,
                         state.viewYear,
                         state.viewMonth,
-                        optsCopy.firstDayMonday,
+                        effDtf.firstDayMonday,
                         hoveredDayCell,
                         popupCtrlSize
                     );
@@ -727,15 +741,22 @@ Response detail::DatePicker::Run(
                     })) {
                         static constexpr keel::StaticArray<keel::StringRef, 1> kTwoDigits = {"00"};
                         const keel::i32 timeUnitCount = optsCopy.showSeconds ? 3 : 2;
+                        const bool use24h = effDtf.use24Hour;
                         for (keel::i32 u = 0; u < timeUnitCount; ++u) {
                             auto unitScope = ctx.IdScope(keel::as<keel::u64>(u));
-                            const keel::i32 maxUnit = (u == 0) ? 23 : 59;
-                            keel::i32 unitVal = (u == 0) ? value.hour : ((u == 1) ? value.minute : value.second);
+                            const bool is12hHourUnit = (u == 0 && !use24h);
+                            const keel::i32 minSpin = is12hHourUnit ? 0 : -1;
+                            const keel::i32 maxUnit = is12hHourUnit ? 12 : ((u == 0) ? 23 : 59);
+                            bool isPm = (value.hour >= 12);
+                            const keel::i32 prevH12 = ((value.hour % 12) == 0) ? 12 : (value.hour % 12);
+                            keel::i32 unitVal = is12hHourUnit
+                                ? prevH12
+                                : ((u == 0) ? value.hour : ((u == 1) ? value.minute : value.second));
                             const keel::StringRef sfx = ResolveTimeSuffix(keel::as<keel::usize>(u), optsCopy);
                             const Response spinRes = guikit::SpinBox(ctx, unitVal, {
                                 .suffix = UiAffix{sfx},
                                 .valueFormat = UiText{"{:02d}", kTwoDigits},
-                                .min = -1.0,
+                                .min = keel::as<keel::f64>(minSpin),
                                 .max = keel::as<keel::f64>(maxUnit + 1),
                                 .step = 1.0,
                                 .stepStyle = SpinBoxStepStyle::Split,
@@ -745,15 +766,27 @@ Response detail::DatePicker::Run(
                                 .status = optsCopy.status
                             });
                             if (spinRes.changed) {
-                                if (unitVal < 0) {
-                                    unitVal = maxUnit;
-                                } else if (unitVal > maxUnit) {
-                                    unitVal = 0;
-                                }
                                 DateTime candidate = value;
-                                if (u == 0) candidate.hour = unitVal;
-                                else if (u == 1) candidate.minute = unitVal;
-                                else candidate.second = unitVal;
+                                if (is12hHourUnit) {
+                                    if ((prevH12 == 11 && unitVal == 12) || (prevH12 == 12 && unitVal == 11)) {
+                                        isPm = !isPm;
+                                    }
+                                    if (unitVal < 1) {
+                                        unitVal = 12;
+                                    } else if (unitVal > 12) {
+                                        unitVal = 1;
+                                    }
+                                    candidate.hour = (unitVal % 12) + (isPm ? 12 : 0);
+                                } else {
+                                    if (unitVal < 0) {
+                                        unitVal = maxUnit;
+                                    } else if (unitVal > maxUnit) {
+                                        unitVal = 0;
+                                    }
+                                    if (u == 0) candidate.hour = unitVal;
+                                    else if (u == 1) candidate.minute = unitVal;
+                                    else candidate.second = unitVal;
+                                }
                                 ClampDateTimeToBounds(candidate, optsCopy);
                                 if (value != candidate) {
                                     value = candidate;
@@ -762,6 +795,26 @@ Response detail::DatePicker::Run(
                             }
                             if (u + 1 < timeUnitCount) {
                                 guikit::Text(ctx, ":", {.role = TextRole::LabelMedium, .variant = UiVariant::Secondary});
+                            }
+                        }
+
+                        if (!use24h) {
+                            const bool isPm = (value.hour >= 12);
+                            const keel::StringRef amStr = optsCopy.labels.am.empty() ? keel::StringRef("AM") : optsCopy.labels.am;
+                            const keel::StringRef pmStr = optsCopy.labels.pm.empty() ? keel::StringRef("PM") : optsCopy.labels.pm;
+                            if (guikit::Button(ctx, {
+                                .text = UiText{isPm ? pmStr : amStr},
+                                .size = popupCtrlSize,
+                                .style = ButtonStyle::Default,
+                                .variant = UiVariant::Secondary
+                            }).clicked) {
+                                DateTime candidate = value;
+                                candidate.hour = (value.hour + 12) % 24;
+                                ClampDateTimeToBounds(candidate, optsCopy);
+                                if (value != candidate) {
+                                    value = candidate;
+                                    res.changed = true;
+                                }
                             }
                         }
                     }
@@ -855,7 +908,14 @@ Response detail::DatePicker::Run(
     const bool chevronHovered = res.hovered && !effectiveDisabled && chevronRect.Contains(ctx.GetMousePos());
     const bool finalFocused = isOpen || ctx.IsFocused(id);
 
-    const keel::FixedString<32> formattedStr = FormatDateTime(value, optsCopy.mode, optsCopy.showSeconds);
+    const keel::FixedString<32> formattedStr = FormatDateTime(
+        value,
+        optsCopy.mode,
+        optsCopy.showSeconds,
+        effDtf,
+        optsCopy.labels.am,
+        optsCopy.labels.pm
+    );
 
     Node* node = ctx.CreateNode(NodeType::DatePicker, id);
     optsCopy.tooltip = ctx.AllocText(optsCopy.tooltip);
@@ -873,7 +933,10 @@ Response detail::DatePicker::Run(
         keel::as<keel::u8>(optsCopy.mode),
         optsCopy.showSeconds,
         optsCopy.showTodayButton,
-        optsCopy.firstDayMonday,
+        effDtf.firstDayMonday,
+        keel::as<keel::u8>(effDtf.dateOrder),
+        effDtf.dateSeparator,
+        effDtf.use24Hour,
         optsCopy.width,
         optsCopy.height,
         optsCopy.minWidth,
