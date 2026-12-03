@@ -1841,6 +1841,7 @@ bool Context::UpdateScrollAreasRecursive(Node* node) {
 
     if (node->panelHooks && node->panelHooks->update) {
         const Vec2 prevScroll = node->GetScrollOffset();
+        ScopedResolvedZone zoneGuard(*this, node->zone);
         ++m_widgetExecDepth;
         node->panelHooks->update(*this, node);
         if (m_widgetExecDepth > 0) {
@@ -1916,7 +1917,15 @@ void Context::EndFrame(ICanvas& canvas) {
     for (keel::usize i = 0u; i < m_postLayoutCallbacks.size(); ++i) {
         const PostLayoutCallback cb = m_postLayoutCallbacks[i];
         if (cb.invoke) {
+            ScopedResolvedZone zoneGuard(*this, cb.zone != nullptr ? cb.zone : &m_rootZone);
+            const keel::usize prevIdDepth = m_idStack.size();
+            if (cb.hasIdSeed) {
+                m_idStack.push_back(cb.idSeed);
+            }
             cb.invoke(cb.ctx);
+            while (m_idStack.size() > prevIdDepth) {
+                m_idStack.pop_back();
+            }
         }
     }
     ClearPostLayoutCallbacks();

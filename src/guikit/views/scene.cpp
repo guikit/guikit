@@ -62,6 +62,7 @@ struct ScenePayload {
     Scene::PaintThunk paintInvoke{nullptr};
     void* paintData{nullptr};
     Scene::DestroyThunk paintDestroy{nullptr};
+    const Zone* paintZone{nullptr};
     keel::i32 activeItemIndex{-1};
     keel::u64 contentHash{0};
 };
@@ -1458,7 +1459,8 @@ void detail::Scene::SetDeferredPaint(
     SceneScope& scope,
     PaintThunk invoke,
     void* userData,
-    DestroyThunk destroy
+    DestroyThunk destroy,
+    const Zone* zone
 ) noexcept {
     Node* node = scope.GetNode();
     if (!node) {
@@ -1476,6 +1478,7 @@ void detail::Scene::SetDeferredPaint(
     payload->paintInvoke = invoke;
     payload->paintData = userData;
     payload->paintDestroy = destroy;
+    payload->paintZone = (zone != nullptr) ? zone : node->zone;
 }
 
 Response detail::Scene::OpenDeferredWithId(
@@ -1487,7 +1490,7 @@ Response detail::Scene::OpenDeferredWithId(
     DestroyThunk destroy
 ) {
     SceneScope scope = OpenSceneNodeImpl(ctx, explicitId, opts, false);
-    SetDeferredPaint(scope, invoke, userData, destroy);
+    SetDeferredPaint(scope, invoke, userData, destroy, ctx.GetZone());
     const Response res = scope.GetResponse();
     scope.Close();
     return res;
@@ -1553,6 +1556,7 @@ void detail::Scene::Update(Context& ctx, Node* node) {
     if (hasDeferredPaint) {
         payload->openViewport = vp;
         {
+            Context::ScopedResolvedZone paintZoneGuard(ctx, payload->paintZone != nullptr ? payload->paintZone : node->zone);
             SceneScope paintScope(&ctx, node, payload, vp, false);
             payload->paintInvoke(payload->paintData, paintScope);
         }
@@ -1561,6 +1565,7 @@ void detail::Scene::Update(Context& ctx, Node* node) {
             payload->paintDestroy = nullptr;
         }
         payload->paintInvoke = nullptr;
+        payload->paintZone = nullptr;
     }
 
     state.clickedItemKey = 0;

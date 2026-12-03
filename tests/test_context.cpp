@@ -24311,6 +24311,65 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         CHECK(midCRes.rect.w < 50.0f);
     }
 
+    // 3. Zone preservation & nested Zone isolation inside Scene(..., paintFn), sc.OnPaint(...), and ui.OnAfterLayout(...)
+    {
+        Context ui;
+        NullCanvas canvas;
+        ui.SetTheme(UiTheme::Dark());
+        ui.SetLocale(Locale::FromBuiltin(BuiltinLocale::English));
+
+        ThemeMode sceneSeenMode = ThemeMode::Dark;
+        keel::String sceneSeenToday;
+        keel::String innerPaintSeenToday;
+        ThemeMode afterLayoutZoneMode = ThemeMode::Dark;
+        keel::String afterLayoutZoneNum;
+        ThemeMode rootAfterLayoutMode = ThemeMode::Light;
+        keel::String rootAfterLayoutToday;
+
+        ui.BeginFrame({800.0f, 600.0f});
+        if (auto z = ui.Zone({.builtinLocale = BuiltinLocale::Russian, .mode = ThemeMode::Light})) {
+            (void)Scene(
+                ui,
+                {.width = 300.0f, .height = 200.0f},
+                [&](SceneScope& sc) {
+                    sceneSeenMode = ui.GetThemeMode();
+                    sceneSeenToday = keel::String::from(ui.GetStrings().today);
+                    // Nested Zone inside deferred OnPaint must pop cleanly and not leak onto sibling/root callbacks!
+                    if (auto innerZ = ui.Zone({.builtinLocale = BuiltinLocale::German})) {
+                        innerPaintSeenToday = keel::String::from(ui.GetStrings().today);
+                        (void)innerZ;
+                    }
+                    sc.DrawRect(Rect(0.0f, 0.0f, 50.0f, 50.0f), ui.GetThemePalette().accent);
+                }
+            );
+
+            ui.OnAfterLayout([&]() {
+                afterLayoutZoneMode = ui.GetThemeMode();
+                afterLayoutZoneNum = keel::String::from(ui.FormatNumber(1234.5, 1));
+                if (auto innerZ = ui.Zone({.builtinLocale = BuiltinLocale::French, .mode = ThemeMode::Dark})) {
+                    CHECK(ui.GetThemeMode() == ThemeMode::Dark);
+                    (void)innerZ;
+                }
+            });
+            (void)z;
+        }
+
+        // Root-level OnAfterLayout registered outside Zone must still see Dark + English!
+        ui.OnAfterLayout([&]() {
+            rootAfterLayoutMode = ui.GetThemeMode();
+            rootAfterLayoutToday = keel::String::from(ui.GetStrings().today);
+        });
+        ui.EndFrame(canvas);
+
+        CHECK(sceneSeenMode == ThemeMode::Light);
+        CHECK(sceneSeenToday == "Сегодня");
+        CHECK(innerPaintSeenToday == "Heute");
+        CHECK(afterLayoutZoneMode == ThemeMode::Light);
+        CHECK(afterLayoutZoneNum == "1 234,5");
+        CHECK(rootAfterLayoutMode == ThemeMode::Dark);
+        CHECK(rootAfterLayoutToday == "Today");
+    }
+
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");
 }
 

@@ -309,6 +309,29 @@ public:
     void PushZone(const ZoneOptions& opts);
     void PopZone() noexcept;
 
+    /// Internal RAII guard pushing an already-resolved `Zone` onto `m_zoneStack` during post-layout execution.
+    class ScopedResolvedZone {
+    public:
+        ScopedResolvedZone(Context& ctx, const guikit::Zone* zone) noexcept
+            : m_ctx(&ctx), m_prevDepth(ctx.m_zoneStack.size()) {
+            if (zone != nullptr) {
+                ctx.m_zoneStack.push_back(zone);
+            }
+        }
+        ~ScopedResolvedZone() noexcept {
+            if (m_ctx != nullptr) {
+                while (m_ctx->m_zoneStack.size() > m_prevDepth) {
+                    m_ctx->m_zoneStack.pop_back();
+                }
+            }
+        }
+        ScopedResolvedZone(const ScopedResolvedZone&) = delete;
+        ScopedResolvedZone& operator=(const ScopedResolvedZone&) = delete;
+    private:
+        Context* m_ctx{nullptr};
+        keel::usize m_prevDepth{0};
+    };
+
     /// Opens a transparent RAII identity scope mixing a stable key into all descendant widget IDs
     /// (prevents focus/state shifts when inserting, removing, or reordering dynamic list items).
     [[nodiscard]] ScopedId IdScope(keel::StringRef key);
@@ -704,6 +727,7 @@ public:
 
     /// Registers a per-frame callback invoked during `EndFrame` right after layout arrangement and
     /// post-layout widget updates (such as deferred `Scene` paint callbacks), before hit-tree commit and rendering.
+    /// Preserves the active `Zone` (`theme`, `locale`, `scale`, `density`) and `IdScope` at registration time.
     template <typename F>
         requires requires(keel::Decay<F>& f) { f(); }
     void OnAfterLayout(F&& fn) {
@@ -716,6 +740,9 @@ public:
         Decayed* stored = m_arena.create<Decayed>(keel::forward<F>(fn));
         m_postLayoutCallbacks.push_back(PostLayoutCallback{
             .ctx = stored,
+            .zone = GetZone(),
+            .idSeed = m_idStack.empty() ? 0u : m_idStack.back(),
+            .hasIdSeed = !m_idStack.empty(),
             .invoke = +[](void* p) { (*static_cast<Decayed*>(p))(); },
             .destroy = keel::IsTriviallyDestructible<Decayed>
                 ? nullptr
@@ -1120,6 +1147,9 @@ private:
 
     struct PostLayoutCallback {
         void* ctx{nullptr};
+        const guikit::Zone* zone{nullptr};
+        keel::u64 idSeed{0};
+        bool hasIdSeed{false};
         void (*invoke)(void*){nullptr};
         void (*destroy)(void*) noexcept {nullptr};
     };

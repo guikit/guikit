@@ -459,7 +459,8 @@ public:
         SceneScope& scope,
         PaintThunk invoke,
         void* userData,
-        DestroyThunk destroy
+        DestroyThunk destroy,
+        const Zone* zone = nullptr
     ) noexcept;
 
     /// Opens a 2D Scene container whose content is recorded after layout arrangement via `invoke`.
@@ -536,7 +537,7 @@ inline void SceneScope::OnPaint(PaintFn&& paintFn) {
             static_cast<StoredFn*>(data)->~StoredFn();
         };
     }
-    detail::Scene::SetDeferredPaint(*this, invoke, stored, destroy);
+    detail::Scene::SetDeferredPaint(*this, invoke, stored, destroy, m_ctx->GetZone());
 }
 
 /// Opens a 2D Scene viewport with an explicit `Id` and invokes `paintFn(SceneScope&)` during `EndFrame`
