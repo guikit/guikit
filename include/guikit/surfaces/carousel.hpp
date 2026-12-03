@@ -44,6 +44,8 @@ struct CarouselData {
     bool rightArrowPressed{false};
     bool scrollToActiveTab{false};
     bool autoCompact{false};
+    bool centerMiddle{false};
+    bool clipOverflow{false};
 };
 } // namespace detail
 

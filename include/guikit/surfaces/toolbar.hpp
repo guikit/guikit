@@ -67,6 +67,7 @@ struct ToolbarOptions {
     Border border{};
     UiSize size{UiSize::Md};
     bool disabled{false};
+    bool centerMiddle{false}; ///< Geometrically center the middle group when two Spacers split the toolbar into [Leading, Spacer, Center, Spacer, Trailing]
 };
 
 /// RAII scope for Toolbar container.

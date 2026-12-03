@@ -216,10 +216,23 @@ private:
 /// RAII scope for a 2D Scene container providing World <-> Screen transforms and world-space drawing.
 class [[nodiscard]] SceneScope : public ContainerScope {
 public:
-    SceneScope() noexcept : ContainerScope(nullptr, nullptr) {}
-    SceneScope(Context* ctx, detail::Node* node, detail::ScenePayload* payload, Rect prevViewport) noexcept;
-    SceneScope(SceneScope&&) noexcept = default;
-    SceneScope& operator=(SceneScope&&) noexcept = default;
+    SceneScope() noexcept : ContainerScope(nullptr, nullptr), m_ownsContainer(false) {}
+    SceneScope(
+        Context* ctx,
+        detail::Node* node,
+        detail::ScenePayload* payload,
+        Rect prevViewport,
+        bool ownsContainer = true
+    ) noexcept;
+    ~SceneScope() noexcept;
+    SceneScope(SceneScope&& other) noexcept;
+    SceneScope& operator=(SceneScope&& other) noexcept;
+
+    /// Attaches a post-layout paint callback invoked during `EndFrame` once `GetViewportRect()`
+    /// holds the exact current-frame `computedRect` (eliminating 1-frame resize/splitter lag).
+    template <typename PaintFn>
+        requires requires(PaintFn& fn, SceneScope& sc) { fn(sc); }
+    void OnPaint(PaintFn&& paintFn);
 
     /// Declares an interactive world-space item whose bounding box is automatically computed from enclosed geometry.
     [[nodiscard]] SceneItemScope Item(const SceneItemOptions& opts);
@@ -416,6 +429,7 @@ private:
 
     detail::ScenePayload* m_payload{nullptr};
     Rect m_viewport{};
+    bool m_ownsContainer{true};
 };
 
 /// 2D Camera and World Viewport container implementation.
@@ -423,6 +437,9 @@ namespace detail {
 
 class Scene {
 public:
+    using PaintThunk = void (*)(void* userData, SceneScope& scope);
+    using DestroyThunk = void (*)(void* userData) noexcept;
+
     /// Opens an immediate mode 2D Scene container.
     [[nodiscard]] static SceneScope Open(
         Context& ctx,
@@ -435,6 +452,24 @@ public:
         Context& ctx,
         Id explicitId,
         const SceneOptions& opts = {}
+    );
+
+    /// Attaches a deferred post-layout paint callback to an open `SceneScope`.
+    static void SetDeferredPaint(
+        SceneScope& scope,
+        PaintThunk invoke,
+        void* userData,
+        DestroyThunk destroy
+    ) noexcept;
+
+    /// Opens a 2D Scene container whose content is recorded after layout arrangement via `invoke`.
+    static Response OpenDeferredWithId(
+        Context& ctx,
+        Id explicitId,
+        const SceneOptions& opts,
+        PaintThunk invoke,
+        void* userData,
+        DestroyThunk destroy
     );
 
     /// Returns the inner viewport clip rectangle for a Scene node.
@@ -484,6 +519,61 @@ public:
     const SceneOptions& opts = {}
 ) {
     return detail::Scene::OpenWithId(ui, id, opts);
+}
+
+template <typename PaintFn>
+    requires requires(PaintFn& fn, SceneScope& sc) { fn(sc); }
+inline void SceneScope::OnPaint(PaintFn&& paintFn) {
+    if (!m_ctx || !m_payload) return;
+    using StoredFn = keel::RemoveCvRef<PaintFn>;
+    StoredFn* stored = m_ctx->AllocPayload<StoredFn>(keel::forward<PaintFn>(paintFn));
+    const detail::Scene::PaintThunk invoke = [](void* data, SceneScope& sc) {
+        (*static_cast<StoredFn*>(data))(sc);
+    };
+    detail::Scene::DestroyThunk destroy = nullptr;
+    if constexpr (!keel::IsTriviallyDestructible<StoredFn>) {
+        destroy = [](void* data) noexcept {
+            static_cast<StoredFn*>(data)->~StoredFn();
+        };
+    }
+    detail::Scene::SetDeferredPaint(*this, invoke, stored, destroy);
+}
+
+/// Opens a 2D Scene viewport with an explicit `Id` and invokes `paintFn(SceneScope&)` during `EndFrame`
+/// right after layout arrangement so `sc.GetViewportRect()` reflects the exact current-frame bounds.
+template <typename PaintFn>
+    requires requires(PaintFn& fn, SceneScope& sc) { fn(sc); }
+inline Response OpenSceneWithId(
+    Context& ui,
+    Id id,
+    const SceneOptions& opts,
+    PaintFn&& paintFn
+) {
+    using StoredFn = keel::RemoveCvRef<PaintFn>;
+    StoredFn* stored = ui.AllocPayload<StoredFn>(keel::forward<PaintFn>(paintFn));
+    const detail::Scene::PaintThunk invoke = [](void* data, SceneScope& sc) {
+        (*static_cast<StoredFn*>(data))(sc);
+    };
+    detail::Scene::DestroyThunk destroy = nullptr;
+    if constexpr (!keel::IsTriviallyDestructible<StoredFn>) {
+        destroy = [](void* data) noexcept {
+            static_cast<StoredFn*>(data)->~StoredFn();
+        };
+    }
+    return detail::Scene::OpenDeferredWithId(ui, id, opts, invoke, stored, destroy);
+}
+
+/// Opens a 2D Scene viewport and invokes `paintFn(SceneScope&)` right after layout arrangement
+/// so `sc.GetViewportRect()` has zero 1-frame lag during window or splitter resizing.
+template <typename PaintFn>
+    requires requires(PaintFn& fn, SceneScope& sc) { fn(sc); }
+inline Response Scene(
+    Context& ui,
+    const SceneOptions& opts,
+    PaintFn&& paintFn,
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    return OpenSceneWithId(ui, ui.MakeChildId(loc), opts, keel::forward<PaintFn>(paintFn));
 }
 
 } // namespace guikit

@@ -59,6 +59,9 @@ struct ScenePayload {
     keel::StringRef fitLabel{"Fit"};
     keel::ArenaArray<SceneDrawCmd> drawCmds{};
     keel::ArenaArray<SceneItemInfo> items{};
+    Scene::PaintThunk paintInvoke{nullptr};
+    void* paintData{nullptr};
+    Scene::DestroyThunk paintDestroy{nullptr};
     keel::i32 activeItemIndex{-1};
     keel::u64 contentHash{0};
 };
@@ -327,11 +330,51 @@ SceneItemScope& SceneItemScope::operator=(SceneItemScope&& other) noexcept {
     return *this;
 }
 
-SceneScope::SceneScope(Context* ctx, Node* node, ScenePayload* payload, Rect prevViewport) noexcept
+SceneScope::SceneScope(
+    Context* ctx,
+    Node* node,
+    ScenePayload* payload,
+    Rect prevViewport,
+    bool ownsContainer
+) noexcept
     : ContainerScope(ctx, node)
     , m_payload(payload)
     , m_viewport(prevViewport)
+    , m_ownsContainer(ownsContainer)
 {
+}
+
+SceneScope::~SceneScope() noexcept {
+    if (!m_ownsContainer) {
+        m_ctx = nullptr;
+        m_node = nullptr;
+    }
+}
+
+SceneScope::SceneScope(SceneScope&& other) noexcept
+    : ContainerScope(keel::move(other))
+    , m_payload(other.m_payload)
+    , m_viewport(other.m_viewport)
+    , m_ownsContainer(other.m_ownsContainer)
+{
+    other.m_payload = nullptr;
+    other.m_ownsContainer = false;
+}
+
+SceneScope& SceneScope::operator=(SceneScope&& other) noexcept {
+    if (this != &other) {
+        if (!m_ownsContainer) {
+            m_ctx = nullptr;
+            m_node = nullptr;
+        }
+        ContainerScope::operator=(keel::move(other));
+        m_payload = other.m_payload;
+        m_viewport = other.m_viewport;
+        m_ownsContainer = other.m_ownsContainer;
+        other.m_payload = nullptr;
+        other.m_ownsContainer = false;
+    }
+    return *this;
 }
 
 SceneItemScope SceneScope::Item(const SceneItemOptions& opts) {
@@ -1258,10 +1301,13 @@ SceneScope detail::Scene::Open(
     return OpenWithId(ctx, ctx.MakeChildId(loc), opts);
 }
 
-SceneScope detail::Scene::OpenWithId(
+namespace {
+
+SceneScope OpenSceneNodeImpl(
     Context& ctx,
     Id id,
-    const SceneOptions& opts
+    const SceneOptions& opts,
+    bool preUpdateCamera
 ) {
     const SceneOptions& optsCopy = opts;
     const UiSize activeSize = optsCopy.size;
@@ -1352,7 +1398,7 @@ SceneScope detail::Scene::OpenWithId(
 
     // Eagerly update camera pan & zoom before SceneScope body runs so GetVisibleWorldRect() and GetZoom() have zero 1-frame lag!
     state.preUpdatedCamera = false;
-    if (prevVp.w > 1.0f && prevVp.h > 1.0f) {
+    if (preUpdateCamera && prevVp.w > 1.0f && prevVp.h > 1.0f) {
         UpdateSceneCameraTransform(ctx, node, payload, prevVp, ctx.GetTheme());
         state.preUpdatedCamera = true;
     }
@@ -1398,6 +1444,55 @@ SceneScope detail::Scene::OpenWithId(
     return SceneScope(&ctx, node, payload, prevVp);
 }
 
+} // namespace
+
+SceneScope detail::Scene::OpenWithId(
+    Context& ctx,
+    Id id,
+    const SceneOptions& opts
+) {
+    return OpenSceneNodeImpl(ctx, id, opts, true);
+}
+
+void detail::Scene::SetDeferredPaint(
+    SceneScope& scope,
+    PaintThunk invoke,
+    void* userData,
+    DestroyThunk destroy
+) noexcept {
+    Node* node = scope.GetNode();
+    if (!node) {
+        if (destroy) destroy(userData);
+        return;
+    }
+    auto* payload = node->As<ScenePayload>();
+    if (!payload) {
+        if (destroy) destroy(userData);
+        return;
+    }
+    if (payload->paintDestroy) {
+        payload->paintDestroy(payload->paintData);
+    }
+    payload->paintInvoke = invoke;
+    payload->paintData = userData;
+    payload->paintDestroy = destroy;
+}
+
+Response detail::Scene::OpenDeferredWithId(
+    Context& ctx,
+    Id explicitId,
+    const SceneOptions& opts,
+    PaintThunk invoke,
+    void* userData,
+    DestroyThunk destroy
+) {
+    SceneScope scope = OpenSceneNodeImpl(ctx, explicitId, opts, false);
+    SetDeferredPaint(scope, invoke, userData, destroy);
+    const Response res = scope.GetResponse();
+    scope.Close();
+    return res;
+}
+
 Rect detail::Scene::GetViewportRect(const Node* node, ICanvas* /*canvas*/, const UiTheme& /*theme*/) noexcept {
     if (!node) return {};
     return node->computedRect;
@@ -1420,28 +1515,56 @@ void detail::Scene::Update(Context& ctx, Node* node) {
 
     SceneState& state = *payload->state;
     const SceneOptions& opts = payload->opts;
-    state.clickedItemKey = 0;
-    state.backgroundClicked = false;
 
     const UiTheme& theme = node->GetTheme(ctx.GetTheme());
     const Rect vp = GetViewportRect(node, nullptr, theme);
-    if (vp.w <= 1.0f || vp.h <= 1.0f) return;
+    if (vp.w <= 1.0f || vp.h <= 1.0f) {
+        state.clickedItemKey = 0;
+        state.backgroundClicked = false;
+        if (payload->paintDestroy) {
+            payload->paintDestroy(payload->paintData);
+            payload->paintDestroy = nullptr;
+        }
+        payload->paintInvoke = nullptr;
+        return;
+    }
 
+    const bool hasDeferredPaint = (payload->paintInvoke != nullptr);
     if (!state.preUpdatedCamera) {
         UpdateSceneCameraTransform(ctx, node, payload, vp, theme);
-        ctx.InvalidateRect(node->computedRect);
-        ctx.RequestRepaint(2);
+        if (!hasDeferredPaint) {
+            ctx.InvalidateRect(node->computedRect);
+            ctx.RequestRepaint(2);
+        }
     } else {
         if (keel::abs(vp.w - payload->openViewport.w) > 1.0f || keel::abs(vp.h - payload->openViewport.h) > 1.0f) {
             if (!opts.pannable && !opts.zoomable && ResolveWorldBounds(opts).has_value() && !state.pendingCenterWorld.has_value()) {
                 ApplyInitialFit(state, opts, vp, theme);
             }
-            ctx.InvalidateRect(node->computedRect);
-            ctx.RequestRepaint(2);
+            if (!hasDeferredPaint) {
+                ctx.InvalidateRect(node->computedRect);
+                ctx.RequestRepaint(2);
+            }
         }
         ClampCameraToWorld(state, opts, vp, theme);
     }
     state.lastViewport = vp;
+
+    if (hasDeferredPaint) {
+        payload->openViewport = vp;
+        {
+            SceneScope paintScope(&ctx, node, payload, vp, false);
+            payload->paintInvoke(payload->paintData, paintScope);
+        }
+        if (payload->paintDestroy) {
+            payload->paintDestroy(payload->paintData);
+            payload->paintDestroy = nullptr;
+        }
+        payload->paintInvoke = nullptr;
+    }
+
+    state.clickedItemKey = 0;
+    state.backgroundClicked = false;
 
     if (node->disabled) return;
 

@@ -701,6 +701,27 @@ public:
 
     // --- Popup, Tooltip, Modal & Overlay Management ---
     void RegisterEndFrameHook(detail::EndFrameHook hook) { m_overlays.RegisterEndFrameHook(hook); }
+
+    /// Registers a per-frame callback invoked during `EndFrame` right after layout arrangement and
+    /// post-layout widget updates (such as deferred `Scene` paint callbacks), before hit-tree commit and rendering.
+    template <typename F>
+        requires requires(keel::Decay<F>& f) { f(); }
+    void OnAfterLayout(F&& fn) {
+        using Decayed = keel::Decay<F>;
+        if constexpr (keel::IsPointer<Decayed>) {
+            if (!fn) return;
+        } else if constexpr (requires(const Decayed& f) { f.operator bool(); }) {
+            if (!static_cast<bool>(fn)) return;
+        }
+        Decayed* stored = m_arena.create<Decayed>(keel::forward<F>(fn));
+        m_postLayoutCallbacks.push_back(PostLayoutCallback{
+            .ctx = stored,
+            .invoke = +[](void* p) { (*static_cast<Decayed*>(p))(); },
+            .destroy = keel::IsTriviallyDestructible<Decayed>
+                ? nullptr
+                : +[](void* p) noexcept { static_cast<Decayed*>(p)->~Decayed(); }
+        });
+    }
     void OpenPopup(Id id, Rect bounds, Rect anchorRect = Rect{}, Id portalId = Id::Null());
     void AddOpenPopupRect(Rect bounds);
     void ClosePopup();
@@ -1096,6 +1117,14 @@ private:
     Id m_activeOverlayHitCheckId{Id::Null()};
     OverlayLayer m_activeOverlayHitCheckLayer{OverlayLayer::Popup};
     keel::i32 m_widgetExecDepth{0};
+
+    struct PostLayoutCallback {
+        void* ctx{nullptr};
+        void (*invoke)(void*){nullptr};
+        void (*destroy)(void*) noexcept {nullptr};
+    };
+    void ClearPostLayoutCallbacks() noexcept;
+    keel::SmallArray<PostLayoutCallback, 4> m_postLayoutCallbacks;
 
     keel::HashMap<const char*, keel::u64> m_fileHashCache;
     keel::HashMap<keel::u64, keel::u32> m_childIdCounts;

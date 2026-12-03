@@ -31,8 +31,18 @@ Context::Context()
 }
 
 Context::~Context() {
+    ClearPostLayoutCallbacks();
     m_overlays.ClearOverlayPasses();
     m_overlays.ClearOverlayHitBuilders();
+}
+
+void Context::ClearPostLayoutCallbacks() noexcept {
+    for (auto& cb : m_postLayoutCallbacks) {
+        if (cb.destroy) {
+            cb.destroy(cb.ctx);
+        }
+    }
+    m_postLayoutCallbacks.clear();
 }
 
 void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 rootZoom) {
@@ -137,6 +147,7 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
         }
     }
 
+    ClearPostLayoutCallbacks();
     m_arena.reset();
     m_childIdCounts.clear();
     m_nodeGradients.clear();
@@ -1901,6 +1912,14 @@ void Context::EndFrame(ICanvas& canvas) {
     if (UpdateScrollAreasRecursive(m_root)) {
         Solver::Arrange(m_root, Rect(0.0f, 0.0f, logicalSize.x, logicalSize.y), m_theme, &canvas);
     }
+
+    for (keel::usize i = 0u; i < m_postLayoutCallbacks.size(); ++i) {
+        const PostLayoutCallback cb = m_postLayoutCallbacks[i];
+        if (cb.invoke) {
+            cb.invoke(cb.ctx);
+        }
+    }
+    ClearPostLayoutCallbacks();
 
     // Run registered end-of-frame overlay hooks (e.g. detached Toast host & Drag-and-Drop ghost preview)
     m_zoneStack.push_back(&m_rootZone);

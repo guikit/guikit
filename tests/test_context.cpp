@@ -12307,6 +12307,7 @@ void TestPhase5DragDropTreeVirtualizationAndTable();
 void TestPhase6EncapsulationAndDamageTracking();
 void TestV1OverhaulReviewRegressions();
 void TestFullI18nSubsystemAndRegionalWidgets();
+void TestSceneDeferredPaintAndCenteredToolbar();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15358,6 +15359,7 @@ int main() {
     TestPhase6EncapsulationAndDamageTracking();
     TestV1OverhaulReviewRegressions();
     TestFullI18nSubsystemAndRegionalWidgets();
+    TestSceneDeferredPaintAndCenteredToolbar();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -24163,6 +24165,153 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
     }
 
     keel::println("  [PASS] TestFullI18nSubsystemAndRegionalWidgets completed");
+}
+
+void TestSceneDeferredPaintAndCenteredToolbar() {
+    using namespace guikit;
+    keel::println("  -> TestSceneDeferredPaintAndCenteredToolbar...");
+
+    // 1. Deferred Scene paint callback: zero 1-frame viewport lag on Frame 1 and on window/splitter resize,
+    //    interactive SceneItem hit-testing, and synchronous visibility inside RegisterEndFrameHook.
+    {
+        Context ui;
+        NullCanvas canvas;
+
+        keel::f32 sidebarW = 200.0f;
+        Rect seenViewport{};
+        Rect sceneNodeRect{};
+        Vec2 itemScreenCenter{};
+        bool itemHovered = false;
+        bool itemClicked = false;
+        bool hookSawSameViewport = false;
+        keel::i32 paintCalls = 0;
+
+        auto runSceneFrame = [&](Vec2 winSize) {
+            hookSawSameViewport = false;
+            ui.BeginFrame(winSize);
+            if (auto row = Row(ui, {.gap = 0.0f, .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                if (auto side = Box(ui, {.width = sidebarW, .height = SizeMode::Stretch})) {
+                    (void)side;
+                }
+                const Response res = Scene(
+                    ui,
+                    {
+                        .worldBounds = Rect(0.0f, 0.0f, 100.0f, 100.0f),
+                        .backgroundStyle = SceneBackground::Solid,
+                        .showScrollbars = false,
+                        .showControls = false,
+                        .width = SizeMode::Stretch,
+                        .height = SizeMode::Stretch
+                    },
+                    [&](SceneScope& sc) {
+                        ++paintCalls;
+                        seenViewport = sc.GetViewportRect();
+                        itemScreenCenter = sc.WorldToScreen({30.0f, 30.0f});
+                        if (auto it = sc.Item({.id = "probe", .selectable = true})) {
+                            sc.DrawRect(Rect(10.0f, 10.0f, 40.0f, 40.0f), Color::Hex(0x3B82F6FF));
+                            itemHovered = it.IsHovered();
+                            itemClicked = it.Clicked();
+                        }
+                    }
+                );
+                sceneNodeRect = res.rect;
+            }
+            ui.OnAfterLayout([&]() {
+                hookSawSameViewport = (seenViewport.w > 100.0f && seenViewport.h > 100.0f);
+            });
+            ui.EndFrame(canvas);
+        };
+
+        // Frame 1: Scene immediately paints with exact arranged bounds (800 - 200 = 600 x 600)
+        runSceneFrame({800.0f, 600.0f});
+        CHECK(paintCalls == 1);
+        CHECK_NEAR(seenViewport.x, 200.0f, 0.5f);
+        CHECK_NEAR(seenViewport.w, 600.0f, 0.5f);
+        CHECK_NEAR(seenViewport.h, 600.0f, 0.5f);
+        CHECK(hookSawSameViewport);
+
+        // Frame 2: Resize window AND move sidebar splitter in the same frame -> zero 1-frame lag!
+        sidebarW = 260.0f;
+        runSceneFrame({1200.0f, 900.0f});
+        CHECK(paintCalls == 2);
+        CHECK_NEAR(seenViewport.x, 260.0f, 0.5f);
+        CHECK_NEAR(seenViewport.w, 940.0f, 0.5f);
+        CHECK_NEAR(seenViewport.h, 900.0f, 0.5f);
+
+        // Hover and click world-space item inside deferred paintFn
+        ui.OnMouseMove(itemScreenCenter);
+        runSceneFrame({1200.0f, 900.0f});
+        runSceneFrame({1200.0f, 900.0f});
+        CHECK(itemHovered);
+        CHECK(!itemClicked);
+
+        ui.OnMouseDown(MouseButton::Left);
+        runSceneFrame({1200.0f, 900.0f});
+        ui.OnMouseUp(MouseButton::Left);
+        runSceneFrame({1200.0f, 900.0f});
+        runSceneFrame({1200.0f, 900.0f});
+        CHECK(itemClicked);
+        runSceneFrame({1200.0f, 900.0f});
+        CHECK(!itemClicked);
+    }
+
+    // 2. ToolbarOptions::centerMiddle: geometric centering with asymmetric side zones & clean AutoCompact
+    {
+        Context ui;
+        NullCanvas canvas;
+
+        bool tA = true;
+        bool tB = false;
+        bool tC = true;
+        Response leadRes{};
+        Response midARes{};
+        Response midBRes{};
+        Response midCRes{};
+        Response trailRes{};
+        Rect tbRect{};
+
+        auto runToolbarFrame = [&](keel::f32 widthDp) {
+            for (keel::i32 pass = 0; pass < 2; ++pass) {
+                ui.BeginFrame({widthDp, 120.0f});
+                if (auto tb = Toolbar(ui, {.overflow = ToolbarOverflow::AutoCompact, .centerMiddle = true})) {
+                    leadRes = tb.Action({.text = "Primary Connection", .width = 240.0f});
+                    tb.Spacer();
+                    midARes = tb.Toggle(tA, {.text = "Crosshair", .icon = Icon::Search()});
+                    midBRes = tb.Toggle(tB, {.text = "Coarse Grid", .icon = Icon::Settings()});
+                    midCRes = tb.Toggle(tC, {.text = "Auto Scale", .icon = Icon::Refresh()});
+                    tb.Spacer();
+                    trailRes = tb.Action({.text = "100%", .width = 80.0f});
+                    tbRect = tb.GetResponse().rect;
+                }
+                ui.EndFrame(canvas);
+            }
+        };
+
+        // Wide toolbar (1200 dp): middle group's visual center aligns with toolbar center despite 240 vs 80 dp sides
+        runToolbarFrame(1200.0f);
+        const keel::f32 midCenterWide = 0.5f * (midARes.rect.x + midCRes.rect.Right());
+        CHECK_NEAR(midCenterWide, tbRect.Center().x, 1.0f);
+        CHECK(midARes.rect.w > 60.0f);
+        CHECK(midBRes.rect.w > 60.0f);
+        CHECK(midCRes.rect.w > 60.0f);
+
+        // Asymmetric squeeze width (760 dp): Leading (240 dp) pushes middle group right of geometric center,
+        // but expanded items still fit cleanly -> Spacer 1 clamps to >= 0 without overlap and WITHOUT AutoCompact!
+        runToolbarFrame(760.0f);
+        CHECK(midARes.rect.x >= leadRes.rect.Right() - 0.1f);
+        CHECK(midCRes.rect.Right() <= trailRes.rect.x + 0.1f);
+        CHECK(midARes.rect.w > 60.0f);
+        CHECK(midBRes.rect.w > 60.0f);
+        CHECK(midCRes.rect.w > 60.0f);
+
+        // Narrow width (490 dp): expanded items exceed toolbar width -> AutoCompact collapses icon+text toggles cleanly
+        runToolbarFrame(490.0f);
+        CHECK(midARes.rect.w < 50.0f);
+        CHECK(midBRes.rect.w < 50.0f);
+        CHECK(midCRes.rect.w < 50.0f);
+    }
+
+    keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");
 }
 
 

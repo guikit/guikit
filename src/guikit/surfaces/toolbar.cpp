@@ -441,14 +441,20 @@ ToolbarScope detail::Toolbar::Open(
     };
     node->panelHooks = &kToolbarStaticHooks;
 
-    if (!isVertical && (opts.overflow == ToolbarOverflow::AutoCompact || opts.overflow == ToolbarOverflow::Scroll)) {
+    if (!isVertical && (opts.overflow == ToolbarOverflow::AutoCompact ||
+                        opts.overflow == ToolbarOverflow::Scroll ||
+                        (opts.overflow == ToolbarOverflow::Clip && opts.centerMiddle))) {
         auto* cData = ctx.AllocPayload<CarouselData>();
         cData->autoCompact = (opts.overflow == ToolbarOverflow::AutoCompact);
+        cData->centerMiddle = opts.centerMiddle;
+        cData->clipOverflow = (opts.overflow == ToolbarOverflow::Clip);
         node->SetPayload(cData);
         node->arrangeFn = &detail::Toolbar::Arrange;
-        node->panelHooks = &kToolbarScrollHooks;
-        node->postRenderFn = &detail::Carousel::RenderArrows;
-        detail::Carousel::BeginScrollInteraction(ctx, node, cData, true, effectiveDisabled);
+        if (opts.overflow == ToolbarOverflow::AutoCompact || opts.overflow == ToolbarOverflow::Scroll) {
+            node->panelHooks = &kToolbarScrollHooks;
+            node->postRenderFn = &detail::Carousel::RenderArrows;
+            detail::Carousel::BeginScrollInteraction(ctx, node, cData, true, effectiveDisabled);
+        }
     }
 
     const auto& pal = theme.palette;
@@ -517,6 +523,7 @@ ToolbarScope detail::Toolbar::Open(
         node->borderWidth,
         opts.background,
         opts.border,
+        opts.centerMiddle,
         tbCar ? tbCar->leftArrowHovered : false,
         tbCar ? tbCar->leftArrowPressed : false,
         tbCar ? tbCar->rightArrowHovered : false,
@@ -901,15 +908,27 @@ void detail::Toolbar::Arrange(
         keel::f32 nonFlexSum = 0.0f;
         keel::f32 totalFlexGrow = 0.0f;
         keel::u32 flowCount = 0;
+        keel::u32 spacerCount = 0;
+        bool hasNonSpacerStretch = false;
+        keel::f32 zoneWidthSum[3] = {0.0f, 0.0f, 0.0f};
+        keel::u32 zoneItemCount[3] = {0u, 0u, 0u};
         for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
             if (child->IsOutOfFlow()) continue;
             ++flowCount;
             if (child->isSpacer || child->widthMode == SizeMode::Stretch) {
                 totalFlexGrow += keel::max(0.01f, child->flexGrow);
-            } else if (child->widthMode == SizeMode::Fixed) {
-                nonFlexSum += child->fixedWidth;
+                if (child->isSpacer) {
+                    ++spacerCount;
+                } else {
+                    hasNonSpacerStretch = true;
+                }
             } else {
-                nonFlexSum += child->intrinsicSize.x;
+                const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
+                nonFlexSum += cw;
+                if (spacerCount < 3u) {
+                    zoneWidthSum[spacerCount] += cw;
+                    ++zoneItemCount[spacerCount];
+                }
             }
         }
 
@@ -919,11 +938,28 @@ void detail::Toolbar::Arrange(
             node->scroll->contentSize = {nonFlexSum + totalGap, fH};
         }
 
+        const auto* cDataRef = node->As<CarouselData>();
+        const bool balanceCenter = (cDataRef != nullptr) && cDataRef->centerMiddle &&
+                                   (spacerCount == 2u) && !hasNonSpacerStretch;
+        keel::f32 centeredSpacers[2] = {0.0f, 0.0f};
+        if (balanceCenter) {
+            const keel::f32 leadSpan = zoneWidthSum[0] + keel::as<keel::f32>(zoneItemCount[0]) * node->gap;
+            const keel::f32 midVisualW = (zoneItemCount[1] > 0u)
+                ? (zoneWidthSum[1] + keel::as<keel::f32>(zoneItemCount[1] - 1u) * node->gap)
+                : 0.0f;
+            const keel::f32 idealSp1 = (fW - midVisualW) * 0.5f - leadSpan - node->gap;
+            centeredSpacers[0] = keel::clamp(idealSp1, 0.0f, freeSpace);
+            centeredSpacers[1] = freeSpace - centeredSpacers[0];
+        }
+
         keel::f32 curX = sX;
+        keel::u32 seenSpacers = 0u;
         for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
             if (child->IsOutOfFlow()) continue;
             keel::f32 childW = 0.0f;
-            if (child->isSpacer || child->widthMode == SizeMode::Stretch) {
+            if (child->isSpacer && balanceCenter && seenSpacers < 2u) {
+                childW = centeredSpacers[seenSpacers++];
+            } else if (child->isSpacer || child->widthMode == SizeMode::Stretch) {
                 childW = (totalFlexGrow > 0.0f)
                     ? (freeSpace * (keel::max(0.01f, child->flexGrow) / totalFlexGrow))
                     : 0.0f;
@@ -972,12 +1008,12 @@ void detail::Toolbar::Arrange(
         expandedTotalW += keel::as<keel::f32>(flowCount - 1) * node->gap;
     }
 
-    if (expandedTotalW <= availContentW + 0.5f) {
+    auto* cData = node->As<CarouselData>();
+    if (expandedTotalW <= availContentW + 0.5f || (cData && cData->clipOverflow)) {
         arrangeFittingRow(expandedTotalW);
         return;
     }
 
-    auto* cData = node->As<CarouselData>();
     if (cData && cData->autoCompact) {
         keel::f32 compactTotalW = 0.0f;
         for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
