@@ -1133,8 +1133,8 @@ void UpdateSceneCameraTransform(
         node->scroll->activeX = actX;
         node->scroll->partHoveredY = hovPartY;
         node->scroll->partHoveredX = hovPartX;
-        node->scroll->partPressedY = state.draggingScrollY ? static_cast<keel::u8>(ScrollbarPart::Thumb) : 0u;
-        node->scroll->partPressedX = state.draggingScrollX ? static_cast<keel::u8>(ScrollbarPart::Thumb) : 0u;
+        node->scroll->partPressedY = state.draggingScrollY ? keel::to_underlying(ScrollbarPart::Thumb) : 0u;
+        node->scroll->partPressedX = state.draggingScrollX ? keel::to_underlying(ScrollbarPart::Thumb) : 0u;
     }
 
     const bool scrollbarBusy = hovY || actY || hovX || actX;

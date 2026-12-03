@@ -155,7 +155,7 @@ void detail::ScrollArea::UpdateAxisScrollbar(
 ) {
     outHovered = false;
     outActive = false;
-    if (outHoveredPart) *outHoveredPart = static_cast<keel::u8>(ScrollbarPart::None);
+    if (outHoveredPart) *outHoveredPart = keel::to_underlying(ScrollbarPart::None);
 
     const keel::f32 prevOffset = ioScrollOffset;
     const ScrollbarMetrics& m = theme.GetScrollbar(size);
@@ -165,7 +165,7 @@ void detail::ScrollArea::UpdateAxisScrollbar(
 
     if (viewLen <= 10.0f || maxScroll <= 0.0f) {
         ioDragging = false;
-        if (ioPressedButton) *ioPressedButton = static_cast<keel::u8>(ScrollbarPart::None);
+        if (ioPressedButton) *ioPressedButton = keel::to_underlying(ScrollbarPart::None);
         return;
     }
 
@@ -180,7 +180,7 @@ void detail::ScrollArea::UpdateAxisScrollbar(
     );
     if (!geom.visible) {
         ioDragging = false;
-        if (ioPressedButton) *ioPressedButton = static_cast<keel::u8>(ScrollbarPart::None);
+        if (ioPressedButton) *ioPressedButton = keel::to_underlying(ScrollbarPart::None);
         return;
     }
 
@@ -200,10 +200,10 @@ void detail::ScrollArea::UpdateAxisScrollbar(
     else if (hoverEnd)   hovPart = ScrollbarPart::EndButton;
     else if (hoverThumb) hovPart = ScrollbarPart::Thumb;
     else if (hoverTrack) hovPart = ScrollbarPart::Track;
-    if (outHoveredPart) *outHoveredPart = static_cast<keel::u8>(hovPart);
+    if (outHoveredPart) *outHoveredPart = keel::to_underlying(hovPart);
 
     const keel::f64 now = ctx.GetCurrentTime();
-    keel::u8 pressedBtn = ioPressedButton ? *ioPressedButton : static_cast<keel::u8>(ScrollbarPart::None);
+    keel::u8 pressedBtn = ioPressedButton ? *ioPressedButton : keel::to_underlying(ScrollbarPart::None);
 
     if (ioDragging) {
         outActive = true;
@@ -218,11 +218,11 @@ void detail::ScrollArea::UpdateAxisScrollbar(
                 ctx.SetActiveId(Id::Null());
             }
         }
-    } else if (pressedBtn == static_cast<keel::u8>(ScrollbarPart::StartButton) ||
-               pressedBtn == static_cast<keel::u8>(ScrollbarPart::EndButton)) {
+    } else if (pressedBtn == keel::to_underlying(ScrollbarPart::StartButton) ||
+               pressedBtn == keel::to_underlying(ScrollbarPart::EndButton)) {
         if (mouseDown) {
             outActive = true;
-            const bool isStart = (pressedBtn == static_cast<keel::u8>(ScrollbarPart::StartButton));
+            const bool isStart = (pressedBtn == keel::to_underlying(ScrollbarPart::StartButton));
             const bool stillOver = isStart ? hoverStart : hoverEnd;
             if (stillOver) {
                 ctx.RequestRepaint(1);
@@ -234,7 +234,7 @@ void detail::ScrollArea::UpdateAxisScrollbar(
                 }
             }
         } else {
-            pressedBtn = static_cast<keel::u8>(ScrollbarPart::None);
+            pressedBtn = keel::to_underlying(ScrollbarPart::None);
             if (ctx.GetActiveId() == ownerId) {
                 ctx.SetActiveId(Id::Null());
             }
@@ -242,13 +242,13 @@ void detail::ScrollArea::UpdateAxisScrollbar(
     } else if (mouseClicked && outHovered) {
         if (hoverStart) {
             ioScrollOffset = keel::max(0.0f, ioScrollOffset - m.scrollStep);
-            pressedBtn = static_cast<keel::u8>(ScrollbarPart::StartButton);
+            pressedBtn = keel::to_underlying(ScrollbarPart::StartButton);
             outActive = true;
             if (ioNextRepeatSec) *ioNextRepeatSec = now + 0.30;
             ctx.SetActiveId(ownerId);
         } else if (hoverEnd) {
             ioScrollOffset = keel::min(maxScroll, ioScrollOffset + m.scrollStep);
-            pressedBtn = static_cast<keel::u8>(ScrollbarPart::EndButton);
+            pressedBtn = keel::to_underlying(ScrollbarPart::EndButton);
             outActive = true;
             if (ioNextRepeatSec) *ioNextRepeatSec = now + 0.30;
             ctx.SetActiveId(ownerId);
@@ -480,7 +480,7 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
     sd.activeY = actY;
     sd.partHoveredY = hovPartY;
     sd.partPressedY = state.draggingY
-        ? static_cast<keel::u8>(ScrollbarPart::Thumb)
+        ? keel::to_underlying(ScrollbarPart::Thumb)
         : state.pressedButtonY;
 
     bool hovX = false, actX = false;
@@ -519,7 +519,7 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
     sd.activeX = actX;
     sd.partHoveredX = hovPartX;
     sd.partPressedX = state.draggingX
-        ? static_cast<keel::u8>(ScrollbarPart::Thumb)
+        ? keel::to_underlying(ScrollbarPart::Thumb)
         : state.pressedButtonX;
 
     sd.offset = state.offset;

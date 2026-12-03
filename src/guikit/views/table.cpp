@@ -1334,7 +1334,7 @@ TableScope detail::Table::Open(
             node->scroll->activeY = actV;
             node->scroll->partHoveredY = hovPartV;
             node->scroll->partPressedY = state.draggingScrollbarV
-                ? static_cast<keel::u8>(ScrollbarPart::Thumb)
+                ? keel::to_underlying(ScrollbarPart::Thumb)
                 : state.pressedButtonV;
         }
 
@@ -1367,7 +1367,7 @@ TableScope detail::Table::Open(
             node->scroll->activeX = actH;
             node->scroll->partHoveredX = hovPartH;
             node->scroll->partPressedX = state.draggingScrollbarH
-                ? static_cast<keel::u8>(ScrollbarPart::Thumb)
+                ? keel::to_underlying(ScrollbarPart::Thumb)
                 : state.pressedButtonH;
         }
 

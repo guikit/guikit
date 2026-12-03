@@ -1,4 +1,3 @@
-#include <cstring>
 #include "guikit/core.hpp"
 #include "guikit/core/node.hpp"
 #include "guikit/core/solver.hpp"

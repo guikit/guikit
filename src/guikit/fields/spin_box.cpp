@@ -277,8 +277,29 @@ void WriteNumericValue(
     }
 }
 
-keel::StringRef ExtractNumericPrefix(keel::StringRef text, bool allowFloat) noexcept {
-    keel::usize start = 0;
+[[nodiscard]] keel::usize MatchSpaceGroupSep(keel::StringRef text, keel::usize pos) noexcept {
+    if (pos >= text.size()) {
+        return 0u;
+    }
+    if (text[pos] == ' ') {
+        return 1u;
+    }
+    if (pos + 1u < text.size() &&
+        keel::as<keel::u8>(text[pos]) == 0xC2u &&
+        keel::as<keel::u8>(text[pos + 1u]) == 0xA0u) {
+        return 2u;
+    }
+    if (pos + 2u < text.size() &&
+        keel::as<keel::u8>(text[pos]) == 0xE2u &&
+        keel::as<keel::u8>(text[pos + 1u]) == 0x80u &&
+        keel::as<keel::u8>(text[pos + 2u]) == 0xAFu) {
+        return 3u;
+    }
+    return 0u;
+}
+
+keel::StringRef ExtractNumericPrefix(keel::StringRef text, bool allowFloat, char groupSep) noexcept {
+    keel::usize start = 0u;
     while (start < text.size() && (text[start] == ' ' || text[start] == '\t')) {
         ++start;
     }
@@ -287,44 +308,110 @@ keel::StringRef ExtractNumericPrefix(keel::StringRef text, bool allowFloat) noex
         ++i;
     }
     bool hasDigits = false;
-    while (i < text.size() && text[i] >= '0' && text[i] <= '9') {
-        hasDigits = true;
-        ++i;
-    }
-    if (allowFloat) {
-        if (i < text.size() && (text[i] == '.' || text[i] == ',')) {
+    bool prevDigit = false;
+    while (i < text.size()) {
+        const char c = text[i];
+        if (c >= '0' && c <= '9') {
+            hasDigits = true;
+            prevDigit = true;
             ++i;
-            while (i < text.size() && text[i] >= '0' && text[i] <= '9') {
-                hasDigits = true;
+            continue;
+        }
+        if (allowFloat && (c == '.' || c == ',')) {
+            prevDigit = false;
+            ++i;
+            continue;
+        }
+        if (prevDigit) {
+            const keel::usize spLen = MatchSpaceGroupSep(text, i);
+            if (spLen > 0u && (i + spLen) < text.size() &&
+                text[i + spLen] >= '0' && text[i + spLen] <= '9') {
+                prevDigit = false;
+                i += spLen;
+                continue;
+            }
+            if ((c == '\'' || (groupSep != '\0' && c == groupSep)) &&
+                (i + 1u) < text.size() &&
+                text[i + 1u] >= '0' && text[i + 1u] <= '9') {
+                prevDigit = false;
                 ++i;
+                continue;
             }
         }
-        if (hasDigits && i < text.size() && (text[i] == 'e' || text[i] == 'E')) {
-            keel::usize expPos = i + 1;
-            if (expPos < text.size() && (text[expPos] == '+' || text[expPos] == '-')) {
-                ++expPos;
-            }
-            if (expPos < text.size() && text[expPos] >= '0' && text[expPos] <= '9') {
-                i = expPos + 1;
-                while (i < text.size() && text[i] >= '0' && text[i] <= '9') {
-                    ++i;
-                }
+        break;
+    }
+
+    if (allowFloat && hasDigits && i < text.size() && (text[i] == 'e' || text[i] == 'E')) {
+        keel::usize expPos = i + 1u;
+        if (expPos < text.size() && (text[expPos] == '+' || text[expPos] == '-')) {
+            ++expPos;
+        }
+        if (expPos < text.size() && text[expPos] >= '0' && text[expPos] <= '9') {
+            i = expPos + 1u;
+            while (i < text.size() && text[i] >= '0' && text[i] <= '9') {
+                ++i;
             }
         }
     }
     return hasDigits ? text.substr(start, i - start) : keel::StringRef{};
 }
 
-[[nodiscard]] keel::Optional<keel::f64> ParseLocalizedFloatPrefix(keel::StringRef text) noexcept {
-    const keel::StringRef prefix = ExtractNumericPrefix(text, /*allowFloat=*/true);
-    if (prefix.empty() || prefix.size() >= 64u) {
+[[nodiscard]] keel::Optional<keel::f64> ParseLocalizedFloatPrefix(
+    keel::StringRef text,
+    const NumberFormat& nf
+) noexcept {
+    const char effDec = (nf.decimalSeparator != '\0') ? nf.decimalSeparator : '.';
+    const char altDec = (effDec == ',') ? '.' : ',';
+    const char grp = nf.groupSeparator;
+
+    const keel::StringRef prefix = ExtractNumericPrefix(text, /*allowFloat=*/true, grp);
+    if (prefix.empty()) {
         return keel::kNullOpt;
     }
-    char norm[64];
-    for (keel::usize i = 0u; i < prefix.size(); ++i) {
-        norm[i] = (prefix[i] == ',') ? '.' : prefix[i];
+
+    if (grp == altDec) {
+        keel::usize effDecCount = 0u;
+        keel::usize altDecCount = 0u;
+        for (keel::usize i = 0u; i < prefix.size(); ++i) {
+            if (prefix[i] == effDec) ++effDecCount;
+            else if (prefix[i] == altDec) ++altDecCount;
+        }
+        if (effDecCount == 0u && altDecCount == 1u) {
+            if (const auto parsed = keel::parse_f64_localized(prefix, keel::NumberSeparators{altDec, '\0'})) {
+                return *parsed;
+            }
+        }
+        if (const auto parsed = keel::parse_f64_localized(prefix, keel::NumberSeparators{effDec, grp})) {
+            return *parsed;
+        }
+        return keel::kNullOpt;
     }
-    if (const auto parsed = keel::parse_f64(keel::StringRef(norm, prefix.size()))) {
+
+    const char effGrp = (grp != '\0') ? grp : ' ';
+    if (const auto parsed = keel::parse_f64_localized(prefix, keel::NumberSeparators{effDec, effGrp})) {
+        return *parsed;
+    }
+    if (const auto parsed = keel::parse_f64_localized(prefix, keel::NumberSeparators{altDec, effGrp})) {
+        return *parsed;
+    }
+    return keel::kNullOpt;
+}
+
+[[nodiscard]] keel::Optional<keel::i64> ParseLocalizedIntPrefix(
+    keel::StringRef text,
+    const NumberFormat& nf
+) noexcept {
+    const char grp = nf.groupSeparator;
+    const keel::StringRef prefix = ExtractNumericPrefix(text, /*allowFloat=*/false, grp);
+    if (prefix.empty()) {
+        return keel::kNullOpt;
+    }
+    if (grp != '\0') {
+        if (const auto parsed = keel::parse_i64_localized(prefix, grp)) {
+            return *parsed;
+        }
+    }
+    if (const auto parsed = keel::parse_i64_localized(prefix, ' ')) {
         return *parsed;
     }
     return keel::kNullOpt;
@@ -575,15 +662,15 @@ Response detail::SpinBox::Run(
 
         if (changed && !opts.readOnly) {
             if (floatValue != nullptr) {
-                if (const auto d = ParseLocalizedFloatPrefix(displayText)) {
+                if (const auto d = ParseLocalizedFloatPrefix(displayText, numFmt)) {
                     *floatValue = keel::as<keel::f32>(ClampNumericValue(*d, opts));
                 }
             } else if (doubleValue != nullptr) {
-                if (const auto d = ParseLocalizedFloatPrefix(displayText)) {
+                if (const auto d = ParseLocalizedFloatPrefix(displayText, numFmt)) {
                     *doubleValue = ClampNumericValue(*d, opts);
                 }
             } else if (intValue != nullptr) {
-                if (const auto i = keel::parse_i64(ExtractNumericPrefix(displayText, false), 10)) {
+                if (const auto i = ParseLocalizedIntPrefix(displayText, numFmt)) {
                     const keel::f64 clamped = ClampNumericValue(keel::as<keel::f64>(*i), opts);
                     *intValue = keel::round_i64(clamped);
                 }

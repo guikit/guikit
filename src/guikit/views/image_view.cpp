@@ -4,7 +4,6 @@
 #include "guikit/surfaces/sidebar.hpp"
 #include "guikit/display/histogram.hpp"
 #include "guikit/controls/switch.hpp"
-#include <cstring>
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"

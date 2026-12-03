@@ -364,7 +364,7 @@ void TestPolishV2TextSugarAndFullLocalization() {
 
     keel::StaticArray<keel::f32, 16> imgSamples{};
     for (keel::usize i = 0; i < imgSamples.size(); ++i) {
-        imgSamples[i] = static_cast<keel::f32>(i) / 15.0f;
+        imgSamples[i] = keel::as<keel::f32>(i) / 15.0f;
     }
     const auto imgData = guikit::ImageViewData::FromFloat(imgSamples, 4u, 4u, 1u, 1u);
 

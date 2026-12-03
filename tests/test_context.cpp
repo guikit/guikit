@@ -24127,6 +24127,39 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
         CHECK(spyCanvas.Contains("ч"));
         CHECK(spyCanvas.Contains("м"));
         CHECK(spyCanvas.Contains("ПП"));
+
+        // Verify SpinBox parses pasted/typed grouped localized numbers (including German '.' thousands & numpad '.')
+        {
+            Context sbUi;
+            NullCanvas sbCanvas;
+            keel::f64 deVal = 1.0;
+            Response sbRes{};
+            auto runDeSpinFrame = [&]() {
+                sbUi.BeginFrame({400.0f, 200.0f});
+                if (auto z = sbUi.Zone({.builtinLocale = BuiltinLocale::German})) {
+                    sbRes = guikit::SpinBox(sbUi, deVal, {.min = 0.0, .max = 1000000.0});
+                }
+                sbUi.EndFrame(sbCanvas);
+            };
+            runDeSpinFrame();
+            runDeSpinFrame();
+            sbUi.RequestFocus(sbRes.id, FocusReason::Keyboard);
+            runDeSpinFrame();
+            sbUi.OnKeyDown(Key::A, {.ctrl = true});
+            runDeSpinFrame();
+            sbUi.OnTextInput("12.845,75");
+            sbUi.OnKeyDown(Key::Enter);
+            runDeSpinFrame();
+            CHECK_NEAR(deVal, 12845.75, 1e-6);
+
+            // Select all, then type numpad '.' without ',' in German locale -> parses as decimal 12.5
+            sbUi.OnKeyDown(Key::A, {.ctrl = true});
+            runDeSpinFrame();
+            sbUi.OnTextInput("12.5");
+            sbUi.OnKeyDown(Key::Enter);
+            runDeSpinFrame();
+            CHECK_NEAR(deVal, 12.5, 1e-6);
+        }
     }
 
     keel::println("  [PASS] TestFullI18nSubsystemAndRegionalWidgets completed");

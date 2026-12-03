@@ -5,22 +5,8 @@
 #include "keel/json.h"
 #include "keel/math.h"
 #include "keel/number.h"
+#include "keel/sysinfo.h"
 #include "keel/time.h"
-
-#if defined(__EMSCRIPTEN__)
-#include <emscripten/emscripten.h>
-#elif defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include "keel/dynlib.h"
-#else
-#include "keel/env.h"
-#endif
 
 namespace guikit {
 
@@ -524,54 +510,6 @@ static constexpr TranslationEntry kBuiltinFr[] = {
     {"guikit.image_view.transform_view",     "Transformation & Vue"},
     {"guikit.image_view.rotate",             "Rotation"}
 };
-
-#if defined(__EMSCRIPTEN__)
-EM_JS(keel::i32, guikit_js_query_locale_tag, (char* outBuf, keel::i32 maxLen), {
-    if (typeof navigator === "undefined") return 0;
-    var lang = navigator.language || (navigator.languages && navigator.languages[0]) || "";
-    if (!lang || typeof lang !== "string") return 0;
-    var bytes = new TextEncoder().encode(lang);
-    var n = Math.min(bytes.length, maxLen - 1);
-    if (n <= 0) return 0;
-    HEAPU8.set(bytes.subarray(0, n), outBuf);
-    HEAPU8[outBuf + n] = 0;
-    return n;
-});
-#endif
-
-[[nodiscard]] keel::Optional<keel::FixedString<32>> NormalizePosixOrBcp47Tag(keel::StringRef raw) noexcept {
-    // Strip leading whitespace
-    while (!raw.empty() && (raw[0] == ' ' || raw[0] == '\t')) {
-        raw = raw.substr(1u);
-    }
-    // Strip encoding / modifier suffix (e.g. "ru_RU.UTF-8@euro" -> "ru_RU")
-    const keel::usize dotPos = raw.find('.');
-    if (dotPos != keel::StringRef::npos) {
-        raw = raw.substr(0u, dotPos);
-    }
-    const keel::usize atPos = raw.find('@');
-    if (atPos != keel::StringRef::npos) {
-        raw = raw.substr(0u, atPos);
-    }
-    // If colon-separated list (`LANGUAGE=de_DE:en_US`), keep primary entry
-    const keel::usize colonPos = raw.find(':');
-    if (colonPos != keel::StringRef::npos) {
-        raw = raw.substr(0u, colonPos);
-    }
-    while (!raw.empty() && (raw.back() == ' ' || raw.back() == '\t' || raw.back() == '\r' || raw.back() == '\n')) {
-        raw = raw.substr(0u, raw.size() - 1u);
-    }
-    if (raw.size() < 2u || raw == "C" || raw == "c" || raw == "POSIX" || raw == "posix") {
-        return keel::kNullOpt;
-    }
-    char norm[32]{};
-    const keel::usize len = keel::min<keel::usize>(raw.size(), 31u);
-    for (keel::usize i = 0u; i < len; ++i) {
-        norm[i] = (raw[i] == '_') ? '-' : raw[i];
-    }
-    norm[len] = '\0';
-    return keel::FixedString<32>(keel::StringRef(norm, len));
-}
 
 } // namespace
 
@@ -1173,52 +1111,7 @@ keel::StringRef Locale::TranslatePluralOr(
 // ============================================================================
 
 keel::Optional<keel::FixedString<32>> QueryOsLocaleTag() noexcept {
-#if defined(__EMSCRIPTEN__)
-    char buf[32]{};
-    const keel::i32 len = guikit_js_query_locale_tag(buf, keel::as<keel::i32>(sizeof(buf)));
-    if (len > 0) {
-        return NormalizePosixOrBcp47Tag(keel::StringRef(buf, keel::as<keel::usize>(len)));
-    }
-    return keel::kNullOpt;
-
-#elif defined(_WIN32)
-    using PfnGetUserDefaultLocaleName = int(WINAPI*)(LPWSTR, int); // keel-lint: ignore
-    if (HMODULE kernel32 = ::GetModuleHandleW(L"kernel32.dll")) {
-        void* rawSym = reinterpret_cast<void*>(::GetProcAddress(kernel32, "GetUserDefaultLocaleName"));
-        PfnGetUserDefaultLocaleName getLocaleName = nullptr;
-        if (rawSym != nullptr) {
-            keel::mem_copy(&getLocaleName, &rawSym, sizeof(getLocaleName));
-        }
-        if (getLocaleName != nullptr) {
-            wchar_t wbuf[85]{};
-            const int wlen = getLocaleName(wbuf, 85); // keel-lint: ignore
-            if (wlen > 1) {
-                char utf8[64]{};
-                const int n = ::WideCharToMultiByte( // keel-lint: ignore
-                    CP_UTF8, 0, wbuf, wlen - 1, utf8, 63, nullptr, nullptr
-                );
-                if (n > 0) {
-                    utf8[n] = '\0';
-                    return NormalizePosixOrBcp47Tag(keel::StringRef(utf8, keel::as<keel::usize>(n)));
-                }
-            }
-        }
-    }
-    return keel::kNullOpt;
-
-#else
-    static constexpr keel::StaticArray<keel::StringRef, 4> kEnvVars = {{
-        "LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"
-    }};
-    for (const keel::StringRef varName : kEnvVars) {
-        if (const auto val = keel::env_get(varName); val.has_value() && !val->empty()) {
-            if (const auto norm = NormalizePosixOrBcp47Tag(val->as_ref()); norm.has_value()) {
-                return norm;
-            }
-        }
-    }
-    return keel::kNullOpt;
-#endif
+    return keel::sys_ui_locale_bcp47();
 }
 
 void ApplyNumberFormatInPlace(char* buf, keel::usize len, const NumberFormat& nf) noexcept {
@@ -1245,64 +1138,13 @@ keel::usize FormatLocalizedNumber(
         return 0u;
     }
     const keel::i32 clampedDec = keel::clamp(decimals, 0, 9);
-    char fmtSpec[16]{};
-    (void)keel::format_buf(fmtSpec, sizeof(fmtSpec), "{{:.{}f}}", clampedDec);
-
-    char rawBuf[96]{};
-    const keel::usize rawLen = keel::format_buf(rawBuf, sizeof(rawBuf), keel::StringRef(fmtSpec), value);
-    if (rawLen == 0u) {
-        outBuf[0] = '\0';
-        return 0u;
-    }
-
-    const char decSep = (nf.decimalSeparator != '\0') ? nf.decimalSeparator : '.';
-    const char grpSep = nf.groupSeparator;
-
-    // Locate integer digit range [intStart .. intEnd)
-    keel::usize intStart = 0u;
-    if (rawBuf[0] == '-' || rawBuf[0] == '+') {
-        intStart = 1u;
-    }
-    keel::usize dotPos = rawLen;
-    for (keel::usize i = intStart; i < rawLen; ++i) {
-        if (rawBuf[i] == '.') {
-            dotPos = i;
-            break;
-        }
-        if (rawBuf[i] < '0' || rawBuf[i] > '9') {
-            // Non-standard output (`nan`, `inf`): copy verbatim
-            const keel::usize copyLen = keel::min(rawLen, bufCap - 1u);
-            keel::mem_copy(outBuf, rawBuf, copyLen);
-            outBuf[copyLen] = '\0';
-            return copyLen;
-        }
-    }
-
-    const keel::usize intDigits = dotPos - intStart;
-    keel::usize outPos = 0u;
-    auto pushCh = [&](char c) noexcept {
-        if (outPos + 1u < bufCap) {
-            outBuf[outPos++] = c;
-        }
+    const keel::NumberSeparators sep{
+        .decimal = (nf.decimalSeparator != '\0') ? nf.decimalSeparator : '.',
+        .group   = nf.groupSeparator
     };
-
-    if (intStart == 1u) {
-        pushCh(rawBuf[0]);
-    }
-    for (keel::usize i = 0u; i < intDigits; ++i) {
-        if (i > 0u && grpSep != '\0' && ((intDigits - i) % 3u) == 0u) {
-            pushCh(grpSep);
-        }
-        pushCh(rawBuf[intStart + i]);
-    }
-    if (dotPos < rawLen) {
-        pushCh(decSep);
-        for (keel::usize i = dotPos + 1u; i < rawLen; ++i) {
-            pushCh(rawBuf[i]);
-        }
-    }
-    outBuf[outPos] = '\0';
-    return outPos;
+    const keel::usize n = keel::format_f64_grouped(value, clampedDec, sep, outBuf, bufCap - 1u);
+    outBuf[n] = '\0';
+    return n;
 }
 
 keel::usize FormatLocalizedDateTime(

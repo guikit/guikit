@@ -1,5 +1,4 @@
 #include "slider_internal.hpp"
-#include <cstring>
 
 namespace guikit {
 

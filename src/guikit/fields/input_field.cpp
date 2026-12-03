@@ -1,5 +1,4 @@
 #include "guikit/fields/input_field.hpp"
-#include <cstring>
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/style/field_frame.hpp"

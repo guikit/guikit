@@ -64,7 +64,7 @@ keel::i32 Compute(keel::usize count) {
     if (count == 0) {
         throw keel::Exception(\"empty input\");
     }
-    return static_cast<keel::i32>(count);
+    return keel::as<keel::i32>(count);
 }
 
 int main(int argc, char* argv[]) {
@@ -165,4 +165,15 @@ run_guideline_case("reject_cmath" FALSE "bad_cmath.cpp"
 "#include <cmath>
 " "")
 
-message(STATUS "All 14 Keel/GuiKit guideline self-tests passed.")
+# 15. Forbidden arithmetic `static_cast<keel::i32>` -> FAIL
+run_guideline_case("reject_arith_static_cast" FALSE "bad_cast.cpp"
+"#include \"keel/core.h\"
+keel::i32 Cast(keel::usize n) { return static_cast<keel::i32>(n); }
+" "")
+
+# 16. Forbidden `#include <cstring>` -> FAIL
+run_guideline_case("reject_cstring" FALSE "bad_cstring.cpp"
+"#include <cstring>
+" "")
+
+message(STATUS "All 16 Keel/GuiKit guideline self-tests passed.")
