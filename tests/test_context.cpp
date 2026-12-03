@@ -24461,6 +24461,44 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         CHECK(mw.GetUi().GetClipboardText().empty());
     }
 
+    // 5. Non-trivially-destructible captures in Scene(paintFn), OnAfterLayout, and RegisterOverlay
+    //    must be destroyed exactly once by keel::Arena (no double-destruction).
+    {
+        struct DtorCounter {
+            keel::i32* count{nullptr};
+            explicit DtorCounter(keel::i32* c) noexcept : count(c) {}
+            DtorCounter(DtorCounter&& o) noexcept : count(o.count) { o.count = nullptr; }
+            DtorCounter& operator=(DtorCounter&&) = delete;
+            DtorCounter(const DtorCounter&) = delete;
+            DtorCounter& operator=(const DtorCounter&) = delete;
+            ~DtorCounter() noexcept {
+                if (count) ++(*count);
+            }
+        };
+        keel::i32 sceneDtors = 0;
+        keel::i32 hookDtors = 0;
+        keel::i32 ovDtors = 0;
+        {
+            Context ui;
+            NullCanvas canvas;
+            for (keel::i32 f = 0; f < 2; ++f) {
+                ui.BeginFrame({400.0f, 300.0f});
+                (void)Scene(ui, {.showScrollbars = false, .showControls = false},
+                            [g = DtorCounter(&sceneDtors)](SceneScope& sc) { (void)g; (void)sc; });
+                ui.OnAfterLayout([g = DtorCounter(&hookDtors)]() { (void)g; });
+                ui.RegisterOverlay([g = DtorCounter(&ovDtors)](ICanvas&) { (void)g; });
+                ui.EndFrame(canvas);
+            }
+            // Frame 1's arena objects were destroyed on Frame 2's BeginFrame; Frame 2's destroy on ~Context()
+            CHECK(sceneDtors == 1);
+            CHECK(hookDtors == 1);
+            CHECK(ovDtors == 1);
+        }
+        CHECK(sceneDtors == 2);
+        CHECK(hookDtors == 2);
+        CHECK(ovDtors == 2);
+    }
+
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");
 }
 

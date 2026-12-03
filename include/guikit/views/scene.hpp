@@ -531,13 +531,8 @@ inline void SceneScope::OnPaint(PaintFn&& paintFn) {
     const detail::Scene::PaintThunk invoke = [](void* data, SceneScope& sc) {
         (*static_cast<StoredFn*>(data))(sc);
     };
-    detail::Scene::DestroyThunk destroy = nullptr;
-    if constexpr (!keel::IsTriviallyDestructible<StoredFn>) {
-        destroy = [](void* data) noexcept {
-            static_cast<StoredFn*>(data)->~StoredFn();
-        };
-    }
-    detail::Scene::SetDeferredPaint(*this, invoke, stored, destroy, m_ctx->GetZone());
+    // AllocPayload (keel::Arena::create) registers ~StoredFn() on arena reset/destruction
+    detail::Scene::SetDeferredPaint(*this, invoke, stored, nullptr, m_ctx->GetZone());
 }
 
 /// Opens a 2D Scene viewport with an explicit `Id` and invokes `paintFn(SceneScope&)` during `EndFrame`
@@ -555,13 +550,7 @@ inline Response OpenSceneWithId(
     const detail::Scene::PaintThunk invoke = [](void* data, SceneScope& sc) {
         (*static_cast<StoredFn*>(data))(sc);
     };
-    detail::Scene::DestroyThunk destroy = nullptr;
-    if constexpr (!keel::IsTriviallyDestructible<StoredFn>) {
-        destroy = [](void* data) noexcept {
-            static_cast<StoredFn*>(data)->~StoredFn();
-        };
-    }
-    return detail::Scene::OpenDeferredWithId(ui, id, opts, invoke, stored, destroy);
+    return detail::Scene::OpenDeferredWithId(ui, id, opts, invoke, stored, nullptr);
 }
 
 /// Opens a 2D Scene viewport and invokes `paintFn(SceneScope&)` right after layout arrangement

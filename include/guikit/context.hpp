@@ -745,9 +745,7 @@ public:
             .idSeed = m_idStack.empty() ? 0u : m_idStack.back(),
             .hasIdSeed = !m_idStack.empty(),
             .invoke = +[](void* p) { (*static_cast<Decayed*>(p))(); },
-            .destroy = keel::IsTriviallyDestructible<Decayed>
-                ? nullptr
-                : +[](void* p) noexcept { static_cast<Decayed*>(p)->~Decayed(); }
+            .destroy = nullptr  // owned by m_arena DtorNode
         });
     }
     void OpenPopup(Id id, Rect bounds, Rect anchorRect = Rect{}, Id portalId = Id::Null());
@@ -773,9 +771,7 @@ public:
         m_overlays.AddOverlayPass(detail::OverlayPass{
             .ctx = stored,
             .invoke = +[](void* p, ICanvas& c) { (*static_cast<Decayed*>(p))(c); },
-            .destroy = keel::IsTriviallyDestructible<Decayed>
-                ? nullptr
-                : +[](void* p) noexcept { static_cast<Decayed*>(p)->~Decayed(); },
+            .destroy = nullptr,  // owned by m_arena DtorNode
             .clipRect = PopupViewportInFrame(),
             .space = CurrentSpace(),
             .layer = layer
@@ -794,9 +790,7 @@ public:
         m_overlays.AddOverlayHitBuilder(detail::OverlayHitBuilder{
             .ctx = stored,
             .invoke = +[](void* p) { (*static_cast<Decayed*>(p))(); },
-            .destroy = keel::IsTriviallyDestructible<Decayed>
-                ? nullptr
-                : +[](void* p) noexcept { static_cast<Decayed*>(p)->~Decayed(); },
+            .destroy = nullptr,  // owned by m_arena DtorNode
             .space = CurrentSpace(),
             .scopeZLayer = CurrentScopeZLayer(),
             .ownerPortalId = CurrentPortalId()
