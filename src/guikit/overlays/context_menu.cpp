@@ -701,7 +701,8 @@ void FinalizeMenuSession(detail::MenuTreeFrameSession& sess) {
                     it.subExpanded,
                     isDanger,
                     it.disabled,
-                    dangerCol
+                    dangerCol,
+                    surfaceBg
                 );
 
                 Color fg = accentHighlight
@@ -1081,6 +1082,7 @@ MenuScope detail::ContextMenu::OpenWithId(
     } else if (!opts.anchorPos.has_value() && (persist.anchorRect.w > 0.0f || persist.anchorRect.h > 0.0f)) {
         anchorRect = persist.anchorRect;
     }
+    const bool isWidgetAnchored = (anchorRect.w > 0.0f || anchorRect.h > 0.0f);
 
     const bool wasPopupOpen = ctx.IsPopupOpen(rootId);
 
@@ -1107,7 +1109,7 @@ MenuScope detail::ContextMenu::OpenWithId(
     if (!wasPopupOpen) {
         // Fresh open: latch anchor position
         persist.rootAnchorPos = opts.anchorPos.value_or(
-            (anchorRect.w > 0.0f || anchorRect.h > 0.0f)
+            isWidgetAnchored
                 ? Vec2{anchorRect.x, anchorRect.Bottom() + 4.0f}
                 : mouse
         );
@@ -1122,10 +1124,33 @@ MenuScope detail::ContextMenu::OpenWithId(
         persist.submenuGraceUntilSec = 0.0;
         persist.lastMousePos = mouse;
         persist.wasOpen = true;
+    } else if (isWidgetAnchored) {
+        // Widget-anchored dropdown (MenuBar, MenuButton, SplitButton, Toolbar, Readout):
+        // smoothly track layout reflows without resetting open cascading submenus or scroll state.
+        const Vec2 liveAnchorPos = opts.anchorPos.value_or(
+            Vec2{anchorRect.x, anchorRect.Bottom() + 4.0f}
+        );
+        const Vec2 delta = liveAnchorPos - persist.rootAnchorPos;
+        persist.rootAnchorPos = liveAnchorPos;
+        persist.lastCallerAnchorPos = opts.anchorPos;
+        if (keel::abs(delta.x) > 0.01f || keel::abs(delta.y) > 0.01f) {
+            for (keel::usize d = 0u; d < persist.prevPanels.size(); ++d) {
+                auto& panel = persist.prevPanels[d];
+                panel.popupRect.x += delta.x;
+                panel.popupRect.y += delta.y;
+                panel.contentRect.x += delta.x;
+                panel.contentRect.y += delta.y;
+                for (keel::usize i = 0u; i < panel.items.size(); ++i) {
+                    panel.items[i].rect.x += delta.x;
+                    panel.items[i].rect.y += delta.y;
+                }
+            }
+            ctx.InvalidateAll();
+        }
     } else if (opts.anchorPos.has_value() &&
                persist.lastCallerAnchorPos.has_value() &&
                *opts.anchorPos != *persist.lastCallerAnchorPos) {
-        // Caller explicitly repositioned menu (e.g. RightClick elsewhere or Readout 1-click menu switch)
+        // Point-anchored context menu explicitly re-invoked at a new click coordinate
         persist.rootAnchorPos = *opts.anchorPos;
         persist.lastCallerAnchorPos = opts.anchorPos;
         persist.openPath.clear();
@@ -1459,6 +1484,7 @@ ContextMenuResponse detail::ContextMenu::Run(
         if (ctx.IsPopupOpen(rootId)) {
             ctx.ClosePopup();
         }
+        ResetState(ctx, rootId);
         open = false;
         res.isOpen = false;
         return res;

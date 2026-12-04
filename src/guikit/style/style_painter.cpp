@@ -1973,10 +1973,10 @@ void DefaultStylePainter::DrawMenuBarTrigger(
     if (disabled) {
         outTextColor = outTextColor.WithAlphaF(theme.disabledOpacity);
     } else if (open) {
-        bg = isDark ? pal.surfaceActive : pal.accent.WithAlphaF(0.14f);
+        bg = theme.ResolveHighlightFill(isDark ? pal.surfaceActive : pal.accent.WithAlphaF(0.14f), pal.surfaceElevated);
         outTextColor = pal.accent;
     } else if (hovered) {
-        bg = pal.surfaceHover;
+        bg = theme.ResolveHighlightFill(pal.surfaceHover, pal.surfaceElevated);
     }
 
     if (bg.a > 0u) {
@@ -1998,7 +1998,8 @@ bool DefaultStylePainter::DrawSelectionHighlight(
     bool subExpanded,
     bool isDanger,
     bool disabled,
-    Color dangerColor
+    Color dangerColor,
+    Color hostBg
 ) const {
     if (disabled) return false;
     const auto& pal = theme.palette;
@@ -2013,23 +2014,26 @@ bool DefaultStylePainter::DrawSelectionHighlight(
     }
 
     const bool isDark = (theme.mode == ThemeMode::Dark);
+    const Color effHost = (hostBg.a == 0u) ? pal.surfaceElevated : hostBg;
     if (hovered) {
-        const Color hovBg = isDanger
+        const Color rawHovBg = isDanger
             ? dangerColor.WithAlphaF(isDark ? 0.22f : 0.14f)
             : ((selStyle == SelectionHighlightStyle::Tonal && selected && !subExpanded)
                 ? pal.accent.WithAlphaF(isDark ? 0.24f : 0.18f)
                 : ((subExpanded || selected) ? pal.surfaceActive : pal.surfaceHover));
+        const Color hovBg = theme.ResolveHighlightFill(rawHovBg, effHost, 12);
         if (itemRadius > 0.0f) {
             canvas.DrawRoundRect(itemRect, itemRadius, hovBg, Color::Transparent(), 0.0f);
         } else {
             canvas.DrawRect(itemRect, hovBg);
         }
     } else if (selected) {
-        const Color selBg = isDanger
+        const Color rawSelBg = isDanger
             ? dangerColor.WithAlphaF(isDark ? 0.16f : 0.10f)
             : ((selStyle == SelectionHighlightStyle::Tonal)
                 ? pal.accent.WithAlphaF(isDark ? 0.16f : 0.12f)
                 : pal.surfaceHover);
+        const Color selBg = theme.ResolveHighlightFill(rawSelBg, effHost, 8);
         if (itemRadius > 0.0f) {
             canvas.DrawRoundRect(itemRect, itemRadius, selBg, Color::Transparent(), 0.0f);
         } else {

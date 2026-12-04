@@ -490,7 +490,8 @@ public:
         bool subExpanded,
         bool isDanger,
         bool disabled,
-        Color dangerColor
+        Color dangerColor,
+        Color hostBg = Color::Transparent()
     ) const = 0;
 
     /// Draws a compact badge / counter pill (respecting `chrome.badgeShape` and `chrome.frame`).
@@ -603,7 +604,7 @@ public:
     void DrawTabBarBaseline(ICanvas& canvas, const UiTheme& theme, Rect barRect) const override;
     [[nodiscard]] keel::f32 DrawTabChrome(ICanvas& canvas, const UiTheme& theme, Rect bounds, TabChromeStyle style, bool active, bool hovered, bool focused, bool disabled, bool showSeparator, Color accentCol, Color pillActiveCol, keel::f32 radius) const override;
     void DrawMenuBarTrigger(ICanvas& canvas, const UiTheme& theme, Rect rect, keel::f32 radius, bool hovered, bool open, bool disabled, Color& outTextColor, Vec2& outTextShift) const override;
-    [[nodiscard]] bool DrawSelectionHighlight(ICanvas& canvas, const UiTheme& theme, Rect itemRect, keel::f32 itemRadius, bool hovered, bool selected, bool subExpanded, bool isDanger, bool disabled, Color dangerColor) const override;
+    [[nodiscard]] bool DrawSelectionHighlight(ICanvas& canvas, const UiTheme& theme, Rect itemRect, keel::f32 itemRadius, bool hovered, bool selected, bool subExpanded, bool isDanger, bool disabled, Color dangerColor, Color hostBg = Color::Transparent()) const override;
     void DrawBadge(ICanvas& canvas, const UiTheme& theme, Rect rect, Color bg, Color border, keel::f32 borderWidth, keel::f32 fallbackRadius) const override;
     void DrawScrollbar(ICanvas& canvas, const UiTheme& theme, const ScrollbarPaintParams& p) const override;
     void DrawScrollbarCorner(ICanvas& canvas, const UiTheme& theme, Rect cornerRect) const override;

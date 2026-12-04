@@ -132,8 +132,8 @@ void PopulatePalette(UiTheme& theme, ThemeMode mode) noexcept {
         theme.palette = {
             .background        = Color::Hex(0xF1F5F9FF), // Slate-100
             .surface           = Color::Hex(0xFFFFFFFF), // Pure white
-            .surfaceHover      = Color::Hex(0xF1F5F9FF), // Slate-100
-            .surfaceActive     = Color::Hex(0xE2E8F0FF), // Slate-200
+            .surfaceHover      = Color::Hex(0xE2E8F0E6), // Slate-200 / 90%
+            .surfaceActive     = Color::Hex(0xCBD5E1FF), // Slate-300
             .surfaceElevated   = Color::Hex(0xFFFFFFFF), // Pure white
             .border            = Color::Hex(0xE2E8F0FF), // Slate-200
             .borderHover       = Color::Hex(0x94A3B8FF), // Slate-400
@@ -227,7 +227,7 @@ void PopulateVariants(UiTheme& theme, ThemeMode mode) noexcept {
             VariantColors{ Color::Hex(0xD97706FF), Color::Hex(0xF59E0BFF), Color::Hex(0xB45309FF), Color::Hex(0xFFFFFFFF), Color::Hex(0x00000000), 0.0f },
             VariantColors{ Color::Hex(0xDC2626FF), Color::Hex(0xEF4444FF), Color::Hex(0xB91C1CFF), Color::Hex(0xFFFFFFFF), Color::Hex(0x00000000), 0.0f },
             VariantColors{ Color::Hex(0x0891B2FF), Color::Hex(0x06B6D4FF), Color::Hex(0x0E7490FF), Color::Hex(0xFFFFFFFF), Color::Hex(0x00000000), 0.0f },
-            VariantColors{ Color::Hex(0x00000000), Color::Hex(0x0F172A0D), Color::Hex(0x0F172A1A), Color::Hex(0x334155FF), Color::Hex(0x00000000), 0.0f },
+            VariantColors{ Color::Hex(0x00000000), Color::Hex(0x0F172A14), Color::Hex(0x0F172A24), Color::Hex(0x334155FF), Color::Hex(0x00000000), 0.0f },
             VariantColors{ Color::Hex(0x00000000), Color::Hex(0x00000000), Color::Hex(0x00000000), Color::Hex(0x64748BFF), Color::Hex(0x00000000), 0.0f }
         }};
     } else {
@@ -398,9 +398,9 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.palette = {
                 .background        = Color::Hex(0x242933FF), // Polar Night deep
                 .surface           = Color::Hex(0x2E3440FF), // nord0
-                .surfaceHover      = Color::Hex(0x3B4252CC), // nord1
-                .surfaceActive     = Color::Hex(0x434C5EFF), // nord2
-                .surfaceElevated   = Color::Hex(0x3B4252FF), // nord1
+                .surfaceHover      = Color::Hex(0x434C5EE6), // nord2
+                .surfaceActive     = Color::Hex(0x4C566AFF), // nord3
+                .surfaceElevated   = Color::Hex(0x353C4AFF), // Polar Night elevated (nord0..nord1)
                 .border            = Color::Hex(0x4C566AFF), // nord3
                 .borderHover       = Color::Hex(0x616E88FF),
                 .borderSubtle      = Color::Hex(0x434C5E99),
@@ -440,9 +440,9 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.palette = {
                 .background        = Color::Hex(0x1E1F29FF),
                 .surface           = Color::Hex(0x282A36FF),
-                .surfaceHover      = Color::Hex(0x343746CC),
-                .surfaceActive     = Color::Hex(0x44475AFF),
-                .surfaceElevated   = Color::Hex(0x303342FF),
+                .surfaceHover      = Color::Hex(0x414458E0),
+                .surfaceActive     = Color::Hex(0x4E526AFF),
+                .surfaceElevated   = Color::Hex(0x2E303EFF),
                 .border            = Color::Hex(0x44475AFF),
                 .borderHover       = Color::Hex(0x6272A4FF),
                 .borderSubtle      = Color::Hex(0x44475A99),
@@ -480,7 +480,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.palette = {
                 .background        = Color::Hex(0x181825FF), // Mantle
                 .surface           = Color::Hex(0x1E1E2EFF), // Base
-                .surfaceHover      = Color::Hex(0x313244CC), // Surface0
+                .surfaceHover      = Color::Hex(0x34364AE0), // Surface0+
                 .surfaceActive     = Color::Hex(0x45475AFF), // Surface1
                 .surfaceElevated   = Color::Hex(0x262637FF),
                 .border            = Color::Hex(0x313244FF), // Surface0
@@ -528,8 +528,8 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.palette = {
                 .background        = Color::Hex(0xEFF1F5FF), // Base
                 .surface           = Color::Hex(0xFFFFFFFF),
-                .surfaceHover      = Color::Hex(0xE6E9EFFF), // Mantle
-                .surfaceActive     = Color::Hex(0xDCE0E8FF), // Crust
+                .surfaceHover      = Color::Hex(0xDCE0E8E6), // Crust
+                .surfaceActive     = Color::Hex(0xCCD0DAFF), // Surface0
                 .surfaceElevated   = Color::Hex(0xFFFFFFFF),
                 .border            = Color::Hex(0xCCD0DAFF), // Surface0
                 .borderHover       = Color::Hex(0x9CA0B0FF), // Overlay0
@@ -568,8 +568,8 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.palette = {
                 .background        = Color::Hex(0x0B0C0FFF), // Obsidian
                 .surface           = Color::Hex(0x15171CFF), // Panel steel
-                .surfaceHover      = Color::Hex(0x232730CC),
-                .surfaceActive     = Color::Hex(0x2D323EFF),
+                .surfaceHover      = Color::Hex(0x292E3AE0),
+                .surfaceActive     = Color::Hex(0x363C4BFF),
                 .surfaceElevated   = Color::Hex(0x1B1E25FF),
                 .border            = Color::Hex(0x2E3340FF),
                 .borderHover       = Color::Hex(0xF59E0BFF), // Amber highlight
@@ -610,8 +610,8 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.palette = {
                 .background        = Color::Hex(0xE6EAEFFF), // Cool machined aluminum
                 .surface           = Color::Hex(0xF6F8FAFF), // Crisp instrument panel
-                .surfaceHover      = Color::Hex(0xDDE3EAFF),
-                .surfaceActive     = Color::Hex(0xCFD7E1FF),
+                .surfaceHover      = Color::Hex(0xD5DCE6E6),
+                .surfaceActive     = Color::Hex(0xC3CCD9FF),
                 .surfaceElevated   = Color::Hex(0xFFFFFFFF),
                 .border            = Color::Hex(0xB8C2CEFF), // Steel bezel border
                 .borderHover       = Color::Hex(0xB45309FF), // Industrial Amber-700 highlight
@@ -785,8 +785,8 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.palette = {
                 .background        = Color::Hex(0x0C0C10FF), // Deep velvet obsidian
                 .surface           = Color::Hex(0x14141BFF), // Studio graphite card
-                .surfaceHover      = Color::Hex(0x22202ECC),
-                .surfaceActive     = Color::Hex(0x2C283BFF),
+                .surfaceHover      = Color::Hex(0x2B283BE0),
+                .surfaceActive     = Color::Hex(0x38334DFF),
                 .surfaceElevated   = Color::Hex(0x1B1A24FF), // Elevated luminous surface
                 .border            = Color::Hex(0x2D2A3BFF),
                 .borderHover       = Color::Hex(0x52364DFF), // Subtle magenta rim catchlight
@@ -834,8 +834,8 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.palette = {
                 .background        = Color::Hex(0xF4F3F8FF), // Soft pearl canvas
                 .surface           = Color::Hex(0xFCFBFEFF), // Crisp luminous card
-                .surfaceHover      = Color::Hex(0xEFEBF6E0),
-                .surfaceActive     = Color::Hex(0xE5DFF0FF),
+                .surfaceHover      = Color::Hex(0xE5E0F1E6),
+                .surfaceActive     = Color::Hex(0xD6CFE8FF),
                 .surfaceElevated   = Color::Hex(0xFFFFFFFF), // Pure elevated white
                 .border            = Color::Hex(0xDCD9E6FF),
                 .borderHover       = Color::Hex(0xC8AFC2FF), // Soft berry catchlight
@@ -1433,8 +1433,28 @@ UiTheme UiTheme::Build(const ThemeSpec& spec) noexcept {
         const Color s = spec.surface->WithAlpha(255u);
         theme.palette.surface = s;
         theme.palette.surfaceElevated = (theme.mode == ThemeMode::Dark) ? s.Lighten(0.03f) : s;
-        theme.palette.surfaceHover = (theme.mode == ThemeMode::Dark) ? s.Lighten(0.08f).WithAlpha(180u) : s.Darken(0.05f);
-        theme.palette.surfaceActive = (theme.mode == ThemeMode::Dark) ? s.Lighten(0.12f) : s.Darken(0.10f);
+        theme.palette.surfaceHover = (theme.mode == ThemeMode::Dark) ? s.Lighten(0.09f).WithAlpha(224u) : s.Darken(0.08f).WithAlpha(230u);
+        theme.palette.surfaceActive = (theme.mode == ThemeMode::Dark) ? s.Lighten(0.15f) : s.Darken(0.14f);
+    }
+    if (spec.background.has_value() || spec.surface.has_value()) {
+        const Color hosts[4] = {
+            theme.palette.surface,
+            theme.palette.surfaceElevated,
+            theme.palette.background,
+            theme.palette.inputBackground
+        };
+        for (keel::usize hi = 0u; hi < 4u; ++hi) {
+            theme.palette.surfaceHover = theme.ResolveHighlightFill(theme.palette.surfaceHover, hosts[hi], 12);
+        }
+        theme.palette.surfaceActive = theme.ResolveHighlightFill(
+            theme.palette.surfaceActive,
+            Color::Lerp(
+                theme.palette.surfaceElevated.WithAlpha(255u),
+                theme.palette.surfaceHover.WithAlpha(255u),
+                keel::as<keel::f32>(theme.palette.surfaceHover.a) / 255.0f
+            ).WithAlpha(255u),
+            12
+        );
     }
     if (spec.border.has_value()) {
         const Color b = spec.border->WithAlpha(255u);

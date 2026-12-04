@@ -209,6 +209,53 @@ struct UiTheme {
         return Color::BestTextColor(surfaceRef, Color::Hex(0x0F172AFF), Color::Hex(0xFFFFFFFF));
     }
 
+    /// Ensures an interactive hover/selection fill (`candidate`) remains perceptually distinct (`>= minDelta` RGB)
+    /// when alpha-composited onto `hostBg` (defaults to `palette.surfaceElevated` when `hostBg.a == 0`).
+    [[nodiscard]] Color ResolveHighlightFill(
+        Color candidate,
+        Color hostBg = Color::Transparent(),
+        keel::i32 minDelta = 12
+    ) const noexcept {
+        if (candidate.a == 0u || minDelta <= 0) {
+            return candidate;
+        }
+        const Color fallbackBase = palette.surface.WithAlpha(255u);
+        const Color effHost = (hostBg.a == 0u)
+            ? palette.surfaceElevated.WithAlpha(255u)
+            : ((hostBg.a < 255u)
+                ? Color::Lerp(fallbackBase, hostBg.WithAlpha(255u), keel::as<keel::f32>(hostBg.a) / 255.0f).WithAlpha(255u)
+                : hostBg);
+
+        auto compositeOver = [](Color fg, Color bg) noexcept -> Color {
+            if (fg.a >= 255u) return fg;
+            return Color::Lerp(bg, fg.WithAlpha(255u), keel::as<keel::f32>(fg.a) / 255.0f).WithAlpha(255u);
+        };
+        auto maxChannelDelta = [](Color a, Color b) noexcept -> keel::i32 {
+            const keel::i32 dr = keel::abs(keel::as<keel::i32>(a.r) - keel::as<keel::i32>(b.r));
+            const keel::i32 dg = keel::abs(keel::as<keel::i32>(a.g) - keel::as<keel::i32>(b.g));
+            const keel::i32 db = keel::abs(keel::as<keel::i32>(a.b) - keel::as<keel::i32>(b.b));
+            return keel::max(dr, keel::max(dg, db));
+        };
+
+        if (maxChannelDelta(compositeOver(candidate, effHost), effHost) >= minDelta) {
+            return candidate;
+        }
+
+        const bool lightenDir = effHost.RelativeLuminance() < 0.25f;
+        Color baseRgb = (maxChannelDelta(candidate.WithAlpha(255u), effHost) < 4)
+            ? effHost
+            : candidate.WithAlpha(255u);
+        const keel::u8 targetAlpha = keel::max<keel::u8>(candidate.a, 224u);
+        for (keel::i32 step = 0; step < 8; ++step) {
+            baseRgb = lightenDir ? baseRgb.Lighten(0.055f) : baseRgb.Darken(0.055f);
+            const Color adjusted = baseRgb.WithAlpha(targetAlpha);
+            if (maxChannelDelta(compositeOver(adjusted, effHost), effHost) >= minDelta) {
+                return adjusted;
+            }
+        }
+        return lightenDir ? Color::Hex(0xFFFFFF2E) : Color::Hex(0x0F172A24);
+    }
+
     /// Returns a high-contrast foreground/marker color over `fill` (compositing translucent fills over
     /// `palette.surface` and evaluating both stops when `gradientFill` is active in `FillStyle::Gradient`).
     /// Prefers `preferred` when it achieves at least `minContrast` (e.g. 3.0 for UI markers, 4.5 for text),

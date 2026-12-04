@@ -2222,17 +2222,19 @@ void detail::Table::RenderBody(
     const bool solidSelTheme = theme.Painter().GetChromeMetrics(theme).solidSelectionHighlight;
 
     // 1. Draw outer table surface background via active IStylePainter
+    const bool isSunkenBody = (data->opts.border.width > 0.0f);
+    const Color defaultBodyBg = isSunkenBody ? pal.inputBackground : pal.surface;
+    const Color tableBodyHostBg = data->opts.background.IsBackgroundEnabled(true)
+        ? theme.ResolveColor(data->opts.background, false, false, node->disabled, defaultBodyBg)
+        : defaultBodyBg;
     if (data->opts.background.IsBackgroundEnabled(true)) {
-        const bool isSunken = (data->opts.border.width > 0.0f);
-        const Color defaultBg = isSunken ? pal.inputBackground : pal.surface;
-        const Color bgCol = theme.ResolveColor(data->opts.background, false, false, node->disabled, defaultBg);
-        if (bgCol.a > 0) {
+        if (tableBodyHostBg.a > 0) {
             theme.Painter().DrawSurfaceBg(canvas, theme, SurfacePaintParams{
                 .rect = data->frameRect,
-                .role = isSunken ? SurfaceRole::Sunken : SurfaceRole::None,
+                .role = isSunkenBody ? SurfaceRole::Sunken : SurfaceRole::None,
                 .radius = radius,
                 .explicitRadius = data->opts.border.radius.has_value(),
-                .bg = bgCol
+                .bg = tableBodyHostBg
             });
         }
     }
@@ -2278,11 +2280,12 @@ void detail::Table::RenderBody(
                     false,
                     false,
                     rowRec.opts.disabled,
-                    dangerBg
+                    dangerBg,
+                    tableBodyHostBg
                 );
             } else if (isHovered) {
                 if (solidSelTheme) {
-                    canvas.DrawRect(rowRect, pal.surfaceHover.WithAlphaF(0.65f));
+                    canvas.DrawRect(rowRect, theme.ResolveHighlightFill(pal.surfaceHover.WithAlphaF(0.65f), tableBodyHostBg, 10));
                 } else {
                     (void)theme.Painter().DrawSelectionHighlight(
                         canvas,
@@ -2294,7 +2297,8 @@ void detail::Table::RenderBody(
                         false,
                         false,
                         rowRec.opts.disabled,
-                        dangerBg
+                        dangerBg,
+                        tableBodyHostBg
                     );
                 }
             } else if (rowRec.opts.tint.has_value()) {

@@ -589,6 +589,7 @@ ReadoutResponse detail::Readout::Run(
     const bool canOpenPrecision = !effectiveDisabled && opts.allowPrecisionMenu && !hasCustomFormatted && (maxP > minP);
     const bool canOpenUnit = !effectiveDisabled && opts.allowUnitMenu && activeCh.units.size() > 1;
 
+    const ReadoutOpenMenu prevOpenMenu = persist.openMenu;
     if (effectiveDisabled) {
         persist.openMenu = ReadoutOpenMenu::None;
     }
@@ -612,7 +613,7 @@ ReadoutResponse detail::Readout::Run(
     bool actionHovered = false;
     bool actionPressed = false;
 
-    const bool menuWasOpen = (persist.openMenu != ReadoutOpenMenu::None);
+    const bool menuWasOpen = (prevOpenMenu != ReadoutOpenMenu::None);
 
     // Hit-test sub-zones (note: allow clicking card zones even while our own menu is open so 1-click toggle/switch works!)
     if (!effectiveDisabled && prevRect.w > 0.0f && prevRect.h > 0.0f) {
@@ -673,89 +674,106 @@ ReadoutResponse detail::Readout::Run(
         }
     }
 
-    // Run active dropdown menu via native ContextMenu
+    // Run active dropdown menu via native ContextMenu (each zone owns its own scoped menu Id)
     {
-        bool menuOpen = (persist.openMenu != ReadoutOpenMenu::None);
+        auto runZoneMenu = [&](
+            ReadoutOpenMenu zone,
+            bool& openFlag,
+            keel::ArrayRef<ContextMenuItem> items,
+            const ContextMenuOptions& mOpts
+        ) -> ContextMenuResponse {
+            auto scope = ctx.IdScope(detail::HashArgs(id.value, keel::u64(0x52444F55545F5A4Eull), keel::as<keel::u8>(zone)));
+            return detail::ContextMenu::Run(ctx, openFlag, items, mOpts, loc);
+        };
 
-        keel::SmallArray<ContextMenuItem, 16> menuItems;
         ContextMenuOptions menuOpts{};
         menuOpts.anchorRect = prevRect;
         menuOpts.size = activeSize;
         menuOpts.minWidth = 176.0f;
 
-        if (persist.openMenu == ReadoutOpenMenu::Channel) {
-            menuOpts.title = opts.channelMenuTitle;
-            menuOpts.anchorPos = Vec2(prevGeom.headerRect.x, prevGeom.headerRect.Bottom() + 6.0f);
-            menuItems.reserve(channels.size());
-            for (keel::usize i = 0; i < channels.size(); ++i) {
-                ContextMenuItem item{};
-                item.text = channels[i].label;
-                item.hasCheck = true;
-                item.checked = (keel::as<keel::i32>(i) == state.channelIndex);
-                menuItems.push_back(item);
-            }
-        } else if (persist.openMenu == ReadoutOpenMenu::Precision) {
-            menuOpts.title = opts.precisionMenuTitle;
-            menuOpts.anchorPos = Vec2(prevGeom.valueRect.x, prevGeom.valueRect.Bottom() + 6.0f);
-            const keel::i32 count = maxP - minP + 1;
-            menuItems.reserve(keel::as<keel::usize>(count));
-            for (keel::i32 p = minP; p <= maxP; ++p) {
-                const keel::usize labelIdx = keel::as<keel::usize>(p - minP);
-                ContextMenuItem item{};
-                item.text = (labelIdx < opts.precisionLabels.size() && !opts.precisionLabels[labelIdx].empty())
-                    ? opts.precisionLabels[labelIdx]
-                    : UiText(FormatDefaultPrecisionLabel(ctx, p, effNf));
-                item.hasCheck = true;
-                item.checked = (p == state.precision);
-                menuItems.push_back(item);
-            }
-        } else if (persist.openMenu == ReadoutOpenMenu::Unit) {
-            menuOpts.title = opts.unitMenuTitle;
-            menuOpts.anchorPos = Vec2(prevGeom.unitRect.x, prevGeom.unitRect.Bottom() + 6.0f);
-            menuItems.reserve(activeCh.units.size());
-            for (keel::usize i = 0; i < activeCh.units.size(); ++i) {
-                ContextMenuItem item{};
-                item.text = activeCh.units[i].label;
-                item.hasCheck = true;
-                item.checked = (keel::as<keel::i32>(i) == state.unitIndex);
-                menuItems.push_back(item);
-            }
+        if (prevOpenMenu != ReadoutOpenMenu::None && prevOpenMenu != persist.openMenu) {
+            bool closePrev = false;
+            (void)runZoneMenu(prevOpenMenu, closePrev, {}, menuOpts);
         }
 
-        const ContextMenuResponse menuRes = detail::ContextMenu::Run(ctx, menuOpen, menuItems, menuOpts, loc);
-        if (menuRes.clickedIndex >= 0) {
+        if (persist.openMenu != ReadoutOpenMenu::None) {
+            bool menuOpen = true;
+            keel::SmallArray<ContextMenuItem, 16> menuItems;
+
             if (persist.openMenu == ReadoutOpenMenu::Channel) {
-                const keel::i32 nextChIdx = keel::clamp(menuRes.clickedIndex, 0, keel::as<keel::i32>(channels.size()) - 1);
-                if (nextChIdx != state.channelIndex) {
-                    state.channelIndex = nextChIdx;
-                    const ReadoutChannel& nextCh = channels[keel::as<keel::usize>(nextChIdx)];
-                    state.unitIndex = nextCh.units.empty()
-                        ? 0
-                        : keel::clamp(nextCh.defaultUnitIndex, 0, keel::as<keel::i32>(nextCh.units.size()) - 1);
-                    state.precision = keel::clamp(nextCh.defaultPrecision, minP, maxP);
-                    res.channelChanged = true;
-                    res.changed = true;
+                menuOpts.title = opts.channelMenuTitle;
+                menuOpts.anchorPos = Vec2(prevGeom.headerRect.x, prevGeom.headerRect.Bottom() + 6.0f);
+                menuItems.reserve(channels.size());
+                for (keel::usize i = 0; i < channels.size(); ++i) {
+                    ContextMenuItem item{};
+                    item.text = channels[i].label;
+                    item.hasCheck = true;
+                    item.checked = (keel::as<keel::i32>(i) == state.channelIndex);
+                    menuItems.push_back(item);
                 }
             } else if (persist.openMenu == ReadoutOpenMenu::Precision) {
-                const keel::i32 nextP = keel::clamp(minP + menuRes.clickedIndex, minP, maxP);
-                if (nextP != state.precision) {
-                    state.precision = nextP;
-                    res.precisionChanged = true;
-                    res.changed = true;
+                menuOpts.title = opts.precisionMenuTitle;
+                menuOpts.anchorPos = Vec2(prevGeom.valueRect.x, prevGeom.valueRect.Bottom() + 6.0f);
+                const keel::i32 count = maxP - minP + 1;
+                menuItems.reserve(keel::as<keel::usize>(count));
+                for (keel::i32 p = minP; p <= maxP; ++p) {
+                    const keel::usize labelIdx = keel::as<keel::usize>(p - minP);
+                    ContextMenuItem item{};
+                    item.text = (labelIdx < opts.precisionLabels.size() && !opts.precisionLabels[labelIdx].empty())
+                        ? opts.precisionLabels[labelIdx]
+                        : UiText(FormatDefaultPrecisionLabel(ctx, p, effNf));
+                    item.hasCheck = true;
+                    item.checked = (p == state.precision);
+                    menuItems.push_back(item);
                 }
             } else if (persist.openMenu == ReadoutOpenMenu::Unit) {
-                const keel::i32 nextUnit = activeCh.units.empty()
-                    ? 0
-                    : keel::clamp(menuRes.clickedIndex, 0, keel::as<keel::i32>(activeCh.units.size()) - 1);
-                if (nextUnit != state.unitIndex) {
-                    state.unitIndex = nextUnit;
-                    res.unitChanged = true;
-                    res.changed = true;
+                menuOpts.title = opts.unitMenuTitle;
+                menuOpts.anchorPos = Vec2(prevGeom.unitRect.x, prevGeom.unitRect.Bottom() + 6.0f);
+                menuItems.reserve(activeCh.units.size());
+                for (keel::usize i = 0; i < activeCh.units.size(); ++i) {
+                    ContextMenuItem item{};
+                    item.text = activeCh.units[i].label;
+                    item.hasCheck = true;
+                    item.checked = (keel::as<keel::i32>(i) == state.unitIndex);
+                    menuItems.push_back(item);
                 }
             }
-            persist.openMenu = ReadoutOpenMenu::None;
-        } else if (!menuOpen) {
-            persist.openMenu = ReadoutOpenMenu::None;
+
+            const ContextMenuResponse menuRes = runZoneMenu(persist.openMenu, menuOpen, menuItems, menuOpts);
+            if (menuRes.clickedIndex >= 0) {
+                if (persist.openMenu == ReadoutOpenMenu::Channel) {
+                    const keel::i32 nextChIdx = keel::clamp(menuRes.clickedIndex, 0, keel::as<keel::i32>(channels.size()) - 1);
+                    if (nextChIdx != state.channelIndex) {
+                        state.channelIndex = nextChIdx;
+                        const ReadoutChannel& nextCh = channels[keel::as<keel::usize>(nextChIdx)];
+                        state.unitIndex = nextCh.units.empty()
+                            ? 0
+                            : keel::clamp(nextCh.defaultUnitIndex, 0, keel::as<keel::i32>(nextCh.units.size()) - 1);
+                        state.precision = keel::clamp(nextCh.defaultPrecision, minP, maxP);
+                        res.channelChanged = true;
+                        res.changed = true;
+                    }
+                } else if (persist.openMenu == ReadoutOpenMenu::Precision) {
+                    const keel::i32 nextP = keel::clamp(minP + menuRes.clickedIndex, minP, maxP);
+                    if (nextP != state.precision) {
+                        state.precision = nextP;
+                        res.precisionChanged = true;
+                        res.changed = true;
+                    }
+                } else if (persist.openMenu == ReadoutOpenMenu::Unit) {
+                    const keel::i32 nextUnit = activeCh.units.empty()
+                        ? 0
+                        : keel::clamp(menuRes.clickedIndex, 0, keel::as<keel::i32>(activeCh.units.size()) - 1);
+                    if (nextUnit != state.unitIndex) {
+                        state.unitIndex = nextUnit;
+                        res.unitChanged = true;
+                        res.changed = true;
+                    }
+                }
+                persist.openMenu = ReadoutOpenMenu::None;
+            } else if (!menuOpen) {
+                persist.openMenu = ReadoutOpenMenu::None;
+            }
         }
     }
 

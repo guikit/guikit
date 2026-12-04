@@ -24817,6 +24817,202 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         );
     }
 
+    // 9. All 13 ThemePresets + custom ThemeSpec / DrawSelectionHighlight hover contrast invariants
+    {
+        auto compositeOver = [](Color fg, Color bg) noexcept -> Color {
+            const Color solidBg = bg.WithAlpha(255u);
+            if (fg.a >= 255u) return fg;
+            return Color::Lerp(solidBg, fg.WithAlpha(255u), keel::as<keel::f32>(fg.a) / 255.0f).WithAlpha(255u);
+        };
+        auto maxChannelDelta = [](Color a, Color b) noexcept -> keel::i32 {
+            const keel::i32 dr = keel::abs(keel::as<keel::i32>(a.r) - keel::as<keel::i32>(b.r));
+            const keel::i32 dg = keel::abs(keel::as<keel::i32>(a.g) - keel::as<keel::i32>(b.g));
+            const keel::i32 db = keel::abs(keel::as<keel::i32>(a.b) - keel::as<keel::i32>(b.b));
+            return keel::max(dr, keel::max(dg, db));
+        };
+
+        static constexpr ThemePreset kAllPresets[] = {
+            ThemePreset::Dark,
+            ThemePreset::Light,
+            ThemePreset::Nord,
+            ThemePreset::Dracula,
+            ThemePreset::CatppuccinMocha,
+            ThemePreset::CatppuccinLatte,
+            ThemePreset::Industrial,
+            ThemePreset::IndustrialLight,
+            ThemePreset::HighContrastDark,
+            ThemePreset::HighContrastLight,
+            ThemePreset::Classic98,
+            ThemePreset::Pulse,
+            ThemePreset::PulseLight,
+        };
+
+        for (const ThemePreset preset : kAllPresets) {
+            const UiTheme th = UiTheme::FromPreset(preset);
+            const auto& pal = th.palette;
+            const Color hosts[4] = {pal.surface, pal.surfaceElevated, pal.background, pal.inputBackground};
+            for (const Color host : hosts) {
+                const Color solidHost = host.WithAlpha(255u);
+                const Color hovComp = compositeOver(pal.surfaceHover, solidHost);
+                CHECK(maxChannelDelta(hovComp, solidHost) >= 12);
+            }
+            const Color elevSolid = pal.surfaceElevated.WithAlpha(255u);
+            const Color hovOnElev = compositeOver(pal.surfaceHover, elevSolid);
+            const Color actOnElev = compositeOver(pal.surfaceActive, elevSolid);
+            CHECK(maxChannelDelta(actOnElev, elevSolid) >= 12);
+            CHECK(maxChannelDelta(actOnElev, hovOnElev) >= 12);
+        }
+
+        // Custom ThemeSpec with colliding background (#F2F2F2) and surface (#FFFFFF) auto-normalizes surfaceHover
+        const UiTheme built = UiTheme::Build({
+            .base = ThemePreset::Light,
+            .background = Color::Hex(0xF2F2F2FF),
+            .surface = Color::Hex(0xFFFFFFFF)
+        });
+        CHECK(maxChannelDelta(compositeOver(built.palette.surfaceHover, built.palette.background), built.palette.background) >= 12);
+
+        // Even if a custom theme manually sets surfaceHover == surfaceElevated, DrawSelectionHighlight guarantees visible hover
+        class HighlightSpyCanvas : public NullCanvas {
+        public:
+            Color lastFill{};
+            void DrawRect(Rect rect, Color fill) override {
+                lastFill = fill;
+                NullCanvas::DrawRect(rect, fill);
+            }
+            void DrawRoundRect(Rect rect, keel::f32 radius, Color fill, Color stroke = Color(0, 0, 0, 0), keel::f32 strokeW = 0.0f) override {
+                lastFill = fill;
+                NullCanvas::DrawRoundRect(rect, radius, fill, stroke, strokeW);
+            }
+        };
+
+        UiTheme brokenCustom = UiTheme::Nord();
+        brokenCustom.palette.surfaceHover = brokenCustom.palette.surfaceElevated;
+        HighlightSpyCanvas spy;
+        (void)brokenCustom.Painter().DrawSelectionHighlight(
+            spy,
+            brokenCustom,
+            Rect(0.0f, 0.0f, 120.0f, 24.0f),
+            4.0f,
+            /*hovered=*/true,
+            /*selected=*/false,
+            /*subExpanded=*/false,
+            /*isDanger=*/false,
+            /*disabled=*/false,
+            Color::Transparent(),
+            brokenCustom.palette.surfaceElevated
+        );
+        const Color drawnOnElev = compositeOver(spy.lastFill, brokenCustom.palette.surfaceElevated);
+        CHECK(maxChannelDelta(drawnOnElev, brokenCustom.palette.surfaceElevated.WithAlpha(255u)) >= 12);
+    }
+
+    // ------------------------------------------------------------------------
+    // 10. Widget-anchored menus preserve open cascading submenus across layout
+    //     reflows (e.g. HeaderBar height delta in Classic 98 <-> Pulse, horizontal
+    //     trigger shift, and right-aligned MenuButton viewport resize).
+    // ------------------------------------------------------------------------
+    {
+        ThemePreset activePreset = ThemePreset::Dark;
+        keel::f32 leadingPad = 0.0f;
+        TestDriver drv({960.0f, 640.0f});
+        drv.Mount([&](Context& ui) {
+            if (auto root = Column(ui, {
+                .gap = 0.0f,
+                .padding = Padding::All(0.0f),
+                .width = SizeMode::Stretch,
+                .height = SizeMode::Stretch
+            })) {
+                if (auto hb = HeaderBar(ui, {
+                    .title = "Test App",
+                    .size = UiSize::Sm
+                })) {
+                    (void)hb;
+                }
+                if (auto tb = Toolbar(ui, {
+                    .style = ToolbarStyle::Header,
+                    .overflow = ToolbarOverflow::Clip,
+                    .size = UiSize::Sm
+                })) {
+                    if (leadingPad > 0.0f) {
+                        Gap(ui, leadingPad);
+                    }
+                    if (auto mb = MenuBar(ui, {
+                        .style = MenuBarStyle::Compact,
+                        .size = UiSize::Sm
+                    })) {
+                        if (auto vm = mb.Menu("View")) {
+                            if (auto tm = vm.SubMenu("Theme")) {
+                                for (keel::usize i = 0u; i < kThemePresetCount; ++i) {
+                                    const auto p = keel::from_underlying<ThemePreset>(i);
+                                    ThemePreset cur = activePreset;
+                                    if (tm.Radio(ThemePresetName(p), cur, p, {.keepOpen = true})) {
+                                        activePreset = p;
+                                        UiTheme th = UiTheme::FromPreset(p);
+                                        th.SetShellStyle(ShellStyle::Docked);
+                                        ui.SetTheme(th);
+                                        ui.InvalidateAll();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(ui);
+                    if (auto rmb = MenuButton(ui, {.text = "More", .size = UiSize::Sm})) {
+                        (void)rmb.Item("Action A", {.keepOpen = true});
+                    }
+                }
+            }
+        });
+        drv.Settle(2u);
+
+        CHECK(drv.Click("View"));
+        drv.Settle(2u);
+        CHECK(drv.MoveTo("Theme"));
+        drv.GetContext().AdvanceTime(0.30);
+        drv.Settle(2u);
+        CHECK(drv.Exists("Classic 98"));
+        CHECK(drv.Exists("Pulse"));
+
+        // Classic 98 shrinks HeaderBar by 6dp -> MenuBar shifts up; Theme submenu MUST remain open
+        CHECK(drv.Click("Classic 98"));
+        drv.Settle(3u);
+        CHECK(activePreset == ThemePreset::Classic98);
+        CHECK(drv.Exists("Pulse"));
+        CHECK(drv.Exists("Dark"));
+
+        // Pulse restores HeaderBar +6dp -> MenuBar shifts down; Theme submenu MUST remain open
+        CHECK(drv.Click("Pulse"));
+        drv.Settle(3u);
+        CHECK(activePreset == ThemePreset::Pulse);
+        CHECK(drv.Exists("Classic 98"));
+        CHECK(drv.Exists("Dark"));
+
+        // Horizontal shift of View trigger inside Toolbar also preserves open submenu
+        leadingPad = 24.0f;
+        drv.GetContext().InvalidateAll();
+        drv.Settle(2u);
+        CHECK(drv.Exists("Dark"));
+        CHECK(drv.Click("Dark"));
+        drv.Settle(2u);
+        CHECK(activePreset == ThemePreset::Dark);
+        CHECK(drv.Exists("Nord"));
+
+        // Close MenuBar and verify right-aligned MenuButton tracks viewport width resize
+        drv.GetContext().OnKeyDown(Key::Escape);
+        drv.Settle(2u);
+        drv.GetContext().OnKeyDown(Key::Escape);
+        drv.Settle(2u);
+
+        CHECK(drv.Click("More"));
+        drv.Settle(2u);
+        CHECK(drv.Exists("Action A"));
+        const keel::f32 popXBefore = drv.GetContext().GetOpenPopupRect().x;
+        drv.SetViewport({1160.0f, 640.0f});
+        drv.Settle(3u);
+        CHECK(drv.Exists("Action A"));
+        const keel::f32 popXAfter = drv.GetContext().GetOpenPopupRect().x;
+        CHECK(popXAfter > popXBefore + 150.0f);
+    }
+
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");
 }
 

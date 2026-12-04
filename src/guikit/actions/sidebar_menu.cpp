@@ -352,7 +352,7 @@ void detail::SidebarMenu::RenderItem(
     if (useSelectionPainter) {
         const bool solidHighlight = theme.Painter().DrawSelectionHighlight(
             canvas, theme, bounds, radius,
-            hovered || pressed, item.active, false, false, disabled, Color::Transparent()
+            hovered || pressed, item.active, false, false, disabled, Color::Transparent(), pal.surface
         );
         if (solidHighlight) {
             if (!item.text.color.HasAny()) textCol = pal.accentText;
