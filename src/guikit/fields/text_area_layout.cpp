@@ -1433,7 +1433,7 @@ Vec2 MeasureEditorBoxFromStats(
     const ComponentMetrics& cm = theme.GetMetrics(size);
     const FontStyle textStyle = opts.monospace ? FontStyle::Monospace : FontStyle::Regular;
     const keel::f32 baseFontSize = opts.monospace
-        ? theme.GetTypography(TextRole::CodeMedium).fontSize
+        ? theme.ResolveFontSize(TextRole::CodeMedium, size)
         : theme.ResolveFontSize(TextRole::BodyMedium, size);
     const EditorFontMetrics fm = ResolveEditorFontMetrics(canvas, theme, baseFontSize, effZoom, textStyle, opts.tabSize);
     const keel::f32 fontSize = fm.fontSize;
@@ -1534,7 +1534,7 @@ EditorLayoutRects ComputeEditorLayout(
     const FontStyle textStyle = opts.monospace ? FontStyle::Monospace : FontStyle::Regular;
 
     const keel::f32 baseFontSize = opts.monospace
-        ? theme.GetTypography(TextRole::CodeMedium).fontSize
+        ? theme.ResolveFontSize(TextRole::CodeMedium, size)
         : theme.ResolveFontSize(TextRole::BodyMedium, size);
     L.metrics = ResolveEditorFontMetrics(canvas, theme, baseFontSize, effZoom, textStyle, opts.tabSize);
     L.fontSize = L.metrics.fontSize;

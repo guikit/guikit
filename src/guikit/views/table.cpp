@@ -86,36 +86,36 @@ struct TableState {
 };
 
 keel::f32 ResolveDefaultRowHeight(UiSize size, const UiTheme& theme, keel::f32 density) noexcept {
-    keel::f32 base = 32.0f;
+    keel::f32 base = 28.0f;
     switch (size.GetPreset()) {
-        case UiSize::Preset::Xs: base = 24.0f; break;
-        case UiSize::Preset::Sm: base = 28.0f; break;
-        case UiSize::Preset::Lg: base = 38.0f; break;
-        case UiSize::Preset::Xl: base = 44.0f; break;
+        case UiSize::Preset::Xs: base = 21.0f; break;
+        case UiSize::Preset::Sm: base = 24.0f; break;
+        case UiSize::Preset::Lg: base = 34.0f; break;
+        case UiSize::Preset::Xl: base = 40.0f; break;
         case UiSize::Preset::Md:
         case UiSize::Preset::None:
-            base = 32.0f;
+            base = 28.0f;
             break;
         default:
-            base = 32.0f * theme.SizeFactor(size);
+            base = 28.0f * theme.SizeFactor(size);
             break;
     }
     return keel::max(18.0f, keel::round(base * density));
 }
 
 keel::f32 ResolveDefaultHeaderHeight(UiSize size, const UiTheme& theme, keel::f32 density) noexcept {
-    keel::f32 base = 34.0f;
+    keel::f32 base = 30.0f;
     switch (size.GetPreset()) {
-        case UiSize::Preset::Xs: base = 26.0f; break;
-        case UiSize::Preset::Sm: base = 30.0f; break;
-        case UiSize::Preset::Lg: base = 40.0f; break;
-        case UiSize::Preset::Xl: base = 46.0f; break;
+        case UiSize::Preset::Xs: base = 22.0f; break;
+        case UiSize::Preset::Sm: base = 26.0f; break;
+        case UiSize::Preset::Lg: base = 36.0f; break;
+        case UiSize::Preset::Xl: base = 42.0f; break;
         case UiSize::Preset::Md:
         case UiSize::Preset::None:
-            base = 34.0f;
+            base = 30.0f;
             break;
         default:
-            base = 34.0f * theme.SizeFactor(size);
+            base = 30.0f * theme.SizeFactor(size);
             break;
     }
     return keel::max(20.0f, keel::round(base * density));
@@ -139,8 +139,13 @@ keel::f32 ResolveDefaultFooterHeight(UiSize size, const UiTheme& theme, keel::f3
     return keel::max(18.0f, keel::round(base * density));
 }
 
-keel::f32 ResolveTableFontSize(const UiText& text, TextRole defaultRole, const UiTheme& theme) noexcept {
-    return theme.ResolveFontSize(text, defaultRole, UiSize::Md);
+keel::f32 ResolveTableFontSize(
+    const UiText& text,
+    TextRole defaultRole,
+    UiSize widgetSize,
+    const UiTheme& theme
+) noexcept {
+    return theme.ResolveFontSize(text, defaultRole, widgetSize.IsNone() ? UiSize::Md : widgetSize);
 }
 
 keel::f32 AlignToFactor(Align align) noexcept {
@@ -2228,7 +2233,7 @@ void detail::Table::RenderBody(
         }
         canvas.PushClip(data->bodyViewportRect);
 
-        const keel::f32 bodyFontSize = ResolveTableFontSize(UiText{}, TextRole::BodyMedium, theme);
+        const keel::f32 bodyFontSize = ResolveTableFontSize(UiText{}, TextRole::BodySmall, node->uiSize, theme);
         const keel::f32 cellPadX = 8.0f;
         const keel::f32 frozenClipW = (data->frozenColCount > 0)
             ? keel::clamp(data->frozenAreaW, 0.0f, keel::max(0.0f, data->bodyViewportRect.w))
@@ -2381,7 +2386,7 @@ void detail::Table::RenderBody(
                     );
                     if (textRect.w <= 2.0f || !textRect.Intersects(data->bodyViewportRect)) continue;
 
-                    const keel::f32 fs = ResolveTableFontSize(tc.text, TextRole::BodyMedium, theme);
+                    const keel::f32 fs = ResolveTableFontSize(tc.text, TextRole::BodySmall, node->uiSize, theme);
                     const bool rowSel = HasSelectedRow(data->state->selectedRows, tc.rowIndex);
                     const bool rowHov = data->opts.hoverableRows && (data->hoveredRow == keel::as<keel::i32>(tc.rowIndex)) && !tc.rowDisabled;
                     const bool effDis = node->disabled || tc.rowDisabled;
@@ -2429,7 +2434,7 @@ void detail::Table::RenderBody(
                 keel::max(0.0f, data->bodyViewportRect.h - data->scrollbarGutterH - 16.0f)
             );
             if (emptyRect.w > 4.0f && emptyRect.h > 4.0f) {
-                const keel::f32 emptyFontSize = ResolveTableFontSize(data->opts.emptyText, TextRole::BodyMedium, theme);
+                const keel::f32 emptyFontSize = ResolveTableFontSize(data->opts.emptyText, TextRole::BodySmall, node->uiSize, theme);
                 canvas.DrawTextBox(
                     data->opts.emptyText.text,
                     emptyRect,
@@ -2504,7 +2509,7 @@ void detail::Table::RenderChromeAndScrollbars(
         canvas.PushClip(data->headerRect);
         canvas.DrawRect(data->headerRect, barBg);
 
-        const keel::f32 headerFontSize = ResolveTableFontSize(UiText{}, TextRole::LabelSmall, theme);
+        const keel::f32 headerFontSize = ResolveTableFontSize(UiText{}, TextRole::LabelMedium, node->uiSize, theme);
 
         auto drawRowNumHeader = [&](keel::f32 x) {
             const Rect cellRect(x, data->headerRect.y, data->rowNumberColW, data->headerRect.h);
@@ -2565,8 +2570,9 @@ void detail::Table::RenderChromeAndScrollbars(
             );
 
             const Color titleCol = isSorted ? pal.accent : pal.textSecondary;
+            const keel::f32 colFontSize = ResolveTableFontSize(col.title, TextRole::LabelMedium, node->uiSize, theme);
             if (col.icon.IsValid()) {
-                const keel::f32 iconSz = 13.0f;
+                const keel::f32 iconSz = keel::max(10.0f, keel::round(colFontSize * 1.15f));
                 const Rect iconRect(
                     titleRect.x,
                     data->headerRect.y + (data->headerRect.h - iconSz) * 0.5f + pressOff.y,
@@ -2579,7 +2585,6 @@ void detail::Table::RenderChromeAndScrollbars(
             }
 
             if (!col.title.empty() && titleRect.w > 2.0f) {
-                const keel::f32 colFontSize = ResolveTableFontSize(col.title, TextRole::LabelSmall, theme);
                 const Color resolvedTitleCol = isSorted
                     ? titleCol
                     : theme.ResolveColor(col.title.color, isHovered, isPressed, node->disabled, titleCol);
@@ -2768,7 +2773,7 @@ void detail::Table::RenderChromeAndScrollbars(
             1.0f
         );
 
-        const keel::f32 footerFontSize = ResolveTableFontSize(UiText{}, TextRole::LabelSmall, theme);
+        const keel::f32 footerFontSize = ResolveTableFontSize(UiText{}, TextRole::LabelSmall, node->uiSize, theme);
         const keel::usize totalRows = (data->opts.totalRows > 0)
             ? data->opts.totalRows
             : data->emittedRowCount;
@@ -2823,7 +2828,7 @@ void detail::Table::RenderChromeAndScrollbars(
                 keel::max(0.0f, data->footerRect.w * 0.6f - cellPadX),
                 data->footerRect.h
             );
-            const keel::f32 customFooterFont = ResolveTableFontSize(data->opts.footerText, TextRole::LabelSmall, theme);
+            const keel::f32 customFooterFont = ResolveTableFontSize(data->opts.footerText, TextRole::LabelSmall, node->uiSize, theme);
             canvas.DrawTextBox(
                 data->opts.footerText.text,
                 rightRect,

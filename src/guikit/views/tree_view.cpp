@@ -278,15 +278,15 @@ keel::f32 AlignToFactor(Align align) noexcept {
 
 keel::f32 ResolveTreeHeaderHeight(UiSize size, const UiTheme& theme) noexcept {
     switch (size.GetPreset()) {
-        case UiSize::Preset::Xs: return 24.0f;
-        case UiSize::Preset::Sm: return 28.0f;
+        case UiSize::Preset::Xs: return 22.0f;
+        case UiSize::Preset::Sm: return 26.0f;
         case UiSize::Preset::Lg: return 36.0f;
         case UiSize::Preset::Xl: return 42.0f;
         case UiSize::Preset::Md:
         case UiSize::Preset::None:
-            return 32.0f;
+            return 30.0f;
         default:
-            return 32.0f * theme.SizeFactor(size);
+            return 30.0f * theme.SizeFactor(size);
     }
 }
 
@@ -375,20 +375,20 @@ RowMetrics ComputeRowMetrics(
     const ComponentMetrics& cm = theme.GetMetrics(size);
 
     RowMetrics rm{};
-    rm.labelFont = theme.ResolveFontSize(p.opts.text, TextRole::LabelLarge, size);
+    rm.labelFont = theme.ResolveFontSize(p.opts.text, TextRole::LabelMedium, size);
     rm.descFont = theme.ResolveFontSize(p.opts.description, TextRole::LabelSmall, size);
     rm.detailFont = theme.ResolveFontSize(p.opts.detail, TextRole::LabelMedium, size);
     rm.badgeFont = theme.ResolveFontSize(p.opts.badge, TextRole::LabelSmall, size);
     rm.padX = keel::max(6.0f, keel::round(cm.paddingX * 0.65f));
-    rm.padY = keel::max(3.0f, keel::round(cm.paddingY * 0.55f));
-    rm.gap = keel::max(5.0f, keel::round(cm.itemGap * 0.85f));
+    rm.padY = keel::max(2.0f, keel::round(cm.paddingY * 0.55f));
+    rm.gap = keel::max(4.0f, keel::round(cm.itemGap * 0.85f));
     rm.indentStep = ResolveIndentStep(p.tree, size, theme);
     rm.indentWidth = keel::as<keel::f32>(p.depth) * rm.indentStep;
-    rm.chevronSize = keel::max(10.0f, keel::round(rm.labelFont * 0.82f));
-    rm.chevronSlotW = keel::max(14.0f, rm.chevronSize + 3.0f);
-    rm.checkboxSize = keel::max(14.0f, keel::round(cm.defaultHeight * 0.44f));
-    rm.iconSize = keel::max(14.0f, keel::round(rm.labelFont * 1.08f));
-    rm.minRowH = keel::max(24.0f, keel::round(cm.defaultHeight * 0.82f));
+    rm.chevronSize = keel::max(9.0f, keel::round(rm.labelFont * 0.85f));
+    rm.chevronSlotW = keel::max(13.0f, rm.chevronSize + 3.0f);
+    rm.checkboxSize = keel::max(12.0f, keel::round(cm.defaultHeight * 0.48f));
+    rm.iconSize = keel::max(12.0f, keel::round(rm.labelFont * 1.12f));
+    rm.minRowH = keel::max(18.0f, keel::round(cm.defaultHeight * 0.85f));
     return rm;
 }
 
@@ -790,7 +790,7 @@ TreeViewScope detail::TreeView::Open(
     const Id idTree = ctx.MakeChildId(loc);
     const Id idScroll = Id{detail::HashArgs(idTree, 0x72EE'5C80'0001ULL)};
 
-    const UiSize activeSize = opts.size;
+    const UiSize activeSize = !opts.size.IsNone() ? opts.size : UiSize::Md;
     Node* outerNode = ctx.CreateNode(NodeType::TreeView, idTree, opts.disabled);
     const UiTheme& theme = outerNode->GetTheme(ctx.GetTheme());
     const auto& pal = theme.palette;
@@ -843,7 +843,7 @@ TreeViewScope detail::TreeView::Open(
     }
 
     const ComponentMetrics& cmBase = theme.GetMetrics(activeSize);
-    const keel::f32 defaultRowH = keel::max(24.0f, keel::round(cmBase.defaultHeight * 0.82f));
+    const keel::f32 defaultRowH = keel::max(18.0f, keel::round(cmBase.defaultHeight * 0.85f));
     const keel::f32 effRowH = opts.rowHeight.has_value()
         ? keel::max(18.0f, *opts.rowHeight)
         : ((st.measuredRowHeight > 0.0f) ? st.measuredRowHeight : defaultRowH);
@@ -1227,6 +1227,7 @@ TreeViewScope detail::TreeView::Open(
                     .prefix = Icon::Search(),
                     .clearable = true,
                     .disabled = activeDisabled,
+                    .size = activeSize,
                     .width = SizeMode::Stretch
                 }).changed) {
                     if (opts.filterText.valid()) {
@@ -1245,6 +1246,7 @@ TreeViewScope detail::TreeView::Open(
                     .icon = Icon::ChevronDown(),
                     .tooltip = strs.expandAllTooltip,
                     .disabled = activeDisabled,
+                    .size = activeSize,
                     .width = SizeMode::Fit,
                     .style = ButtonStyle::Ghost
                 })) {
@@ -1257,6 +1259,7 @@ TreeViewScope detail::TreeView::Open(
                     .icon = Icon::ChevronRight(),
                     .tooltip = strs.collapseAllTooltip,
                     .disabled = activeDisabled,
+                    .size = activeSize,
                     .width = SizeMode::Fit,
                     .style = ButtonStyle::Ghost
                 })) {
@@ -1397,7 +1400,13 @@ TreeItemScope detail::TreeView::OpenItem(
     const Id idOuter = ctx.MakeChildIdForParent(parentId, loc);
     const Id idRow = Id{detail::HashArgs(idOuter, 0x72EE'17E0'0001ULL)};
 
-    const UiSize activeSize = opts.size;
+    const UiSize activeSize = !opts.size.IsNone()
+        ? opts.size
+        : ((parentPayload != nullptr && parentPayload->branchNode != nullptr && !parentPayload->branchNode->uiSize.IsNone())
+            ? parentPayload->branchNode->uiSize
+            : ((treePayload != nullptr && !treePayload->opts.size.IsNone())
+                ? treePayload->opts.size
+                : UiSize::Md));
     const bool activeDisabled = opts.disabled || ctx.IsDisabled();
     const bool filterActive = (treePayload != nullptr && !treePayload->activeFilter.empty());
     const keel::i32 itemTraversalIndex = treePayload ? treePayload->visibleItemCount : 0;
@@ -2571,7 +2580,6 @@ void detail::TreeView::RenderHeader(
     constexpr keel::f32 scale = 1.0f;
     const ComponentMetrics& cm = theme.GetMetrics(headerNode->uiSize);
     const keel::f32 cellPadX = keel::max(6.0f, keel::round(cm.paddingX * 0.65f));
-    const keel::f32 headerFontSize = theme.ResolveFontSize(UiText{}, TextRole::LabelSmall, headerNode->uiSize);
 
     const keel::f32 colOriginX = (tree->resolvedColTotalW > 0.0f) ? tree->resolvedColOriginX : headerRect.x;
     const keel::f32 colTotalW = (tree->resolvedColTotalW > 0.0f) ? tree->resolvedColTotalW : headerRect.w;
@@ -2624,9 +2632,10 @@ void detail::TreeView::RenderHeader(
         );
         const Color baseTitleCol = isSorted ? pal.accent : (chromeM.recessedRegions ? pal.textPrimary : pal.textSecondary);
         const Color titleCol = headerNode->disabled ? baseTitleCol.WithAlphaF(theme.disabledOpacity) : baseTitleCol;
+        const keel::f32 colFontSize = theme.ResolveFontSize(col.title, TextRole::LabelMedium, headerNode->uiSize);
 
         if (col.icon.IsValid()) {
-            const keel::f32 iconSz = keel::min(13.0f * scale, headerRect.h * 0.55f);
+            const keel::f32 iconSz = keel::min(keel::max(10.0f, keel::round(colFontSize * 1.15f)) * scale, headerRect.h * 0.55f);
             const Rect iconRect(titleRect.x, headerRect.y + (headerRect.h - iconSz) * 0.5f, iconSz, iconSz);
             col.icon.Draw(canvas, iconRect, titleCol);
             const keel::f32 adv = iconSz + 5.0f * scale;
@@ -2635,17 +2644,20 @@ void detail::TreeView::RenderHeader(
         }
 
         if (!col.title.empty() && titleRect.w > 2.0f) {
+            const Color resolvedTitleCol = isSorted
+                ? titleCol
+                : theme.ResolveColor(col.title.color, isHovered, isPressed, headerNode->disabled, titleCol);
             const auto truncated = TextUtil::TruncateWithEllipsis(
                 col.title.text,
                 titleRect.w,
-                headerFontSize,
+                colFontSize,
                 &canvas
             );
             canvas.DrawTextBox(
                 truncated,
                 titleRect,
-                headerFontSize,
-                titleCol,
+                colFontSize,
+                resolvedTitleCol,
                 AlignToFactor(col.align),
                 0.5f
             );

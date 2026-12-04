@@ -125,7 +125,7 @@ struct TreeItemOptions {
     keel::Optional<keel::f32> controlWidth{keel::kNullOpt}; ///< Optional explicit width in points for embedded trailing control slot
     UiText tooltip{};                               ///< Optional floating tooltip on hover
     bool disabled{false};                           ///< Disable this item and its children
-    UiSize size{UiSize::Md};                        ///< Item row size
+    UiSize size{UiSize::None};                      ///< Item row size (None = inherit from parent TreeItem / TreeView, fallback Md)
     StateColor background{};                        ///< Optional custom row background override
     Border border{};                                ///< Optional custom row border override
 };

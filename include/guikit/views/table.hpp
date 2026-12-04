@@ -84,7 +84,7 @@ struct TableOptions {
     // --- State, Geometry & Visuals ---
     UiText tooltip{};                                   ///< Optional tooltip when hovering header
     bool disabled{false};
-    UiSize size{UiSize::Md};                            ///< Row/header height & density preset (independent of cell/header typography)
+    UiSize size{UiSize::Md};                            ///< Row/header height & typography preset
     AxisSize width{};                                   ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or fixed `dp`)
     AxisSize height{SizeMode::Stretch};                 ///< Vertical sizing policy (`Stretch` in flex parent, `Fit` rows, or fixed `dp`)
     StateColor background{};

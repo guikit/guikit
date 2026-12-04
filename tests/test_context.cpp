@@ -20292,15 +20292,16 @@ void TestTableProductionFeatures() {
         CHECK(foundVisibleCheckmark);
     }
 
-    // 5. TableOptions::size controls row/header height density without distorting header/row-number typography,
-    //    while explicit UiText fontSize overrides on column titles are respected
+    // 5. TableOptions::size scales row/header height and default header/row-number/cell typography coherently,
+    //    while explicit UiText fontSize overrides on column titles remain invariant across presets
     {
         class FontSpyCanvas : public NullCanvas {
         public:
             keel::f32 headerTitleFont{0.0f};
             keel::f32 customTitleFont{0.0f};
             keel::f32 rowNumFont{0.0f};
-            void Clear() { headerTitleFont = 0.0f; customTitleFont = 0.0f; rowNumFont = 0.0f; }
+            keel::f32 cellFont{0.0f};
+            void Clear() { headerTitleFont = 0.0f; customTitleFont = 0.0f; rowNumFont = 0.0f; cellFont = 0.0f; }
             void DrawTextBox(
                 keel::StringRef text,
                 Rect /*rect*/,
@@ -20312,6 +20313,7 @@ void TestTableProductionFeatures() {
                 if (text == "DefaultCol") headerTitleFont = fontSize;
                 else if (text == "CustomCol") customTitleFont = fontSize;
                 else if (text == "1") rowNumFont = fontSize;
+                else if (text == "A") cellFont = fontSize;
             }
         };
 
@@ -20324,7 +20326,7 @@ void TestTableProductionFeatures() {
             {.title = UiText{"CustomCol", 18.0f}, .flex = 1.0f}
         }};
 
-        auto sampleSize = [&](UiSize sz, keel::f32& outHdr, keel::f32& outCustom, keel::f32& outNum) {
+        auto sampleSize = [&](UiSize sz, keel::f32& outHdr, keel::f32& outCustom, keel::f32& outNum, keel::f32& outCell) {
             canvas.Clear();
             for (keel::i32 f = 0; f < 2; ++f) {
                 ui.BeginFrame({480.0f, 220.0f});
@@ -20347,16 +20349,18 @@ void TestTableProductionFeatures() {
             outHdr = canvas.headerTitleFont;
             outCustom = canvas.customTitleFont;
             outNum = canvas.rowNumFont;
+            outCell = canvas.cellFont;
         };
 
-        keel::f32 hdrXs = 0.0f, customXs = 0.0f, numXs = 0.0f;
-        keel::f32 hdrXl = 0.0f, customXl = 0.0f, numXl = 0.0f;
-        sampleSize(UiSize::Xs, hdrXs, customXs, numXs);
-        sampleSize(UiSize::Xl, hdrXl, customXl, numXl);
+        keel::f32 hdrXs = 0.0f, customXs = 0.0f, numXs = 0.0f, cellXs = 0.0f;
+        keel::f32 hdrXl = 0.0f, customXl = 0.0f, numXl = 0.0f, cellXl = 0.0f;
+        sampleSize(UiSize::Xs, hdrXs, customXs, numXs, cellXs);
+        sampleSize(UiSize::Xl, hdrXl, customXl, numXl, cellXl);
 
-        CHECK(hdrXs > 0.0f && numXs > 0.0f);
-        CHECK_NEAR(hdrXs, hdrXl, 0.01f);
-        CHECK_NEAR(numXs, numXl, 0.01f);
+        CHECK(hdrXs > 0.0f && numXs > 0.0f && cellXs > 0.0f);
+        CHECK(hdrXs < hdrXl);
+        CHECK(numXs < numXl);
+        CHECK(cellXs < cellXl);
         CHECK_NEAR(customXs, 18.0f, 0.01f);
         CHECK_NEAR(customXl, 18.0f, 0.01f);
     }
@@ -24654,6 +24658,121 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         CHECK(findRenderedColor("CustomBgMenu").r <= 32u);
         CHECK(findRenderedColor("ToolbarMenu").r <= 32u);
         CHECK(c98Drv.GetBounds("ToolbarMenu").Right() < 200.0f);
+    }
+
+    // 8. TreeView, Table, Text cell inheritance & CodeEditor UiSize typography scaling
+    {
+        TestDriver typoDrv({1100.0f, 500.0f});
+        keel::String standaloneQuery{};
+        keel::String codeSm("x = 42;");
+        keel::String codeMd("y = 99;");
+        static const TableColumn treeColsSm[] = {
+            {.title = "TreeColSm", .width = 120.0f},
+            {.title = UiText{"CustomHdr", 17.0f}, .width = 120.0f},
+        };
+        static const TableColumn colsSm[] = {
+            {.title = "FastCol", .width = 100.0f},
+            {.title = "RichCol", .width = 100.0f},
+        };
+        static const TableColumn colsMd[] = {
+            {.title = "FastMd", .width = 100.0f},
+        };
+        Response standaloneInResp{};
+
+        typoDrv.Mount([&](Context& ui) {
+            if (auto row = Row(ui, {.gap = 8.0f, .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                standaloneInResp = InputField(ui, standaloneQuery, {
+                    .placeholder = "StandaloneSm",
+                    .size = UiSize::Sm,
+                    .width = 120.0f
+                });
+                if (auto tree = TreeView(ui, {
+                    .columns = treeColsSm,
+                    .searchable = true,
+                    .searchPlaceholder = "TreeSearchSm",
+                    .showToolbar = true,
+                    .size = UiSize::Sm,
+                    .width = 320.0f,
+                    .height = 220.0f
+                })) {
+                    auto branch = TreeItem(ui, {.text = "BranchSm", .defaultOpen = true});
+                    branch.RowCells([&]() {
+                        Text(ui, "TreeTrailSm");
+                    });
+                    if (branch) {
+                        if (auto leaf = TreeLeaf(ui, "LeafSm")) {
+                            Text(ui, "LeafTrailSm");
+                        }
+                    }
+                }
+                if (auto tblSm = Table(ui, colsSm, {
+                    .totalRows = 1u,
+                    .size = UiSize::Sm,
+                    .width = 210.0f,
+                    .height = 140.0f
+                })) {
+                    if (auto r0 = tblSm.Row()) {
+                        tblSm.TextCellAt(0u, "CellFastSm");
+                        if (auto c1 = tblSm.CellAt(1u)) {
+                            Text(ui, "CellRichSm");
+                        }
+                    }
+                }
+                if (auto tblMd = Table(ui, colsMd, {
+                    .totalRows = 1u,
+                    .size = UiSize::Md,
+                    .width = 120.0f,
+                    .height = 140.0f
+                })) {
+                    if (auto r0 = tblMd.Row()) {
+                        tblMd.TextCellAt(0u, "CellFastMd");
+                    }
+                }
+                (void)CodeEditor(ui, codeSm, {
+                    .size = UiSize::Sm,
+                    .width = 110.0f,
+                    .height = 100.0f
+                });
+                (void)CodeEditor(ui, codeMd, {
+                    .size = UiSize::Md,
+                    .width = 110.0f,
+                    .height = 100.0f
+                });
+            }
+        }, 2u);
+
+        auto findRenderedFontSize = [&](keel::StringRef needle) -> keel::f32 {
+            for (const FoundText& ft : typoDrv.RenderedTexts()) {
+                if (ft.Text() == needle) return ft.fontSize;
+            }
+            return 0.0f;
+        };
+        auto findSubstringFontSize = [&](keel::StringRef sub) -> keel::f32 {
+            for (const FoundText& ft : typoDrv.RenderedTexts()) {
+                if (ft.Text().find(sub) != keel::StringRef::npos) return ft.fontSize;
+            }
+            return 0.0f;
+        };
+
+        // TreeItem without explicit .size inherits TreeView's UiSize::Sm (LabelMedium @ Sm = 11px),
+        // including multi-column headers and trailing cell Text() widgets
+        CHECK_NEAR(findRenderedFontSize("TreeColSm"), 11.0f, 0.01f);
+        CHECK_NEAR(findRenderedFontSize("CustomHdr"), 17.0f, 0.01f);
+        CHECK_NEAR(findRenderedFontSize("BranchSm"), 11.0f, 0.01f);
+        CHECK_NEAR(findRenderedFontSize("TreeTrailSm"), 11.0f, 0.01f);
+        CHECK_NEAR(findRenderedFontSize("LeafSm"), 11.0f, 0.01f);
+        CHECK_NEAR(findRenderedFontSize("LeafTrailSm"), 11.0f, 0.01f);
+        CHECK_NEAR(findRenderedFontSize("TreeSearchSm"), findRenderedFontSize("StandaloneSm"), 0.01f);
+        CHECK(typoDrv.GetContext().GetPrevFrameBounds(standaloneInResp.id).h > 0.0f);
+
+        // Table Sm cells: fast-path TextCellAt and embedded Text() both render at 11px (smaller than Md = 13px)
+        CHECK_NEAR(findRenderedFontSize("CellFastSm"), 11.0f, 0.01f);
+        CHECK_NEAR(findRenderedFontSize("CellRichSm"), 11.0f, 0.01f);
+        CHECK_NEAR(findRenderedFontSize("CellFastMd"), 13.0f, 0.01f);
+
+        // CodeEditor scales CodeMedium by UiSize preset (Sm = 12px, Md = 13px)
+        CHECK_NEAR(findSubstringFontSize("42"), 12.0f, 0.01f);
+        CHECK_NEAR(findSubstringFontSize("99"), 13.0f, 0.01f);
     }
 
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");

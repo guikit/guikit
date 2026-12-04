@@ -40,9 +40,36 @@ Response detail::Text::Run(
     auto* data = ctx.AllocPayload<TextPayload>();
     data->label = ctx.AllocText(label);
     data->opts = opts;
+
+    // Inherit row/cell typography when placed inside a Table or TreeItem cell without explicit size/role overrides
+    if (opts.role == TextRole::BodyMedium &&
+        label.size.px <= 0.0f &&
+        label.size.preset == UiSize::None &&
+        !label.size.role.has_value()) {
+        const Node* anc = node->parent;
+        for (keel::u32 depth = 0u; anc != nullptr && depth < 4u; ++depth, anc = anc->parent) {
+            if (anc->type == NodeType::Table) {
+                data->opts.role = TextRole::BodySmall;
+                data->label.size.preset = anc->uiSize.IsNone() ? UiSize::Md : anc->uiSize;
+                break;
+            }
+            if (anc->type == NodeType::TreeItem) {
+                data->opts.role = TextRole::LabelMedium;
+                data->label.size.preset = anc->uiSize.IsNone() ? UiSize::Md : anc->uiSize;
+                break;
+            }
+            if (anc->type != NodeType::Cell &&
+                anc->type != NodeType::Row &&
+                anc->type != NodeType::Column &&
+                anc->type != NodeType::Box) {
+                break;
+            }
+        }
+    }
+
     node->text = data->label.text;
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(opts.role, opts.variant, opts.align, data->label);
+    node->visualHash = detail::HashArgs(data->opts.role, data->opts.variant, data->opts.align, data->label);
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         const auto* d = n->As<TextPayload>();
         if (!d) {

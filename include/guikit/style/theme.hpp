@@ -289,6 +289,19 @@ struct UiTheme {
                 return cm.companionFontSize;
             case TextRole::LabelSmall:
                 return cm.descFontSize;
+            case TextRole::CodeLarge:
+            case TextRole::CodeMedium:
+            case TextRole::CodeSmall: {
+                const keel::f32 base = GetTypography(role).fontSize;
+                switch (widgetSize.GetPreset()) {
+                    case UiSize::Preset::Xs: return keel::max(9.0f, base - 2.0f);
+                    case UiSize::Preset::Sm: return keel::max(10.0f, base - 1.0f);
+                    case UiSize::Preset::Lg: return base + 2.0f;
+                    case UiSize::Preset::Xl: return base + 4.0f;
+                    default:
+                        return base * (widgetSize.IsCustom() ? SizeFactor(widgetSize) : 1.0f);
+                }
+            }
             default:
                 return GetTypography(role).fontSize * (widgetSize.IsCustom() ? SizeFactor(widgetSize) : 1.0f);
         }
