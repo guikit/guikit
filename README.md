@@ -2,6 +2,12 @@
 
 **GuiKit** (`v1.0.0`) is a modern, autonomous C++20 immediate-mode vector GUI and 2D visualization library for Native Desktop and WebAssembly. It features its own lightweight native platform & GPU rendering backend (**Win32 / X11 / Wayland / Emscripten + OpenGL ES 3.0 / GL 3.3 / WebGL2** via `guikit::native`) and built-in **`keel::font`** C++20 TrueType/OpenType glyph rasterizer (`guikit::text`), with **optional** **SDL3**, **ThorVG**, and **FreeType** backends.
 
+## SAST Tools
+
+[![PVS-Studio](https://img.shields.io/badge/PVS--Studio-SAST%20Verified-01a8e5?style=for-the-badge)](https://pvs-studio.com/pvs-studio/?utm_source=website&utm_medium=github&utm_campaign=open_source)
+
+[PVS-Studio](https://pvs-studio.com/pvs-studio/?utm_source=website&utm_medium=github&utm_campaign=open_source) - static code analyzer for Enterprise (C, C++, C#, Go, and Java) and Web (JS and TS) development.
+
 ## 👉 [Live Interactive Demo (WebAssembly): https://guikit.github.io/demo/](https://guikit.github.io/demo/)
 
 ![Workspace & Rich Markdown Engine](docs/screenshots/markdown_workspace.png)
