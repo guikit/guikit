@@ -55,8 +55,6 @@ ControlSpec EffectiveKnobControl(UiSize size, const UiTheme& theme) noexcept {
     ControlSpec c{};
     c.width = AxisSize::Fit();
     c.height = AxisSize::Fit();
-    c.defaultWidthMode = SizeMode::Fit;
-    c.defaultHeightMode = SizeMode::Fit;
     c.defaultLayout = ElementLayout::Leading;
     c.labelGap = m.labelGap;
     c.descGap = m.descGap;

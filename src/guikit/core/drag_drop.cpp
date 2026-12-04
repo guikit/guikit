@@ -254,7 +254,6 @@ DropTargetScope DragDropManager::BeginTarget(Context& ctx, const DropTargetOptio
     DropZone zone = DropZone::Inside;
     switch (opts.zones) {
         case DropZones::InsideOnly:
-            zone = DropZone::Inside;
             break;
         case DropZones::ReorderOnly:
             zone = (relY < 0.5f) ? DropZone::Before : DropZone::After;
@@ -264,8 +263,6 @@ DropTargetScope DragDropManager::BeginTarget(Context& ctx, const DropTargetOptio
                 zone = DropZone::Before;
             } else if (relY > 0.75f) {
                 zone = DropZone::After;
-            } else {
-                zone = DropZone::Inside;
             }
             break;
     }

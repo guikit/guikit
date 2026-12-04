@@ -141,7 +141,7 @@ void TextBuffer::ApplyDiff(keel::StringRef newText, keel::usize newCursor, keel:
 }
 
 bool TextBuffer::Undo() {
-    while (!undoOps.empty()) {
+    if (!undoOps.empty()) {
         TextEditOp op = keel::move(undoOps.back());
         undoOps.pop_back();
         const keel::usize pos = keel::min(op.pos, text.size());
@@ -161,7 +161,7 @@ bool TextBuffer::Undo() {
 }
 
 bool TextBuffer::Redo() {
-    while (!redoOps.empty()) {
+    if (!redoOps.empty()) {
         TextEditOp op = keel::move(redoOps.back());
         redoOps.pop_back();
         const keel::usize pos = keel::min(op.pos, text.size());

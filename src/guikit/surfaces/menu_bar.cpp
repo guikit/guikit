@@ -62,7 +62,8 @@ MenuBarMetrics ComputeMenuBarMetrics(const MenuBarOptions& opts, const UiTheme& 
 }
 
 void RenderMenuBarTrigger(const Node* node, ICanvas& canvas, const UiTheme& theme) {
-    const auto* data = node ? node->As<MenuBarTriggerData>() : nullptr;
+    if (!node) return;
+    const auto* data = node->As<MenuBarTriggerData>();
     if (!data) return;
 
     const Rect& r = node->computedRect;
@@ -104,7 +105,8 @@ struct MenuBarSepPayload {
 };
 
 void RenderMenuBarSeparator(const Node* node, ICanvas& canvas, const UiTheme& theme) {
-    const auto* p = node ? node->As<MenuBarSepPayload>() : nullptr;
+    if (!node) return;
+    const auto* p = node->As<MenuBarSepPayload>();
     const keel::f32 ratio = p ? p->heightRatio : 0.55f;
     const Rect& r = node->computedRect;
     const keel::f32 lineH = keel::max(8.0f, r.h * keel::clamp(ratio, 0.2f, 0.95f));

@@ -309,7 +309,6 @@ keel::Arc<const ParsedMarkdownDoc> GetOrParseMarkdown(keel::StringRef source) {
         }
 
         MarkdownBlock blk{};
-        blk.kind = BlockKind::Paragraph;
         blk.spans = ParseInlineSpans(paraText);
         doc.blocks.push_back(keel::move(blk));
     }

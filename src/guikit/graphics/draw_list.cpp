@@ -72,7 +72,6 @@ void DrawList::PopTransform() {
 void DrawList::PushRect(Rect rect, Color fill) {
     if (fill.a == 0u || rect.w <= 0.0f || rect.h <= 0.0f) return;
     DrawCommand cmd{};
-    cmd.type = DrawCommandType::DrawRect;
     cmd.rect = rect;
     cmd.color = fill;
     m_commands.push_back(cmd);

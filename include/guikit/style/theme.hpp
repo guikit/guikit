@@ -325,6 +325,9 @@ struct UiTheme {
         }
         const UiSize effectiveSize = !text.size.preset.IsNone() ? text.size.preset : widgetSize;
         if (text.size.role.has_value()) {
+            if (!text.size.preset.IsNone()) {
+                return ResolveFontSize(*text.size.role, text.size.preset);
+            }
             const keel::f32 f = effectiveSize.IsCustom() ? SizeFactor(effectiveSize) : 1.0f;
             return GetTypography(*text.size.role).fontSize * f;
         }
@@ -439,23 +442,19 @@ struct UiTheme {
                 };
                 break;
             case StateColorToken::TextPrimary:
+            case StateColorToken::TextSecondary: {
+                const Color base = (sc.token == StateColorToken::TextPrimary)
+                    ? palette.textPrimary
+                    : palette.textSecondary;
                 res = StateColor{
-                    .normal   = palette.textPrimary,
+                    .normal   = base,
                     .hover    = palette.textPrimary,
-                    .active   = palette.textPrimary,
+                    .active   = base,
                     .disabled = palette.textDisabled,
                     .token    = sc.token
                 };
                 break;
-            case StateColorToken::TextSecondary:
-                res = StateColor{
-                    .normal   = palette.textSecondary,
-                    .hover    = palette.textPrimary,
-                    .active   = palette.textSecondary,
-                    .disabled = palette.textDisabled,
-                    .token    = sc.token
-                };
-                break;
+            }
             case StateColorToken::Surface: {
                 const Color opaqueHover = Color::Mix255(
                     palette.surface,

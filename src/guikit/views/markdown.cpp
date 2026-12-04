@@ -1161,7 +1161,6 @@ MarkdownResponse detail::Markdown::Run(
     ctrlSpec.width = optsCopy.width;
     ctrlSpec.height = optsCopy.height;
     ctrlSpec.defaultWidthMode = SizeMode::Stretch;
-    ctrlSpec.defaultHeightMode = SizeMode::Fit;
     Control::SetupNode(ctx, node, ctrlSpec);
     if ((!node->parent || node->parent->type != NodeType::Element) &&
         optsCopy.height.ResolveMode(SizeMode::Fit) == SizeMode::Fit &&

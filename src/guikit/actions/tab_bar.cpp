@@ -106,12 +106,11 @@ TabBarResponse RunTabBarImpl(
     Node* barNode = nullptr;
 
     if (!opts.wrap && opts.scrollable && !opts.fullWidth) {
-        CarouselOptions cOpts;
-        cOpts.scrollWheel = true;
+        CarouselOptions cOpts{};
         cOpts.size = activeSize;
         cOpts.disabled = activeDisabled;
 
-        carouselScope.emplace(guikit::Carousel(ctx, cOpts, loc));
+        (void)carouselScope.emplace(guikit::Carousel(ctx, cOpts, loc));
         barNode = carouselScope->GetNode();
     } else {
         const Id barId = ctx.MakeChildId(loc);

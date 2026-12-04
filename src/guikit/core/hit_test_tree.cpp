@@ -1,4 +1,5 @@
 #include "guikit/core/hit_test_tree.hpp"
+#include "guikit/core/focus_manager.hpp"
 #include "guikit/style/theme.hpp"
 #include "keel/math.h"
 
@@ -238,6 +239,42 @@ bool HitTestTree::DoesNodeBlockHit(const Node* node) noexcept {
         default:
             return true;
     }
+}
+
+bool HitTestTree::IsPassiveWindowDragNodeType(NodeType t) noexcept {
+    switch (t) {
+        case NodeType::Row:
+        case NodeType::Column:
+        case NodeType::Wrap:
+        case NodeType::Grid:
+        case NodeType::Cell:
+        case NodeType::Box:
+        case NodeType::Card:
+        case NodeType::HeaderBar:
+        case NodeType::StatusBar:
+        case NodeType::Toolbar:
+        case NodeType::Text:
+        case NodeType::Heading:
+        case NodeType::Separator:
+        case NodeType::Spacer:
+        case NodeType::Image:
+        case NodeType::Tag:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool HitTestTree::HasInteractiveHitAt(Vec2 logicalPos, const FocusManager& focus) const noexcept {
+    for (const HitNodeRecord& rec : m_prevHitNodes) {
+        if (!rec.rect.Contains(logicalPos)) {
+            continue;
+        }
+        if (rec.zLayer >= 2u || !IsPassiveWindowDragNodeType(rec.type) || focus.IsInPrevFocusables(rec.id)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace guikit::detail

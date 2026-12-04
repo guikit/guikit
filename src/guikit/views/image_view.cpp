@@ -974,7 +974,6 @@ ImageViewResponse RunViewportNode(
         ControlSpec ctrlSpec{};
         ctrlSpec.width = opts.width;
         ctrlSpec.defaultWidthMode = SizeMode::Stretch;
-        ctrlSpec.defaultHeightMode = SizeMode::Fit;
         if (opts.height.IsFixed()) {
             ctrlSpec.height = effectiveMinHDp;
         } else if (opts.height.IsStretch()) {
@@ -1571,8 +1570,9 @@ ImageViewResponse RunImageViewImpl(
             };
             keel::i32 targetIdx = keel::as<keel::i32>(params.autoTarget);
             if (guikit::StepSlider(ctx, targetIdx, autoTargets, {.showValue = false, .size = UiSize::Sm}).changed) {
+                const bool autoActive = (params.autoStrength != AutoWindowStrength::Off);
                 params.autoTarget = keel::from_underlying<AutoWindowTarget>(targetIdx);
-                if (params.autoStrength != AutoWindowStrength::Off) {
+                if (autoActive) {
                     keel::ArrayRef<keel::u32> targetBins = st.binsLum;
                     if (data.channels >= 3) {
                         if (params.activeHistChannel == HistogramChannel::Red) targetBins = st.binsR;

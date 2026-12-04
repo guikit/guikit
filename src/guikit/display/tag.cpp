@@ -269,7 +269,8 @@ Vec2 detail::Tag::Measure(
 }
 
 void detail::Tag::Render(const Node* node, ICanvas& canvas, const UiTheme& theme) {
-    const auto* data = node ? node->As<TagData>() : nullptr;
+    if (!node) return;
+    const auto* data = node->As<TagData>();
     if (!data) return;
 
     const Rect& rect = node->computedRect;

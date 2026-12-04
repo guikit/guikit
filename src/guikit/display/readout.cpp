@@ -338,7 +338,8 @@ Vec2 detail::Readout::Measure(
 }
 
 void detail::Readout::Render(const Node* node, ICanvas& canvas, const UiTheme& theme) {
-    const auto* data = node ? node->As<ReadoutData>() : nullptr;
+    if (!node) return;
+    const auto* data = node->As<ReadoutData>();
     if (!data) return;
 
     const Rect& rect = node->computedRect;

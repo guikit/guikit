@@ -488,7 +488,7 @@ void DrawDirectionalSheen(
         return Gradient::Linear(c0, c1, 165.0f);
     }
     const Color c0 = base.ShiftLightness(isDark ? 0.026f : 0.014f);
-    const Color c1 = base.ShiftLightness(isDark ? -0.014f : -0.014f);
+    const Color c1 = base.ShiftLightness(-0.014f);
     return Gradient::Linear(c0, c1, 180.0f);
 }
 

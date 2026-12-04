@@ -222,7 +222,8 @@ Response Select(
         return detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>(keel::StringSink(selected)), nullptr, items, opts, loc);
     } else if constexpr (keel::IsSame<keel::RemoveCvRef<T>, keel::StringRef>) {
         return detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>{}, &selected, items, opts, loc);
-    } else if constexpr (MutableForeignStringView<T>) {
+    } else {
+        static_assert(MutableForeignStringView<T>);
         keel::StringRef sr(selected.data(), keel::as<keel::usize>(selected.size()));
         Response r = detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>{}, &sr, items, opts, loc);
         if (r.changed) {
@@ -272,7 +273,8 @@ Response Select(
         return detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>(keel::StringSink(selected)), nullptr, items, opts, loc);
     } else if constexpr (keel::IsSame<keel::RemoveCvRef<T>, keel::StringRef>) {
         return detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>{}, &selected, items, opts, loc);
-    } else if constexpr (MutableForeignStringView<T>) {
+    } else {
+        static_assert(MutableForeignStringView<T>);
         keel::StringRef sr(selected.data(), keel::as<keel::usize>(selected.size()));
         Response r = detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>{}, &sr, items, opts, loc);
         if (r.changed) {

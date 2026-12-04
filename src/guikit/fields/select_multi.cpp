@@ -102,8 +102,7 @@ MultiChipLayout ComputeMultiChipLayout(
                 if (j > 0) sumW += chipGap;
                 sumW += chipWidths[j];
             }
-            if (count > 0) sumW += chipGap;
-            sumW += bw;
+            sumW += chipGap + bw;
             if (sumW <= availW) {
                 fitCount = count;
                 layout.overflowCount = rem;
@@ -1101,52 +1100,50 @@ Response detail::Select::RunMulti(
             popupState.highlightFromMouse = false;
         }
 
-        if (isOpen) {
-            if (ctx.ConsumeKey(Key::Escape)) {
-                ctx.ClosePopup();
-                isOpen = false;
-                popupState.draggingScrollbar = false;
-                popupState.highlightedFilteredIdx = -1;
-                popupState.highlightFromMouse = false;
-                if (isSearchable) {
-                    popupState.filterText.clear();
-                    ctx.SetTextEditBuffer(id, "");
+        if (ctx.ConsumeKey(Key::Escape)) {
+            ctx.ClosePopup();
+            isOpen = false;
+            popupState.draggingScrollbar = false;
+            popupState.highlightedFilteredIdx = -1;
+            popupState.highlightFromMouse = false;
+            if (isSearchable) {
+                popupState.filterText.clear();
+                ctx.SetTextEditBuffer(id, "");
+            }
+            ctx.RequestFocus(id);
+        } else if (editSubmitted || ctx.ConsumeKey(Key::Enter) || (popupState.filterText.empty() && ctx.ConsumeKey(Key::Space))) {
+            if (popupState.highlightedFilteredIdx >= 0 &&
+                popupState.highlightedFilteredIdx < keel::as<keel::i32>(filteredIndices.size())) {
+                const keel::usize chosen = filteredIndices[keel::as<keel::usize>(popupState.highlightedFilteredIdx)];
+                if (!items[chosen].disabled) {
+                    toggleItemSelection(chosen);
                 }
-                ctx.RequestFocus(id);
-            } else if (editSubmitted || ctx.ConsumeKey(Key::Enter) || (popupState.filterText.empty() && ctx.ConsumeKey(Key::Space))) {
-                if (popupState.highlightedFilteredIdx >= 0 &&
-                    popupState.highlightedFilteredIdx < keel::as<keel::i32>(filteredIndices.size())) {
-                    const keel::usize chosen = filteredIndices[keel::as<keel::usize>(popupState.highlightedFilteredIdx)];
-                    if (!items[chosen].disabled) {
-                        toggleItemSelection(chosen);
+            }
+            ctx.RequestFocus(id);
+            // Keep popup open on Enter/Space!
+        } else if (ctx.ConsumeKey(Key::Down)) {
+            if (!filteredIndices.empty()) {
+                const keel::usize startFi = (popupState.highlightedFilteredIdx < 0)
+                    ? 0
+                    : keel::as<keel::usize>(popupState.highlightedFilteredIdx + 1);
+                for (keel::usize fi = startFi; fi < filteredIndices.size(); ++fi) {
+                    if (!items[filteredIndices[fi]].disabled) {
+                        popupState.highlightedFilteredIdx = keel::as<keel::i32>(fi);
+                        popupState.highlightFromMouse = false;
+                        scrollItemIntoView(fi, viewportH, maxScrollY);
+                        break;
                     }
                 }
-                ctx.RequestFocus(id);
-                // Keep popup open on Enter/Space!
-            } else if (ctx.ConsumeKey(Key::Down)) {
-                if (!filteredIndices.empty()) {
-                    const keel::usize startFi = (popupState.highlightedFilteredIdx < 0)
-                        ? 0
-                        : keel::as<keel::usize>(popupState.highlightedFilteredIdx + 1);
-                    for (keel::usize fi = startFi; fi < filteredIndices.size(); ++fi) {
-                        if (!items[filteredIndices[fi]].disabled) {
-                            popupState.highlightedFilteredIdx = keel::as<keel::i32>(fi);
-                            popupState.highlightFromMouse = false;
-                            scrollItemIntoView(fi, viewportH, maxScrollY);
-                            break;
-                        }
-                    }
-                }
-            } else if (ctx.ConsumeKey(Key::Up)) {
-                if (!filteredIndices.empty() && popupState.highlightedFilteredIdx > 0) {
-                    for (keel::usize fi = keel::as<keel::usize>(popupState.highlightedFilteredIdx); fi > 0; --fi) {
-                        const keel::usize candidateFi = fi - 1;
-                        if (!items[filteredIndices[candidateFi]].disabled) {
-                            popupState.highlightedFilteredIdx = keel::as<keel::i32>(candidateFi);
-                            popupState.highlightFromMouse = false;
-                            scrollItemIntoView(candidateFi, viewportH, maxScrollY);
-                            break;
-                        }
+            }
+        } else if (ctx.ConsumeKey(Key::Up)) {
+            if (!filteredIndices.empty() && popupState.highlightedFilteredIdx > 0) {
+                for (keel::usize fi = keel::as<keel::usize>(popupState.highlightedFilteredIdx); fi > 0; --fi) {
+                    const keel::usize candidateFi = fi - 1;
+                    if (!items[filteredIndices[candidateFi]].disabled) {
+                        popupState.highlightedFilteredIdx = keel::as<keel::i32>(candidateFi);
+                        popupState.highlightFromMouse = false;
+                        scrollItemIntoView(candidateFi, viewportH, maxScrollY);
+                        break;
                     }
                 }
             }

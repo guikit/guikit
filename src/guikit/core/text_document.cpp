@@ -156,7 +156,6 @@ void TextDocument::SetText(keel::StringRef text) {
             const keel::u32 chunkLen = keel::as<keel::u32>(end - pos);
 
             TextChunk chunk{};
-            chunk.immutable = true;
             chunk.data.reserve(chunkLen);
             chunk.data.append(text.substr(pos, chunkLen));
 

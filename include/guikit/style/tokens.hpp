@@ -1065,14 +1065,14 @@ struct TypographyMetrics {
 
 /// Standardized component metrics associated with each UiSize.
 struct ComponentMetrics {
-    keel::f32 defaultHeight;
-    keel::f32 fontSize;             ///< Primary label / control text size (LabelLarge level)
-    keel::f32 companionFontSize;    ///< Companion / inner control text size (LabelMedium level)
-    keel::f32 descFontSize;         ///< Helper description / caption text size (LabelSmall level)
-    keel::f32 paddingX;
-    keel::f32 paddingY;
-    keel::f32 cornerRadius;
-    keel::f32 iconSize;
+    keel::f32 defaultHeight{0.0f};
+    keel::f32 fontSize{0.0f};             ///< Primary label / control text size (LabelLarge level)
+    keel::f32 companionFontSize{0.0f};    ///< Companion / inner control text size (LabelMedium level)
+    keel::f32 descFontSize{0.0f};         ///< Helper description / caption text size (LabelSmall level)
+    keel::f32 paddingX{0.0f};
+    keel::f32 paddingY{0.0f};
+    keel::f32 cornerRadius{0.0f};
+    keel::f32 iconSize{0.0f};
     keel::f32 minWidth{48.0f};
     keel::f32 defaultWidth{60.0f};
     keel::f32 badgeFontSize{11.0f}; ///< Pill badge text size inside controls and form labels
@@ -1104,14 +1104,14 @@ struct CarouselMetrics {
 
 /// Standardized metrics for Slider and StepSlider widgets according to UiSize.
 struct SliderMetrics {
-    keel::f32 defaultHeight;  ///< Height of the interactive track/thumb row
-    keel::f32 trackHeight;    ///< Height/thickness of the horizontal track
-    keel::f32 thumbSize;      ///< Diameter/size of the circular thumb knob
-    keel::f32 cornerRadius;   ///< Rounding radius of track and thumb
-    keel::f32 tickSize;       ///< Diameter of tick marks on StepSlider track
-    keel::f32 labelGap;       ///< Vertical gap between header label and track
-    keel::f32 tickGap;        ///< Vertical gap between track and step labels
-    keel::f32 descGap;        ///< Vertical gap between slider and description
+    keel::f32 defaultHeight{0.0f};  ///< Height of the interactive track/thumb row
+    keel::f32 trackHeight{0.0f};    ///< Height/thickness of the horizontal track
+    keel::f32 thumbSize{0.0f};      ///< Diameter/size of the circular thumb knob
+    keel::f32 cornerRadius{0.0f};   ///< Rounding radius of track and thumb
+    keel::f32 tickSize{0.0f};       ///< Diameter of tick marks on StepSlider track
+    keel::f32 labelGap{0.0f};       ///< Vertical gap between header label and track
+    keel::f32 tickGap{0.0f};        ///< Vertical gap between track and step labels
+    keel::f32 descGap{0.0f};        ///< Vertical gap between slider and description
     keel::f32 defaultWidth{135.0f}; ///< Default track length in points
 };
 
@@ -1137,27 +1137,27 @@ struct CheckboxMetrics {
 
 /// Standardized metrics for InputField widget according to UiSize.
 struct InputFieldMetrics {
-    keel::f32 defaultHeight;
-    keel::f32 cornerRadius;
-    keel::f32 paddingX;
-    keel::f32 labelGap;
-    keel::f32 descGap;
-    keel::f32 strokeWidth;
-    keel::f32 iconSize;
+    keel::f32 defaultHeight{0.0f};
+    keel::f32 cornerRadius{0.0f};
+    keel::f32 paddingX{0.0f};
+    keel::f32 labelGap{0.0f};
+    keel::f32 descGap{0.0f};
+    keel::f32 strokeWidth{0.0f};
+    keel::f32 iconSize{0.0f};
     keel::f32 defaultWidth{120.0f};
     keel::f32 minWidth{60.0f};
 };
 
 /// Standardized metrics for Select widget according to UiSize.
 struct SelectMetrics {
-    keel::f32 defaultHeight;
-    keel::f32 cornerRadius;
-    keel::f32 paddingX;
-    keel::f32 labelGap;
-    keel::f32 descGap;
-    keel::f32 strokeWidth;
-    keel::f32 iconSize;
-    keel::f32 itemHeight;
+    keel::f32 defaultHeight{0.0f};
+    keel::f32 cornerRadius{0.0f};
+    keel::f32 paddingX{0.0f};
+    keel::f32 labelGap{0.0f};
+    keel::f32 descGap{0.0f};
+    keel::f32 strokeWidth{0.0f};
+    keel::f32 iconSize{0.0f};
+    keel::f32 itemHeight{0.0f};
     keel::f32 defaultWidth{120.0f};
     keel::f32 minWidth{60.0f};
 };
@@ -1677,20 +1677,17 @@ struct ScrollbarStyleTokens {
             case ScrollbarChromeStyle::Flat:
                 s.arrowStyle      = ScrollbarArrowStyle::Chevron;
                 s.showButtons     = true;
-                s.alwaysShowTrack = true;
                 s.showCornerBox   = true;
                 s.thumbInset      = 0.0f;
                 return s;
             case ScrollbarChromeStyle::ClassicBevel:
                 s.arrowStyle      = ScrollbarArrowStyle::Triangle;
                 s.showButtons     = true;
-                s.alwaysShowTrack = true;
                 s.showCornerBox   = true;
                 return s;
             case ScrollbarChromeStyle::Framed:
                 s.arrowStyle      = ScrollbarArrowStyle::Chevron;
                 s.showButtons     = true;
-                s.alwaysShowTrack = true;
                 s.showCornerBox   = true;
                 s.thumbInset      = 2.0f;
                 return s;

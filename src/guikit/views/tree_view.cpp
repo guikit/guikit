@@ -776,9 +776,7 @@ void TreeItemScope::Finalize() noexcept {
         if (p->branchNode && p->branchNode->parent) {
             p->branchNode->parent->RemoveChild(p->branchNode);
         }
-        if (p->tree) {
-            p->tree->visibleItemCount = p->visibleRowIndex;
-        }
+        p->tree->visibleItemCount = p->visibleRowIndex;
     }
 }
 
@@ -1438,7 +1436,7 @@ TreeItemScope detail::TreeView::OpenItem(
     }
 
     // Fast O(1) virtualized culling path for off-screen leaves (zero StateStore & zero TreeItem Node allocation!)
-    if (!inViewport && isLeaf && !filterActive && treePayload != nullptr) {
+    if (!inViewport && isLeaf && !filterActive) {
         treePayload->visibleItemCount++;
         const keel::f32 gap = treePayload->scrollNode ? treePayload->scrollNode->gap : 2.0f;
         AppendVirtualSpacerRow(ctx, targetParent, treePayload->estRowHeight, gap);
@@ -1490,7 +1488,7 @@ TreeItemScope detail::TreeView::OpenItem(
     const bool effectiveOpen = isLeaf ? false : (filterActive ? true : isOpen);
 
     // Fast O(1) virtualized culling path for off-screen COLLAPSED branches
-    if (!inViewport && !effectiveOpen && !filterActive && treePayload != nullptr) {
+    if (!inViewport && !effectiveOpen && !filterActive) {
         treePayload->visibleItemCount++;
         const keel::f32 gap = treePayload->scrollNode ? treePayload->scrollNode->gap : 2.0f;
         AppendVirtualSpacerRow(ctx, targetParent, treePayload->estRowHeight, gap);
@@ -1529,7 +1527,7 @@ TreeItemScope detail::TreeView::OpenItem(
     }
 
     // Off-screen OPEN ancestor branch: create lightweight branchNode + 1-row virtual spacer so visible descendants lay out cleanly!
-    if (!inViewport && effectiveOpen && !filterActive && treePayload != nullptr) {
+    if (!inViewport && effectiveOpen && !filterActive) {
         const keel::i32 myRowIdx = treePayload->visibleItemCount++;
         Node* branchNode = ctx.AllocPayload<Node>();
         branchNode->type = NodeType::TreeBranch;
@@ -1750,9 +1748,7 @@ TreeItemScope detail::TreeView::OpenItem(
     bool selfMatches = true;
     bool ancestorMatched = (parentPayload != nullptr && parentPayload->ancestorMatched);
     if (filterActive) {
-        if (ancestorMatched) {
-            selfMatches = true;
-        } else {
+        if (!ancestorMatched) {
             const keel::StringRef q = treePayload->activeFilter;
             selfMatches = ContainsIgnoreCase(opts.text.text, q) ||
                           ContainsIgnoreCase(opts.description.text, q) ||

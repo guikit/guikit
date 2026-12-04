@@ -24773,6 +24773,16 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         // CodeEditor scales CodeMedium by UiSize preset (Sm = 12px, Md = 13px)
         CHECK_NEAR(findSubstringFontSize("42"), 12.0f, 0.01f);
         CHECK_NEAR(findSubstringFontSize("99"), 13.0f, 0.01f);
+
+        // UiText with both .role and .preset scales role by preset (matching TextOptions)
+        UiText roleAndPresetText{"CodeSm"};
+        roleAndPresetText.size.role = TextRole::CodeMedium;
+        roleAndPresetText.size.preset = UiSize::Sm;
+        CHECK_NEAR(
+            typoDrv.GetContext().GetTheme().ResolveFontSize(roleAndPresetText, TextRole::BodyMedium, UiSize::Lg),
+            12.0f,
+            0.01f
+        );
     }
 
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");

@@ -130,8 +130,8 @@ keel::StringRef ExtractAssignedTargetIdentifier(keel::StringRef code) noexcept {
     if (eqPos == keel::StringRef::npos || eqPos == 0u) return {};
 
     keel::usize p = eqPos;
-    if (p > 0u && (code[p - 1u] == '+' || code[p - 1u] == '-' || code[p - 1u] == '*' ||
-                   code[p - 1u] == '/' || code[p - 1u] == '|' || code[p - 1u] == '&' || code[p - 1u] == '^')) {
+    if (code[p - 1u] == '+' || code[p - 1u] == '-' || code[p - 1u] == '*' ||
+        code[p - 1u] == '/' || code[p - 1u] == '|' || code[p - 1u] == '&' || code[p - 1u] == '^') {
         --p;
     }
     while (p > 0u && (code[p - 1u] == ' ' || code[p - 1u] == '\t')) --p;
@@ -644,7 +644,7 @@ TextAreaResponse RunTextAreaCore(
                     approxCenterLine = keel::min(totalLines - 1u, *centerLineOverride);
                 } else {
                     const keel::f32 baseFs = opts.monospace
-                        ? theme.GetTypography(TextRole::CodeMedium).fontSize
+                        ? theme.ResolveFontSize(TextRole::CodeMedium, activeSize)
                         : theme.ResolveFontSize(TextRole::BodyMedium, activeSize);
                     const EditorFontMetrics foldFm = ResolveEditorFontMetrics(
                         canvas, theme, baseFs, state.zoom, textStyle, opts.tabSize);
@@ -822,7 +822,7 @@ TextAreaResponse RunTextAreaCore(
 
     // --- Handle IDE & Debugger Keyboard Shortcuts when focused ---
     bool modifiedByIdeCommand = false;
-    if (isFocused && !effectiveDisabled) {
+    if (isFocused) {
         // KeyAction::Find (Ctrl+F)
         if (opts.enableSearch && ctx.ConsumeAction(KeyAction::Find)) {
             state.searchOpen = true;
@@ -1086,7 +1086,7 @@ TextAreaResponse RunTextAreaCore(
     };
 
     // FindNext / FindPrev (F3 / Shift+F3)
-    if (isFocused && !effectiveDisabled) {
+    if (isFocused) {
         const bool findNext = ctx.ConsumeAction(KeyAction::FindNext);
         const bool findPrev = !findNext && ctx.ConsumeAction(KeyAction::FindPrev);
         if (findNext || findPrev) {
@@ -1104,7 +1104,7 @@ TextAreaResponse RunTextAreaCore(
     }
 
     // Handle keyboard input inside Find / Replace / GoToLine overlay when overlayFocus != 0
-    if (isFocused && !effectiveDisabled && state.overlayFocus != 0) {
+    if (isFocused && state.overlayFocus != 0) {
         keel::String* targetStr = (state.overlayFocus == 1) ? &state.searchQuery
                                 : (state.overlayFocus == 2) ? &state.replaceQuery
                                 : &state.gotoQuery;
@@ -1189,7 +1189,7 @@ TextAreaResponse RunTextAreaCore(
                 scrollLogicalLineIntoView(searchMatches[state.activeMatchIdx].logicalLine);
             }
         }
-    } else if (isFocused && !effectiveDisabled && (state.searchOpen || state.gotoOpen)) {
+    } else if (isFocused && (state.searchOpen || state.gotoOpen)) {
         if (ctx.ConsumeAction(KeyAction::Cancel)) {
             state.searchOpen = false;
             state.gotoOpen = false;
@@ -1391,7 +1391,7 @@ TextAreaResponse RunTextAreaCore(
             else if (hoveredDebugBtn == 3) res.debugAction = CodeDebugAction::StepOut;
             else if (hoveredDebugBtn == 4) res.debugAction = CodeDebugAction::Restart;
             else if (hoveredDebugBtn == 5) res.debugAction = CodeDebugAction::Stop;
-            else if (hoveredDebugBtn == 98 || hoveredDebugBtn == 99) {
+            else {
                 const keel::f32 dist = (mousePos - state.lastClickPos).Length();
                 if ((now - state.lastClickTime) <= 0.35 && dist <= 6.0f) {
                     state.debugToolbarRatio = -1.0f;

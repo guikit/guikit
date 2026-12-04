@@ -14,8 +14,6 @@ ControlSpec EffectiveRadioControl(UiSize size, const UiTheme& theme) noexcept {
     ControlSpec ctrl{};
     ctrl.width = AxisSize::Fit();
     ctrl.height = AxisSize::Fit();
-    ctrl.defaultWidthMode = SizeMode::Fit;
-    ctrl.defaultHeightMode = SizeMode::Fit;
     ctrl.defaultLayout = ElementLayout::Trailing;
     ctrl.labelGap = m.labelGap;
     ctrl.descGap = m.descGap;

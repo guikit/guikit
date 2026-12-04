@@ -408,7 +408,7 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
     const ScrollbarMetrics& m = resolvedTheme->GetScrollbar(node->uiSize);
     const keel::f32 cornerReserve = (showV && showH) ? (m.trackWidth + m.margin) : 0.0f;
 
-    if (!node->disabled && node->computedRect.w > 0.0f && node->computedRect.h > 0.0f) {
+    if (node->computedRect.w > 0.0f && node->computedRect.h > 0.0f) {
         const Vec2 wheel = ctx.GetMouseWheel();
         const Vec2 mousePos = ctx.GetMousePos();
         if ((wheel.x != 0.0f || wheel.y != 0.0f) &&

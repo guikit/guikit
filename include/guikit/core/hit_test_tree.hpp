@@ -14,6 +14,8 @@ struct UiTheme;
 
 namespace detail {
 
+class FocusManager;
+
 /// Retained Z-ordered hit-testing record captured at the end of each frame.
 struct HitNodeRecord {
     Id id{Id::Null()};
@@ -46,9 +48,11 @@ public:
     [[nodiscard]] const Rect* FindPrevBoundsPtr(Id id) const noexcept { return m_prevFrameBounds.get(id); }
     [[nodiscard]] const HitNodeRecord* FindPrevHitNode(Id id) const noexcept;
     [[nodiscard]] keel::ArrayRef<HitNodeRecord> GetPrevHitNodes() const noexcept { return m_prevHitNodes; }
+    [[nodiscard]] bool HasInteractiveHitAt(Vec2 logicalPos, const FocusManager& focus) const noexcept;
     void ClearPopoverBlock(Id id) noexcept;
 
     [[nodiscard]] static bool DoesNodeBlockHit(const Node* node) noexcept;
+    [[nodiscard]] static bool IsPassiveWindowDragNodeType(NodeType t) noexcept;
 
 private:
     keel::HashMap<Id, Rect> m_prevFrameBounds;

@@ -67,11 +67,19 @@ struct ImageViewData {
     keel::u64 dataGeneration{0};                 ///< Optional generation counter; 0 = auto-hash
 
     [[nodiscard]] bool Empty() const noexcept {
+        if (!rawPixels || width == 0 || height == 0 || channels == 0) {
+            return true;
+        }
         keel::usize px = 0;
+        if constexpr (sizeof(keel::usize) < sizeof(keel::u64)) {
+            if (!keel::detail::checked_mul_usize(width, height, px)) {
+                return true;
+            }
+        } else {
+            px = keel::as<keel::usize>(width) * keel::as<keel::usize>(height);
+        }
         keel::usize required = 0;
-        if (!rawPixels || width == 0 || height == 0 || channels == 0 ||
-            !keel::detail::checked_mul_usize(width, height, px) ||
-            !keel::detail::checked_mul_usize(px, channels, required)) {
+        if (!keel::detail::checked_mul_usize(px, channels, required)) {
             return true;
         }
         return sampleCount < required;

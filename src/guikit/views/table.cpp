@@ -427,7 +427,7 @@ TableScrollLayout ResolveTableScrollLayout(
     keel::f32 gutterH = showH ? gutter : 0.0f;
 
     // Pass 2: if horizontal scrollbar reduced usable height enough to trigger vertical scroll, re-resolve once
-    if (showH && !showV && sbPol == VisibilityPolicy::Auto &&
+    if (showH && !showV &&
         contentH > keel::max(0.0f, data.bodyViewportRect.h - gutterH) + 0.5f) {
         showV = true;
         gutterW = gutter;
@@ -543,17 +543,18 @@ void ComputeTableRegions(
           )
         : outerBounds;
 
+    const UiSize tableSize = node ? node->uiSize : data.opts.size;
     const keel::f32 density = (node && node->zone) ? node->zone->density : 1.0f;
     data.headerHeight = data.opts.stickyHeader
         ? (data.opts.headerHeight.has_value()
             ? *data.opts.headerHeight
-            : ResolveDefaultHeaderHeight(node->uiSize, theme, density))
+            : ResolveDefaultHeaderHeight(tableSize, theme, density))
         : 0.0f;
     data.rowHeight = data.opts.rowHeight.has_value()
         ? keel::max(18.0f, *data.opts.rowHeight)
-        : ResolveDefaultRowHeight(node->uiSize, theme, density);
+        : ResolveDefaultRowHeight(tableSize, theme, density);
     data.footerHeight = (data.opts.showFooter || !data.opts.footerText.empty())
-        ? ResolveDefaultFooterHeight(node->uiSize, theme, density)
+        ? ResolveDefaultFooterHeight(tableSize, theme, density)
         : 0.0f;
 
     const keel::f32 headerH = keel::min(data.headerHeight, data.innerFrameRect.h);
@@ -1504,7 +1505,7 @@ TableScope detail::Table::Open(
                         UpdateVisibleColRange(*data);
                         data->columnOrderChanged = true;
                     }
-                } else if (releasedPressSlot >= 0 && keel::as<keel::usize>(releasedPressSlot) < data->columnCount &&
+                } else if (keel::as<keel::usize>(releasedPressSlot) < data->columnCount &&
                            data->headerRect.Contains(mousePos)) {
                     cycleSortColumn(keel::as<keel::i32>(state.colOrder[keel::as<keel::usize>(releasedPressSlot)]));
                 }
@@ -1912,11 +1913,12 @@ Vec2 detail::Table::Measure(
     ICanvas* canvas,
     const UiTheme& theme
 ) {
-    const auto* data = node ? node->As<TableData>() : nullptr;
+    if (!node) return {200.0f, 160.0f};
+    const auto* data = node->As<TableData>();
     if (!data) return {200.0f, 160.0f};
     data->lastCanvas = canvas;
 
-    const keel::f32 density = (node && node->zone) ? node->zone->density : 1.0f;
+    const keel::f32 density = node->zone ? node->zone->density : 1.0f;
     const keel::f32 headerH = data->opts.stickyHeader
         ? (data->opts.headerHeight.has_value()
             ? *data->opts.headerHeight

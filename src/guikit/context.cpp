@@ -2512,34 +2512,6 @@ WindowHitRegion Context::ResolveWindowHitRegion(Vec2 logicalPos, keel::f32 resiz
     return ResolveWindowHitRegion(logicalPos, resizable, maximized, resizeBorderDp);
 }
 
-namespace {
-
-[[nodiscard]] bool IsPassiveWindowDragNodeType(NodeType t) noexcept {
-    switch (t) {
-        case NodeType::Row:
-        case NodeType::Column:
-        case NodeType::Wrap:
-        case NodeType::Grid:
-        case NodeType::Cell:
-        case NodeType::Box:
-        case NodeType::Card:
-        case NodeType::HeaderBar:
-        case NodeType::StatusBar:
-        case NodeType::Toolbar:
-        case NodeType::Text:
-        case NodeType::Heading:
-        case NodeType::Separator:
-        case NodeType::Spacer:
-        case NodeType::Image:
-        case NodeType::Tag:
-            return true;
-        default:
-            return false;
-    }
-}
-
-} // namespace
-
 WindowHitRegion Context::ResolveWindowHitRegion(
     Vec2 logicalPos,
     bool resizable,
@@ -2601,13 +2573,8 @@ WindowHitRegion Context::ResolveWindowHitRegion(
     }
 
     // Future-proof check: any non-passive node, overlay portal (zLayer >= 2), or focusable widget keeps Client input
-    for (const HitNodeRecord& rec : m_hitTree.GetPrevHitNodes()) {
-        if (!rec.rect.Contains(logicalPos)) {
-            continue;
-        }
-        if (rec.zLayer >= 2u || !IsPassiveWindowDragNodeType(rec.type) || m_focus.IsInPrevFocusables(rec.id)) {
-            return WindowHitRegion::Client;
-        }
+    if (m_hitTree.HasInteractiveHitAt(logicalPos, m_focus)) {
+        return WindowHitRegion::Client;
     }
 
     return WindowHitRegion::Caption;

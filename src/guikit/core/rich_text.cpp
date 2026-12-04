@@ -753,9 +753,6 @@ InlineFlowLayout BuildInlineFlowLayout(
     };
 
     auto appendAtomToCurrentLine = [&](const InlineAtom& a) {
-        if (curLine.atomCount == 0) {
-            curLine.firstAtom = atoms.size();
-        }
         atoms.push_back(a);
         curLine.atomCount += 1;
         curX += a.width;

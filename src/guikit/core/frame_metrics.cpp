@@ -142,15 +142,14 @@ void FrameMetrics::EndFrame(keel::f32 targetFps) noexcept {
             m_fpsWindowStartNs = nowNs;
         } else {
             m_isIdle = false;
+            const bool firstSample = (m_smoothedFps <= 0.0f);
             const keel::f32 fpsElapsed = keel::as<keel::f32>(DeltaSeconds(nowNs, m_fpsWindowStartNs));
-            const keel::f32 windowThreshold = (m_smoothedFps <= 0.0f) ? 0.20f : 0.30f;
+            const keel::f32 windowThreshold = firstSample ? 0.20f : 0.30f;
             if (fpsElapsed >= windowThreshold && m_fpsFrameCount > 0) {
                 const keel::f32 measuredFps = keel::as<keel::f32>(m_fpsFrameCount) / fpsElapsed;
-                if (m_smoothedFps <= 0.0f) {
-                    m_smoothedFps = measuredFps;
-                } else {
-                    m_smoothedFps = m_smoothedFps * 0.70f + measuredFps * 0.30f;
-                }
+                m_smoothedFps = firstSample
+                    ? measuredFps
+                    : (m_smoothedFps * 0.70f + measuredFps * 0.30f);
                 m_fpsFrameCount = 0;
                 m_fpsWindowStartNs = nowNs;
             }

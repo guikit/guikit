@@ -267,7 +267,7 @@ bool HandleTextDocumentInput(
     // 2. Process queued key events in FIFO order (leaving unhandled keys untouched!)
     // Vertical cursor movement steps across *visible* logical lines in O(log F),
     // smoothly jumping over collapsed code folds instead of unintentionally unfolding them.
-    auto moveLinesVertically = [&](keel::isize lineDelta, bool extendSel) -> bool {
+    auto moveLinesVertically = [&](keel::isize lineDelta, bool extendSel) {
         const TextLineCol curLc = doc.OffsetToLineCol(state.cursor);
         const TextLineRange curLr = doc.LineByteRange(curLc.line);
         if (!state.preferredColumn.has_value()) {
@@ -284,7 +284,7 @@ bool HandleTextDocumentInput(
                 state.cursor = 0u;
                 if (!extendSel) state.anchor = state.cursor;
                 clampCaret();
-                return true;
+                return;
             }
             const keel::usize targetVisLog = (curVisLog > steps) ? (curVisLog - steps) : 0u;
             const keel::usize targetLine = VisibleLogicalIndexToLogicalLine(proj, targetVisLog, totalLines);
@@ -296,7 +296,7 @@ bool HandleTextDocumentInput(
                 state.cursor = doc.ByteLength();
                 if (!extendSel) state.anchor = state.cursor;
                 clampCaret();
-                return true;
+                return;
             }
             const keel::usize targetVisLog = keel::min(totalVisLog - 1u, curVisLog + steps);
             const keel::usize targetLine = VisibleLogicalIndexToLogicalLine(proj, targetVisLog, totalLines);
@@ -307,7 +307,6 @@ bool HandleTextDocumentInput(
         if (!extendSel) state.anchor = state.cursor;
         clampCaret();
         doc.BreakUndoCoalesce();
-        return true;
     };
 
     ctx.ProcessPendingKeys([&](Key key, KeyModifiers mods) -> bool {
@@ -562,14 +561,14 @@ bool HandleTextDocumentInput(
                 return true;
             }
 
-            case KeyAction::MoveUp: return moveLinesVertically(-1, false);
-            case KeyAction::SelectUp: return moveLinesVertically(-1, true);
-            case KeyAction::MoveDown: return moveLinesVertically(1, false);
-            case KeyAction::SelectDown: return moveLinesVertically(1, true);
-            case KeyAction::MovePageUp: return moveLinesVertically(-20, false);
-            case KeyAction::SelectPageUp: return moveLinesVertically(-20, true);
-            case KeyAction::MovePageDown: return moveLinesVertically(20, false);
-            case KeyAction::SelectPageDown: return moveLinesVertically(20, true);
+            case KeyAction::MoveUp: moveLinesVertically(-1, false); return true;
+            case KeyAction::SelectUp: moveLinesVertically(-1, true); return true;
+            case KeyAction::MoveDown: moveLinesVertically(1, false); return true;
+            case KeyAction::SelectDown: moveLinesVertically(1, true); return true;
+            case KeyAction::MovePageUp: moveLinesVertically(-20, false); return true;
+            case KeyAction::SelectPageUp: moveLinesVertically(-20, true); return true;
+            case KeyAction::MovePageDown: moveLinesVertically(20, false); return true;
+            case KeyAction::SelectPageDown: moveLinesVertically(20, true); return true;
 
             case KeyAction::MoveLineStart:
             case KeyAction::SelectLineStart:
@@ -632,7 +631,7 @@ bool HandleTextDocumentInput(
                 const bool unindent = (action == KeyAction::Unindent);
                 const TextLineCol sLc = doc.OffsetToLineCol(selStart());
                 keel::usize eOff = selEnd();
-                if (eOff > selStart() && eOff > 0u && doc.ByteAt(eOff - 1u) == '\n') {
+                if (eOff > selStart() && doc.ByteAt(eOff - 1u) == '\n') {
                     --eOff;
                 }
                 const TextLineCol eLc = doc.OffsetToLineCol(eOff);

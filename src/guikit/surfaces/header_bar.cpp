@@ -86,7 +86,8 @@ struct WinCtrlButtonPayload {
 }
 
 void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme& theme) noexcept {
-    const auto* payload = node ? node->As<HeaderBarRenderPayload>() : nullptr;
+    if (!node) return;
+    const auto* payload = node->As<HeaderBarRenderPayload>();
     if (!payload) return;
     const Rect& r = node->computedRect;
     if (r.w <= 0.5f || r.h <= 0.5f) return;
@@ -203,7 +204,8 @@ Vec2 MeasureHeaderTitleBlock(
 }
 
 void RenderHeaderTitleBlock(const Node* node, ICanvas& canvas, const UiTheme& theme) noexcept {
-    const auto* payload = node ? node->As<HeaderTitleBlockPayload>() : nullptr;
+    if (!node) return;
+    const auto* payload = node->As<HeaderTitleBlockPayload>();
     if (!payload) return;
     const Rect& r = node->computedRect;
     if (r.w <= 1.0f || r.h <= 1.0f) return;
@@ -265,7 +267,8 @@ Vec2 MeasureWinCtrlButton(
 }
 
 void RenderWinCtrlButton(const Node* node, ICanvas& canvas, const UiTheme& theme) noexcept {
-    const auto* p = node ? node->As<WinCtrlButtonPayload>() : nullptr;
+    if (!node) return;
+    const auto* p = node->As<WinCtrlButtonPayload>();
     if (!p) return;
     theme.Painter().DrawWindowControlButton(canvas, theme, WindowControlPaintParams{
         .rect = node->computedRect,

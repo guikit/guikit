@@ -453,7 +453,6 @@ ToolbarScope detail::Toolbar::Open(
     }
 
     node->uiSize = activeSize;
-    node->disabled = effectiveDisabled;
 
     static constexpr PanelHooks kToolbarStaticHooks{
         .contentClip = [](const Node* n, const UiTheme&) -> Rect { return detail::Toolbar::GetContentClipRect(n); },
@@ -780,9 +779,6 @@ SplitButtonResponse detail::Toolbar::SplitButton(
         menuOpts.anchorPos = Vec2{prevRect.x, prevRect.Bottom() + 4.0f};
     }
     const ContextMenuResponse menuRes = detail::ContextMenu::Run(ctx, dropState.open, menuItems, menuOpts, loc);
-    payload->chevronOpen = menuRes.isOpen;
-    payload->chevronPressed = !effectiveDisabled && inChevron && (ctx.IsMouseClicked() || menuRes.isOpen);
-
     if ((baseRes.hovered || payload->chevronHovered) && !menuRes.isOpen) {
         const bool wasCompacted = opts.icon.IsValid() && !opts.text.empty() &&
                                   prevRect.w > 0.0f && prevRect.w <= prevRect.h + chevW + 2.0f;
@@ -793,6 +789,8 @@ SplitButtonResponse detail::Toolbar::SplitButton(
             ctx.SetTooltip(effTooltip, prevRect);
         }
     }
+    payload->chevronOpen = menuRes.isOpen;
+    payload->chevronPressed = !effectiveDisabled && inChevron && (ctx.IsMouseClicked() || menuRes.isOpen);
 
     node->SetPayload(payload);
     node->visualHash = detail::HashArgs(

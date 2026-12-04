@@ -89,7 +89,7 @@ MainWindow::MainWindow(
 }
 
 MainWindow::~MainWindow() {
-    Shutdown();
+    ReleaseResources();
 }
 
 bool MainWindow::Initialize() {
@@ -299,6 +299,15 @@ void MainWindow::Shutdown() noexcept {
     SyncRestoredLogicalSize();
     m_running = false;
     OnShutdown();
+    ReleaseResources();
+}
+
+void MainWindow::ReleaseResources() noexcept {
+    if (!m_initialized) {
+        return;
+    }
+    SyncRestoredLogicalSize();
+    m_running = false;
     m_ui.SetWindowHostService(WindowHostService{});
     m_ui.SetClipboardCallbacks({}, {});
     m_ui.ClearCanvas();

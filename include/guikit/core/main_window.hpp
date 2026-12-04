@@ -262,6 +262,7 @@ protected:
     virtual void OnShutdown() {}
 
 private:
+    void ReleaseResources() noexcept;
     void PrepareFrameTarget();
     void PresentFrame(bool forcePresent);
     void PaceFrame(keel::f64 elapsedMs, bool presented) noexcept;

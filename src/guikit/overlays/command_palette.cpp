@@ -681,7 +681,6 @@ CommandPaletteResponse detail::CommandPalette::Run(
     CommandPaletteResponse res{};
     res.id = id;
     res.ctx = &ctx;
-    res.selectedIndex = -1;
 
     if (!isOpen) {
         if (st.wasOpen) {

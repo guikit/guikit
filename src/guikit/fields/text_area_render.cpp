@@ -181,7 +181,7 @@ void detail::TextArea::Render(
     bool searchCapped = extData ? extData->searchMatchesCapped : false;
     keel::ArrayRef<SearchMatch> searchMatches{};
     keel::ArrayRef<keel::u8> searchRulerBuckets{};
-    if (searchOpen && extData && !extData->searchQuery.empty()) {
+    if (searchOpen && !extData->searchQuery.empty()) {
         if (!extData->precomputedSearchMatches.empty() || extData->searchMatchCount == 0u) {
             searchMatches = extData->precomputedSearchMatches;
             searchRulerBuckets = extData->searchRulerBuckets;
@@ -1040,7 +1040,7 @@ void detail::TextArea::Render(
     }
 
     // 10. Floating Find & Replace / Go to Line Overlay
-    if ((searchOpen || gotoOpen) && L.searchOverlay.panelRect.w > 0.0f && extData) {
+    if ((searchOpen || gotoOpen) && L.searchOverlay.panelRect.w > 0.0f) {
         const auto& S = L.searchOverlay;
         theme.Painter().DrawSurface(canvas, theme, SurfacePaintParams{
             .rect = S.panelRect,
@@ -1076,8 +1076,7 @@ void detail::TextArea::Render(
         };
 
         const keel::f32 inputPadX = keel::max(6.0f, tbCm.paddingX * 0.55f);
-        const UiStrings defaultStrs{};
-        const UiStrings& strs = extData ? extData->strings : defaultStrs;
+        const UiStrings& strs = extData->strings;
 
         if (searchOpen) {
             renderSquareToolBtn(S.toggleReplaceBtn, replaceOpen ? IconId::ChevronDown : IconId::ChevronRight, replaceOpen, 0);

@@ -176,7 +176,7 @@ void detail::Carousel::Arrange(Node* node, const Rect& availableRect, const UiTh
         }
 
         if (node->heightMode == SizeMode::Fit) {
-            h = (node->childCount == 0) ? node->intrinsicSize.y : node->intrinsicSize.y;
+            h = node->intrinsicSize.y;
         } else if (node->heightMode == SizeMode::Fixed) {
             h = node->fixedHeight;
         }

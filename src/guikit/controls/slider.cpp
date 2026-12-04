@@ -1268,7 +1268,7 @@ Response StepSlider(
     if (opts.stepLabels.empty()) {
         opts.stepLabels = kVariantLabels.as_ref();
     }
-    if (opts.valueText.empty() && idx < kVariantFullNames.size()) {
+    if (opts.valueText.empty()) {
         opts.valueText.text = kVariantFullNames[idx];
     }
     if (opts.valueText.variants.empty()) {

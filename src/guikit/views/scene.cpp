@@ -768,7 +768,6 @@ void SceneScope::DrawRect(
 ) {
     if (!m_payload) return;
     SceneDrawCmd cmd{};
-    cmd.type = SceneDrawCmd::Type::Rect;
     cmd.itemIndex = m_payload->activeItemIndex;
     cmd.rect = worldRect;
     cmd.fill = fill;

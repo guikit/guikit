@@ -439,7 +439,6 @@ HistogramResponse detail::Histogram::Run(
     ControlSpec ctrlSpec{};
     ctrlSpec.width = optsCopy.width;
     ctrlSpec.defaultWidthMode = SizeMode::Stretch;
-    ctrlSpec.defaultHeightMode = SizeMode::Fit;
     if (optsCopy.height.IsFixed()) {
         ctrlSpec.height = effectiveMinHDp;
     } else if (optsCopy.height.IsStretch()) {
