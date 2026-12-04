@@ -33,6 +33,7 @@ struct BoxOptions {
     bool clipChildren{false};
     bool disabled{false};
     bool shell{false}; ///< Opt-in as an application shell container (applies theme.shell windowPadding, panelGap, and child panel framing)
+    bool confinePopups{false}; ///< Opt-in virtual viewport boundary that confines portal popups, menus, tooltips, and modals within this Box
 };
 
 /// Autonomous immediate mode Box container entry point.

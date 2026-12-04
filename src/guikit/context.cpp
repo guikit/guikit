@@ -571,7 +571,7 @@ Rect Context::PopupViewportInFrame() const noexcept {
     Rect vp(0.0f, 0.0f, logical.x, logical.y);
     for (const Node* n : m_containerStack) {
         if (!n || !n->id.IsValid()) continue;
-        if (n->type == NodeType::Box && n->clipChildren) {
+        if (n->confinePopups) {
             const Rect* found = m_hitTree.FindPrevBoundsPtr(n->id);
             if (found != nullptr && found->w > 1.0f && found->h > 1.0f) {
                 Rect boxRect = *found;

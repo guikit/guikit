@@ -70,6 +70,31 @@ public:
         keel::f32 cornerReserve = 0.0f
     ) noexcept;
 
+    /// Computes horizontal scrollbar geometry inside `viewportRect` for `contentWidth` and `scrollOffset`.
+    [[nodiscard]] static ScrollbarGeometry ComputeHorizontal(
+        Rect viewportRect,
+        keel::f32 contentWidth,
+        keel::f32 scrollOffset,
+        const ScrollbarMetrics& metrics,
+        const ScrollbarStyleTokens& style = ScrollbarStyleTokens::Modern(),
+        keel::f32 cornerReserve = 0.0f
+    ) noexcept;
+
+    /// Clamps `ioScrollOffset`, processes non-Ctrl mouse wheel, stepper buttons, thumb dragging,
+    /// and track page-jump clicks along either axis, returning the updated `ScrollbarGeometry`.
+    static ScrollbarGeometry UpdateAxis(
+        Context& ctx,
+        Id activeOwnerId,
+        Rect viewportRect,
+        keel::f32 contentLength,
+        keel::f32& ioScrollOffset,
+        ScrollbarState& ioState,
+        bool isHorizontal,
+        const ScrollbarMetrics& metrics,
+        keel::Optional<Rect> wheelHoverRect = keel::kNullOpt,
+        keel::f32 cornerReserve = 0.0f
+    ) noexcept;
+
     /// Clamps `ioScrollOffset`, processes mouse wheel (when hovering `wheelHoverRect` or `viewportRect`),
     /// stepper buttons, thumb dragging, and track page-jump clicks, and returns the updated `ScrollbarGeometry`.
     static ScrollbarGeometry UpdateVertical(
@@ -80,7 +105,22 @@ public:
         keel::f32& ioScrollOffset,
         ScrollbarState& ioState,
         const ScrollbarMetrics& metrics,
-        keel::Optional<Rect> wheelHoverRect = keel::kNullOpt
+        keel::Optional<Rect> wheelHoverRect = keel::kNullOpt,
+        keel::f32 cornerReserve = 0.0f
+    ) noexcept;
+
+    /// Clamps `ioScrollOffset`, processes `Shift + Wheel` / horizontal wheel, stepper buttons, thumb dragging,
+    /// and track page-jump clicks, and returns the updated horizontal `ScrollbarGeometry`.
+    static ScrollbarGeometry UpdateHorizontal(
+        Context& ctx,
+        Id activeOwnerId,
+        Rect viewportRect,
+        keel::f32 contentWidth,
+        keel::f32& ioScrollOffset,
+        ScrollbarState& ioState,
+        const ScrollbarMetrics& metrics,
+        keel::Optional<Rect> wheelHoverRect = keel::kNullOpt,
+        keel::f32 cornerReserve = 0.0f
     ) noexcept;
 
     /// Renders a vertical or horizontal scrollbar through `theme.Painter().DrawScrollbar(...)`.
@@ -99,6 +139,16 @@ public:
 
     /// Renders a vertical scrollbar via `theme.Painter().DrawScrollbar(...)`.
     static void DrawVertical(
+        ICanvas& canvas,
+        const ScrollbarGeometry& geom,
+        const ScrollbarState& state,
+        const ScrollbarMetrics& metrics,
+        const UiTheme& theme,
+        Color accentColor = Color::Transparent()
+    );
+
+    /// Renders a horizontal scrollbar via `theme.Painter().DrawScrollbar(...)`.
+    static void DrawHorizontal(
         ICanvas& canvas,
         const ScrollbarGeometry& geom,
         const ScrollbarState& state,

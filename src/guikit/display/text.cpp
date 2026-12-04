@@ -1,6 +1,7 @@
 #include "guikit/display/text.hpp"
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
+#include "guikit/core/control.hpp"
 #include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/rich_text.hpp"
 #include "guikit/core/text_util.hpp"
@@ -54,17 +55,12 @@ Response detail::Text::Run(
         UiText lbl = d ? d->label : UiText(n->text);
         const TextOptions effOpts = d ? d->opts : TextOptions{};
         if (!lbl.color.HasAny() &&
-            (effOpts.variant == UiVariant::Default || effOpts.variant == UiVariant::Secondary || effOpts.variant == UiVariant::Muted) &&
-            theme.Painter().GetChromeMetrics(theme).solidSelectionHighlight) {
-            const Node* p = n->parent;
-            const Node* treeItem = (p && p->type == NodeType::TreeItem)
-                ? p
-                : ((p && p->type == NodeType::Cell && p->parent && p->parent->type == NodeType::TreeItem) ? p->parent : nullptr);
-            if (treeItem && treeItem->active) {
-                const Color ink = (effOpts.variant == UiVariant::Default)
-                    ? theme.palette.accentText
-                    : theme.palette.accentText.WithAlphaF(0.86f);
-                lbl.color = StateColor{ink};
+            (effOpts.variant == UiVariant::Default || effOpts.variant == UiVariant::Secondary || effOpts.variant == UiVariant::Muted)) {
+            Color ambPrimary{};
+            Color ambSecondary{};
+            if (Control::ResolveAmbientContrastInk(n, theme, ambPrimary, ambSecondary)) {
+                const Color ink = (effOpts.variant == UiVariant::Default) ? ambPrimary : ambSecondary;
+                lbl.color = StateColor{ink, ink, ink};
             }
         }
         detail::Text::Render(

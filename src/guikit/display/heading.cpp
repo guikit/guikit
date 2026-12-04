@@ -270,22 +270,18 @@ Response detail::Heading::Run(
     node->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& theme) noexcept {
         const auto* o = n->As<HeadingOptions>();
         HeadingOptions effOpts = o ? *o : HeadingOptions{};
-        const Node* p = n->parent;
-        const bool onActiveTreeRow =
-            (p && p->type == NodeType::TreeItem && p->active) ||
-            (p && p->parent && p->parent->type == NodeType::TreeItem && p->parent->active);
-        const bool onSolidSel = onActiveTreeRow && theme.Painter().GetChromeMetrics(theme).solidSelectionHighlight;
-        if (onSolidSel) {
-            const auto& pal = theme.palette;
+        Color ambPrimary{};
+        Color ambSecondary{};
+        const bool onAmbientContrast = Control::ResolveAmbientContrastInk(n, theme, ambPrimary, ambSecondary);
+        if (onAmbientContrast) {
             if (!effOpts.label.color.HasAny()) {
-                effOpts.label.color = StateColor{pal.accentText};
+                effOpts.label.color = StateColor{ambPrimary, ambPrimary, ambPrimary};
             }
             if (!effOpts.description.color.HasAny()) {
-                effOpts.description.color = StateColor{pal.accentText.WithAlphaF(0.86f)};
+                effOpts.description.color = StateColor{ambSecondary, ambSecondary, ambSecondary};
             }
-            // Mark active=true so badge switches to solid-accent contrast when onSolidSel
-            if (!effOpts.badge.empty()) {
-                effOpts.badge.color = StateColor{pal.accentText};
+            if (!effOpts.badge.empty() && !effOpts.badge.color.HasAny()) {
+                effOpts.badge.color = StateColor{ambPrimary, ambPrimary, ambPrimary};
             }
         }
         detail::Heading::Render(
@@ -295,7 +291,7 @@ Response detail::Heading::Run(
             theme,
             n->disabled,
             n->hovered,
-            n->pressed || n->focused || onSolidSel
+            n->pressed || n->focused || onAmbientContrast
         );
     };
 

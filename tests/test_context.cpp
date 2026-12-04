@@ -13893,8 +13893,8 @@ int main() {
         // Because 140px / 4 = 35px per segment is too narrow for icon + text, all 4 segments collapse to icon-only (no textBoxCalls)
         CHECK(recCanvas.textBoxCalls.empty());
 
-        // 3. Popups (DatePicker, ColorPicker, Select) inside a clipped Box (e.g. 784x375 Phone Landscape inside 1400x900 window)
-        // stay strictly within the clipped Box bounds via GetPopupViewportRect()
+        // 3. Popups (DatePicker, ColorPicker, Select) inside a Box with .confinePopups = true (e.g. 784x375 Phone Landscape inside 1400x900 window)
+        // stay strictly within the confined Box bounds via GetPopupViewportRect()
         Context ui;
         TestCanvas thorCanvas;
         keel::Array<keel::u32> fullPixels(1400 * 900);
@@ -13919,7 +13919,8 @@ int main() {
                         .width = 784.0f,   // local units: the zone scale maps them to the parent
                         .height = 375.0f,
                         .border = {.width = 1.0f, .radius = 28.0f},
-                        .clipChildren = true
+                        .clipChildren = true,
+                        .confinePopups = true
                     })) {
                         screenBoxId = screenBox.GetNode()->id;
                         capturedPopupVp = ui.GetPopupViewportRect();
@@ -24497,6 +24498,162 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         CHECK(sceneDtors == 2);
         CHECK(hookDtors == 2);
         CHECK(ovDtors == 2);
+    }
+
+    // 6. DockArea panels & clipped Boxes do NOT trap portal popups unless .confinePopups = true,
+    //    and ContextMenu submenus cascade right on narrow confined screens so parent labels stay readable.
+    {
+        // (a) Narrow left DockArea pane (22% of 1200dp = ~264dp): submenu opens cleanly to the right across sash
+        DockLayout dockLayout;
+        (void)dockLayout.DockPanel("left_ws", DockSide::Left, {}, 0.22f);
+        (void)dockLayout.DockPanel("right_cmd", DockSide::Right, {}, 0.78f);
+
+        Rect capturedDockPopupVp{};
+        TestDriver drv({1200.0f, 800.0f});
+        drv.Mount([&](Context& ui) {
+            if (auto dock = DockArea(ui, dockLayout, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                if (auto pLeft = dock.Panel("left_ws", {.title = "Workspace"})) {
+                    capturedDockPopupVp = ui.GetPopupViewportRect();
+                    const Response btn = Button(ui, "HeaderTrigger");
+                    if (auto menu = ContextMenuOnRightClick(ui, btn, {.size = UiSize::Sm})) {
+                        (void)menu.Item("ValueItem");
+                        if (auto sub = menu.SubMenu("StatisticsMenu")) {
+                            (void)sub.Item("SubMinItem");
+                            (void)sub.Item("SubMaxItem");
+                        }
+                    }
+                }
+                if (auto pRight = dock.Panel("right_cmd", {.title = "Command"})) {
+                    Text(ui, "CommandBody");
+                }
+            }
+        }, 2u);
+
+        CHECK_NEAR(capturedDockPopupVp.w, 1200.0f, 1.0f);
+        CHECK_NEAR(capturedDockPopupVp.h, 800.0f, 1.0f);
+
+        CHECK(drv.RightClick("HeaderTrigger"));
+        CHECK(drv.MoveTo("StatisticsMenu"));
+        drv.GetContext().AdvanceTime(0.30);
+        drv.Settle(2u);
+        const Rect parentRowR = drv.GetBounds("StatisticsMenu");
+        const Rect subRowR = drv.GetBounds("SubMinItem");
+        CHECK(parentRowR.w > 10.0f);
+        CHECK(subRowR.w > 10.0f);
+        // Submenu opens to the right of the parent menu across the DockArea sash (not flipped left over parent)
+        CHECK(subRowR.x > parentRowR.Right());
+
+        // (b) Narrow confined viewport (360dp phone screen with .confinePopups = true):
+        //     submenu cascades to the right within the 360dp screen while keeping parent's left labels uncovered.
+        TestDriver narrowDrv({900.0f, 700.0f});
+        Rect capturedPhoneVp{};
+        narrowDrv.Mount([&](Context& ui) {
+            if (auto phoneScreen = Box(ui, {
+                .padding = Padding::All(16.0f),
+                .width = 360.0f,
+                .height = 500.0f,
+                .clipChildren = true,
+                .confinePopups = true
+            })) {
+                capturedPhoneVp = ui.GetPopupViewportRect();
+                if (auto row = Row(ui, {.width = SizeMode::Stretch})) {
+                    Spacer(ui, 110.0f);
+                    const Response btn = Button(ui, "PhoneTrigger");
+                    if (auto menu = ContextMenuOnRightClick(ui, btn, {.size = UiSize::Sm})) {
+                        (void)menu.Item("ParentRowLabel");
+                        if (auto sub = menu.SubMenu("StatsSubTrigger")) {
+                            (void)sub.Item("ConfinedSubRow");
+                        }
+                    }
+                }
+            }
+        }, 2u);
+
+        CHECK(capturedPhoneVp.w <= 360.5f);
+        CHECK(narrowDrv.RightClick("PhoneTrigger"));
+        CHECK(narrowDrv.MoveTo("StatsSubTrigger"));
+        narrowDrv.GetContext().AdvanceTime(0.30);
+        narrowDrv.Settle(2u);
+        const Rect narrowParentR = narrowDrv.GetBounds("ParentRowLabel");
+        const Rect narrowSubR = narrowDrv.GetBounds("ConfinedSubRow");
+        CHECK(narrowParentR.w > 10.0f);
+        CHECK(narrowSubR.w > 10.0f);
+        CHECK(narrowSubR.Right() <= 360.5f);
+        CHECK(narrowSubR.x >= narrowParentR.x + 36.0f);
+    }
+
+    // 7. Classic 98 (`accentCaption`) HeaderBar contrast ink, `centerText` slot, nested children & Toolbar MenuBar
+    {
+        TestDriver c98Drv({1000.0f, 400.0f});
+        c98Drv.GetContext().SetTheme(UiTheme::FromPreset(ThemePreset::Classic98));
+        c98Drv.Mount([&](Context& ui) {
+            const auto& pal = ui.GetTheme().palette;
+            if (auto col = Column(ui, {.gap = 0.0f, .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                if (auto hb = HeaderBar(ui, {
+                    .title = "BrandLeft",
+                    .bindToWindow = false,
+                    .size = UiSize::Sm,
+                    .centerText = "DocCenter.m"
+                })) {
+                    if (auto nestedRow = Row(ui, {.gap = 6.0f, .width = SizeMode::Fit})) {
+                        Heading(ui, {.label = "NestedHdr", .level = HeadingLevel::H6, .width = SizeMode::Fit});
+                        Text(ui, "NestedTxt");
+                        (void)Button(ui, {.text = "GhostAct", .size = UiSize::Xs, .style = ButtonStyle::Ghost});
+                    }
+                    hb.Spacer();
+                }
+                if (auto customHb = HeaderBar(ui, {
+                    .showWindowTitle = false,
+                    .showWindowControls = false,
+                    .bindToWindow = false,
+                    .background = StateColor{pal.surface},
+                    .size = UiSize::Sm
+                })) {
+                    if (auto mb1 = MenuBar(ui, {.style = MenuBarStyle::Compact, .size = UiSize::Sm})) {
+                        if (auto m = mb1.Menu("CustomBgMenu")) {
+                            (void)m.Item("Entry1");
+                        }
+                    }
+                }
+                if (auto tb = Toolbar(ui, {
+                    .style = ToolbarStyle::Header,
+                    .overflow = ToolbarOverflow::Clip,
+                    .size = UiSize::Sm
+                })) {
+                    if (auto mb2 = MenuBar(ui, {.style = MenuBarStyle::Compact, .size = UiSize::Sm})) {
+                        if (auto m = mb2.Menu("ToolbarMenu")) {
+                            (void)m.Item("Entry2");
+                        }
+                    }
+                    tb.Separator();
+                    (void)Button(ui, {.text = "ToolBtn", .size = UiSize::Sm});
+                }
+            }
+        }, 2u);
+
+        auto findRenderedColor = [&](keel::StringRef needle) -> Color {
+            for (const FoundText& ft : c98Drv.RenderedTexts()) {
+                if (ft.Text() == needle) return ft.color;
+            }
+            return Color(128, 128, 128, 0);
+        };
+
+        // Accent caption HeaderBar renders leading title, centered context text, and nested transparent widgets in white ink
+        CHECK(findRenderedColor("BrandLeft").r >= 240u);
+        CHECK(findRenderedColor("DocCenter.m").r >= 240u);
+        CHECK(findRenderedColor("NestedHdr").r >= 240u);
+        CHECK(findRenderedColor("NestedTxt").r >= 240u);
+        CHECK(findRenderedColor("GhostAct").r >= 240u);
+
+        // Hovering Ghost button on Classic 98 HeaderBar keeps contrast white ink (never white-on-light-silver)
+        CHECK(c98Drv.MoveTo("GhostAct"));
+        c98Drv.Settle(2u);
+        CHECK(findRenderedColor("GhostAct").r >= 240u);
+
+        // HeaderBar with explicit surface background and Toolbar both keep dark ink on MenuBar triggers
+        CHECK(findRenderedColor("CustomBgMenu").r <= 32u);
+        CHECK(findRenderedColor("ToolbarMenu").r <= 32u);
+        CHECK(c98Drv.GetBounds("ToolbarMenu").Right() < 200.0f);
     }
 
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");

@@ -100,24 +100,41 @@ ScrollbarGeometry Scrollbar::ComputeVertical(
     return ComputeAxis(viewportRect, contentHeight, scrollOffset, false, metrics, style, cornerReserve);
 }
 
-ScrollbarGeometry Scrollbar::UpdateVertical(
+ScrollbarGeometry Scrollbar::ComputeHorizontal(
+    Rect viewportRect,
+    keel::f32 contentWidth,
+    keel::f32 scrollOffset,
+    const ScrollbarMetrics& metrics,
+    const ScrollbarStyleTokens& style,
+    keel::f32 cornerReserve
+) noexcept {
+    return ComputeAxis(viewportRect, contentWidth, scrollOffset, true, metrics, style, cornerReserve);
+}
+
+ScrollbarGeometry Scrollbar::UpdateAxis(
     Context& ctx,
     Id activeOwnerId,
     Rect viewportRect,
-    keel::f32 contentHeight,
+    keel::f32 contentLength,
     keel::f32& ioScrollOffset,
     ScrollbarState& ioState,
+    bool isHorizontal,
     const ScrollbarMetrics& metrics,
-    keel::Optional<Rect> wheelHoverRect
+    keel::Optional<Rect> wheelHoverRect,
+    keel::f32 cornerReserve
 ) noexcept {
     const ScrollbarStyleTokens& style = ctx.GetTheme().scrollbarStyle;
-    const keel::f32 viewportH = keel::max(0.0f, viewportRect.h);
-    const keel::f32 maxScroll = keel::max(0.0f, contentHeight - viewportH);
+    const keel::f32 viewLen = keel::max(0.0f, isHorizontal ? viewportRect.w : viewportRect.h);
+    const keel::f32 maxScroll = keel::max(0.0f, contentLength - viewLen);
     ioScrollOffset = keel::clamp(ioScrollOffset, 0.0f, maxScroll);
 
-    ScrollbarGeometry geom = ComputeVertical(viewportRect, contentHeight, ioScrollOffset, metrics, style);
+    const Id axisOwnerId = (isHorizontal && activeOwnerId.IsValid())
+        ? Id(activeOwnerId.value ^ 0x485343524F4C4C31ULL)
+        : activeOwnerId;
+
+    ScrollbarGeometry geom = ComputeAxis(viewportRect, contentLength, ioScrollOffset, isHorizontal, metrics, style, cornerReserve);
     if (!geom.visible) {
-        if (ioState.dragging && ctx.GetActiveId() == activeOwnerId) {
+        if (ioState.dragging && ctx.GetActiveId() == axisOwnerId) {
             ctx.SetActiveId(Id::Null());
         }
         ioState.dragging = false;
@@ -135,12 +152,21 @@ ScrollbarGeometry Scrollbar::UpdateVertical(
     const ScrollbarPart prevHovPart = ioState.hoveredPart;
     const ScrollbarPart prevPressPart = ioState.pressedPart;
 
-    if (wheelBounds.Contains(mouse)) {
+    if (wheelBounds.Contains(mouse) && !ctx.GetKeyModifiers().ctrl) {
         const Vec2 wheel = ctx.GetMouseWheel();
         if (wheel.y != 0.0f || wheel.x != 0.0f) {
-            ioScrollOffset = keel::clamp(ioScrollOffset - wheel.y * metrics.scrollStep, 0.0f, maxScroll);
-            ctx.ConsumeMouseWheel();
-            geom = ComputeVertical(viewportRect, contentHeight, ioScrollOffset, metrics, style);
+            if (isHorizontal) {
+                if (ctx.GetKeyModifiers().shift || keel::abs(wheel.x) > keel::abs(wheel.y)) {
+                    const keel::f32 delta = (keel::abs(wheel.x) > 0.001f) ? wheel.x : wheel.y;
+                    ioScrollOffset = keel::clamp(ioScrollOffset - delta * metrics.scrollStep, 0.0f, maxScroll);
+                    ctx.ConsumeMouseWheel();
+                    geom = ComputeAxis(viewportRect, contentLength, ioScrollOffset, true, metrics, style, cornerReserve);
+                }
+            } else if (wheel.y != 0.0f) {
+                ioScrollOffset = keel::clamp(ioScrollOffset - wheel.y * metrics.scrollStep, 0.0f, maxScroll);
+                ctx.ConsumeMouseWheel();
+                geom = ComputeAxis(viewportRect, contentLength, ioScrollOffset, false, metrics, style, cornerReserve);
+            }
         }
     }
 
@@ -156,23 +182,24 @@ ScrollbarGeometry Scrollbar::UpdateVertical(
     else if (overTrack) ioState.hoveredPart = ScrollbarPart::Track;
     else                ioState.hoveredPart = ScrollbarPart::None;
 
+    const keel::f32 mouseCoord = isHorizontal ? mouse.x : mouse.y;
     const keel::f64 now = ctx.GetCurrentTime();
     if (ioState.dragging) {
         if (ctx.IsMouseDown()) {
             ioState.pressedPart = ScrollbarPart::Thumb;
             if (geom.travel > 0.5f) {
-                const keel::f32 deltaY = mouse.y - ioState.dragStartMouse;
+                const keel::f32 delta = mouseCoord - ioState.dragStartMouse;
                 ioScrollOffset = keel::clamp(
-                    ioState.dragStartScroll + (deltaY / geom.travel) * maxScroll,
+                    ioState.dragStartScroll + (delta / geom.travel) * maxScroll,
                     0.0f,
                     maxScroll
                 );
-                geom = ComputeVertical(viewportRect, contentHeight, ioScrollOffset, metrics, style);
+                geom = ComputeAxis(viewportRect, contentLength, ioScrollOffset, isHorizontal, metrics, style, cornerReserve);
             }
         } else {
             ioState.dragging = false;
             ioState.pressedPart = ScrollbarPart::None;
-            if (ctx.GetActiveId() == activeOwnerId) {
+            if (ctx.GetActiveId() == axisOwnerId) {
                 ctx.SetActiveId(Id::Null());
             }
             ctx.ConsumeMouseClick();
@@ -186,13 +213,13 @@ ScrollbarGeometry Scrollbar::UpdateVertical(
                     const keel::f32 step = (ioState.pressedPart == ScrollbarPart::StartButton) ? -metrics.scrollStep : metrics.scrollStep;
                     ioScrollOffset = keel::clamp(ioScrollOffset + step, 0.0f, maxScroll);
                     ioState.nextRepeatSec = now + 0.05;
-                    geom = ComputeVertical(viewportRect, contentHeight, ioScrollOffset, metrics, style);
+                    geom = ComputeAxis(viewportRect, contentLength, ioScrollOffset, isHorizontal, metrics, style, cornerReserve);
                     ctx.RequestRepaint(2);
                 }
             }
         } else {
             ioState.pressedPart = ScrollbarPart::None;
-            if (ctx.GetActiveId() == activeOwnerId) {
+            if (ctx.GetActiveId() == axisOwnerId) {
                 ctx.SetActiveId(Id::Null());
             }
         }
@@ -201,30 +228,32 @@ ScrollbarGeometry Scrollbar::UpdateVertical(
             ioScrollOffset = keel::max(0.0f, ioScrollOffset - metrics.scrollStep);
             ioState.pressedPart = ScrollbarPart::StartButton;
             ioState.nextRepeatSec = now + 0.30;
-            if (activeOwnerId.IsValid()) ctx.SetActiveId(activeOwnerId);
-            geom = ComputeVertical(viewportRect, contentHeight, ioScrollOffset, metrics, style);
+            if (axisOwnerId.IsValid()) ctx.SetActiveId(axisOwnerId);
+            geom = ComputeAxis(viewportRect, contentLength, ioScrollOffset, isHorizontal, metrics, style, cornerReserve);
         } else if (overEnd) {
             ioScrollOffset = keel::min(maxScroll, ioScrollOffset + metrics.scrollStep);
             ioState.pressedPart = ScrollbarPart::EndButton;
             ioState.nextRepeatSec = now + 0.30;
-            if (activeOwnerId.IsValid()) ctx.SetActiveId(activeOwnerId);
-            geom = ComputeVertical(viewportRect, contentHeight, ioScrollOffset, metrics, style);
+            if (axisOwnerId.IsValid()) ctx.SetActiveId(axisOwnerId);
+            geom = ComputeAxis(viewportRect, contentLength, ioScrollOffset, isHorizontal, metrics, style, cornerReserve);
         } else if (overThumb) {
             ioState.dragging = true;
             ioState.pressedPart = ScrollbarPart::Thumb;
-            ioState.dragStartMouse = mouse.y;
+            ioState.dragStartMouse = mouseCoord;
             ioState.dragStartScroll = ioScrollOffset;
-            if (activeOwnerId.IsValid()) {
-                ctx.SetActiveId(activeOwnerId);
+            if (axisOwnerId.IsValid()) {
+                ctx.SetActiveId(axisOwnerId);
             }
         } else {
-            const keel::f32 pageStep = keel::max(24.0f, viewportH * 0.8f);
-            if (mouse.y < geom.thumbRect.y) {
+            const keel::f32 pageStep = keel::max(24.0f, viewLen * 0.8f);
+            const keel::f32 thumbStart = isHorizontal ? geom.thumbRect.x : geom.thumbRect.y;
+            const keel::f32 thumbEnd   = isHorizontal ? geom.thumbRect.Right() : geom.thumbRect.Bottom();
+            if (mouseCoord < thumbStart) {
                 ioScrollOffset = keel::max(0.0f, ioScrollOffset - pageStep);
-            } else if (mouse.y > geom.thumbRect.Bottom()) {
+            } else if (mouseCoord > thumbEnd) {
                 ioScrollOffset = keel::min(maxScroll, ioScrollOffset + pageStep);
             }
-            geom = ComputeVertical(viewportRect, contentHeight, ioScrollOffset, metrics, style);
+            geom = ComputeAxis(viewportRect, contentLength, ioScrollOffset, isHorizontal, metrics, style, cornerReserve);
         }
         ctx.ConsumeMouseClick();
     }
@@ -239,6 +268,34 @@ ScrollbarGeometry Scrollbar::UpdateVertical(
     }
 
     return geom;
+}
+
+ScrollbarGeometry Scrollbar::UpdateVertical(
+    Context& ctx,
+    Id activeOwnerId,
+    Rect viewportRect,
+    keel::f32 contentHeight,
+    keel::f32& ioScrollOffset,
+    ScrollbarState& ioState,
+    const ScrollbarMetrics& metrics,
+    keel::Optional<Rect> wheelHoverRect,
+    keel::f32 cornerReserve
+) noexcept {
+    return UpdateAxis(ctx, activeOwnerId, viewportRect, contentHeight, ioScrollOffset, ioState, false, metrics, wheelHoverRect, cornerReserve);
+}
+
+ScrollbarGeometry Scrollbar::UpdateHorizontal(
+    Context& ctx,
+    Id activeOwnerId,
+    Rect viewportRect,
+    keel::f32 contentWidth,
+    keel::f32& ioScrollOffset,
+    ScrollbarState& ioState,
+    const ScrollbarMetrics& metrics,
+    keel::Optional<Rect> wheelHoverRect,
+    keel::f32 cornerReserve
+) noexcept {
+    return UpdateAxis(ctx, activeOwnerId, viewportRect, contentWidth, ioScrollOffset, ioState, true, metrics, wheelHoverRect, cornerReserve);
 }
 
 void Scrollbar::DrawAxis(
@@ -289,6 +346,28 @@ void Scrollbar::DrawVertical(
         canvas,
         geom,
         false,
+        state.hovered,
+        state.dragging,
+        state.hoveredPart,
+        state.pressedPart,
+        metrics,
+        theme,
+        accentColor
+    );
+}
+
+void Scrollbar::DrawHorizontal(
+    ICanvas& canvas,
+    const ScrollbarGeometry& geom,
+    const ScrollbarState& state,
+    const ScrollbarMetrics& metrics,
+    const UiTheme& theme,
+    Color accentColor
+) {
+    DrawAxis(
+        canvas,
+        geom,
+        true,
         state.hovered,
         state.dragging,
         state.hoveredPart,

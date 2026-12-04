@@ -2,6 +2,7 @@
 #include "guikit/context.hpp"
 #include "guikit/core/element.hpp"
 #include "guikit/core/internal_aliases.hpp"
+#include "guikit/style/style_painter.hpp"
 
 namespace guikit {
 
@@ -185,6 +186,50 @@ void Control::SetupNode(
     if (spec.height.IsFit()) {
         node->heightMode = SizeMode::Fit;
     }
+}
+
+bool Control::ResolveAmbientContrastInk(
+    const Node* node,
+    const UiTheme& theme,
+    Color& outPrimaryInk,
+    Color& outSecondaryInk
+) noexcept {
+    if (node == nullptr) {
+        return false;
+    }
+    for (const Node* p = node->parent; p != nullptr; p = p->parent) {
+        if (p->type == NodeType::HeaderBar) {
+            if (p->explicitBg) {
+                return false;
+            }
+            const HeaderBarChromeMetrics cm = theme.Painter().GetHeaderBarMetrics(theme, p->active);
+            if (cm.accentCaption) {
+                outPrimaryInk = cm.titleColor;
+                outSecondaryInk = cm.subtitleColor;
+                return true;
+            }
+            return false;
+        }
+        if (p->type == NodeType::TreeItem) {
+            if (p->active && theme.Painter().GetChromeMetrics(theme).solidSelectionHighlight) {
+                outPrimaryInk = theme.palette.accentText;
+                outSecondaryInk = theme.palette.accentText.WithAlphaF(0.86f);
+                return true;
+            }
+            return false;
+        }
+        if (p->backgroundColor.a > 0u ||
+            p->GetSurfaceRole() != SurfaceRole::None ||
+            p->type == NodeType::Card ||
+            p->type == NodeType::Toolbar ||
+            p->type == NodeType::StatusBar ||
+            p->type == NodeType::DockFloat ||
+            p->type == NodeType::Modal ||
+            p->type == NodeType::Popover) {
+            return false;
+        }
+    }
+    return false;
 }
 
 } // namespace guikit

@@ -50,6 +50,7 @@ ContainerScope detail::Box::Open(
         : (hasSurfaceRole ? theme.ResolveRadius(keel::kNullOpt, UiSize::Md) : 0.0f);
     node->SetSurfaceRole(hasSurfaceRole ? opts.surface : ((bw > 0.0f) ? SurfaceRole::Flat : SurfaceRole::None));
     node->clipChildren = opts.clipChildren;
+    node->confinePopups = opts.confinePopups;
     node->widthMode = opts.width.ResolveMode(SizeMode::Stretch);
     node->fixedWidth = opts.width.IsFixed() ? opts.width.Dp() : 0.0f;
     node->heightMode = opts.height.ResolveMode(SizeMode::Fit);

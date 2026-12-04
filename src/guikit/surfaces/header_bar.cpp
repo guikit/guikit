@@ -117,7 +117,14 @@ void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme&
 
         const keel::f32 controlsReserve =
             cm.controlBtnWidth * 3.0f + cm.controlGap * 2.0f + cm.closeExtraGap + cm.rightEdgePadding + 12.0f;
-        const keel::f32 maxCenterW = keel::max(0.0f, r.w - controlsReserve * 2.0f);
+        keel::f32 leadingUsedW = 0.0f;
+        for (const Node* ch = node->firstChild; ch != nullptr; ch = ch->nextSibling) {
+            if (ch->IsOutOfFlow()) continue;
+            if (ch->isSpacer || ch->widthMode == SizeMode::Stretch) break;
+            leadingUsedW = keel::max(leadingUsedW, ch->computedRect.Right() - r.x);
+        }
+        const keel::f32 sideReserve = keel::max(controlsReserve, leadingUsedW + 16.0f);
+        const keel::f32 maxCenterW = keel::max(0.0f, r.w - sideReserve * 2.0f);
         if (maxCenterW > 24.0f) {
             const keel::f32 titleBudget = keel::max(0.0f, maxCenterW - icSz - gap1);
             keel::FixedString<256> titleBuf;
@@ -526,7 +533,15 @@ void HeaderBarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
 
 void HeaderBarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
     if (!m_ctx || !m_node) return;
-    guikit::detail::Separator::Run(*m_ctx, ratio, m_ctx->GetTheme().palette.borderSubtle, loc);
+    const UiTheme& theme = m_node->GetTheme(m_ctx->GetTheme());
+    Color sepCol = theme.palette.borderSubtle;
+    if (!m_node->explicitBg) {
+        const HeaderBarChromeMetrics cm = theme.Painter().GetHeaderBarMetrics(theme, m_node->active);
+        if (cm.accentCaption) {
+            sepCol = cm.titleColor.WithAlphaF(0.35f);
+        }
+    }
+    guikit::detail::Separator::Run(*m_ctx, ratio, sepCol, loc);
 }
 
 void detail::HeaderBar::EmitTrailingControls(
@@ -651,6 +666,7 @@ HeaderBarScope detail::HeaderBar::Open(
     node->borderWidth = 0.0f;
 
     const bool explicitBg = opts.background.HasAny();
+    node->explicitBg = explicitBg;
     const Color defaultBg = focused ? theme.palette.surfaceElevated : theme.palette.surface;
     const Color resolvedBg = opts.background.IsBackgroundEnabled(false)
         ? theme.ResolveColor(opts.background, false, false, activeDisabled, defaultBg)
@@ -669,7 +685,10 @@ HeaderBarScope detail::HeaderBar::Open(
     }
     const UiText allocTitle = ctx.AllocText(resolvedTitle);
     const UiText allocSub = ctx.AllocText(opts.subtitle);
+    const UiText allocCenter = ctx.AllocText(opts.centerText);
     const Icon allocIcon = ctx.AllocIcon(opts.icon);
+
+    const bool hasExtraCenter = !opts.centerTitle && !allocCenter.empty();
 
     const keel::f32 inheritedTopRadius = opts.border.radius.has_value()
         ? *opts.border.radius
@@ -678,10 +697,10 @@ HeaderBarScope detail::HeaderBar::Open(
             : 0.0f);
 
     auto* renderPayload = ctx.AllocPayload<HeaderBarRenderPayload>(HeaderBarRenderPayload{
-        .centeredTitle = allocTitle,
-        .centeredSubtitle = allocSub,
-        .centeredIcon = allocIcon,
-        .centerTitle = opts.centerTitle,
+        .centeredTitle = hasExtraCenter ? allocCenter : allocTitle,
+        .centeredSubtitle = hasExtraCenter ? UiText{} : allocSub,
+        .centeredIcon = hasExtraCenter ? Icon{} : allocIcon,
+        .centerTitle = opts.centerTitle || hasExtraCenter,
         .focused = focused,
         .explicitBg = explicitBg,
         .bgColor = resolvedBg,
@@ -707,7 +726,8 @@ HeaderBarScope detail::HeaderBar::Open(
         cm.titleColor.ToUint32(),
         keel::as<keel::u8>(placement),
         allocTitle.text,
-        allocSub.text
+        allocSub.text,
+        allocCenter.text
     );
 
     if (opts.bindToWindow && opts.allowDrag) {

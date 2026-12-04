@@ -44,6 +44,7 @@ struct HeaderBarOptions {
     Border border{.width = 1.0f};                         ///< Bottom 1px hairline divider by default
     UiSize size{UiSize::Md};
     bool disabled{false};
+    UiText centerText{};                                  ///< Optional centered context/document label rendered alongside leading `[icon] [title]`
 };
 
 /// RAII scope guard returned by `guikit::HeaderBar(ui, opts)`.

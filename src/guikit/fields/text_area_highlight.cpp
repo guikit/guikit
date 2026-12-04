@@ -476,6 +476,25 @@ bool ResolveBlockCommentStateAtLine(
 
 using namespace detail::ta_impl;
 
+void SyntaxConfig::HighlightLine(
+    keel::StringRef lineText,
+    keel::usize lineIndex,
+    keel::Array<TextSpan>& outSpans,
+    const UiTheme& theme,
+    const SyntaxPalette* paletteOverride,
+    bool* inOutBlockComment
+) const {
+    detail::TextArea::HighlightLine(
+        lineText,
+        lineIndex,
+        *this,
+        outSpans,
+        theme,
+        paletteOverride,
+        inOutBlockComment
+    );
+}
+
 void detail::TextArea::HighlightLine(
     keel::StringRef lineText,
     keel::usize /*lineIndex*/,

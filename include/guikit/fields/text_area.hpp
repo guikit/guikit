@@ -146,6 +146,17 @@ struct SyntaxConfig {
 
     /// Plain text (no syntax highlighting).
     [[nodiscard]] static constexpr SyntaxConfig Plain() noexcept { return SyntaxConfig{.enabled = false}; }
+
+    /// Tokenizes and highlights a single line according to this configuration, filling `outSpans`.
+    /// Optional `inOutBlockComment` tracks multi-line block comment state across consecutive lines.
+    void HighlightLine(
+        keel::StringRef lineText,
+        keel::usize lineIndex,
+        keel::Array<TextSpan>& outSpans,
+        const UiTheme& theme,
+        const SyntaxPalette* paletteOverride = nullptr,
+        bool* inOutBlockComment = nullptr
+    ) const;
 };
 
 /// Severity level for inline code diagnostics (compiler/linter/runtime messages).

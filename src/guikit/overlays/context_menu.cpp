@@ -474,13 +474,21 @@ void FinalizeMenuSession(detail::MenuTreeFrameSession& sess) {
             }
         } else {
             const Rect& parentPopup = computedPanels[rec.parentPanelIdx].popupRect;
-            // Open to the right of parent menu with a clean 4dp breathing gap; flip to left if clipped
+            // Open to the right of parent menu with a clean 4dp breathing gap; flip to left if it fits cleanly;
+            // when neither side fits without overlap, cascade right so left-aligned parent labels remain uncovered.
             constexpr keel::f32 kSubmenuGap = 4.0f;
             px = parentPopup.Right() + kSubmenuGap * s;
             if (vp.w > 0.0f && px + menuW > vp.Right() - 6.0f) {
                 const keel::f32 flippedX = parentPopup.x - menuW - kSubmenuGap * s;
-                if (flippedX >= vp.x + 6.0f || (parentPopup.x - vp.x) > (vp.Right() - parentPopup.Right())) {
+                if (flippedX >= vp.x + 6.0f) {
                     px = flippedX;
+                } else {
+                    const keel::f32 cascadeRightX = vp.Right() - menuW - 6.0f;
+                    if (cascadeRightX >= parentPopup.x + 48.0f * s) {
+                        px = cascadeRightX;
+                    } else {
+                        px = keel::max(vp.x + 6.0f, flippedX);
+                    }
                 }
             }
         }

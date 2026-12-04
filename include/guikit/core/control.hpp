@@ -117,6 +117,17 @@ public:
         detail::Node* node,
         const ControlSpec& spec
     ) noexcept;
+
+    /// Resolves foreground contrast ink when `node` sits transparently inside an accent-backed
+    /// chrome surface (`HeaderBar` with active `accentCaption` and no custom background, or
+    /// an active `TreeItem` with `solidSelectionHighlight`).
+    /// Stops walking upward at the first ancestor that paints its own opaque surface.
+    [[nodiscard]] static bool ResolveAmbientContrastInk(
+        const detail::Node* node,
+        const UiTheme& theme,
+        Color& outPrimaryInk,
+        Color& outSecondaryInk
+    ) noexcept;
 };
 
 /// Zero-header concept for non-const duck-typed string_view-like targets (e.g. external `std::string_view`).

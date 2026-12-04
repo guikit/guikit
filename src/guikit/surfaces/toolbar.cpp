@@ -61,7 +61,34 @@ void RenderToolBadge(const Node* n, const ToolButtonPayload* p, ICanvas& canvas,
 void RenderToolButtonNode(const Node* n, ICanvas& canvas, const UiTheme& theme) noexcept {
     const auto* p = n->As<ToolButtonPayload>();
     if (!p || !p->isSplit) {
-        detail::Button::Render(canvas, n->computedRect, p ? p->btn : ButtonOptions{}, n->uiSize, n->hovered, n->pressed, n->disabled, theme, n->focused);
+        ButtonOptions effOpts = p ? p->btn : ButtonOptions{};
+        const bool isGhost = (effOpts.style == ButtonStyle::Ghost) ||
+                             (effOpts.style == ButtonStyle::Default && effOpts.variant == UiVariant::Ghost);
+        const bool isNeutral = (effOpts.variant == UiVariant::Default ||
+                                effOpts.variant == UiVariant::Ghost ||
+                                effOpts.variant == UiVariant::Secondary ||
+                                effOpts.variant == UiVariant::Muted);
+        if (isGhost && isNeutral) {
+            Color ambPrimary{};
+            Color ambSecondary{};
+            if (Control::ResolveAmbientContrastInk(n, theme, ambPrimary, ambSecondary)) {
+                if (!effOpts.text.color.HasAny()) {
+                    effOpts.text.color = StateColor{ambPrimary, ambPrimary, ambPrimary};
+                }
+                if (!effOpts.iconColor.has_value()) {
+                    effOpts.iconColor = ambPrimary;
+                }
+                if (!effOpts.background.HasAny() && effOpts.background.IsBackgroundEnabled(true)) {
+                    effOpts.background = StateColor{
+                        Color::Transparent(),
+                        ambPrimary.WithAlphaF(0.18f),
+                        ambPrimary.WithAlphaF(0.28f),
+                        Color::Transparent()
+                    };
+                }
+            }
+        }
+        detail::Button::Render(canvas, n->computedRect, effOpts, n->uiSize, n->hovered, n->pressed, n->disabled, theme, n->focused);
         RenderToolBadge(n, p, canvas, theme);
         return;
     }

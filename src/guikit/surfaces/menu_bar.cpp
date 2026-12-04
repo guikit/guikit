@@ -1,6 +1,7 @@
 #include "guikit/surfaces/menu_bar.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
+#include "guikit/core/control.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/text_util.hpp"
@@ -70,14 +71,11 @@ void RenderMenuBarTrigger(const Node* node, ICanvas& canvas, const UiTheme& them
     Color fg = theme.palette.textPrimary;
     Vec2 shift{};
     theme.Painter().DrawMenuBarTrigger(canvas, theme, r, data->radius, data->hovered, data->open, data->disabled, fg, shift);
-    const Node* barNode = node->parent;
-    if (barNode && barNode->type == NodeType::MenuBar &&
-        barNode->backgroundColor.a == 0u &&
-        barNode->parent && barNode->parent->type == NodeType::HeaderBar &&
-        !data->open) {
-        const HeaderBarChromeMetrics hdrMetrics = theme.Painter().GetHeaderBarMetrics(theme, barNode->parent->active);
-        if (hdrMetrics.accentCaption) {
-            fg = data->disabled ? hdrMetrics.titleColor.WithAlphaF(theme.disabledOpacity) : hdrMetrics.titleColor;
+    if (!data->open) {
+        Color ambPrimary{};
+        Color ambSecondary{};
+        if (Control::ResolveAmbientContrastInk(node, theme, ambPrimary, ambSecondary)) {
+            fg = data->disabled ? ambPrimary.WithAlphaF(theme.disabledOpacity) : ambPrimary;
         }
     }
     const Rect textR(r.x + shift.x, r.y + shift.y, r.w, r.h);
@@ -683,21 +681,23 @@ MenuBarScope detail::MenuBar::Open(
     const UiTheme& theme = node->GetTheme(ctx.GetTheme());
     const MenuBarMetrics m = ComputeMenuBarMetrics(opts, theme);
 
-    const bool inHeaderBar = (node->parent != nullptr && node->parent->type == NodeType::HeaderBar);
+    const bool inHostBar = (node->parent != nullptr &&
+                            (node->parent->type == NodeType::HeaderBar ||
+                             node->parent->type == NodeType::Toolbar));
 
     node->direction = FlexDirection::Row;
     node->align = Alignment::Center;
     node->clipChildren = true;
-    node->widthMode = inHeaderBar ? SizeMode::Fit : SizeMode::Stretch;
+    node->widthMode = inHostBar ? SizeMode::Fit : SizeMode::Stretch;
     node->heightMode = SizeMode::Fixed;
     node->fixedHeight = m.barHeight;
     node->gap = opts.gap.value_or(2.0f);
-    node->padding = opts.padding.value_or(inHeaderBar ? Padding(2.0f, 0.0f, 2.0f, 0.0f) : m.barPadding);
+    node->padding = opts.padding.value_or(inHostBar ? Padding(2.0f, 0.0f, 2.0f, 0.0f) : m.barPadding);
     node->uiSize = opts.size;
 
     const auto& pal = theme.palette;
     const bool isSurface = (opts.style == MenuBarStyle::Surface);
-    const Color defaultBg = inHeaderBar
+    const Color defaultBg = inHostBar
         ? Color::Transparent()
         : (isSurface
             ? pal.surface
@@ -705,7 +705,7 @@ MenuBarScope detail::MenuBar::Open(
                 ? Color::Lerp(pal.background, pal.surface, 0.75f)
                 : Color::Lerp(pal.surface, pal.surfaceHover, 0.35f)));
 
-    node->backgroundColor = opts.background.IsBackgroundEnabled(!inHeaderBar)
+    node->backgroundColor = opts.background.IsBackgroundEnabled(!inHostBar)
         ? theme.ResolveColor(opts.background, false, false, effDisabled, defaultBg)
         : Color::Transparent();
     const bool isFloatingShell = (theme.shellStyle == ShellStyle::Floating);
@@ -716,19 +716,19 @@ MenuBarScope detail::MenuBar::Open(
     node->explicitBorder = opts.border.HasExplicitStroke() ? 1 : 0;
     node->borderWidth = (opts.border.width > 0.0f)
         ? opts.border.width
-        : (inHeaderBar ? 0.0f : (isSurface ? 1.0f : theme.shell.panelBorderWidth));
+        : (inHostBar ? 0.0f : (isSurface ? 1.0f : theme.shell.panelBorderWidth));
     node->borderColor = theme.ResolveColor(opts.border.color, false, false, effDisabled, pal.border);
     ctx.ApplySurfaceGradients(
         node,
         theme,
-        opts.background.IsBackgroundEnabled(!inHeaderBar) ? opts.background : StateColor{},
+        opts.background.IsBackgroundEnabled(!inHostBar) ? opts.background : StateColor{},
         (node->borderWidth > 0.0f) ? opts.border.color : StateColor{},
         false,
         false,
         effDisabled
     );
-    node->SetSurfaceRole(inHeaderBar ? SurfaceRole::None : (isSurface ? SurfaceRole::Flat : SurfaceRole::DockEdge));
-    node->SetDockSeam((inHeaderBar || isSurface || isFloatingShell) ? DockSeam::None : DockSeam::Bottom);
+    node->SetSurfaceRole(inHostBar ? SurfaceRole::None : (isSurface ? SurfaceRole::Flat : SurfaceRole::DockEdge));
+    node->SetDockSeam((inHostBar || isSurface || isFloatingShell) ? DockSeam::None : DockSeam::Bottom);
     node->visualHash = detail::HashArgs(
         keel::as<keel::u8>(theme.shellStyle),
         opts.style,
@@ -744,7 +744,7 @@ MenuBarScope detail::MenuBar::Open(
     auto& stInit = ctx.GetOrCreateState<MenuBarPersistState>(barId);
     const Rect prevBarRectInit = ctx.GetPrevFrameBounds(barId);
     keel::i32 visibleLimit = 1024;
-    if (opts.overflow == MenuBarOverflow::Auto && !inHeaderBar &&
+    if (opts.overflow == MenuBarOverflow::Auto && !inHostBar &&
         prevBarRectInit.w > 1.0f && stInit.totalMenusPrev > 0 && !stInit.prevMenuWidths.empty()) {
         const keel::f32 availW = keel::max(0.0f, prevBarRectInit.w - node->padding.Horizontal() - stInit.trailingReservePrev);
         const keel::f32 gap = node->gap;
