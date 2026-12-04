@@ -49,7 +49,6 @@ ContainerScope detail::Row::Open(
     }
     node->flexGrow = Control::ResolveFlexGrow(node->parent, opts.width, opts.height, opts.flexGrow);
     node->equalWidths = opts.equalWidths;
-    node->uiSize = UiSize::Md;
 
     ctx.FinishContainer(node);
     return ContainerScope(&ctx, node);

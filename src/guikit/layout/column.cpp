@@ -39,7 +39,6 @@ ContainerScope detail::Column::Open(
         node->maxHeight = *opts.maxHeight;
     }
     node->flexGrow = Control::ResolveFlexGrow(node->parent, opts.width, opts.height, opts.flexGrow);
-    node->uiSize = UiSize::Md;
 
     ctx.FinishContainer(node);
     return ContainerScope(&ctx, node);

@@ -7,6 +7,7 @@
 #include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/pixel_grid.hpp"
 #include "guikit/core/scrollbar.hpp"
+#include "guikit/core/solver.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/core/text_util.hpp"
 #include "guikit/layout/scroll_area.hpp"
@@ -1153,6 +1154,7 @@ TableScope detail::Table::Open(
     node->scroll->policy = optsCopy.scrollbar;
     node->scroll->solverManaged = false;
     node->uiSize = activeSize;
+    node->SetCellTextTypography(TextRole::BodySmall, activeSize);
 
     node->widthMode = Control::ResolveWidthMode(ctx, optsCopy.width, SizeMode::Stretch);
     if (optsCopy.width.IsFixed()) {
@@ -2049,9 +2051,15 @@ void detail::Table::Arrange(
             keel::u32 numGrandChildren = 0;
             for (Node* gc = child->firstChild; gc != nullptr; gc = gc->nextSibling) {
                 const UiTheme& gcTheme = gc->GetTheme(theme);
-                const Vec2 m = gc->measureFn
-                    ? gc->measureFn(gc, inner.w, data->lastCanvas, gcTheme)
-                    : Vec2(gc->fixedWidth, gc->fixedHeight);
+                Vec2 m{};
+                if (gc->measureFn) {
+                    m = gc->measureFn(gc, inner.w, data->lastCanvas, gcTheme);
+                } else if (!gc->IsLeaf()) {
+                    Solver::Measure(gc, data->lastCanvas, gcTheme);
+                    m = gc->intrinsicSize;
+                } else {
+                    m = Vec2(gc->fixedWidth, gc->fixedHeight);
+                }
                 gc->intrinsicSize = m;
                 const keel::f32 gcW = (gc->widthMode == SizeMode::Fixed && gc->fixedWidth > 0.0f)
                     ? gc->fixedWidth
@@ -2088,6 +2096,8 @@ void detail::Table::Arrange(
                 gc->computedRect = Rect(curX, y, w, h);
                 if (gc->arrangeFn) {
                     gc->arrangeFn(gc, gc->computedRect, gcTheme);
+                } else if (!gc->IsLeaf()) {
+                    Solver::Arrange(gc, gc->computedRect, gcTheme, data->lastCanvas);
                 }
                 curX += w + child->gap;
             }

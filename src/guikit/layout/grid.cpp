@@ -42,7 +42,6 @@ GridScope detail::Grid::Open(
         node->maxHeight = *opts.maxHeight;
     }
     node->flexGrow = Control::ResolveFlexGrow(node->parent, opts.width, opts.height, opts.flexGrow);
-    node->uiSize = UiSize::Md;
 
     ctx.FinishContainer(node);
     return GridScope(&ctx, node);
@@ -78,7 +77,6 @@ ContainerScope GridScope::Cell(keel::i32 span, CellOptions opts, keel::SourceLoc
     if (opts.maxHeight.has_value() && *opts.maxHeight > 0.0f) {
         node->maxHeight = *opts.maxHeight;
     }
-    node->uiSize = UiSize::Md;
 
     m_ctx->FinishContainer(node);
     return ContainerScope(m_ctx, node);

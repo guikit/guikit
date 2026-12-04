@@ -286,7 +286,13 @@ Node* Context::CreateNode(NodeType type, Id id, bool disabled) {
     node->disabled = IsDisabled() || disabled;
 
     if (!m_containerStack.empty()) {
-        m_containerStack.back()->AddChild(node);
+        Node* parent = m_containerStack.back();
+        parent->AddChild(node);
+        if (parent->cellTextRoleBits != 0u &&
+            (node->GetCategory() == NodeCategory::Layout || type == NodeType::Box || type == NodeType::Text)) {
+            node->cellTextRoleBits = parent->cellTextRoleBits;
+            node->uiSize = parent->uiSize;
+        }
     }
     return node;
 }

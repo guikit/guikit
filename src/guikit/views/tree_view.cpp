@@ -11,6 +11,7 @@
 #include "guikit/core/element.hpp"
 #include "guikit/core/internal_aliases.hpp"
 #include "guikit/core/pixel_grid.hpp"
+#include "guikit/core/solver.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/core/text_util.hpp"
 #include "guikit/layout/scroll_area.hpp"
@@ -1789,6 +1790,7 @@ TreeItemScope detail::TreeView::OpenItem(
     rowNode->id = idRow;
     rowNode->zone = branchNode->zone;
     rowNode->uiSize = activeSize;
+    rowNode->SetCellTextTypography(TextRole::LabelMedium, activeSize);
     rowNode->disabled = activeDisabled;
     rowNode->hovered = res.hovered;
     rowNode->pressed = res.pressed;
@@ -2022,9 +2024,15 @@ void ArrangeEmbeddedContainerChildren(
     for (Node* gc = containerNode->firstChild; gc != nullptr; gc = gc->nextSibling) {
         if (gc->isSpacer) continue;
         const UiTheme& gcTheme = gc->GetTheme(theme);
-        Vec2 intr = gc->measureFn
-            ? gc->measureFn(gc, inner.w, canvas, gcTheme)
-            : gc->intrinsicSize;
+        Vec2 intr{};
+        if (gc->measureFn) {
+            intr = gc->measureFn(gc, inner.w, canvas, gcTheme);
+        } else if (!gc->IsLeaf()) {
+            Solver::Measure(gc, canvas, gcTheme);
+            intr = gc->intrinsicSize;
+        } else {
+            intr = gc->intrinsicSize;
+        }
         if (gc->widthMode == SizeMode::Fixed && gc->fixedWidth > 0.0f) {
             intr.x = gc->fixedWidth;
         }
@@ -2077,6 +2085,8 @@ void ArrangeEmbeddedContainerChildren(
         }
         if (gc->arrangeFn) {
             gc->arrangeFn(gc, cRect, gcTheme);
+        } else if (!gc->IsLeaf()) {
+            Solver::Arrange(gc, cRect, gcTheme, canvas);
         } else {
             gc->computedRect = cRect;
         }

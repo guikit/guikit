@@ -69,7 +69,6 @@ ContainerScope detail::Box::Open(
     }
     node->flexGrow = Control::ResolveFlexGrow(node->parent, opts.width, opts.height, opts.flexGrow);
 
-    node->uiSize = UiSize::Md;
     node->visualHash = detail::HashArgs(
         keel::as<keel::u8>(theme.shellStyle),
         keel::as<keel::u8>(opts.direction),

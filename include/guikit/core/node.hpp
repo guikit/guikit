@@ -181,8 +181,9 @@ struct Node {
 
     // Layout configuration & ambient state
     NodeType type{NodeType::Box};
-    keel::u16 colSpan : 12 {12u};      ///< Grid cell column span or Table cell column index
-    keel::u16 surfaceRoleBits : 4 {0u};///< Packed `SurfaceRole` enum (rendered by IStylePainter)
+    keel::u16 colSpan : 7 {12u};         ///< Grid cell column span (1..24)
+    keel::u16 cellTextRoleBits : 5 {0u}; ///< Ambient cell/row `TextRole` (`0` = none, `1 + to_underlying(role)`)
+    keel::u16 surfaceRoleBits : 4 {0u};  ///< Packed `SurfaceRole` enum (rendered by IStylePainter)
     UiSize uiSize{UiSize::Md};         ///< Control size token or custom size (does not inherit across containers)
     FlexDirection direction{FlexDirection::Column};
     SizeMode widthMode{SizeMode::Stretch};
@@ -261,6 +262,20 @@ struct Node {
     }
     constexpr void SetDockSeam(DockSeam seam) noexcept {
         dockSeamBits = keel::as<keel::u8>(seam) & 0x07u;
+    }
+
+    [[nodiscard]] constexpr keel::Optional<TextRole> GetCellTextRole() const noexcept {
+        if (cellTextRoleBits == 0u) {
+            return keel::kNullOpt;
+        }
+        return keel::from_underlying<TextRole>(keel::as<keel::u8>(cellTextRoleBits - 1u));
+    }
+    constexpr void SetCellTextTypography(TextRole role, UiSize size) noexcept {
+        cellTextRoleBits = keel::as<keel::u16>(keel::to_underlying(role) + 1u) & 0x1Fu;
+        uiSize = size;
+    }
+    constexpr void ClearCellTextTypography() noexcept {
+        cellTextRoleBits = 0u;
     }
 
     [[nodiscard]] constexpr bool IsCollapsed() const noexcept { return (dockFlags & dock_flags::kCollapsed) != 0u; }

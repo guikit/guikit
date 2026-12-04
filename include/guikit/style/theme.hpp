@@ -343,9 +343,12 @@ struct UiTheme {
             return text.size.px;
         }
         if (text.size.role.has_value()) {
+            if (!text.size.preset.IsNone()) {
+                return ResolveFontSize(*text.size.role, text.size.preset);
+            }
             return GetTypography(*text.size.role).fontSize;
         }
-        if (text.size.preset != UiSize::None) {
+        if (!text.size.preset.IsNone()) {
             return GetMetrics(text.size.preset).companionFontSize;
         }
         return fallbackFontSize;

@@ -24706,15 +24706,38 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                     }
                 }
                 if (auto tblSm = Table(ui, colsSm, {
-                    .totalRows = 1u,
+                    .totalRows = 3u,
+                    .rowHeight = 28.0f,
                     .size = UiSize::Sm,
                     .width = 210.0f,
-                    .height = 140.0f
+                    .height = 160.0f
                 })) {
-                    if (auto r0 = tblSm.Row()) {
+                    if (auto r0 = tblSm.Row(0u)) {
                         tblSm.TextCellAt(0u, "CellFastSm");
                         if (auto c1 = tblSm.CellAt(1u)) {
                             Text(ui, "CellRichSm");
+                        }
+                    }
+                    if (auto r1 = tblSm.Row(1u)) {
+                        if (auto c1 = tblSm.CellAt(1u)) {
+                            if (auto l1 = Row(ui, {.width = SizeMode::Fit})) {
+                                if (auto l2 = Column(ui, {.width = SizeMode::Fit, .height = SizeMode::Fit})) {
+                                    if (auto l3 = Box(ui, {.width = SizeMode::Fit})) {
+                                        if (auto l4 = Row(ui, {.width = SizeMode::Fit})) {
+                                            if (auto l5 = Box(ui, {.width = SizeMode::Fit})) {
+                                                Text(ui, "CellDeepSm");
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (auto r2 = tblSm.Row(2u)) {
+                        if (auto c1 = tblSm.CellAt(1u)) {
+                            if (auto card = Card(ui, {.padding = 0.0f, .width = SizeMode::Fit, .height = SizeMode::Fit})) {
+                                Text(ui, "CellCardMd");
+                            }
                         }
                     }
                 }
@@ -24765,21 +24788,30 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         CHECK_NEAR(findRenderedFontSize("TreeSearchSm"), findRenderedFontSize("StandaloneSm"), 0.01f);
         CHECK(typoDrv.GetContext().GetPrevFrameBounds(standaloneInResp.id).h > 0.0f);
 
-        // Table Sm cells: fast-path TextCellAt and embedded Text() both render at 11px (smaller than Md = 13px)
+        // Table Sm cells: fast-path TextCellAt and embedded Text() (at any passive layout depth) render at 11px,
+        // while standalone surface containers (Card) reset back to BodyMedium (14px)
+        const keel::f32 bodyMdPx = typoDrv.GetContext().GetTheme().GetTypography(TextRole::BodyMedium).fontSize;
         CHECK_NEAR(findRenderedFontSize("CellFastSm"), 11.0f, 0.01f);
         CHECK_NEAR(findRenderedFontSize("CellRichSm"), 11.0f, 0.01f);
+        CHECK_NEAR(findRenderedFontSize("CellDeepSm"), 11.0f, 0.01f);
+        CHECK_NEAR(findRenderedFontSize("CellCardMd"), bodyMdPx, 0.01f);
         CHECK_NEAR(findRenderedFontSize("CellFastMd"), 13.0f, 0.01f);
 
         // CodeEditor scales CodeMedium by UiSize preset (Sm = 12px, Md = 13px)
         CHECK_NEAR(findSubstringFontSize("42"), 12.0f, 0.01f);
         CHECK_NEAR(findSubstringFontSize("99"), 13.0f, 0.01f);
 
-        // UiText with both .role and .preset scales role by preset (matching TextOptions)
+        // Both UiTheme::ResolveFontSize overloads scale .role by .preset when both are set on UiText
         UiText roleAndPresetText{"CodeSm"};
         roleAndPresetText.size.role = TextRole::CodeMedium;
         roleAndPresetText.size.preset = UiSize::Sm;
         CHECK_NEAR(
             typoDrv.GetContext().GetTheme().ResolveFontSize(roleAndPresetText, TextRole::BodyMedium, UiSize::Lg),
+            12.0f,
+            0.01f
+        );
+        CHECK_NEAR(
+            typoDrv.GetContext().GetTheme().ResolveFontSize(roleAndPresetText, 18.0f),
             12.0f,
             0.01f
         );
