@@ -173,6 +173,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/overlays/popover.cpp
     src/guikit/layout/scroll_area.cpp
     src/guikit/views/scene.cpp
+    src/guikit/views/console.cpp
     src/guikit/surfaces/sidebar.cpp
     src/guikit/surfaces/status_bar.cpp
     src/guikit/surfaces/header_bar.cpp

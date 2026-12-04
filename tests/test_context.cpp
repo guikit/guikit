@@ -25013,6 +25013,287 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         CHECK(popXAfter > popXBefore + 150.0f);
     }
 
+    // ------------------------------------------------------------------------
+    // 11. Universal `guikit::Console` & `ConsoleBuffer`: streaming, ring trim,
+    //     WCAG >= 4.5:1 diagnostic contrast across all 13 presets, prefix-filtered
+    //     history, caret Tab-completion popup, Ctrl+F search, filterMask & interrupt.
+    // ------------------------------------------------------------------------
+    {
+        // 11a. ConsoleBuffer streaming, `\r` overwrite, Warning auto-promotion, multi-line groupId & ring trim
+        ConsoleBuffer buf;
+        buf.AppendStream("Step 10%");
+        CHECK(buf.LineCount() == 1u);
+        CHECK(buf.Line(0u).text.as_ref() == "Step 10%");
+        buf.AppendStream("\rStep 95%\nWarning: near clip\n");
+        CHECK(buf.LineCount() == 2u);
+        CHECK(buf.Line(0u).text.as_ref() == "Step 95%");
+        CHECK(buf.Line(0u).kind == ConsoleEntryKind::Output);
+        CHECK(buf.Line(1u).text.as_ref() == "Warning: near clip");
+        CHECK(buf.Line(1u).kind == ConsoleEntryKind::Warning);
+
+        buf.AppendError("Error: Undefined function 'notfunc'\n  in script1.m (line 4)");
+        CHECK(buf.LineCount() == 4u);
+        CHECK(buf.Line(2u).kind == ConsoleEntryKind::Error);
+        CHECK(buf.Line(3u).kind == ConsoleEntryKind::Error);
+        CHECK(buf.Line(2u).groupId > 0u);
+        CHECK(buf.Line(2u).groupId == buf.Line(3u).groupId);
+
+        buf.SetMaxLines(3u);
+        CHECK(buf.LineCount() == 3u);
+        CHECK(buf.BaseOrdinal() == 1u);
+        CHECK(buf.Line(0u).text.as_ref() == "Warning: near clip");
+
+        // 11b. All 13 presets guarantee >= 4.5:1 contrast for Error, Warning, Output, `>>` and `K>>`
+        ConsoleBuffer contrastBuf;
+        contrastBuf.AppendCommand(">> ", "x = 42;", UiVariant::Primary);
+        contrastBuf.AppendCommand("K>> ", "dbcont", UiVariant::Warning);
+        contrastBuf.AppendOutput("ans = 42");
+        contrastBuf.AppendWarning("Warning: Singular matrix");
+        contrastBuf.AppendError("Error: Undefined function or variable 'notfunc'");
+
+        for (keel::usize ti = 0u; ti < kThemePresetCount; ++ti) {
+            const auto preset = keel::from_underlying<ThemePreset>(ti);
+            const UiTheme th = UiTheme::FromPreset(preset);
+            const Color expectedBg = (th.syntax.editorBg.a > 0u)
+                ? th.syntax.editorBg.WithAlpha(255u)
+                : th.palette.inputBackground.WithAlpha(255u);
+
+            TestDriver cdrv({680.0f, 360.0f});
+            cdrv.GetContext().SetTheme(th);
+            cdrv.Mount([&](Context& ui) {
+                (void)Console(ui, contrastBuf, {
+                    .prompt = ">> ",
+                    .syntax = SyntaxConfig::Matlab(),
+                    .size = UiSize::Sm
+                });
+            });
+
+            bool sawErr = false;
+            bool sawWarn = false;
+            bool sawOut = false;
+            bool sawDebugPfx = false;
+            for (const FoundText& ft : cdrv.RenderedTexts()) {
+                if (ft.Text() == "Error: Undefined function or variable 'notfunc'") {
+                    sawErr = true;
+                    CHECK(Color::ContrastRatio(ft.color.WithAlpha(255u), expectedBg) >= 4.5f);
+                } else if (ft.Text() == "Warning: Singular matrix") {
+                    sawWarn = true;
+                    CHECK(Color::ContrastRatio(ft.color.WithAlpha(255u), expectedBg) >= 4.5f);
+                } else if (ft.Text() == "ans = 42") {
+                    sawOut = true;
+                    CHECK(Color::ContrastRatio(ft.color.WithAlpha(255u), expectedBg) >= 4.5f);
+                } else if (ft.Text() == "K>> ") {
+                    sawDebugPfx = true;
+                    CHECK(Color::ContrastRatio(ft.color.WithAlpha(255u), expectedBg) >= 4.5f);
+                }
+            }
+            CHECK(sawErr && sawWarn && sawOut && sawDebugPfx);
+        }
+
+        // 11c. Interactive REPL, prefix-filtered history, caret Tab-completion popup, Ctrl+F search & filterMask
+        ConsoleBuffer repl;
+        repl.AppendOutput("Boot ready");
+        repl.AppendError("Error: Sample diagnostic");
+        bool isBusy = false;
+        keel::u8 mask = kConsoleFilterAll;
+        keel::String lastSubmitted{};
+        bool tabFired = false;
+        bool interruptFired = false;
+        ConsoleResponse lastRes{};
+
+        TestDriver rdrv({720.0f, 360.0f});
+        rdrv.Mount([&](Context& ui) {
+            lastRes = Console(ui, repl, {
+                .prompt = ">> ",
+                .syntax = SyntaxConfig::Matlab(),
+                .filterMask = mask,
+                .busy = isBusy,
+                .autoEchoCommand = true,
+                .size = UiSize::Sm
+            });
+            if (lastRes.submitted) {
+                lastSubmitted = keel::String::from(lastRes.submittedCommand);
+            }
+            if (lastRes.completionRequested) {
+                tabFired = true;
+            }
+            if (lastRes.interruptRequested) {
+                interruptFired = true;
+            }
+        });
+
+        rdrv.Click(lastRes.rect.Center());
+        CHECK(rdrv.GetContext().IsFocused(lastRes.id));
+
+        rdrv.TypeText("plot(x);");
+        rdrv.PressKey(Key::Enter);
+        rdrv.Settle(2u);
+        CHECK(lastSubmitted.as_ref() == "plot(x);");
+        CHECK(rdrv.ContainsText("plot"));
+
+        rdrv.TypeText("disp(y);");
+        rdrv.PressKey(Key::Enter);
+        rdrv.Settle(2u);
+        CHECK(lastSubmitted.as_ref() == "disp(y);");
+
+        // Prefix-filtered history: typing "pl" + Up skips "disp(y);" and recalls "plot(x);"
+        rdrv.TypeText("pl");
+        rdrv.PressKey(Key::Up);
+        rdrv.Settle(2u);
+        CHECK(repl.Input() == "plot(x);");
+        rdrv.PressKey(Key::Escape);
+        rdrv.Settle(2u);
+        CHECK(repl.Input().empty());
+
+        // Caret Tab-completion popup: multiple candidates -> Down + Tab accepts second candidate
+        rdrv.TypeText("pl");
+        rdrv.PressKey(Key::Tab);
+        rdrv.Settle(2u);
+        CHECK(tabFired);
+        const keel::StringRef cands[3] = {"plot", "plot3", "polar"};
+        repl.SetCompletions(keel::ArrayRef<keel::StringRef>(cands, 3u), 0u, 2u);
+        rdrv.Settle(2u);
+        CHECK(rdrv.Exists("plot3"));
+        rdrv.PressKey(Key::Down);
+        rdrv.PressKey(Key::Tab);
+        rdrv.Settle(2u);
+        CHECK(repl.Input() == "plot3");
+        CHECK(!repl.HasCompletions());
+
+        // Ctrl+F inline search bar opens, finds diagnostic, Escape closes
+        rdrv.GetContext().OnKeyDown(Key::F, {.ctrl = true});
+        rdrv.GetContext().OnKeyUp(Key::F, {});
+        rdrv.Settle(2u);
+        CHECK(lastRes.searchOpen);
+        rdrv.TypeText("diagnostic");
+        rdrv.Settle(2u);
+        CHECK(rdrv.Exists("1/1"));
+        rdrv.PressKey(Key::Escape);
+        rdrv.Settle(2u);
+        CHECK(!lastRes.searchOpen);
+
+        // Clear selection + busy Ctrl+C emits interruptRequested
+        rdrv.PressKey(Key::Escape);
+        isBusy = true;
+        rdrv.Settle(2u);
+        rdrv.GetContext().OnKeyDown(Key::C, {.ctrl = true});
+        rdrv.GetContext().OnKeyUp(Key::C, {});
+        rdrv.Settle(2u);
+        CHECK(interruptFired);
+
+        // Filter mask: Error-only hides Output ("Boot ready") while keeping Error visible
+        mask = kConsoleFilterError;
+        rdrv.Settle(2u);
+        CHECK(!rdrv.Exists("Boot ready"));
+        CHECK(rdrv.Exists("Error: Sample diagnostic"));
+
+        // 11d. wordWrap hit-test on continuation row, O(log L) long lines, Russian i18n + search Ctrl+V,
+        //      and multi-view monotonic ScrollToBottomEpoch()
+        {
+            ConsoleBuffer wrapBuf;
+            wrapBuf.AppendOutput("alpha_head_segment beta_middle_segment gamma_middle_segment WRAP_TAIL_TOKEN");
+            ConsoleResponse wres{};
+            TestDriver wdrv({220.0f, 260.0f});
+            const ConsoleBuffer& constWrapBuf = wrapBuf;
+            wdrv.Mount([&](Context& ui) {
+                wres = Console(ui, constWrapBuf, {
+                    .wordWrap = true,
+                    .size = UiSize::Sm
+                });
+            });
+            const keel::Optional<Rect> tailBounds = wdrv.FindContainingText("WRAP_TAIL_TOKEN");
+            CHECK(tailBounds.has_value());
+            if (tailBounds.has_value()) {
+                // Must have wrapped onto a visual row strictly below the first line
+                CHECK(tailBounds->y > wres.rect.y + 16.0f);
+                wdrv.DoubleClick(Vec2{tailBounds->Right() - 18.0f, tailBounds->Center().y});
+                wdrv.PressChord(Key::C, {.ctrl = true});
+                wdrv.Settle(2u);
+                CHECK(wdrv.GetContext().GetClipboardText().as_ref() == "WRAP_TAIL_TOKEN");
+            }
+
+            // O(log L) binary-search hit-test & wrap segmentation on a 16 KB line
+            keel::String longLine;
+            longLine.reserve(16384u);
+            for (keel::usize k = 0u; k < 1024u; ++k) {
+                longLine.append("0123456789abcdef");
+            }
+            wrapBuf.AppendOutput(longLine.as_ref());
+            wdrv.Settle(2u);
+            wdrv.Click(wres.rect.Center());
+            CHECK(wdrv.GetContext().IsFocused(wres.id));
+
+            // Russian i18n (`UiStrings` + built-in `guikit.console.*` catalog) in Ctrl+F search bar & RMB context menu
+            const Locale ru = Locale::Russian();
+            ConsoleBuffer i18nBuf;
+            i18nBuf.AppendError("Error: Sample diagnostic");
+            ConsoleResponse ires{};
+            TestDriver idrv({520.0f, 440.0f});
+            idrv.GetContext().SetLocale(ru);
+            idrv.Mount([&](Context& ui) {
+                ires = Console(ui, i18nBuf, {
+                    .prompt = ">> ",
+                    .size = UiSize::Sm
+                });
+            });
+            idrv.Click(Vec2{ires.rect.x + 40.0f, ires.rect.y + 30.0f});
+            idrv.PressChord(Key::F, {.ctrl = true});
+            idrv.Settle(2u);
+            CHECK(ires.searchOpen);
+            CHECK(idrv.Exists(ru.strings.findPlaceholder));
+
+            idrv.GetContext().SetClipboardText("diagnostic");
+            idrv.PressChord(Key::V, {.ctrl = true});
+            idrv.Settle(2u);
+            CHECK(idrv.Exists("1/1"));
+            idrv.PressKey(Key::Escape);
+            idrv.Settle(2u);
+            CHECK(!ires.searchOpen);
+
+            idrv.RightClick(Vec2{ires.rect.x + 40.0f, ires.rect.y + 30.0f});
+            idrv.Settle(2u);
+            CHECK(idrv.Exists(ru.strings.copy));
+            CHECK(idrv.Exists(ru.TranslateOr("guikit.console.zoom_in", "Zoom In")));
+            CHECK(idrv.Exists(ru.strings.clear));
+
+            // Multi-view safety: two Console views bound to the same ConsoleBuffer both honor ScrollToBottom()
+            ConsoleBuffer sharedBuf;
+            for (keel::usize li = 0u; li < 60u; ++li) {
+                sharedBuf.AppendOutput("Log line entry in shared console buffer");
+            }
+            ConsoleResponse resA{};
+            ConsoleResponse resB{};
+            TestDriver mdrv({640.0f, 360.0f});
+            const ConsoleBuffer& constSharedBuf = sharedBuf;
+            mdrv.Mount([&](Context& ui) {
+                if (auto row = Row(ui, {.gap = 8.0f, .width = SizeMode::Stretch, .height = SizeMode::Stretch, .equalWidths = true})) {
+                    resA = Console(ui, sharedBuf, {
+                        .prompt = ">> ",
+                        .size = UiSize::Sm
+                    });
+                    resB = Console(ui, constSharedBuf, {
+                        .size = UiSize::Sm
+                    });
+                }
+            });
+            CHECK(resA.maxScrollY > 100.0f);
+            CHECK(resB.maxScrollY > 100.0f);
+
+            // Scroll both views up to the top
+            mdrv.ScrollWheel(resA.rect.Center(), 0.0f, 40.0f);
+            mdrv.ScrollWheel(resB.rect.Center(), 0.0f, 40.0f);
+            mdrv.Settle(2u);
+            CHECK(resA.scrollY < 10.0f);
+            CHECK(resB.scrollY < 10.0f);
+
+            // Trigger programmatic ScrollToBottom() once -> monotonic epoch scrolls BOTH views to bottom
+            sharedBuf.ScrollToBottom();
+            mdrv.Settle(2u);
+            CHECK_NEAR(resA.scrollY, resA.maxScrollY, 1.0f);
+            CHECK_NEAR(resB.scrollY, resB.maxScrollY, 1.0f);
+        }
+    }
+
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");
 }
 

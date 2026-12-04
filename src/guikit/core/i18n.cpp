@@ -277,7 +277,10 @@ static constexpr TranslationEntry kBuiltinEn[] = {
     {"guikit.image_view.strong",             "Strong"},
     {"guikit.image_view.auto_wb",            "Auto White Balance (Per-Channel R/G/B)"},
     {"guikit.image_view.transform_view",     "Transform & View"},
-    {"guikit.image_view.rotate",             "Rotate"}
+    {"guikit.image_view.rotate",             "Rotate"},
+    {"guikit.console.zoom_in",               "Zoom In"},
+    {"guikit.console.zoom_out",              "Zoom Out"},
+    {"guikit.console.new_output",            "New output"}
 };
 
 static constexpr TranslationEntry kBuiltinRu[] = {
@@ -354,7 +357,10 @@ static constexpr TranslationEntry kBuiltinRu[] = {
     {"guikit.image_view.strong",             "Сильно"},
     {"guikit.image_view.auto_wb",            "Автобаланс белого (по каналам R/G/B)"},
     {"guikit.image_view.transform_view",     "Трансформация и вид"},
-    {"guikit.image_view.rotate",             "Поворот"}
+    {"guikit.image_view.rotate",             "Поворот"},
+    {"guikit.console.zoom_in",               "Увеличить масштаб"},
+    {"guikit.console.zoom_out",              "Уменьшить масштаб"},
+    {"guikit.console.new_output",            "Новый вывод"}
 };
 
 static constexpr TranslationEntry kBuiltinDe[] = {
@@ -431,7 +437,10 @@ static constexpr TranslationEntry kBuiltinDe[] = {
     {"guikit.image_view.strong",             "Stark"},
     {"guikit.image_view.auto_wb",            "Auto-Weißabgleich (pro R/G/B-Kanal)"},
     {"guikit.image_view.transform_view",     "Transformation & Ansicht"},
-    {"guikit.image_view.rotate",             "Drehen"}
+    {"guikit.image_view.rotate",             "Drehen"},
+    {"guikit.console.zoom_in",               "Vergrößern"},
+    {"guikit.console.zoom_out",              "Verkleinern"},
+    {"guikit.console.new_output",            "Neue Ausgabe"}
 };
 
 static constexpr TranslationEntry kBuiltinFr[] = {
@@ -508,7 +517,10 @@ static constexpr TranslationEntry kBuiltinFr[] = {
     {"guikit.image_view.strong",             "Fort"},
     {"guikit.image_view.auto_wb",            "Balance des blancs auto (par canal R/V/B)"},
     {"guikit.image_view.transform_view",     "Transformation & Vue"},
-    {"guikit.image_view.rotate",             "Rotation"}
+    {"guikit.image_view.rotate",             "Rotation"},
+    {"guikit.console.zoom_in",               "Zoom avant"},
+    {"guikit.console.zoom_out",              "Zoom arrière"},
+    {"guikit.console.new_output",            "Nouvelle sortie"}
 };
 
 } // namespace

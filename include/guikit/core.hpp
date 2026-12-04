@@ -117,6 +117,7 @@
 #include "guikit/views/markdown.hpp"
 #include "guikit/views/image_view.hpp"
 #include "guikit/views/scene.hpp"
+#include "guikit/views/console.hpp"
 
 // 9. Headless Testing & UI Automation
 #include "guikit/testing/test_driver.hpp"
