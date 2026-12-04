@@ -232,8 +232,8 @@ struct ConsoleOptions {
 };
 
 /// Immediate-mode frame response returned by `guikit::Console`.
+/// (`Response::submitted` is `true` when the user submits a command via `Enter`.)
 struct ConsoleResponse : Response {
-    bool submitted{false};                ///< True when the user submitted a command via `Enter`
     keel::StringRef submittedCommand{};   ///< Arena-allocated submitted command string (valid for current frame)
     bool completionRequested{false};      ///< True when `Tab` was pressed to request completions
     keel::StringRef completionInput{};    ///< Arena-allocated prompt text at the moment `Tab` was pressed

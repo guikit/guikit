@@ -25390,6 +25390,75 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
             CHECK(pasteBuf.Line(1u).text.as_ref() == "ans = 1");
             CHECK(pasteBuf.Line(2u).text.as_ref() == "b = 2;");
             CHECK(pasteBuf.Line(3u).text.as_ref() == "ans = 2");
+
+            // 11f. Regression: `Response::submitted` base-slice inheritance, `wordWrap` Command prompt/syntax split
+            //      + wrapped Tab-completion popup Y-anchor, and dirty-rect popup damage on `Key::Down`!
+            ConsoleBuffer wrapCmdBuf;
+            wrapCmdBuf.AppendOutput(
+                "long_wrapped_output_alpha long_wrapped_output_beta long_wrapped_output_gamma long_wrapped_output_delta"
+            );
+            wrapCmdBuf.AppendCommand(">> ", "function y = demo_fn(x)");
+            bool baseSubmittedSawTrue = false;
+            ConsoleResponse wcRes{};
+            TestDriver wcdrv({220.0f, 320.0f});
+            wcdrv.Mount([&](Context& ui) {
+                wcRes = Console(ui, wrapCmdBuf, {
+                    .prompt = ">> ",
+                    .syntax = SyntaxConfig::Matlab(),
+                    .wordWrap = true,
+                    .size = UiSize::Sm
+                });
+                const Response& baseSlice = wcRes;
+                if (baseSlice.submitted) {
+                    baseSubmittedSawTrue = true;
+                }
+            });
+            wcdrv.Settle(2u);
+
+            // Echoed Command under `wordWrap = true` separates `">> "` color from `"function"` keyword color
+            Color cmdPromptColor{};
+            Color cmdKeywordColor{};
+            bool sawCmdPrompt = false;
+            bool sawCmdKeyword = false;
+            for (const FoundText& ft : wcdrv.RenderedTexts()) {
+                if (ft.Text() == ">> " && !sawCmdPrompt) {
+                    sawCmdPrompt = true;
+                    cmdPromptColor = ft.color;
+                } else if (ft.Text() == "function") {
+                    sawCmdKeyword = true;
+                    cmdKeywordColor = ft.color;
+                }
+            }
+            CHECK(sawCmdPrompt && sawCmdKeyword);
+            CHECK(cmdPromptColor != cmdKeywordColor);
+
+            // Submitting a command sets base `Response::submitted` (no field shadowing)
+            wcdrv.Click(wcRes.rect.Center());
+            wcdrv.TypeText("x = 7;");
+            wcdrv.GetContext().OnKeyDown(Key::Enter);
+            wcdrv.StepFrame();
+            wcdrv.GetContext().OnKeyUp(Key::Enter);
+            CHECK(baseSubmittedSawTrue);
+            wcdrv.Settle(2u);
+
+            // Wrapped Tab-completion popup anchors below the wrapped prompt row AND triggers dirty-rect damage on `Down`
+            wcdrv.TypeText("pl");
+            const keel::StringRef wrapCands[3] = {"plot", "plot3", "polar"};
+            wrapCmdBuf.SetCompletions(keel::ArrayRef<keel::StringRef>(wrapCands, 3u), 0u, 2u);
+            wcdrv.Settle(2u);
+
+            const Rect popRect = wcdrv.GetContext().GetOpenPopupRect();
+            CHECK(popRect.w > 100.0f);
+            // Multi-row wrapped output + echoed commands push live prompt well below logical row 3 (`> 5 * lineH`)
+            CHECK(popRect.y > wcRes.rect.y + 85.0f);
+
+            // Settle until idle (no dirty damage), then press `Key::Down` inside completion popup -> MUST mark dirty damage!
+            wcdrv.StepFrame();
+            CHECK(!wcdrv.GetContext().HasDirtyDamage());
+            wcdrv.GetContext().OnKeyDown(Key::Down);
+            wcdrv.StepFrame();
+            wcdrv.GetContext().OnKeyUp(Key::Down);
+            CHECK(wcdrv.GetContext().HasDirtyDamage());
         }
     }
 

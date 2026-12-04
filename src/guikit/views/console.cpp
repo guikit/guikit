@@ -208,6 +208,83 @@ inline constexpr keel::usize kMaxVisibleCompletions = 8u;
     return lo;
 }
 
+void DrawHighlightedCodeSlice(
+    ICanvas& canvas,
+    keel::StringRef fullCode,
+    keel::usize sliceStart,
+    keel::usize sliceLen,
+    keel::usize lineIdx,
+    keel::f32 startX,
+    keel::f32 y,
+    keel::f32 lineHeight,
+    keel::f32 fontSize,
+    const SyntaxConfig& syntax,
+    const UiTheme& theme,
+    Color surfaceBg,
+    Color fallbackColor,
+    keel::Array<TextSpan>& spans
+) {
+    if (fullCode.empty() || sliceLen == 0u || sliceStart >= fullCode.size()) return;
+    const keel::usize sliceEnd = keel::min(fullCode.size(), sliceStart + sliceLen);
+    const keel::StringRef visibleSlice = fullCode.substr(sliceStart, sliceEnd - sliceStart);
+    spans.clear();
+    if (syntax.enabled) {
+        syntax.HighlightLine(fullCode, lineIdx, spans, theme);
+    }
+    if (spans.empty()) {
+        const keel::f32 w = MeasureMonoWidth(&canvas, visibleSlice, fontSize);
+        canvas.DrawTextBoxStyled(
+            visibleSlice,
+            Rect(startX, y, keel::max(1.0f, w + 4.0f), lineHeight),
+            fontSize,
+            fallbackColor,
+            FontStyle::Monospace,
+            0.0f,
+            0.5f
+        );
+        return;
+    }
+
+    auto drawPiece = [&](keel::usize segStart, keel::usize segLen, Color color) {
+        if (segLen == 0u) return;
+        const keel::StringRef seg = fullCode.substr(segStart, segLen);
+        const keel::f32 x = startX + MeasureMonoWidth(&canvas, fullCode.substr(sliceStart, segStart - sliceStart), fontSize);
+        const keel::f32 w = MeasureMonoWidth(&canvas, seg, fontSize);
+        const Color readable = theme.EnsureReadableInk(color, surfaceBg);
+        canvas.DrawTextBoxStyled(
+            seg,
+            Rect(x, y, keel::max(1.0f, w + 2.0f), lineHeight),
+            fontSize,
+            readable,
+            FontStyle::Monospace,
+            0.0f,
+            0.5f
+        );
+    };
+
+    keel::usize curCol = sliceStart;
+    for (keel::usize s = 0u; s < spans.size(); ++s) {
+        const TextSpan& sp = spans[s];
+        const keel::usize spStart = keel::min<keel::usize>(sp.startCol, fullCode.size());
+        const keel::usize spEnd = keel::min<keel::usize>(spStart + sp.length, fullCode.size());
+        if (spEnd <= curCol) continue;
+        if (spStart >= sliceEnd) break;
+        const keel::usize clipStart = keel::max(spStart, curCol);
+        const keel::usize clipEnd = keel::min(spEnd, sliceEnd);
+        if (clipStart > curCol) {
+            drawPiece(curCol, clipStart - curCol, fallbackColor);
+        }
+        if (clipEnd > clipStart) {
+            drawPiece(clipStart, clipEnd - clipStart, sp.color);
+            curCol = clipEnd;
+        }
+        if (curCol >= sliceEnd) break;
+    }
+    if (curCol < sliceEnd) {
+        drawPiece(curCol, sliceEnd - curCol, fallbackColor);
+    }
+}
+
 void DrawHighlightedCodeRange(
     ICanvas& canvas,
     keel::StringRef text,
@@ -222,60 +299,9 @@ void DrawHighlightedCodeRange(
     Color fallbackColor,
     keel::Array<TextSpan>& spans
 ) {
-    if (text.empty()) return;
-    spans.clear();
-    if (syntax.enabled) {
-        syntax.HighlightLine(text, lineIdx, spans, theme);
-    }
-    if (spans.empty()) {
-        const keel::f32 w = MeasureMonoWidth(&canvas, text, fontSize);
-        canvas.DrawTextBoxStyled(
-            text,
-            Rect(startX, y, keel::max(1.0f, w + 4.0f), lineHeight),
-            fontSize,
-            fallbackColor,
-            FontStyle::Monospace,
-            0.0f,
-            0.5f
-        );
-        return;
-    }
-
-    auto drawPiece = [&](keel::usize segStart, keel::usize segLen, Color color) {
-        if (segLen == 0u) return;
-        const keel::StringRef seg = text.substr(segStart, segLen);
-        const keel::f32 x = startX + MeasureMonoWidth(&canvas, text.substr(0u, segStart), fontSize);
-        const keel::f32 w = MeasureMonoWidth(&canvas, seg, fontSize);
-        const Color readable = theme.EnsureReadableInk(color, surfaceBg);
-        canvas.DrawTextBoxStyled(
-            seg,
-            Rect(x, y, keel::max(1.0f, w + 2.0f), lineHeight),
-            fontSize,
-            readable,
-            FontStyle::Monospace,
-            0.0f,
-            0.5f
-        );
-    };
-
-    keel::usize curCol = 0u;
-    for (keel::usize s = 0u; s < spans.size(); ++s) {
-        const TextSpan& sp = spans[s];
-        const keel::usize spStart = keel::min<keel::usize>(sp.startCol, text.size());
-        const keel::usize spEnd = keel::min<keel::usize>(spStart + sp.length, text.size());
-        if (spEnd <= curCol) continue;
-        const keel::usize clipStart = keel::max(spStart, curCol);
-        if (clipStart > curCol) {
-            drawPiece(curCol, clipStart - curCol, fallbackColor);
-        }
-        if (spEnd > clipStart) {
-            drawPiece(clipStart, spEnd - clipStart, sp.color);
-            curCol = spEnd;
-        }
-    }
-    if (curCol < text.size()) {
-        drawPiece(curCol, text.size() - curCol, fallbackColor);
-    }
+    DrawHighlightedCodeSlice(
+        canvas, text, 0u, text.size(), lineIdx, startX, y, lineHeight, fontSize, syntax, theme, surfaceBg, fallbackColor, spans
+    );
 }
 
 } // namespace
@@ -1148,7 +1174,8 @@ ControlSpec EffectiveConsoleControl(const ConsoleOptions& opts, UiSize size, con
 }
 
 void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) noexcept {
-    const auto* p = node ? node->As<ConsoleRenderPayload>() : nullptr;
+    if (!node) return;
+    const auto* p = node->As<ConsoleRenderPayload>();
     if (!p || !p->buffer || !p->state) return;
 
     const Rect bounds = node->computedRect;
@@ -1421,10 +1448,11 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                     }
                     if (segEnd > pfxLen) {
                         const keel::usize cStart = keel::max(wseg.byteStart, pfxLen);
-                        const keel::StringRef cSlice = fullLine.as_ref().substr(cStart, segEnd - cStart);
-                        DrawHighlightedCodeRange(
+                        DrawHighlightedCodeSlice(
                             canvas,
-                            cSlice,
+                            buffer.Input(),
+                            cStart - pfxLen,
+                            segEnd - cStart,
                             vi,
                             curX,
                             y,
@@ -1437,7 +1465,7 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                             spans
                         );
                     }
-                    if (focusedNow && !st.searchInputFocused && p->ctx != nullptr && p->ctx->IsCursorVisible()) {
+                    if (focusedNow && !st.searchInputFocused && p->ctx->IsCursorVisible()) {
                         const keel::usize absCaret = pfxLen + keel::min(buffer.Cursor(), buffer.Input().size());
                         if (absCaret >= wseg.byteStart &&
                             (absCaret < segEnd || (absCaret == segEnd && segEnd == fullLine.size()))) {
@@ -1451,24 +1479,61 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                     }
                 } else if (!slice.empty()) {
                     const ConsoleLine& ln = buffer.Line(st.filteredIndices[vi]);
-                    Color fg = primaryInk;
-                    if (ln.kind == ConsoleEntryKind::Error) fg = errorInk;
-                    else if (ln.kind == ConsoleEntryKind::Warning) fg = warningInk;
-                    else if (ln.kind == ConsoleEntryKind::Info) fg = infoInk;
-                    else if (ln.kind == ConsoleEntryKind::Muted) fg = mutedInk;
-                    else if (ln.kind == ConsoleEntryKind::Command && wseg.byteStart < ln.prompt.size()) {
-                        fg = ResolvePromptColor(ln.promptVariant, effectiveBg, theme);
+                    if (ln.kind == ConsoleEntryKind::Command) {
+                        const keel::usize pfxLen = ln.prompt.size();
+                        const keel::usize segEnd = wseg.byteStart + wseg.byteLen;
+                        keel::f32 curX = drawBaseX;
+                        if (wseg.byteStart < pfxLen) {
+                            const keel::usize pEnd = keel::min(pfxLen, segEnd);
+                            const keel::StringRef pSlice = fullLine.as_ref().substr(wseg.byteStart, pEnd - wseg.byteStart);
+                            const keel::f32 pw = MeasureMonoWidth(&canvas, pSlice, fontSize);
+                            canvas.DrawTextBoxStyled(
+                                pSlice,
+                                Rect(curX, y, keel::max(1.0f, pw + 2.0f), lineHeight),
+                                fontSize,
+                                ResolvePromptColor(ln.promptVariant, effectiveBg, theme),
+                                FontStyle::Monospace,
+                                0.0f,
+                                0.5f
+                            );
+                            curX += pw;
+                        }
+                        if (segEnd > pfxLen) {
+                            const keel::usize cStart = keel::max(wseg.byteStart, pfxLen);
+                            DrawHighlightedCodeSlice(
+                                canvas,
+                                ln.text.as_ref(),
+                                cStart - pfxLen,
+                                segEnd - cStart,
+                                vi,
+                                curX,
+                                y,
+                                lineHeight,
+                                fontSize,
+                                opts.syntax,
+                                theme,
+                                effectiveBg,
+                                primaryInk,
+                                spans
+                            );
+                        }
+                    } else {
+                        Color fg = primaryInk;
+                        if (ln.kind == ConsoleEntryKind::Error) fg = errorInk;
+                        else if (ln.kind == ConsoleEntryKind::Warning) fg = warningInk;
+                        else if (ln.kind == ConsoleEntryKind::Info) fg = infoInk;
+                        else if (ln.kind == ConsoleEntryKind::Muted) fg = mutedInk;
+                        const keel::f32 tw = MeasureMonoWidth(&canvas, slice, fontSize);
+                        canvas.DrawTextBoxStyled(
+                            slice,
+                            Rect(drawBaseX, y, keel::max(1.0f, tw + 4.0f), lineHeight),
+                            fontSize,
+                            fg,
+                            FontStyle::Monospace,
+                            0.0f,
+                            0.5f
+                        );
                     }
-                    const keel::f32 tw = MeasureMonoWidth(&canvas, slice, fontSize);
-                    canvas.DrawTextBoxStyled(
-                        slice,
-                        Rect(drawBaseX, y, keel::max(1.0f, tw + 4.0f), lineHeight),
-                        fontSize,
-                        fg,
-                        FontStyle::Monospace,
-                        0.0f,
-                        0.5f
-                    );
                 }
             } else if (isLivePrompt) {
                 const keel::f32 pfxW = MeasureMonoWidth(&canvas, p->livePrompt, fontSize);
@@ -1500,7 +1565,7 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                         spans
                     );
                 }
-                if (focusedNow && !st.searchInputFocused && p->ctx != nullptr && p->ctx->IsCursorVisible()) {
+                if (focusedNow && !st.searchInputFocused && p->ctx->IsCursorVisible()) {
                     const keel::usize safeCur = keel::min(buffer.Cursor(), buffer.Input().size());
                     const keel::f32 caretX = codeX + MeasureMonoWidth(
                         &canvas,
@@ -1636,7 +1701,7 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
             searchRect.x + 4.0f,
             btnY,
             keel::max(36.0f, prevR.x - cntW - (searchRect.x + 6.0f)),
-            btnY > 0.0f ? btnSz : btnSz
+            btnSz
         );
 
         theme.Painter().DrawFrame(canvas, theme, FrameKind::Input, FramePaintParams{
@@ -1808,9 +1873,9 @@ ConsoleResponse RunConsoleImpl(
     const keel::usize pfxLen = livePrompt.size();
 
     // Sync ring-buffer trimming offset (`BaseOrdinal`) so active selection & scroll stay anchored
-    if (buffer.BaseOrdinal() > st.lastBaseOrdinal) {
-        const keel::u64 trimmed = buffer.BaseOrdinal() - st.lastBaseOrdinal;
-        st.lastBaseOrdinal = buffer.BaseOrdinal();
+    const keel::u64 curBaseOrdinal = buffer.BaseOrdinal();
+    if (curBaseOrdinal > st.lastBaseOrdinal) {
+        const keel::u64 trimmed = curBaseOrdinal - st.lastBaseOrdinal;
         if (st.lastFilterMask == kConsoleFilterAll && st.hasSel) {
             const keel::usize trimLines = keel::as<keel::usize>(trimmed);
             if (st.selAnchor.line < trimLines && st.selActive.line < trimLines) {
@@ -1820,8 +1885,9 @@ ConsoleResponse RunConsoleImpl(
                 st.selActive.line = (st.selActive.line >= trimLines) ? (st.selActive.line - trimLines) : 0u;
             }
         }
-    } else if (buffer.BaseOrdinal() < st.lastBaseOrdinal) {
-        st.lastBaseOrdinal = buffer.BaseOrdinal();
+        st.lastBaseOrdinal = curBaseOrdinal;
+    } else if (curBaseOrdinal < st.lastBaseOrdinal) {
+        st.lastBaseOrdinal = curBaseOrdinal;
     }
 
     const bool bufferChanged = (st.lastFilterRev != buffer.Revision()) || (st.lastFilterMask != opts.filterMask);
@@ -2611,153 +2677,6 @@ ConsoleResponse RunConsoleImpl(
         st.wasCompPopupOpen = false;
     }
 
-    const bool hasCompPopup = !effectiveDisabled && interactivePrompt && buffer.Completions().size() > 1u;
-    if (hasCompPopup) {
-        if (st.compSelectedIdx >= buffer.Completions().size()) {
-            st.compSelectedIdx = 0u;
-        }
-
-        const ComponentMetrics ccm = theme.GetMetrics(activeSize);
-        const keel::f32 compFont = keel::max(11.0f, theme.ResolveFontSize(UiText{}, TextRole::CodeMedium, activeSize));
-        const keel::f32 compRowH = keel::max(22.0f, keel::round(compFont + 8.0f));
-        const keel::ArrayRef<keel::String> cands = buffer.Completions();
-        keel::f32 maxCandW = 120.0f;
-        for (keel::usize i = 0u; i < cands.size(); ++i) {
-            maxCandW = keel::max(maxCandW, MeasureMonoWidth(canvas, cands[i].as_ref(), compFont));
-        }
-        const keel::f32 popW = keel::clamp(keel::ceil(maxCandW + 28.0f), 148.0f, 380.0f);
-        const keel::usize visRows = keel::min<keel::usize>(kMaxVisibleCompletions, cands.size());
-        const keel::f32 popH = keel::as<keel::f32>(visRows) * compRowH + 8.0f;
-
-        const keel::f32 clampedSY = keel::clamp(st.scrollY, 0.0f, vgeom.maxScroll);
-        const keel::f32 clampedSX = opts.wordWrap ? 0.0f : keel::clamp(st.scrollX, 0.0f, hgeom.maxScroll);
-        const keel::usize repStart = ConsoleInternalAccess::ReplaceStart(buffer);
-        const keel::f32 anchorX = textRect.x - clampedSX +
-                                  MeasureMonoWidth(canvas, livePrompt, fontSize) +
-                                  MeasureMonoWidth(canvas, buffer.Input().substr(0u, keel::min(repStart, buffer.Input().size())), fontSize);
-        const keel::f32 promptY = textRect.y + keel::as<keel::f32>(promptLineIdx) * lineHeight - clampedSY;
-
-        const Rect vp = ctx.GetPopupViewportRect();
-        keel::f32 px = anchorX;
-        keel::f32 py = promptY + lineHeight + 3.0f;
-        if (vp.w > 0.0f) {
-            px = keel::clamp(px, vp.x + 6.0f, keel::max(vp.x + 6.0f, vp.Right() - popW - 6.0f));
-        }
-        if (vp.h > 0.0f && py + popH > vp.Bottom() - 6.0f && promptY - popH - 3.0f >= vp.y + 6.0f) {
-            py = promptY - popH - 3.0f;
-        }
-        const Rect popupRect(keel::round(px), keel::round(py), popW, popH);
-        const Rect contentR(popupRect.x + 4.0f, popupRect.y + 4.0f, popupRect.w - 8.0f, popupRect.h - 8.0f);
-        const keel::f32 maxCompScroll = keel::max(0.0f, keel::as<keel::f32>(cands.size()) * compRowH - contentR.h);
-        st.compScrollY = keel::clamp(st.compScrollY, 0.0f, maxCompScroll);
-
-        ctx.OpenPopup(id, popupRect, Rect(anchorX, promptY, 4.0f, lineHeight));
-        st.wasCompPopupOpen = true;
-
-        // Pointer interaction inside completion popup
-        {
-            auto hitScope = ctx.ScopedOverlayHitCheck(id, OverlayLayer::Popup);
-            st.compHoveredIdx = -1;
-            if (popupRect.Contains(mouse)) {
-                const Vec2 wheel = ctx.GetMouseWheel();
-                if (keel::abs(wheel.y) > 0.001f && maxCompScroll > 0.5f) {
-                    st.compScrollY = keel::clamp(st.compScrollY - wheel.y * compRowH * 2.0f, 0.0f, maxCompScroll);
-                    ctx.ConsumeMouseWheel();
-                    ctx.RequestRepaint(2);
-                }
-                if (contentR.Contains(mouse)) {
-                    const keel::usize idx = keel::as<keel::usize>(
-                        keel::max(0.0f, keel::floor((mouse.y - contentR.y + st.compScrollY) / compRowH))
-                    );
-                    if (idx < cands.size()) {
-                        st.compHoveredIdx = keel::as<keel::i32>(idx);
-                        ctx.SetCursor(CursorType::Pointer);
-                    }
-                }
-                if (ctx.IsMouseClicked(MouseButton::Left)) {
-                    if (st.compHoveredIdx >= 0) {
-                        ConsoleInternalAccess::AcceptCompletion(buffer, keel::as<keel::usize>(st.compHoveredIdx));
-                        st.wasCompPopupOpen = false;
-                        st.pendingEnsureCaretX = true;
-                        scrollToPromptNow = true;
-                        res.inputChanged = true;
-                        ctx.ClosePopup();
-                    }
-                    ctx.ConsumeMouseClick();
-                    ctx.RequestFocus(id, FocusReason::Pointer);
-                    ctx.RequestRepaint(2);
-                }
-            } else if (ctx.IsMouseClicked(MouseButton::Left) || ctx.IsMouseClicked(MouseButton::Right)) {
-                buffer.ClearCompletions();
-                st.wasCompPopupOpen = false;
-                ctx.ClosePopup();
-                ctx.RequestRepaint(2);
-            }
-        }
-
-        if (buffer.Completions().size() > 1u) {
-            const keel::usize selIdx = st.compSelectedIdx;
-            const keel::i32 hovIdx = st.compHoveredIdx;
-            const keel::f32 scrollSnap = st.compScrollY;
-            const keel::f32 popRadius = ccm.cornerRadius + 2.0f;
-            keel::StringRef* arenaItems = ctx.GetArena().create_array<keel::StringRef>(cands.size());
-            for (keel::usize i = 0u; i < cands.size(); ++i) {
-                arenaItems[i] = ctx.AllocString(cands[i].as_ref());
-            }
-            const keel::ArrayRef<keel::StringRef> itemsRef(arenaItems, cands.size());
-
-            ctx.RegisterOverlay([itemsRef, popupRect, contentR, compRowH, compFont, selIdx, hovIdx, scrollSnap, popRadius, theme](ICanvas& c) {
-                const ThemePalette& pal = theme.palette;
-                theme.Painter().DrawSurfaceBg(c, theme, SurfacePaintParams{
-                    .rect = popupRect,
-                    .role = SurfaceRole::Raised,
-                    .radius = popRadius,
-                    .explicitRadius = true,
-                    .bg = pal.surfaceElevated,
-                    .border = pal.border,
-                    .borderWidth = 1.0f,
-                    .explicitBorder = true,
-                    .elevation = Elevation::Md
-                });
-                theme.Painter().DrawSurfaceFrame(c, theme, SurfacePaintParams{
-                    .rect = popupRect,
-                    .role = SurfaceRole::Raised,
-                    .radius = popRadius,
-                    .explicitRadius = true,
-                    .bg = pal.surfaceElevated,
-                    .border = pal.border,
-                    .borderWidth = 1.0f,
-                    .explicitBorder = true
-                });
-
-                c.PushClip(contentR);
-                for (keel::usize i = 0u; i < itemsRef.size(); ++i) {
-                    const keel::f32 ry = contentR.y + keel::as<keel::f32>(i) * compRowH - scrollSnap;
-                    if (ry + compRowH < contentR.y || ry > contentR.Bottom()) continue;
-                    const Rect rowR(contentR.x, ry, contentR.w, compRowH);
-                    const bool isSel = (i == selIdx);
-                    const bool isHov = (keel::as<keel::i32>(i) == hovIdx);
-                    const bool solidHl = (isSel || isHov) && theme.Painter().DrawSelectionHighlight(
-                        c, theme, rowR, keel::max(0.0f, popRadius - 2.0f), isHov, isSel, false, false, false, Color::Transparent(), pal.surfaceElevated
-                    );
-                    const Color fg = solidHl
-                        ? pal.accentText
-                        : theme.EnsureReadableInk(pal.textPrimary, pal.surfaceElevated);
-                    c.DrawTextBoxStyled(
-                        itemsRef[i],
-                        Rect(rowR.x + 8.0f, rowR.y, keel::max(1.0f, rowR.w - 16.0f), rowR.h),
-                        compFont,
-                        fg,
-                        FontStyle::Monospace,
-                        0.0f,
-                        0.5f
-                    );
-                }
-                c.PopClip();
-            });
-        }
-    }
-
     // Keyboard & Text Input Handling
     if (!effectiveDisabled && res.focused) {
         const bool textWritable = (st.searchOpen && st.searchInputFocused) || interactivePrompt;
@@ -3244,6 +3163,197 @@ ConsoleResponse RunConsoleImpl(
         drainPendingPasteQueue();
     }
 
+    // Materialize Caret Tab-Completion Popup AFTER keyboard input so `Up`/`Down`/`Escape`/`Tab`
+    // take effect on the exact same frame (zero 1-frame lag or ghost popup frame).
+    const bool hasCompPopup = !effectiveDisabled && interactivePrompt && buffer.Completions().size() > 1u;
+    if (hasCompPopup) {
+        if (st.compSelectedIdx >= buffer.Completions().size()) {
+            st.compSelectedIdx = 0u;
+        }
+
+        const ComponentMetrics ccm = theme.GetMetrics(activeSize);
+        const keel::f32 compFont = keel::max(11.0f, theme.ResolveFontSize(UiText{}, TextRole::CodeMedium, activeSize));
+        const keel::f32 compRowH = keel::max(22.0f, keel::round(compFont + 8.0f));
+        const keel::ArrayRef<keel::String> cands = buffer.Completions();
+        keel::f32 maxCandW = 120.0f;
+        for (keel::usize i = 0u; i < cands.size(); ++i) {
+            maxCandW = keel::max(maxCandW, MeasureMonoWidth(canvas, cands[i].as_ref(), compFont));
+        }
+        const keel::f32 popW = keel::clamp(keel::ceil(maxCandW + 28.0f), 148.0f, 380.0f);
+        const keel::usize visRows = keel::min<keel::usize>(kMaxVisibleCompletions, cands.size());
+        const keel::f32 popH = keel::as<keel::f32>(visRows) * compRowH + 8.0f;
+
+        const keel::f32 effScrollY = scrollToPromptNow ? vgeom.maxScroll : st.scrollY;
+        const keel::f32 clampedSY = keel::clamp(effScrollY, 0.0f, vgeom.maxScroll);
+        const keel::f32 clampedSX = opts.wordWrap ? 0.0f : keel::clamp(st.scrollX, 0.0f, hgeom.maxScroll);
+        const keel::usize repStart = keel::min(ConsoleInternalAccess::ReplaceStart(buffer), buffer.Input().size());
+        keel::f32 anchorX = textRect.x - clampedSX +
+                            MeasureMonoWidth(canvas, livePrompt, fontSize) +
+                            MeasureMonoWidth(canvas, buffer.Input().substr(0u, repStart), fontSize);
+        keel::f32 promptY = textRect.y + keel::as<keel::f32>(promptLineIdx) * lineHeight - clampedSY;
+        if (opts.wordWrap && promptLineIdx + 1u < st.lineFirstWrapRow.size() && !st.wrappedRows.empty()) {
+            const keel::usize r0 = st.lineFirstWrapRow[promptLineIdx];
+            const keel::usize r1 = st.lineFirstWrapRow[promptLineIdx + 1u];
+            const keel::usize absRep = pfxLen + repStart;
+            const keel::String fullPrompt = BuildVisibleLineText(buffer, st, promptLineIdx, interactivePrompt, livePrompt);
+            keel::usize targetRow = r0;
+            for (keel::usize r = r0; r < r1 && r < st.wrappedRows.size(); ++r) {
+                const ConsoleWrappedSegment& seg = st.wrappedRows[r];
+                const keel::usize segEnd = seg.byteStart + seg.byteLen;
+                if (absRep >= seg.byteStart && (absRep < segEnd || r + 1u == r1)) {
+                    targetRow = r;
+                    break;
+                }
+            }
+            if (targetRow < st.wrappedRows.size()) {
+                const ConsoleWrappedSegment& seg = st.wrappedRows[targetRow];
+                const keel::usize clampedRep = keel::clamp(absRep, seg.byteStart, fullPrompt.size());
+                anchorX = textRect.x + MeasureMonoWidth(
+                    canvas,
+                    fullPrompt.as_ref().substr(seg.byteStart, clampedRep - seg.byteStart),
+                    fontSize
+                );
+                promptY = textRect.y + keel::as<keel::f32>(targetRow) * lineHeight - clampedSY;
+            }
+        }
+
+        const Rect vp = ctx.GetPopupViewportRect();
+        keel::f32 px = anchorX;
+        keel::f32 py = promptY + lineHeight + 3.0f;
+        if (vp.w > 0.0f) {
+            px = keel::clamp(px, vp.x + 6.0f, keel::max(vp.x + 6.0f, vp.Right() - popW - 6.0f));
+        }
+        if (vp.h > 0.0f && py + popH > vp.Bottom() - 6.0f && promptY - popH - 3.0f >= vp.y + 6.0f) {
+            py = promptY - popH - 3.0f;
+        }
+        const Rect popupRect(keel::round(px), keel::round(py), popW, popH);
+        const Rect contentR(popupRect.x + 4.0f, popupRect.y + 4.0f, popupRect.w - 8.0f, popupRect.h - 8.0f);
+        const keel::f32 maxCompScroll = keel::max(0.0f, keel::as<keel::f32>(cands.size()) * compRowH - contentR.h);
+        st.compScrollY = keel::clamp(st.compScrollY, 0.0f, maxCompScroll);
+
+        ctx.OpenPopup(id, popupRect, Rect(anchorX, promptY, 4.0f, lineHeight));
+        st.wasCompPopupOpen = true;
+
+        // Pointer interaction inside completion popup
+        {
+            auto hitScope = ctx.ScopedOverlayHitCheck(id, OverlayLayer::Popup);
+            const keel::i32 prevCompHov = st.compHoveredIdx;
+            st.compHoveredIdx = -1;
+            if (popupRect.Contains(mouse)) {
+                const Vec2 wheel = ctx.GetMouseWheel();
+                if (keel::abs(wheel.y) > 0.001f && maxCompScroll > 0.5f) {
+                    st.compScrollY = keel::clamp(st.compScrollY - wheel.y * compRowH * 2.0f, 0.0f, maxCompScroll);
+                    ctx.ConsumeMouseWheel();
+                    ctx.RequestRepaint(2);
+                }
+                if (contentR.Contains(mouse)) {
+                    const keel::usize idx = keel::as<keel::usize>(
+                        keel::max(0.0f, keel::floor((mouse.y - contentR.y + st.compScrollY) / compRowH))
+                    );
+                    if (idx < cands.size()) {
+                        st.compHoveredIdx = keel::as<keel::i32>(idx);
+                        ctx.SetCursor(CursorType::Pointer);
+                    }
+                }
+                if (ctx.IsMouseClicked(MouseButton::Left)) {
+                    if (st.compHoveredIdx >= 0) {
+                        ConsoleInternalAccess::AcceptCompletion(buffer, keel::as<keel::usize>(st.compHoveredIdx));
+                        st.wasCompPopupOpen = false;
+                        st.pendingEnsureCaretX = true;
+                        scrollToPromptNow = true;
+                        res.inputChanged = true;
+                        ctx.ClosePopup();
+                    }
+                    ctx.ConsumeMouseClick();
+                    ctx.RequestFocus(id, FocusReason::Pointer);
+                    ctx.RequestRepaint(2);
+                }
+            } else if (ctx.IsMouseClicked(MouseButton::Left) || ctx.IsMouseClicked(MouseButton::Right)) {
+                buffer.ClearCompletions();
+                st.wasCompPopupOpen = false;
+                ctx.ClosePopup();
+                ctx.RequestRepaint(2);
+            }
+            if (st.compHoveredIdx != prevCompHov) {
+                ctx.RequestRepaint(2);
+            }
+        }
+
+        if (buffer.Completions().size() > 1u) {
+            const keel::usize selIdx = st.compSelectedIdx;
+            const keel::i32 hovIdx = st.compHoveredIdx;
+            const keel::f32 scrollSnap = st.compScrollY;
+            const keel::f32 popRadius = ccm.cornerRadius + 2.0f;
+            keel::StringRef* arenaItems = ctx.GetArena().create_array<keel::StringRef>(cands.size());
+            for (keel::usize i = 0u; i < cands.size(); ++i) {
+                arenaItems[i] = ctx.AllocString(cands[i].as_ref());
+            }
+            const keel::ArrayRef<keel::StringRef> itemsRef(arenaItems, cands.size());
+
+            ctx.SetOpenPopupVisualHash(detail::HashArgs(
+                popupRect.x,
+                popupRect.y,
+                popupRect.w,
+                popupRect.h,
+                selIdx,
+                hovIdx,
+                scrollSnap,
+                itemsRef.size(),
+                ConsoleInternalAccess::CompletionRevision(buffer)
+            ));
+
+            ctx.RegisterOverlay([itemsRef, popupRect, contentR, compRowH, compFont, selIdx, hovIdx, scrollSnap, popRadius, theme](ICanvas& c) {
+                const ThemePalette& pal = theme.palette;
+                theme.Painter().DrawSurfaceBg(c, theme, SurfacePaintParams{
+                    .rect = popupRect,
+                    .role = SurfaceRole::Raised,
+                    .radius = popRadius,
+                    .explicitRadius = true,
+                    .bg = pal.surfaceElevated,
+                    .border = pal.border,
+                    .borderWidth = 1.0f,
+                    .explicitBorder = true,
+                    .elevation = Elevation::Md
+                });
+                theme.Painter().DrawSurfaceFrame(c, theme, SurfacePaintParams{
+                    .rect = popupRect,
+                    .role = SurfaceRole::Raised,
+                    .radius = popRadius,
+                    .explicitRadius = true,
+                    .bg = pal.surfaceElevated,
+                    .border = pal.border,
+                    .borderWidth = 1.0f,
+                    .explicitBorder = true
+                });
+
+                c.PushClip(contentR);
+                for (keel::usize i = 0u; i < itemsRef.size(); ++i) {
+                    const keel::f32 ry = contentR.y + keel::as<keel::f32>(i) * compRowH - scrollSnap;
+                    if (ry + compRowH < contentR.y || ry > contentR.Bottom()) continue;
+                    const Rect rowR(contentR.x, ry, contentR.w, compRowH);
+                    const bool isSel = (i == selIdx);
+                    const bool isHov = (keel::as<keel::i32>(i) == hovIdx);
+                    const bool solidHl = (isSel || isHov) && theme.Painter().DrawSelectionHighlight(
+                        c, theme, rowR, keel::max(0.0f, popRadius - 2.0f), isHov, isSel, false, false, false, Color::Transparent(), pal.surfaceElevated
+                    );
+                    const Color fg = solidHl
+                        ? pal.accentText
+                        : theme.EnsureReadableInk(pal.textPrimary, pal.surfaceElevated);
+                    c.DrawTextBoxStyled(
+                        itemsRef[i],
+                        Rect(rowR.x + 8.0f, rowR.y, keel::max(1.0f, rowR.w - 16.0f), rowR.h),
+                        compFont,
+                        fg,
+                        FontStyle::Monospace,
+                        0.0f,
+                        0.5f
+                    );
+                }
+                c.PopClip();
+            });
+        }
+    }
+
     if (scrollToPromptNow) {
         st.scrollY = vgeom.maxScroll;
         st.pendingScrollBottom = true;
@@ -3329,7 +3439,8 @@ ConsoleResponse RunConsoleImpl(
     );
 
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* /*c*/, const UiTheme& th) noexcept -> Vec2 {
-        const auto* d = n ? n->As<ConsoleRenderPayload>() : nullptr;
+        if (!n) return {360.0f, 180.0f};
+        const auto* d = n->As<ConsoleRenderPayload>();
         if (!d) return {360.0f, 180.0f};
         Vec2 boxDims{
             keel::max(0.0f, d->opts.intrinsicSize.x),
