@@ -25291,6 +25291,105 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
             mdrv.Settle(2u);
             CHECK_NEAR(resA.scrollY, resA.maxScrollY, 1.0f);
             CHECK_NEAR(resB.scrollY, resB.maxScrollY, 1.0f);
+
+            // 11e. Empty / whitespace `Enter` advances prompt line without polluting history or firing empty eval,
+            //      `submitEmpty = true` opts into empty submit, and multi-line `Ctrl+V` drains sequentially!
+            ConsoleBuffer enterBuf;
+            bool optSubmitEmpty = false;
+            bool sawEmptySubmit = false;
+            keel::usize submitCount = 0u;
+            ConsoleResponse eres{};
+            TestDriver edrv({480.0f, 240.0f});
+            edrv.Mount([&](Context& ui) {
+                eres = Console(ui, enterBuf, {
+                    .prompt = ">> ",
+                    .submitEmpty = optSubmitEmpty,
+                    .size = UiSize::Sm
+                });
+                if (eres.submitted) {
+                    ++submitCount;
+                    if (eres.submittedCommand.empty()) {
+                        sawEmptySubmit = true;
+                    }
+                }
+            });
+            edrv.Click(eres.rect.Center());
+            CHECK(enterBuf.LineCount() == 0u);
+
+            // Empty `Enter` commits `>> ` line, advances prompt, skips history, does NOT fire `submitted`
+            edrv.PressKey(Key::Enter);
+            edrv.Settle(2u);
+            CHECK(enterBuf.LineCount() == 1u);
+            CHECK(enterBuf.Line(0u).kind == ConsoleEntryKind::Command);
+            CHECK(enterBuf.Line(0u).prompt.as_ref() == ">> ");
+            CHECK(enterBuf.Line(0u).text.empty());
+            CHECK(enterBuf.History().empty());
+            CHECK(submitCount == 0u);
+
+            // Whitespace-only `Enter` also commits line without polluting history or firing `submitted`
+            edrv.TypeText("   ");
+            edrv.PressKey(Key::Enter);
+            edrv.Settle(2u);
+            CHECK(enterBuf.LineCount() == 2u);
+            CHECK(enterBuf.History().empty());
+            CHECK(submitCount == 0u);
+
+            // Opt-in `submitEmpty = true` (for stdin / gdb repeat) fires `submitted` on empty `Enter`
+            optSubmitEmpty = true;
+            edrv.Settle(1u);
+            edrv.PressKey(Key::Enter);
+            edrv.Settle(2u);
+            CHECK(enterBuf.LineCount() == 3u);
+            CHECK(submitCount == 1u);
+            CHECK(sawEmptySubmit);
+            CHECK(enterBuf.History().empty());
+
+            // Multi-line `Ctrl+V` paste drains one command per ready frame without overwriting `submittedCommand`
+            ConsoleBuffer pasteBuf;
+            bool pasteBusy = false;
+            keel::Array<keel::String> executedCmds;
+            ConsoleResponse pres{};
+            TestDriver pdrv({480.0f, 240.0f});
+            pdrv.Mount([&](Context& ui) {
+                pres = Console(ui, pasteBuf, {
+                    .prompt = ">> ",
+                    .showPrompt = !pasteBusy,
+                    .busy = pasteBusy,
+                    .size = UiSize::Sm
+                });
+                if (pres.submitted) {
+                    executedCmds.push_back(keel::String::from(pres.submittedCommand));
+                    pasteBusy = true;
+                }
+            });
+            pdrv.Click(pres.rect.Center());
+            pdrv.GetContext().SetClipboardText("a = 1;\nb = 2;\ntail_expr");
+            pdrv.PressChord(Key::V, {.ctrl = true});
+            pdrv.Settle(2u);
+
+            // First command submitted; second waits while `pasteBusy` is true!
+            CHECK(executedCmds.size() == 1u);
+            CHECK(executedCmds[0u].as_ref() == "a = 1;");
+
+            // Engine finishes command 1 -> outputs result and clears `pasteBusy`
+            pasteBuf.AppendOutput("ans = 1");
+            pasteBusy = false;
+            pdrv.Settle(2u);
+
+            // Second command automatically drained after command 1 output!
+            CHECK(executedCmds.size() == 2u);
+            CHECK(executedCmds[1u].as_ref() == "b = 2;");
+
+            // Engine finishes command 2 -> trailing fragment without '\n' sits in live prompt input!
+            pasteBuf.AppendOutput("ans = 2");
+            pasteBusy = false;
+            pdrv.Settle(2u);
+            CHECK(pasteBuf.Input() == "tail_expr");
+            CHECK(pasteBuf.LineCount() == 4u);
+            CHECK(pasteBuf.Line(0u).text.as_ref() == "a = 1;");
+            CHECK(pasteBuf.Line(1u).text.as_ref() == "ans = 1");
+            CHECK(pasteBuf.Line(2u).text.as_ref() == "b = 2;");
+            CHECK(pasteBuf.Line(3u).text.as_ref() == "ans = 2");
         }
     }
 

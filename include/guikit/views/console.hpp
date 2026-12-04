@@ -209,7 +209,8 @@ struct ConsoleOptions {
     bool enableZoom{true};                                                   ///< Enable `Ctrl+Wheel`, `Ctrl+=/-`, `Ctrl+0`, and `%` reset badge
     bool enableSearch{true};                                                 ///< Enable `Ctrl+F` inline search bar
     bool enableContextMenu{true};                                            ///< Enable built-in right-click context menu
-    bool autoEchoCommand{false};                                             ///< Automatically `AppendCommand` to `ConsoleBuffer` on `Enter`
+    bool autoEchoCommand{true};                                              ///< Automatically `AppendCommand` to `ConsoleBuffer` on `Enter`
+    bool submitEmpty{false};                                                 ///< Emit `submitted = true` when `Enter` is pressed on an empty/whitespace line
     bool disabled{false};                                                    ///< Disables interaction
 
     // 3. Sizing, Typography & Surface Overrides

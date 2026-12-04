@@ -549,7 +549,15 @@ void ConsoleBuffer::SetMaxHistory(keel::usize maxEntries) {
 }
 
 void ConsoleBuffer::PushHistory(keel::StringRef command) {
-    if (command.empty()) {
+    bool nonBlank = false;
+    for (keel::usize i = 0u; i < command.size(); ++i) {
+        const char ch = command[i];
+        if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n') {
+            nonBlank = true;
+            break;
+        }
+    }
+    if (!nonBlank) {
         return;
     }
     if (!m_history.empty() && m_history.back().as_ref() == command) {
@@ -735,7 +743,27 @@ struct ConsolePersistState {
     bool pendingEnsureCaretX{false};
     bool pendingScrollBottom{false};
     bool wasShowingPrompt{false};
+
+    keel::Array<keel::String> pendingPasteCommands{};
+    keel::usize pendingPasteHead{0u};
+    keel::String pendingPasteTail{};
 };
+
+[[nodiscard]] bool IsConsoleBlankOrWhitespace(keel::StringRef s) noexcept {
+    for (keel::usize i = 0u; i < s.size(); ++i) {
+        const char ch = s[i];
+        if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n') {
+            return false;
+        }
+    }
+    return true;
+}
+
+void ClearPendingPasteQueue(ConsolePersistState& st) noexcept {
+    st.pendingPasteCommands.clear();
+    st.pendingPasteHead = 0u;
+    st.pendingPasteTail.clear();
+}
 
 [[nodiscard]] bool HasConsoleSelection(const ConsolePersistState& st) noexcept {
     return st.hasSel && (st.selAnchor.line != st.selActive.line || st.selAnchor.col != st.selActive.col);
@@ -2367,8 +2395,27 @@ ConsoleResponse RunConsoleImpl(
     };
 
     bool scrollToPromptNow = false;
+    bool echoedLineNow = false;
+    auto submitCommandText = [&](keel::StringRef cmdText) {
+        const bool isBlank = IsConsoleBlankOrWhitespace(cmdText);
+        if (!isBlank) {
+            buffer.PushHistory(cmdText);
+        }
+        if (opts.autoEchoCommand) {
+            buffer.AppendCommand(livePrompt, cmdText, opts.promptVariant);
+            RebuildFilteredLines(buffer, st, opts.filterMask);
+            echoedLineNow = true;
+        }
+        scrollToPromptNow = true;
+        if (!isBlank || opts.submitEmpty) {
+            res.submitted = true;
+            res.submittedCommand = ctx.AllocString(cmdText);
+        }
+    };
+
     auto submitPromptCommand = [&]() {
         if (!interactivePrompt) return;
+        const bool hadInput = !buffer.Input().empty();
         const keel::String cmd = keel::String::from(buffer.Input());
         buffer.ClearInput();
         buffer.ClearCompletions();
@@ -2377,16 +2424,29 @@ ConsoleResponse RunConsoleImpl(
         st.historyDraft.clear();
         st.historyPrefix.clear();
         st.scrollX = 0.0f;
-        scrollToPromptNow = true;
-        res.inputChanged = true;
-        if (!cmd.empty()) {
-            buffer.PushHistory(cmd.as_ref());
-            if (opts.autoEchoCommand) {
-                buffer.AppendCommand(livePrompt, cmd.as_ref(), opts.promptVariant);
-                RebuildFilteredLines(buffer, st, opts.filterMask);
+        if (hadInput) {
+            res.inputChanged = true;
+        }
+        submitCommandText(cmd.as_ref());
+    };
+
+    auto drainPendingPasteQueue = [&]() {
+        while (!res.submitted && st.pendingPasteHead < st.pendingPasteCommands.size()) {
+            const keel::usize idx = st.pendingPasteHead++;
+            submitCommandText(st.pendingPasteCommands[idx].as_ref());
+        }
+        if (st.pendingPasteHead >= st.pendingPasteCommands.size()) {
+            st.pendingPasteCommands.clear();
+            st.pendingPasteHead = 0u;
+            if (!st.pendingPasteTail.empty()) {
+                const keel::String tail = keel::move(st.pendingPasteTail);
+                st.pendingPasteTail.clear();
+                insertIntoPrompt(tail.as_ref());
+                scrollToPromptNow = true;
+                res.inputChanged = true;
             }
-            res.submitted = true;
-            res.submittedCommand = ctx.AllocString(cmd.as_ref());
+        } else {
+            ctx.RequestRepaint(2);
         }
     };
 
@@ -2395,23 +2455,51 @@ ConsoleResponse RunConsoleImpl(
         const keel::String clip = ctx.GetClipboardText();
         if (clip.empty()) return;
         buffer.ClearCompletions();
-        keel::usize start = 0u;
-        for (keel::usize i = 0u; i < clip.size(); ++i) {
+
+        const keel::usize firstNl = clip.as_ref().find('\n');
+        if (firstNl == keel::StringRef::npos) {
+            keel::String clean;
+            clean.reserve(clip.size());
+            for (keel::usize i = 0u; i < clip.size(); ++i) {
+                if (clip[i] != '\r') {
+                    clean.push_back(clip[i]);
+                }
+            }
+            if (!clean.empty()) {
+                insertIntoPrompt(clean.as_ref());
+                scrollToPromptNow = true;
+                res.inputChanged = true;
+            }
+            return;
+        }
+
+        keel::usize firstLen = firstNl;
+        if (firstLen > 0u && clip[firstLen - 1u] == '\r') --firstLen;
+        insertIntoPrompt(clip.as_ref().substr(0u, firstLen));
+
+        if (st.pendingPasteHead >= st.pendingPasteCommands.size()) {
+            st.pendingPasteCommands.clear();
+            st.pendingPasteHead = 0u;
+        }
+        keel::usize start = firstNl + 1u;
+        for (keel::usize i = start; i < clip.size(); ++i) {
             if (clip[i] == '\n') {
                 keel::usize len = i - start;
                 if (len > 0u && clip[start + len - 1u] == '\r') --len;
-                insertIntoPrompt(clip.as_ref().substr(start, len));
-                submitPromptCommand();
+                st.pendingPasteCommands.push_back(keel::String::from(clip.as_ref().substr(start, len)));
                 start = i + 1u;
             }
         }
         if (start < clip.size()) {
-            keel::usize len = clip.size() - start;
-            if (len > 0u && clip[start + len - 1u] == '\r') --len;
-            insertIntoPrompt(clip.as_ref().substr(start, len));
-            scrollToPromptNow = true;
-            res.inputChanged = true;
+            keel::usize tailLen = clip.size() - start;
+            if (tailLen > 0u && clip[start + tailLen - 1u] == '\r') --tailLen;
+            st.pendingPasteTail = keel::String::from(clip.as_ref().substr(start, tailLen));
+        } else {
+            st.pendingPasteTail.clear();
         }
+
+        submitPromptCommand();
+        drainPendingPasteQueue();
     };
 
     // Built-in Right-Click Context Menu (localized via `ctx.GetStrings()`)
@@ -2488,6 +2576,7 @@ ConsoleResponse RunConsoleImpl(
                 menu.Separator();
                 if (menu.Item(uiStr.clear, {.icon = Icon::Trash()})) {
                     ClearConsoleSelection(st);
+                    ClearPendingPasteQueue(st);
                     buffer.ClearCompletions();
                     st.scrollX = 0.0f;
                     st.scrollY = 0.0f;
@@ -2873,15 +2962,18 @@ ConsoleResponse RunConsoleImpl(
                 }
             }
 
-            // Smart `Ctrl + C`: copy selection if non-empty, otherwise request execution interrupt when `opts.busy`
+            // Smart `Ctrl + C`: copy selection if non-empty, otherwise cancel pending paste queue / request execution interrupt
             if (ctrl && !mods.alt && key == Key::C) {
                 if (HasConsoleSelection(st)) {
                     const keel::String sel = extractSelection();
                     if (!sel.empty()) {
                         ctx.SetClipboardText(sel.as_ref());
                     }
-                } else if (opts.busy) {
-                    res.interruptRequested = true;
+                } else {
+                    ClearPendingPasteQueue(st);
+                    if (opts.busy) {
+                        res.interruptRequested = true;
+                    }
                 }
                 return true;
             }
@@ -3146,6 +3238,12 @@ ConsoleResponse RunConsoleImpl(
         });
     }
 
+    // Drain queued lines from multi-line clipboard paste one command per frame when prompt is active (`interactivePrompt`)
+    if (!effectiveDisabled && interactivePrompt && !res.submitted &&
+        (st.pendingPasteHead < st.pendingPasteCommands.size() || !st.pendingPasteTail.empty())) {
+        drainPendingPasteQueue();
+    }
+
     if (scrollToPromptNow) {
         st.scrollY = vgeom.maxScroll;
         st.pendingScrollBottom = true;
@@ -3257,7 +3355,7 @@ ConsoleResponse RunConsoleImpl(
 
     Control::SetupNode(ctx, node, ctrl);
 
-    res.changed = res.submitted || res.inputChanged || res.cleared;
+    res.changed = res.submitted || res.inputChanged || res.cleared || echoedLineNow;
     res.searchOpen = st.searchOpen;
     res.scrollX = st.scrollX;
     res.scrollY = st.scrollY;
