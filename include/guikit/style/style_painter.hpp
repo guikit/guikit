@@ -32,6 +32,7 @@ struct ChromeMetrics {
     BadgeShape badgeShape{BadgeShape::Pill}; ///< Badge/tag corner rounding policy
     bool       solidSelectionHighlight{false}; ///< True when selected rows use solid accent fill requiring accentText foreground
     bool       recessedRegions{false};         ///< True when dialog/overlay inputs & lists render as inset sunken wells (Bevel3D)
+    bool       suppressFocusRing{false};       ///< True when focus uses color/bracket shift (`FocusStyle::ColorOnly`) instead of outer border rings
 };
 
 /// Tab bar chrome style passed to `IStylePainter::DrawTabChrome` without pulling action headers into style/.
@@ -57,6 +58,8 @@ struct SurfacePaintParams {
     keel::f32   shadowScale{1.0f};
     const Gradient* bgGradient{nullptr};     ///< Optional explicit per-surface background gradient (arena/stack lifetime)
     const Gradient* borderGradient{nullptr}; ///< Optional explicit per-surface border gradient (arena/stack lifetime)
+    keel::StringRef title{};                 ///< Optional caption drawn into the top border (`CardOptions::title`; group box / text-mode panel title)
+    bool        active{false};               ///< True when the surface represents the active pane (highlights `title` caption in `BoxLine` / group-box chrome)
 };
 
 /// Parameters describing a generic control or surface frame for `IStylePainter::DrawFrame`.

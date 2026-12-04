@@ -123,6 +123,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/core/state_store.cpp
     src/guikit/style/field_frame.cpp
     src/guikit/style/style_painter.cpp
+    src/guikit/style/style_painter_textmode.cpp
     src/guikit/core/text_buffer.cpp
     src/guikit/core/text_document.cpp
     src/guikit/style/theme.cpp

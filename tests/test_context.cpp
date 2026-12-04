@@ -24845,6 +24845,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
             ThemePreset::Classic98,
             ThemePreset::Pulse,
             ThemePreset::PulseLight,
+            ThemePreset::Commander,
         };
 
         for (const ThemePreset preset : kAllPresets) {
@@ -25459,6 +25460,102 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
             wcdrv.StepFrame();
             wcdrv.GetContext().OnKeyUp(Key::Down);
             CHECK(wcdrv.GetContext().HasDirtyDamage());
+        }
+    }
+
+    // 11g. Zone-scoped UiTypeface::Monospace + Commander solid-selection contrast on custom-colored Table/TreeView rows
+    {
+        TestDriver cdrv({900.0f, 600.0f});
+        cdrv.GetContext().SetTheme(UiTheme::Dark());
+        TableViewState tblState{};
+        tblState.selectedRow = 0;
+        tblState.selectedRows.push_back(0u);
+        keel::i32 selectedTreeIdx = 0;
+        bool copyModalOpen = true;
+
+        cdrv.Mount([&](Context& ui) {
+            if (auto root = Column(ui, {.gap = 8.0f, .padding = Padding::All(8.0f), .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                Text(ui, "Outer Proportional Header");
+
+                const UiTheme cmdZoneTheme = UiTheme::Commander();
+                if (auto zone = ui.Zone({.theme = cmdZoneTheme})) {
+                    if (auto card = Card(ui, {
+                        .gap = 6.0f,
+                        .width = SizeMode::Stretch,
+                        .height = 240.0f,
+                        .title = "C:\\GUIKIT\\BUNDLE",
+                        .active = true
+                    })) {
+                        (void)Button(ui, {.text = "F5 Copy"});
+                        static const keel::StaticArray<TableColumn, 2> kCols = {{
+                            {.title = "Name", .flex = 1.0f},
+                            {.title = "Size", .width = 80.0f}
+                        }};
+                        if (auto tbl = Table(ui, tblState, kCols, {.totalRows = 2u, .striped = false, .height = 100.0f})) {
+                            while (auto r = tbl.NextRow()) {
+                                const Color customCyan = Color::Hex(0x55FFFFFF);
+                                if (r.Index() == 0u) {
+                                    tbl.TextCell(UiText("SELECTED.EXE", customCyan));
+                                    tbl.TextCell(UiText("4096", customCyan));
+                                } else {
+                                    tbl.TextCell(UiText("UNSELECTED.CPP", customCyan));
+                                    tbl.TextCell(UiText("1024", customCyan));
+                                }
+                            }
+                        }
+                        if (auto tree = TreeView(ui, {.selectedIndex = selectedTreeIdx, .height = 70.0f})) {
+                            (void)tree.Leaf({.text = UiText("DIR_ITEM", Color::Hex(0x55FFFFFF))});
+                        }
+                    }
+
+                    if (auto modal = Modal(ui, copyModalOpen, {.backdropOpacity = 0.0f})) {
+                        if (auto dlg = Card(ui, {.width = 320.0f, .surface = SurfaceRole::Raised, .title = "Copy"})) {
+                            Text(ui, "Modal Overlay Prompt");
+                        }
+                    }
+                }
+
+                Text(ui, "Outer Proportional Footer");
+            }
+        }, 3u);
+
+        auto findRendered = [&](keel::StringRef exact) -> const FoundText* {
+            for (const FoundText& ft : cdrv.Canvas().GetRenderedTexts()) {
+                if (ft.Text() == exact) return &ft;
+            }
+            return nullptr;
+        };
+
+        const FoundText* outerHdr = findRendered("Outer Proportional Header");
+        const FoundText* outerFtr = findRendered("Outer Proportional Footer");
+        const FoundText* cardTitle = findRendered("C:\\GUIKIT\\BUNDLE");
+        const FoundText* copyBtn = findRendered("F5 Copy");
+        const FoundText* selCell = findRendered("SELECTED.EXE");
+        const FoundText* unselCell = findRendered("UNSELECTED.CPP");
+        const FoundText* treeLeaf = findRendered("DIR_ITEM");
+        const FoundText* modalTxt = findRendered("Modal Overlay Prompt");
+
+        CHECK(outerHdr != nullptr && outerHdr->fontStyle == FontStyle::Regular);
+        CHECK(outerFtr != nullptr && outerFtr->fontStyle == FontStyle::Regular);
+        CHECK(cardTitle != nullptr && cardTitle->fontStyle == FontStyle::Monospace);
+        CHECK(copyBtn != nullptr && copyBtn->fontStyle == FontStyle::Monospace);
+        CHECK(selCell != nullptr && selCell->fontStyle == FontStyle::Monospace);
+        CHECK(unselCell != nullptr && unselCell->fontStyle == FontStyle::Monospace);
+        CHECK(treeLeaf != nullptr && treeLeaf->fontStyle == FontStyle::Monospace);
+        CHECK(modalTxt != nullptr && modalTxt->fontStyle == FontStyle::Monospace);
+
+        const UiTheme cmdTheme = UiTheme::Commander();
+        if (selCell != nullptr && unselCell != nullptr) {
+            CHECK(selCell->color == cmdTheme.palette.accentText);
+            CHECK(Color::ContrastRatio(selCell->color, cmdTheme.palette.accent) >= 4.5f);
+            CHECK(unselCell->color == Color::Hex(0x55FFFFFF));
+        }
+        if (treeLeaf != nullptr) {
+            CHECK(treeLeaf->color == cmdTheme.palette.accentText);
+            CHECK(Color::ContrastRatio(treeLeaf->color, cmdTheme.palette.accent) >= 4.5f);
+        }
+        if (modalTxt != nullptr && cmdTheme.overlayPalette.has_value()) {
+            CHECK(modalTxt->color == cmdTheme.overlayPalette->textPrimary);
         }
     }
 

@@ -220,6 +220,7 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
         case ThemePreset::Classic98:         return "Classic98";
         case ThemePreset::Pulse:             return "Pulse";
         case ThemePreset::PulseLight:        return "PulseLight";
+        case ThemePreset::Commander:         return "Commander";
     }
     return "Dark";
 }
@@ -262,6 +263,7 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
         case ChromeStyle::Brutalist: return "Brutalist";
         case ChromeStyle::Glass:     return "Glass";
         case ChromeStyle::Luminous:  return "Luminous";
+        case ChromeStyle::TextMode:  return "TextMode";
     }
     return "Modern";
 }
@@ -328,6 +330,20 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
     return keel::kNullOpt;
 }
 
+[[nodiscard]] keel::StringRef TypefaceJsonKey(UiTypeface f) noexcept {
+    return UiTypefaceName(f);
+}
+
+[[nodiscard]] keel::Optional<UiTypeface> ParseTypefaceKey(keel::StringRef s) noexcept {
+    for (keel::usize i = 0u; i < kUiTypefaceCount; ++i) {
+        const auto f = keel::from_underlying<UiTypeface>(i);
+        if (EqKey(s, UiTypefaceName(f))) {
+            return f;
+        }
+    }
+    return keel::kNullOpt;
+}
+
 [[nodiscard]] keel::StringRef FrameTreatmentJsonKey(FrameTreatment f) noexcept {
     switch (f) {
         case FrameTreatment::Flat:            return "Flat";
@@ -336,6 +352,7 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
         case FrameTreatment::HardShadow:      return "HardShadow";
         case FrameTreatment::Glass:           return "Glass";
         case FrameTreatment::GradientSurface: return "GradientSurface";
+        case FrameTreatment::BoxLine:         return "BoxLine";
     }
     return "Flat";
 }
@@ -347,6 +364,7 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
     if (EqKey(s, "HardShadow")) return FrameTreatment::HardShadow;
     if (EqKey(s, "Glass")) return FrameTreatment::Glass;
     if (EqKey(s, "GradientSurface")) return FrameTreatment::GradientSurface;
+    if (EqKey(s, "BoxLine")) return FrameTreatment::BoxLine;
     return keel::kNullOpt;
 }
 
@@ -373,6 +391,7 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
         case FieldButtonStyle::Ghost:    return "Ghost";
         case FieldButtonStyle::Framed:   return "Framed";
         case FieldButtonStyle::Raised3D: return "Raised3D";
+        case FieldButtonStyle::Glyph:    return "Glyph";
     }
     return "Ghost";
 }
@@ -381,6 +400,7 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
     if (EqKey(s, "Ghost")) return FieldButtonStyle::Ghost;
     if (EqKey(s, "Framed")) return FieldButtonStyle::Framed;
     if (EqKey(s, "Raised3D")) return FieldButtonStyle::Raised3D;
+    if (EqKey(s, "Glyph")) return FieldButtonStyle::Glyph;
     return keel::kNullOpt;
 }
 
@@ -389,6 +409,7 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
         case FocusStyle::OuterRing:    return "OuterRing";
         case FocusStyle::InnerFrame:   return "InnerFrame";
         case FocusStyle::BorderAccent: return "BorderAccent";
+        case FocusStyle::ColorOnly:    return "ColorOnly";
     }
     return "OuterRing";
 }
@@ -397,6 +418,7 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
     if (EqKey(s, "OuterRing")) return FocusStyle::OuterRing;
     if (EqKey(s, "InnerFrame")) return FocusStyle::InnerFrame;
     if (EqKey(s, "BorderAccent")) return FocusStyle::BorderAccent;
+    if (EqKey(s, "ColorOnly")) return FocusStyle::ColorOnly;
     return keel::kNullOpt;
 }
 
@@ -436,6 +458,7 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
     switch (c) {
         case CheckControlStyle::FilledAccent: return "FilledAccent";
         case CheckControlStyle::SunkenInk:    return "SunkenInk";
+        case CheckControlStyle::Glyph:        return "Glyph";
     }
     return "FilledAccent";
 }
@@ -443,6 +466,7 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
 [[nodiscard]] keel::Optional<CheckControlStyle> ParseCheckControlKey(keel::StringRef s) noexcept {
     if (EqKey(s, "FilledAccent")) return CheckControlStyle::FilledAccent;
     if (EqKey(s, "SunkenInk")) return CheckControlStyle::SunkenInk;
+    if (EqKey(s, "Glyph")) return CheckControlStyle::Glyph;
     return keel::kNullOpt;
 }
 
@@ -523,22 +547,34 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
 }
 
 [[nodiscard]] keel::StringRef ProgressFillJsonKey(ProgressFillStyle p) noexcept {
-    return (p == ProgressFillStyle::Segmented) ? "Segmented" : "Smooth";
+    switch (p) {
+        case ProgressFillStyle::Smooth:    return "Smooth";
+        case ProgressFillStyle::Segmented: return "Segmented";
+        case ProgressFillStyle::Blocks:    return "Blocks";
+    }
+    return "Smooth";
 }
 
 [[nodiscard]] keel::Optional<ProgressFillStyle> ParseProgressFillKey(keel::StringRef s) noexcept {
     if (EqKey(s, "Smooth")) return ProgressFillStyle::Smooth;
     if (EqKey(s, "Segmented")) return ProgressFillStyle::Segmented;
+    if (EqKey(s, "Blocks")) return ProgressFillStyle::Blocks;
     return keel::kNullOpt;
 }
 
 [[nodiscard]] keel::StringRef TabBarChromeJsonKey(TabBarChrome t) noexcept {
-    return (t == TabBarChrome::Classic3D) ? "Classic3D" : "Modern";
+    switch (t) {
+        case TabBarChrome::Modern:    return "Modern";
+        case TabBarChrome::Classic3D: return "Classic3D";
+        case TabBarChrome::Bracket:   return "Bracket";
+    }
+    return "Modern";
 }
 
 [[nodiscard]] keel::Optional<TabBarChrome> ParseTabBarChromeKey(keel::StringRef s) noexcept {
     if (EqKey(s, "Modern")) return TabBarChrome::Modern;
     if (EqKey(s, "Classic3D") || EqKey(s, "Classic 3D")) return TabBarChrome::Classic3D;
+    if (EqKey(s, "Bracket")) return TabBarChrome::Bracket;
     return keel::kNullOpt;
 }
 
@@ -574,6 +610,7 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
         case ScrollbarChromeStyle::Flat:         return "Flat";
         case ScrollbarChromeStyle::ClassicBevel: return "ClassicBevel";
         case ScrollbarChromeStyle::Framed:       return "Framed";
+        case ScrollbarChromeStyle::Shaded:       return "Shaded";
     }
     return "Modern";
 }
@@ -657,6 +694,7 @@ constexpr keel::StaticArray<keel::StringRef, 18> kTextRoleKeys{{
     if (!readEnumOpt(root["sliderTrackCaps"], spec.sliderTrackCaps, ParseSliderTrackCapsKey)) return false;
     if (!readEnumOpt(root["shellStyle"], spec.shellStyle, ParseShellStyleKey)) return false;
     if (!readEnumOpt(root["windowCorners"], spec.windowCorners, ParseWindowCornerKey)) return false;
+    if (!readEnumOpt(root["typeface"], spec.typeface, ParseTypefaceKey)) return false;
 
     auto readClampedOptFloat = [&](keel::StringRef name, keel::Optional<keel::f32>& dst, keel::f32 lo, keel::f32 hi) noexcept -> bool {
         const ValueView f = root[name];
@@ -914,8 +952,8 @@ void WriteSliderStyle(Writer& w, const SliderStyleTokens& s) {
            ReadFloatField(ctx, v, "thumbSize", s.thumbSize);
 }
 
-void WritePalette(Writer& w, const ThemePalette& p) {
-    w.key("palette");
+void WritePalette(Writer& w, const ThemePalette& p, keel::StringRef key = "palette") {
+    w.key(key);
     w.begin_object();
     WriteColorField(w, "background", p.background);
     WriteColorField(w, "surface", p.surface);
@@ -1260,6 +1298,9 @@ keel::String ThemeSpec::ToJson(bool pretty) const {
     if (windowCorners != WindowCornerStyle::Auto) {
         w.field("windowCorners", WindowCornerStyleName(windowCorners));
     }
+    if (typeface.has_value()) {
+        w.field("typeface", TypefaceJsonKey(*typeface));
+    }
     w.field("shellStyle", ShellStyleJsonKey(shellStyle));
     w.end_object();
     w.finish();
@@ -1327,6 +1368,11 @@ keel::String UiTheme::ToJson(bool pretty) const {
     w.field("borderScale", borderScale);
     w.field("animationScale", animationScale);
     w.field("shadowsEnabled", shadowsEnabled);
+    // Emitted only when it deviates from the implicit default (Proportional outside TextMode) so JSON of
+    // every proportional theme stays byte-identical.
+    if (typeface != UiTypeface::Proportional || chromeStyle == ChromeStyle::TextMode) {
+        w.field("typeface", TypefaceJsonKey(typeface));
+    }
 
     WriteShellMetrics(w, shell);
     WriteShadows(w, shadows);
@@ -1336,6 +1382,12 @@ keel::String UiTheme::ToJson(bool pretty) const {
     WriteSliderStyle(w, sliderStyle);
 
     WritePalette(w, palette);
+    if (overlayPalette.has_value()) {
+        WritePalette(w, *overlayPalette, "overlayPalette");
+    } else if (UiTheme::FromPreset(preset).overlayPalette.has_value()) {
+        w.key("overlayPalette");
+        w.null_value();
+    }
     WriteSyntaxPalette(w, syntax);
     WriteVariants(w, variants);
 
@@ -1482,6 +1534,29 @@ keel::String UiTheme::ToJsonDiff(bool pretty) const {
     WriteFloatDiff(w, "borderScale", borderScale, ref.borderScale);
     WriteFloatDiff(w, "animationScale", animationScale, ref.animationScale);
     WriteBoolDiff(w, "shadowsEnabled", shadowsEnabled, ref.shadowsEnabled);
+    if (typeface != ref.typeface) w.field("typeface", TypefaceJsonKey(typeface));
+    if (!overlayPalette.has_value() && ref.overlayPalette.has_value()) {
+        w.key("overlayPalette");
+        w.null_value();
+    } else if (overlayPalette.has_value()) {
+        const ThemePalette& op = *overlayPalette;
+        const ThemePalette rp = ref.overlayPalette.has_value() ? *ref.overlayPalette : palette;
+        if (!ref.overlayPalette.has_value() || op.background != rp.background || op.surface != rp.surface ||
+            op.surfaceHover != rp.surfaceHover || op.surfaceActive != rp.surfaceActive ||
+            op.surfaceElevated != rp.surfaceElevated || op.border != rp.border ||
+            op.borderHover != rp.borderHover || op.borderSubtle != rp.borderSubtle ||
+            op.focusRing != rp.focusRing || op.textPrimary != rp.textPrimary ||
+            op.textSecondary != rp.textSecondary || op.textMuted != rp.textMuted ||
+            op.textDisabled != rp.textDisabled || op.inputBackground != rp.inputBackground ||
+            op.inputBorder != rp.inputBorder || op.caret != rp.caret ||
+            op.controlTrack != rp.controlTrack || op.controlTrackHover != rp.controlTrackHover ||
+            op.controlKnob != rp.controlKnob || op.controlKnobHover != rp.controlKnobHover ||
+            op.controlKnobActive != rp.controlKnobActive || op.accent != rp.accent ||
+            op.accentHover != rp.accentHover || op.accentText != rp.accentText) {
+            // Overlay palettes are small (24 colors): emit the full object for an unambiguous round-trip.
+            WritePalette(w, op, "overlayPalette");
+        }
+    }
 
     // shell
     if (!(shell.windowPadding == ref.shell.windowPadding) ||
@@ -2001,6 +2076,19 @@ keel::Result<UiTheme, keel::json::JsonError> UiTheme::FromJsonWithError(keel::St
         !ReadFloatScale6(ctx, root["radius"], theme.radius) ||
         !ReadTypography(ctx, root["typography"], theme.typography)) {
         return ctx.err;
+    }
+
+    // Optional dialog overlay palette (`null` clears a preset-provided overlay)
+    if (const ValueView overlayObj = root["overlayPalette"]; overlayObj.exists()) {
+        if (overlayObj.is_null()) {
+            theme.overlayPalette = keel::kNullOpt;
+        } else {
+            ThemePalette op = theme.overlayPalette.has_value() ? *theme.overlayPalette : theme.palette;
+            if (!ReadPalette(ctx, overlayObj, op)) {
+                return ctx.err;
+            }
+            theme.overlayPalette = op;
+        }
     }
 
     const bool okTables =

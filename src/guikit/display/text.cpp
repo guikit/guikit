@@ -121,6 +121,9 @@ Vec2 detail::Text::Measure(
         ? theme.GetLineHeight(fontSize)
         : m.lineHeight;
 
+    const FontStyle roleFont = m.isMonospace ? FontStyle::Monospace : theme.DefaultFontStyle();
+    const ICanvas::ScopedDefaultFont fontScope(canvas, roleFont);
+
     keel::f32 w = 0.0f;
     if (label.wrap.rich) {
         w = TextUtil::MeasureUiTextWidth(label, fontSize, canvas);
@@ -130,7 +133,7 @@ Vec2 detail::Text::Measure(
                 return 0.0f;
             }
             if (canvas) {
-                return canvas->MeasureText(sv, fontSize).x;
+                return canvas->MeasureDefaultText(sv, fontSize).x;
             }
             return keel::as<keel::f32>(sv.length()) * (fontSize * (m.isMonospace ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio));
         };
@@ -143,7 +146,7 @@ Vec2 detail::Text::Measure(
 
     keel::f32 h = TextUtil::MeasureUiTextHeight(label, availableWidth, fontSize, lineHeight, canvas, &theme);
     if (canvas && !label.text.empty() && !label.wrap.IsWordWrap() && label.wrap.minLines <= 1 && !label.wrap.rich) {
-        h = keel::max(h, canvas->MeasureText(label.text, fontSize).y);
+        h = keel::max(h, canvas->MeasureDefaultText(label.text, fontSize).y);
     }
     return {w, h};
 }
@@ -214,6 +217,9 @@ void detail::Text::Render(
         alignFactor = 1.0f;
     }
 
+    const FontStyle roleFont = m.isMonospace ? FontStyle::Monospace : theme.DefaultFontStyle();
+    const ICanvas::ScopedDefaultFont fontScope(&canvas, roleFont);
+
     if (label.wrap.rich) {
         const keel::f32 baseLh = canvas.GetLineHeight(fontSize);
         const keel::f32 lhScale = (baseLh > 0.0f) ? (lineHeight / baseLh) : 1.0f;
@@ -227,7 +233,7 @@ void detail::Text::Render(
             lhScale,
             theme,
             1.0f,
-            m.isMonospace ? FontStyle::Monospace : FontStyle::Regular,
+            roleFont,
             label.wrap.IsWordWrap() ? opts.align : Align::Start
         );
         keel::f32 drawY = bounds.y;

@@ -1885,6 +1885,16 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
             CHECK(!t.GetShadow(Elevation::Lg).IsVisible());
             CHECK(t.GetMetrics(UiSize::Md).cornerRadius == 0.0f);
             CHECK(t.GetRadius(UiSize::Md) == 0.0f);
+        } else if (preset == ThemePreset::Commander) {
+            CHECK(t.mode == ThemeMode::Dark);
+            CHECK(t.chromeStyle == ChromeStyle::TextMode);
+            CHECK(t.chrome.frame == FrameTreatment::BoxLine);
+            CHECK(t.typeface == UiTypeface::Monospace);
+            CHECK(t.overlayPalette.has_value());
+            CHECK(t.shadowsEnabled);
+            CHECK(t.GetShadow(Elevation::Lg).IsVisible());
+            CHECK(t.GetShadow(Elevation::Lg).blur == 0.0f);
+            CHECK(t.GetRadius(UiSize::Md) == 0.0f);
         } else {
             CHECK(t.shadowsEnabled);
             CHECK(t.GetShadow(Elevation::Lg).blur > t.GetShadow(Elevation::Sm).blur);
@@ -2052,7 +2062,7 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
 
     // 4c. ChromeStyle::Glass token matrix, Dark & Light builds, JSON round-trip & Lerp
     {
-        static_assert(kChromeStyleCount == 6u);
+        static_assert(kChromeStyleCount == 7u);
         static_assert(kFillStyleCount == 4u);
         CHECK(ChromeStyleName(ChromeStyle::Glass) == "Glass");
         CHECK(ChromeStyleName(ChromeStyle::Luminous) == "Luminous");
@@ -2107,7 +2117,7 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
 
         // 4e. Signature Pulse & PulseLight curated gradient presets
         {
-            static_assert(kThemePresetCount == 13u);
+            static_assert(kThemePresetCount == 14u);
             const UiTheme pulse = UiTheme::Pulse();
             CHECK(pulse.preset == ThemePreset::Pulse);
             CHECK(pulse.mode == ThemeMode::Dark);
@@ -3220,8 +3230,9 @@ void TestStylePainterChromeDispatchAndPolish() {
             const auto preset = keel::from_underlying<ThemePreset>(pi);
             for (FillStyle fs : kFills) {
                 UiTheme t = UiTheme::FromPreset(preset);
-                if (t.chrome.frame == FrameTreatment::Bevel3D) {
-                    // Also validate Windows98 palette under Modern chrome where controlKnobActive/controlKnob are rendered directly
+                if (t.chrome.frame == FrameTreatment::Bevel3D || t.chrome.frame == FrameTreatment::BoxLine) {
+                    // Also validate Windows98 / text-mode palettes under Modern chrome where controlKnobActive/controlKnob
+                    // are rendered directly (glyph & bevel controls are covered by their dedicated chrome tests)
                     t.SetChromeStyle(ChromeStyle::Modern);
                 }
                 t.SetFillStyle(fs);
@@ -4867,6 +4878,316 @@ void TestUiThemeCascadingJsonSerialization() {
     CHECK(badNumberErr.error().line == 3u && badNumberErr.error().column == 33u);
 }
 
+void TestTextModeChromeAndCommanderPreset() {
+    using namespace guikit;
+    keel::println("  -> TestTextModeChromeAndCommanderPreset...");
+
+    // 1. Additive token values & names
+    {
+        CHECK(ChromeStyleName(ChromeStyle::TextMode) == "Text Mode");
+        CHECK(ThemePresetName(ThemePreset::Commander) == "Commander");
+        CHECK(kThemePresetNames.size() == kThemePresetCount && kThemePresetNames.back() == "Commander");
+        for (const keel::StringRef name : kThemePresetNames) {
+            CHECK(!name.empty());
+        }
+        for (const keel::StringRef name : kChromeStyleNames) {
+            CHECK(!name.empty());
+        }
+        for (const keel::StringRef name : kFillStyleNames) {
+            CHECK(!name.empty());
+        }
+        CHECK(UiTypefaceName(UiTypeface::Monospace) == "Monospace");
+        CHECK(ScrollbarChromeStyleName(ScrollbarChromeStyle::Shaded) == "Shaded");
+        const ChromeTokens tok = ChromeTokens::FromStyle(ChromeStyle::TextMode);
+        CHECK(tok.frame == FrameTreatment::BoxLine);
+        CHECK(tok.field == FieldTreatment::Filled);
+        CHECK(tok.fieldButton == FieldButtonStyle::Glyph);
+        CHECK(tok.focus == FocusStyle::ColorOnly);
+        CHECK(tok.selection == SelectionHighlightStyle::SolidAccent);
+        CHECK(tok.checkControl == CheckControlStyle::Glyph);
+        CHECK(tok.progressFill == ProgressFillStyle::Blocks);
+        CHECK(tok.tabChrome == TabBarChrome::Bracket);
+        CHECK(tok.badgeShape == BadgeShape::Sharp);
+        CHECK(tok.scrollbar == ScrollbarChromeStyle::Shaded);
+        CHECK(tok.buttonPressOffset == 0.0f);
+        const ScrollbarStyleTokens sb = ScrollbarStyleTokens::ForChrome(ScrollbarChromeStyle::Shaded);
+        CHECK(sb.showButtons && sb.showCornerBox && sb.arrowStyle == ScrollbarArrowStyle::Triangle);
+        CHECK(SliderStyleTokens::ForChrome(tok).trackCaps == SliderTrackCaps::Square);
+        // Existing chrome token tables are untouched
+        CHECK(ChromeTokens::FromStyle(ChromeStyle::Modern).frame == FrameTreatment::Flat);
+        CHECK(ChromeTokens::FromStyle(ChromeStyle::Classic3D).checkControl == CheckControlStyle::SunkenInk);
+    }
+
+    // 2. Commander preset: CGA palette, gray dialog overlay, monospace face, hard shadows
+    const UiTheme nc = UiTheme::Commander();
+    {
+        CHECK(nc.preset == ThemePreset::Commander);
+        CHECK(nc.DefaultFontStyle() == FontStyle::Monospace);
+        CHECK(UiTheme::Dark().DefaultFontStyle() == FontStyle::Regular);
+        CHECK(nc.chromeStyle == ChromeStyle::TextMode);
+        CHECK(nc.typeface == UiTypeface::Monospace);
+        CHECK(nc.GetTypography(TextRole::BodyMedium).isMonospace);
+        CHECK(nc.GetTypography(TextRole::LabelLarge).isMonospace);
+        CHECK(nc.palette.background == Color::Hex(0x0000AAFF));
+        CHECK(Color::ContrastRatio(nc.palette.textPrimary, nc.palette.background) >= 7.0f);
+        CHECK(Color::ContrastRatio(nc.palette.accentText, nc.palette.accent) >= 4.5f);
+        CHECK(nc.GetShadow(Elevation::Md).blur == 0.0f);
+        CHECK(nc.GetShadow(Elevation::Md).offset.x > 0.0f);
+        CHECK(nc.overlayPalette.has_value());
+        if (nc.overlayPalette.has_value()) {
+            const ThemePalette& op = *nc.overlayPalette;
+            CHECK(Color::ContrastRatio(op.textPrimary, op.surface) >= 4.5f);
+            CHECK(Color::ContrastRatio(op.textPrimary, op.inputBackground) >= 4.5f);
+        }
+
+        const UiTheme ov = nc.MakeOverlayTheme();
+        CHECK(!ov.overlayPalette.has_value());
+        CHECK(ov.palette.surface == nc.overlayPalette->surface);
+        CHECK(ov.mode == ThemeMode::Light);
+        CHECK(ov.chromeStyle == ChromeStyle::TextMode);
+        CHECK(ov.GetVariant(UiVariant::Default).text == ov.palette.textPrimary);
+        CHECK(Color::ContrastRatio(ov.GetVariant(UiVariant::Default).text, ov.palette.surface) >= 4.5f);
+
+        // Themes without an overlay palette are returned unchanged
+        const UiTheme dark = UiTheme::Dark();
+        CHECK(!dark.overlayPalette.has_value());
+        CHECK(dark.MakeOverlayTheme().palette.surface == dark.palette.surface);
+    }
+
+    // 3. Typeface follows TextMode transitions only
+    {
+        UiTheme t = UiTheme::Dark();
+        CHECK(t.typeface == UiTypeface::Proportional);
+        t.SetChromeStyle(ChromeStyle::Classic3D);
+        CHECK(t.typeface == UiTypeface::Proportional);
+        t.SetChromeStyle(ChromeStyle::TextMode);
+        CHECK(t.typeface == UiTypeface::Monospace);
+        CHECK(t.GetTypography(TextRole::BodyMedium).isMonospace);
+        CHECK(t.chrome.frame == FrameTreatment::BoxLine);
+        CHECK(t.GetRadius(UiSize::Md) == 0.0f);
+        t.SetChromeStyle(ChromeStyle::Modern);
+        CHECK(t.typeface == UiTypeface::Proportional);
+        CHECK(!t.GetTypography(TextRole::BodyMedium).isMonospace);
+        CHECK(t.GetTypography(TextRole::CodeMedium).isMonospace);
+
+        UiTheme p = UiTheme::Commander();
+        p.SetPreset(ThemePreset::Dark);
+        CHECK(p.typeface == UiTypeface::Proportional);
+        CHECK(!p.overlayPalette.has_value());
+
+        ThemeSpec monoSpec{};
+        monoSpec.base = ThemePreset::Nord;
+        monoSpec.typeface = UiTypeface::Monospace;
+        CHECK(UiTheme::Build(monoSpec).typeface == UiTypeface::Monospace);
+        ThemeSpec propSpec{};
+        propSpec.base = ThemePreset::Commander;
+        propSpec.typeface = UiTypeface::Proportional;
+        CHECK(UiTheme::Build(propSpec).typeface == UiTypeface::Proportional);
+        ThemeSpec ncModern{};
+        ncModern.base = ThemePreset::Commander;
+        ncModern.chrome = ChromeStyle::Modern;
+        CHECK(UiTheme::Build(ncModern).typeface == UiTypeface::Proportional);
+    }
+
+    // 4. JSON: new keys only for themes that use them; lossless round-trip of typeface & overlay palette
+    {
+        const keel::String darkJson = UiTheme::Dark().ToJson(true);
+        CHECK(!darkJson.as_ref().contains("typeface"));
+        CHECK(!darkJson.as_ref().contains("overlayPalette"));
+
+        const keel::String ncJson = nc.ToJson(true);
+        CHECK(ncJson.as_ref().contains("\"typeface\": \"Monospace\""));
+        CHECK(ncJson.as_ref().contains("\"overlayPalette\""));
+        CHECK(ncJson.as_ref().contains("\"chromeStyle\": \"TextMode\""));
+        const auto parsed = UiTheme::FromJson(ncJson.as_ref());
+        CHECK(parsed.has_value());
+        if (parsed.has_value()) {
+            CHECK(parsed->preset == ThemePreset::Commander);
+            CHECK(parsed->typeface == UiTypeface::Monospace);
+            CHECK(parsed->chrome.frame == FrameTreatment::BoxLine);
+            CHECK(parsed->scrollbarStyle.chrome == ScrollbarChromeStyle::Shaded);
+            CHECK(parsed->overlayPalette.has_value() && parsed->overlayPalette->surface == nc.overlayPalette->surface);
+            CHECK(parsed->ToJson(true) == ncJson);
+        }
+
+        UiTheme noOverlay = nc;
+        noOverlay.overlayPalette = keel::kNullOpt;
+        const keel::String noOverlayJson = noOverlay.ToJson(false);
+        CHECK(noOverlayJson.as_ref().contains("\"overlayPalette\":null"));
+        const auto parsedNoOverlay = UiTheme::FromJson(noOverlayJson.as_ref());
+        CHECK(parsedNoOverlay.has_value() && !parsedNoOverlay->overlayPalette.has_value());
+
+        const keel::String ncDiff = nc.ToJsonDiff(true);
+        CHECK(!ncDiff.as_ref().contains("overlayPalette"));
+        CHECK(!ncDiff.as_ref().contains("typeface"));
+        const auto parsedDiff = UiTheme::FromJson(ncDiff.as_ref());
+        CHECK(parsedDiff.has_value() && parsedDiff->typeface == UiTypeface::Monospace && parsedDiff->overlayPalette.has_value());
+
+        UiTheme customOverlay = nc;
+        customOverlay.overlayPalette->surface = Color::Hex(0x808080FF);
+        const auto parsedCustom = UiTheme::FromJson(customOverlay.ToJsonDiff(true).as_ref());
+        CHECK(parsedCustom.has_value() && parsedCustom->overlayPalette.has_value() &&
+              parsedCustom->overlayPalette->surface == Color::Hex(0x808080FF));
+
+        ThemeSpec spec{};
+        spec.base = ThemePreset::Dark;
+        spec.chrome = ChromeStyle::TextMode;
+        spec.typeface = UiTypeface::Monospace;
+        const auto specBack = ThemeSpec::FromJson(spec.ToJson().as_ref());
+        CHECK(specBack.has_value() && specBack->chrome == ChromeStyle::TextMode && specBack->typeface == UiTypeface::Monospace);
+        const auto parsedKey = UiTheme::FromJson("{ \"base\": \"Commander\", \"chrome\": \"Text Mode\" }");
+        CHECK(parsedKey.has_value() && parsedKey->preset == ThemePreset::Commander);
+    }
+
+    // 5. Text-mode painter primitives (vector box-drawing, brackets, glyph toggles, block progress)
+    struct BoxSpyCanvas final : public NullCanvas {
+        keel::usize rects{0};
+        keel::usize roundRects{0};
+        keel::usize arcs{0};
+        keel::usize triangles{0};
+        keel::Array<keel::String> texts{};
+        keel::Array<Rect> rectList{};
+        keel::Array<Color> rectColors{};
+        keel::Array<Color> textColors{};
+        void Reset() { rects = 0; roundRects = 0; arcs = 0; triangles = 0; texts.clear(); rectList.clear(); rectColors.clear(); textColors.clear(); }
+        void DrawRect(Rect r, Color c) override { ++rects; rectList.push_back(r); rectColors.push_back(c); NullCanvas::DrawRect(r, c); }
+        void DrawRoundRect(Rect r, keel::f32 rad, Color f, Color s, keel::f32 w) override { ++roundRects; NullCanvas::DrawRoundRect(r, rad, f, s, w); }
+        void DrawArc(Vec2 c, keel::f32 r, keel::f32 a0, keel::f32 a1, Color col, keel::f32 w, bool caps) override {
+            ++arcs;
+            NullCanvas::DrawArc(c, r, a0, a1, col, w, caps);
+        }
+        void DrawTriangle(Vec2 a, Vec2 b, Vec2 c, Color f, Color s, keel::f32 w) override { ++triangles; NullCanvas::DrawTriangle(a, b, c, f, s, w); }
+        void DrawTextBox(keel::StringRef t, Rect b, keel::f32 fs, Color c, keel::f32 ax, keel::f32 ay) override {
+            texts.push_back(keel::String(t));
+            textColors.push_back(c);
+            NullCanvas::DrawTextBox(t, b, fs, c, ax, ay);
+        }
+        void DrawTextBoxStyled(keel::StringRef t, Rect b, keel::f32 fs, Color c, FontStyle st, keel::f32 ax, keel::f32 ay) override {
+            texts.push_back(keel::String(t));
+            textColors.push_back(c);
+            NullCanvas::DrawTextBoxStyled(t, b, fs, c, st, ax, ay);
+        }
+    };
+    {
+        BoxSpyCanvas spy{};
+        spy.Begin(400, 300, 1.0f);
+        const IStylePainter& painter = nc.Painter();
+        const Rect panel(10.0f, 10.0f, 200.0f, 120.0f);
+
+        spy.Reset();
+        painter.DrawSurfaceFrame(spy, nc, SurfacePaintParams{.rect = panel, .role = SurfaceRole::Flat, .border = nc.palette.border, .borderWidth = 1.0f});
+        CHECK(spy.rects == 8u);          // Double box line: 2 strokes x 4 edges
+        CHECK(spy.roundRects == 0u);
+        spy.Reset();
+        painter.DrawSurfaceFrame(spy, nc, SurfacePaintParams{.rect = panel, .role = SurfaceRole::Popup, .border = nc.palette.border, .borderWidth = 1.0f});
+        CHECK(spy.rects == 4u);          // Single box line
+        spy.Reset();
+        painter.DrawSurfaceBg(spy, nc, SurfacePaintParams{.rect = panel, .role = SurfaceRole::Raised, .bg = nc.palette.surface});
+        CHECK(spy.rects == 2u);          // Hard shadow + face
+        CHECK(spy.rectList.size() == 2u && spy.rectList[0].x > panel.x);
+
+        // Caption notched into the top border (text-mode centered, active inverted pill, and group-box legend in other chromes)
+        spy.Reset();
+        painter.DrawSurfaceFrame(spy, nc, SurfacePaintParams{.rect = panel, .role = SurfaceRole::Flat, .bg = nc.palette.surface, .border = nc.palette.border, .borderWidth = 1.0f, .title = "C:\\GUIKIT"});
+        CHECK(spy.texts.size() == 1u && spy.texts[0] == "C:\\GUIKIT");
+        CHECK(!spy.rectColors.empty() && spy.rectColors.back() == nc.palette.surface);
+
+        spy.Reset();
+        painter.DrawSurfaceFrame(spy, nc, SurfacePaintParams{.rect = panel, .role = SurfaceRole::Flat, .bg = nc.palette.surface, .border = nc.palette.border, .borderWidth = 1.0f, .title = "C:\\GUIKIT", .active = true});
+        CHECK(spy.texts.size() == 1u && spy.texts[0] == "C:\\GUIKIT");
+        CHECK(!spy.rectColors.empty() && spy.rectColors.back() == nc.palette.accent);
+        CHECK(!spy.textColors.empty() && spy.textColors.back() == nc.palette.accentText);
+        const UiTheme modern = UiTheme::Dark();
+        spy.Reset();
+        modern.Painter().DrawSurfaceFrame(spy, modern, SurfacePaintParams{.rect = panel, .role = SurfaceRole::Flat, .bg = modern.palette.surface, .border = modern.palette.border, .borderWidth = 1.0f, .title = "Group"});
+        CHECK(spy.texts.size() == 1u && spy.texts[0] == "Group");
+        spy.Reset();
+        modern.Painter().DrawSurfaceFrame(spy, modern, SurfacePaintParams{.rect = panel, .role = SurfaceRole::Flat, .bg = modern.palette.surface, .border = modern.palette.border, .borderWidth = 1.0f});
+        CHECK(spy.texts.empty());
+
+        // `[ OK ]` button and `[▼]` dropdown button: 2 brackets x 3 strokes + face fill
+        spy.Reset();
+        painter.DrawFrame(spy, nc, FrameKind::Button, FramePaintParams{.rect = Rect(10.0f, 10.0f, 90.0f, 24.0f), .bg = nc.palette.accent, .border = nc.palette.border, .borderWidth = 1.0f});
+        CHECK(spy.rects == 7u);
+        CHECK(spy.roundRects == 0u);
+        spy.Reset();
+        painter.DrawFrame(spy, nc, FrameKind::DropdownButton, FramePaintParams{.rect = Rect(10.0f, 10.0f, 28.0f, 24.0f), .bg = nc.palette.accent, .border = nc.palette.border, .borderWidth = 1.0f});
+        CHECK(spy.rects == 7u && spy.roundRects == 0u);
+
+        // `[■ ]` / `[ ■]` switch toggle & `░░░░` slider track
+        spy.Reset();
+        painter.DrawSwitch(spy, nc, Rect(10.0f, 10.0f, 36.0f, 20.0f), 14.0f, 2.0f, nc.palette.accent, nc.palette.border, 1.0f, nc.palette.accentText, true, false, false, 0.0f);
+        CHECK(spy.rects == 8u && spy.roundRects == 0u);
+        spy.Reset();
+        painter.DrawSliderTrack(spy, nc, Rect(10.0f, 10.0f, 120.0f, 6.0f), Rect(10.0f, 10.0f, 60.0f, 6.0f), false, true, nc.palette.controlTrack, nc.palette.border, nc.palette.accent, 0.0f, false);
+        CHECK(spy.rects == 2u && spy.roundRects == 0u);
+
+        // `[x]` checkbox & `( )` radio glyph controls return primary ink
+        spy.Reset();
+        const Color mark = painter.DrawCheckboxBox(spy, nc, Rect(10.0f, 10.0f, 16.0f, 16.0f), 0.0f, nc.palette.accent, nc.palette.border, 1.0f, nc.palette.accentText, false, false, false);
+        CHECK(mark == nc.palette.textPrimary);
+        CHECK(spy.rects == 6u && spy.roundRects == 0u);
+        spy.Reset();
+        const Color dot = painter.DrawRadioCircle(spy, nc, Vec2(20.0f, 20.0f), 7.0f, nc.palette.accent, nc.palette.border, 1.0f, nc.palette.accentText, true, false, false, false);
+        CHECK(dot == nc.palette.textPrimary);
+        CHECK(spy.arcs == 2u && spy.roundRects == 0u);
+
+        // `████░░░░` block progress quantized to whole character cells
+        spy.Reset();
+        painter.DrawProgressBar(spy, nc, Rect(0.0f, 0.0f, 160.0f, 12.0f), 0.5f, false, false, 0.0f, nc.palette.surface, nc.palette.border, nc.palette.accent, 0.0f, false);
+        CHECK(spy.rects == 2u);
+        if (spy.rectList.size() == 2u) {
+            CHECK(keel::abs(spy.rectList[1].w - 80.0f) <= 8.5f);
+            CHECK(spy.rectList[1].x == 0.0f);
+        }
+        CHECK(painter.GetChromeMetrics(nc).progressBarMinHeight >= 10.0f);
+        CHECK(painter.GetChromeMetrics(nc).sliderTrackMinHeight >= 6.0f);
+        CHECK(painter.GetChromeMetrics(nc).solidSelectionHighlight);
+        CHECK(painter.GetChromeMetrics(nc).suppressFocusRing);
+        CHECK(!modern.Painter().GetChromeMetrics(modern).suppressFocusRing);
+
+        // Shaded scrollbar with triangle steppers
+        spy.Reset();
+        painter.DrawScrollbar(spy, nc, ScrollbarPaintParams{
+            .barRect = Rect(0.0f, 0.0f, 16.0f, 200.0f),
+            .trackRect = Rect(0.0f, 16.0f, 16.0f, 168.0f),
+            .thumbRect = Rect(0.0f, 16.0f, 16.0f, 40.0f),
+            .startButtonRect = Rect(0.0f, 0.0f, 16.0f, 16.0f),
+            .endButtonRect = Rect(0.0f, 184.0f, 16.0f, 16.0f),
+            .hasButtons = true
+        });
+        CHECK(spy.triangles == 2u);
+        CHECK(spy.rects == 4u);          // track, thumb, 2 stepper faces
+        spy.End();
+    }
+
+    // 6. Modal content inherits the gray overlay theme; outside content keeps the panel palette
+    {
+        Context ui;
+        ui.SetTheme(nc);
+        NullCanvas canvas;
+        bool open = true;
+        Color insideSurface = Color::Transparent();
+        Color outsideSurface = Color::Transparent();
+        for (keel::i32 frame = 0; frame < 2; ++frame) {
+            ui.BeginFrame({640.0f, 480.0f});
+            if (auto col = guikit::Column(ui)) {
+                outsideSurface = ui.GetThemePalette().surface;
+                if (auto modal = guikit::Modal(ui, open)) {
+                    insideSurface = ui.GetThemePalette().surface;
+                    if (auto card = guikit::Card(ui, {.surface = SurfaceRole::Raised, .title = "Copy"})) {
+                        guikit::Text(ui, "Copy README.md to:");
+                    }
+                }
+                CHECK(ui.GetThemePalette().surface == nc.palette.surface);
+            }
+            ui.EndFrame(canvas);
+        }
+        CHECK(outsideSurface == nc.palette.surface);
+        CHECK(insideSurface == nc.overlayPalette->surface);
+    }
+}
+
 int main() {
     keel::println("[RUN] Testing GuiKit Core Foundation...");
 
@@ -4905,6 +5226,7 @@ int main() {
     TestSliderThumbShapesAndContrast();
     TestPixelGridAndPhysicalBevelConsistency();
     TestUiThemeCascadingJsonSerialization();
+    TestTextModeChromeAndCommanderPreset();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Core tests passed successfully!");

@@ -1007,10 +1007,11 @@ TreeViewScope detail::TreeView::Open(
     outerNode->borderWidth = (opts.border.width > 0.0f) ? opts.border.width : 0.0f;
     outerNode->explicitBorder = opts.border.HasExplicitStroke() ? 1 : 0;
     if (outerNode->borderWidth > 0.0f) {
+        const bool showTreeFocusRing = anyRowFocusVisible && !theme.Painter().GetChromeMetrics(theme).suppressFocusRing;
         outerNode->borderColor = theme.ResolveColor(
             opts.border.color,
             treeHovered,
-            anyRowFocusVisible,
+            showTreeFocusRing,
             activeDisabled,
             pal.borderSubtle,
             pal.borderHover,
@@ -2393,7 +2394,7 @@ void detail::TreeView::RenderRow(
     }
 
     // Focus ring
-    if (rowNode->focused && !disabled) {
+    if (rowNode->focused && !disabled && !theme.Painter().GetChromeMetrics(theme).suppressFocusRing) {
         const Color ringCol = onSolidSel ? pal.accentText.WithAlphaF(0.75f) : pal.focusRing.WithAlphaF(0.75f);
         canvas.DrawRoundRect(bounds.Inset(1.0f), radius, Color::Transparent(), ringCol, 1.0f);
     }
@@ -2509,7 +2510,7 @@ void detail::TreeView::RenderRow(
 
         const Rect badgeR(badgeX, badgeY, badgeW, badgeH);
         theme.Painter().DrawBadge(canvas, theme, badgeR, badgeBg, Color::Transparent(), 0.0f, badgeH * 0.5f);
-        canvas.DrawTextBox(p->opts.badge.text, badgeR, rm.badgeFont, badgeTextCol, 0.5f, 0.5f);
+        canvas.DrawDefaultTextBox(p->opts.badge.text, badgeR, rm.badgeFont, badgeTextCol, 0.5f, 0.5f);
         rightLimit = badgeX - rm.gap;
     }
 
@@ -2526,11 +2527,19 @@ void detail::TreeView::RenderRow(
         );
         if (detailW > 12.0f) {
             const keel::f32 detailX = rightLimit - detailW;
-            const Color detailCol = (onSolidSel && !p->opts.detail.color.HasAny())
-                ? (disabled ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText.WithAlphaF(0.84f))
-                : theme.ResolveTextColor(p->opts.detail, UiVariant::Muted, disabled, hovered, selected);
+            const Color rawDetailCol = theme.ResolveTextColor(p->opts.detail, UiVariant::Muted, disabled, hovered, selected);
+            Color detailCol = rawDetailCol;
+            if (onSolidSel) {
+                const bool autoDerivedSingle = p->opts.detail.color.normal.has_value() &&
+                    p->opts.detail.color.active.has_value() &&
+                    (*p->opts.detail.color.active == StateColor::DarkenColor(*p->opts.detail.color.normal));
+                if (!p->opts.detail.color.active.has_value() || autoDerivedSingle ||
+                    Color::ContrastRatio(rawDetailCol, pal.accent) < 4.5f) {
+                    detailCol = disabled ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText.WithAlphaF(0.84f);
+                }
+            }
             const auto displayDetail = TextUtil::TruncateWithEllipsis(p->opts.detail.text, detailW, rm.detailFont, &canvas);
-            canvas.DrawTextBox(displayDetail, Rect(detailX, bounds.y, detailW, bounds.h), rm.detailFont, detailCol, 1.0f, 0.5f);
+            canvas.DrawDefaultTextBox(displayDetail, Rect(detailX, bounds.y, detailW, bounds.h), rm.detailFont, detailCol, 1.0f, 0.5f);
             rightLimit = detailX - rm.gap;
         }
     }
@@ -2538,19 +2547,27 @@ void detail::TreeView::RenderRow(
     // 6. Primary Label + optional Description
     const keel::f32 availTextW = keel::max(0.0f, rightLimit - curX);
     if (availTextW > 2.0f) {
-        const Color labelCol = (onSolidSel && !p->opts.text.color.HasAny())
-            ? (disabled ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText)
-            : theme.ResolveTextColor(
-                p->opts.text,
-                UiVariant::Default,
-                disabled,
-                hovered,
-                selected
-            );
+        const Color rawLabelCol = theme.ResolveTextColor(
+            p->opts.text,
+            UiVariant::Default,
+            disabled,
+            hovered,
+            selected
+        );
+        Color labelCol = rawLabelCol;
+        if (onSolidSel) {
+            const bool autoDerivedSingle = p->opts.text.color.normal.has_value() &&
+                p->opts.text.color.active.has_value() &&
+                (*p->opts.text.color.active == StateColor::DarkenColor(*p->opts.text.color.normal));
+            if (!p->opts.text.color.active.has_value() || autoDerivedSingle ||
+                Color::ContrastRatio(rawLabelCol, pal.accent) < 4.5f) {
+                labelCol = disabled ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText;
+            }
+        }
         const bool hasDesc = !p->opts.description.empty();
         if (!hasDesc) {
             const auto displayLabel = TextUtil::TruncateWithEllipsis(p->opts.text.text, availTextW, rm.labelFont, &canvas);
-            canvas.DrawTextBox(displayLabel, Rect(curX, bounds.y, availTextW, bounds.h), rm.labelFont, labelCol, 0.0f, 0.5f);
+            canvas.DrawDefaultTextBox(displayLabel, Rect(curX, bounds.y, availTextW, bounds.h), rm.labelFont, labelCol, 0.0f, 0.5f);
         } else {
             const keel::f32 labelLineH = canvas.GetLineHeight(rm.labelFont);
             const keel::f32 descLineH = canvas.GetLineHeight(rm.descFont);
@@ -2559,13 +2576,21 @@ void detail::TreeView::RenderRow(
             const keel::f32 startY = bounds.y + (bounds.h - totalTextH) * 0.5f;
 
             const auto displayLabel = TextUtil::TruncateWithEllipsis(p->opts.text.text, availTextW, rm.labelFont, &canvas);
-            canvas.DrawTextBox(displayLabel, Rect(curX, startY, availTextW, labelLineH), rm.labelFont, labelCol, 0.0f, 0.5f);
+            canvas.DrawDefaultTextBox(displayLabel, Rect(curX, startY, availTextW, labelLineH), rm.labelFont, labelCol, 0.0f, 0.5f);
 
-            const Color descCol = (onSolidSel && !p->opts.description.color.HasAny())
-                ? (disabled ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText.WithAlphaF(0.84f))
-                : theme.ResolveTextColor(p->opts.description, UiVariant::Muted, disabled, hovered, selected);
+            const Color rawDescCol = theme.ResolveTextColor(p->opts.description, UiVariant::Muted, disabled, hovered, selected);
+            Color descCol = rawDescCol;
+            if (onSolidSel) {
+                const bool autoDerivedSingle = p->opts.description.color.normal.has_value() &&
+                    p->opts.description.color.active.has_value() &&
+                    (*p->opts.description.color.active == StateColor::DarkenColor(*p->opts.description.color.normal));
+                if (!p->opts.description.color.active.has_value() || autoDerivedSingle ||
+                    Color::ContrastRatio(rawDescCol, pal.accent) < 4.5f) {
+                    descCol = disabled ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText.WithAlphaF(0.84f);
+                }
+            }
             const auto displayDesc = TextUtil::TruncateWithEllipsis(p->opts.description.text, availTextW, rm.descFont, &canvas);
-            canvas.DrawTextBox(displayDesc, Rect(curX, startY + labelLineH + lineGap, availTextW, descLineH), rm.descFont, descCol, 0.0f, 0.5f);
+            canvas.DrawDefaultTextBox(displayDesc, Rect(curX, startY + labelLineH + lineGap, availTextW, descLineH), rm.descFont, descCol, 0.0f, 0.5f);
         }
     }
 }

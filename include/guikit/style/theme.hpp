@@ -23,6 +23,7 @@ struct UiTheme {
     keel::f32 borderScale{1.0f};
     keel::f32 animationScale{1.0f};
     bool shadowsEnabled{true};
+    UiTypeface typeface{UiTypeface::Proportional}; ///< Primary UI face (honored globally and per `ui.Zone(...)`)
 
     // 0. Application shell framing tokens (resolved from shellStyle)
     ShellMetrics shell{};
@@ -43,6 +44,10 @@ struct UiTheme {
 
     // 1. Semantic color palette
     ThemePalette palette{};
+
+    // 1a. Optional secondary palette for modal dialog content (e.g. gray Norton Commander dialogs over blue panels).
+    // When set, `guikit::Modal` renders its children inside a `ui.Zone` using `MakeOverlayTheme()`.
+    keel::Optional<ThemePalette> overlayPalette{keel::kNullOpt};
 
     // 1b. Syntax highlighting color palette for code editors & viewers
     SyntaxPalette syntax{};
@@ -1013,6 +1018,18 @@ struct UiTheme {
     /// Installs a custom non-owning `IStylePainter` for this theme (pass `nullptr` to restore built-in default).
     void SetStylePainter(const IStylePainter* painter) noexcept { stylePainter = painter; }
 
+    /// Returns the default `ICanvas` font style corresponding to `typeface` (`Regular` or `Monospace`).
+    [[nodiscard]] constexpr FontStyle DefaultFontStyle() const noexcept {
+        return (typeface == UiTypeface::Monospace) ? FontStyle::Monospace : FontStyle::Regular;
+    }
+
+    /// Switches the primary UI typeface (`Monospace` also marks every `TextRole` as monospace for measurement).
+    void SetTypeface(UiTypeface face) noexcept;
+
+    /// Returns a copy of this theme re-skinned with `overlayPalette` (neutral variants, bevel tones re-derived),
+    /// or an unchanged copy when no overlay palette is set. Used by `guikit::Modal` for dialog content.
+    [[nodiscard]] UiTheme MakeOverlayTheme() const noexcept;
+
     // --- Standard & Curated Theme Factories ---
     [[nodiscard]] static UiTheme Dark() noexcept;
     [[nodiscard]] static UiTheme Light() noexcept;
@@ -1027,6 +1044,7 @@ struct UiTheme {
     [[nodiscard]] static UiTheme Classic98() noexcept;
     [[nodiscard]] static UiTheme Pulse() noexcept;
     [[nodiscard]] static UiTheme PulseLight() noexcept;
+    [[nodiscard]] static UiTheme Commander() noexcept;
     [[nodiscard]] static UiTheme Standard() noexcept { return Dark(); }
 
     /// Constructs a curated theme from a `ThemePreset` enum value.

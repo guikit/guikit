@@ -107,7 +107,7 @@ void TestDriverCanvas::Clear(Color color, keel::Optional<Rect> rect) {
     }
 }
 
-void TestDriverCanvas::RecordTextDp(keel::StringRef text, Rect frameBounds, keel::f32 fontSize, Color color) {
+void TestDriverCanvas::RecordTextDp(keel::StringRef text, Rect frameBounds, keel::f32 fontSize, Color color, FontStyle style) {
     if (text.empty() || frameBounds.w <= 0.0f || frameBounds.h <= 0.0f) {
         return;
     }
@@ -119,14 +119,15 @@ void TestDriverCanvas::RecordTextDp(keel::StringRef text, Rect frameBounds, keel
         .text = keel::String::from(text),
         .bounds = frameBounds,
         .fontSize = fontSize * m_xfScale,
-        .color = color
+        .color = color,
+        .fontStyle = style
     });
 }
 
 void TestDriverCanvas::DrawText(keel::StringRef text, Vec2 pos, keel::f32 fontSize, Color color) {
     NullCanvas::DrawText(text, pos, fontSize, color);
     const Vec2 sz = MeasureText(text, fontSize);
-    RecordTextDp(text, ToFrameDp(Rect(pos.x, pos.y, keel::max(1.0f, sz.x), keel::max(1.0f, sz.y))), fontSize, color);
+    RecordTextDp(text, ToFrameDp(Rect(pos.x, pos.y, keel::max(1.0f, sz.x), keel::max(1.0f, sz.y))), fontSize, color, GetDefaultFontStyle());
 }
 
 void TestDriverCanvas::DrawTextStyled(
@@ -139,7 +140,7 @@ void TestDriverCanvas::DrawTextStyled(
 ) {
     NullCanvas::DrawTextStyled(text, pos, fontSize, color, style, angleDeg);
     const Vec2 sz = MeasureTextStyled(text, fontSize, style);
-    RecordTextDp(text, ToFrameDp(Rect(pos.x, pos.y, keel::max(1.0f, sz.x), keel::max(1.0f, sz.y))), fontSize, color);
+    RecordTextDp(text, ToFrameDp(Rect(pos.x, pos.y, keel::max(1.0f, sz.x), keel::max(1.0f, sz.y))), fontSize, color, style);
 }
 
 void TestDriverCanvas::DrawTextBox(
@@ -151,7 +152,7 @@ void TestDriverCanvas::DrawTextBox(
     keel::f32 alignY
 ) {
     NullCanvas::DrawTextBox(text, bounds, fontSize, color, alignX, alignY);
-    RecordTextDp(text, ToFrameDp(bounds), fontSize, color);
+    RecordTextDp(text, ToFrameDp(bounds), fontSize, color, GetDefaultFontStyle());
 }
 
 void TestDriverCanvas::DrawTextBoxStyled(
@@ -164,7 +165,7 @@ void TestDriverCanvas::DrawTextBoxStyled(
     keel::f32 alignY
 ) {
     NullCanvas::DrawTextBoxStyled(text, bounds, fontSize, color, style, alignX, alignY);
-    RecordTextDp(text, ToFrameDp(bounds), fontSize, color);
+    RecordTextDp(text, ToFrameDp(bounds), fontSize, color, style);
 }
 
 // ============================================================================

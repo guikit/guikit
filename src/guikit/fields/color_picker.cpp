@@ -152,7 +152,7 @@ Vec2 MeasureColorPickerBox(const ColorPickerOptions& opts, UiSize size, ICanvas*
         const keel::f32 fontSize = theme.GetFontSize(TextRole::LabelMedium, size);
         const keel::StringRef sample = opts.showAlpha ? "#FF8800FF" : "#FF8800";
         const keel::f32 textW = (canvas != nullptr)
-            ? canvas->MeasureText(sample, fontSize).x
+            ? canvas->MeasureDefaultText(sample, fontSize).x
             : (keel::as<keel::f32>(sample.size()) * fontSize * 0.62f);
         const keel::f32 alphaExtra = opts.showAlpha ? 38.0f : 0.0f;
         naturalW = boxH + textW + alphaExtra + m.paddingX * 2.0f + m.iconSize + 12.0f;

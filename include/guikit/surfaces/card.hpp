@@ -30,6 +30,8 @@ struct CardOptions {
     StateColor background{};
     Border border{.width = 1.0f};
     SurfaceRole surface{SurfaceRole::Flat};         ///< Surface role (`Flat`, `Sunken`, `Raised`, `Popup`)
+    UiText title{};                                 ///< Optional caption notched into the top border (group box / fieldset legend; centered `══ Title ══` in `ChromeStyle::TextMode`)
+    bool active{false};                             ///< Highlights `title` caption when this card is the active panel (e.g. inverted accent caption in `ChromeStyle::TextMode`)
     bool clipChildren{true};                        ///< Clip children to prevent content bleeding outside rounded card
     bool disabled{false};
 };

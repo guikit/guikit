@@ -482,12 +482,13 @@ void detail::Segmented::Render(
             trackBg = trackBg.ScaleAlpha(opts.background.alphaScale);
         }
     }
-    Color trackBorder = focused ? pal.focusRing : pal.inputBorder;
+    const bool showTrackFocusRing = focused && !theme.Painter().GetChromeMetrics(theme).suppressFocusRing;
+    Color trackBorder = showTrackFocusRing ? pal.focusRing : pal.inputBorder;
     if (opts.border.color.HasAny()) {
-        trackBorder = theme.ResolveColor(opts.border.color, hoveredSegment >= 0, focused, disabled, trackBorder);
+        trackBorder = theme.ResolveColor(opts.border.color, hoveredSegment >= 0, showTrackFocusRing, disabled, trackBorder);
     }
     keel::f32 trackStrokeW = (opts.border.width > 0.0f) ? opts.border.width : sm.strokeWidth;
-    if (focused && !disabled && trackStrokeW > 0.0f) trackStrokeW += 0.5f;
+    if (showTrackFocusRing && !disabled && trackStrokeW > 0.0f) trackStrokeW += 0.5f;
     if (disabled) {
         trackBg = trackBg.WithAlphaF(theme.disabledOpacity);
         trackBorder = trackBorder.WithAlphaF(theme.disabledOpacity);

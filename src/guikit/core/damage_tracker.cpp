@@ -89,6 +89,7 @@ void DamageTracker::ComputeFrameDamage(
                 keel::as<keel::u8>(activeTheme.chromeStyle),
                 keel::as<keel::u8>(activeTheme.fillStyle),
                 keel::as<keel::u8>(activeTheme.shellStyle),
+                keel::as<keel::u8>(activeTheme.typeface),
                 activeTheme.borderScale,
                 activeTheme.focusRingWidth,
                 activeTheme.lineHeightMultiplier,

@@ -64,6 +64,7 @@ void OverlayManager::BeginFrame() noexcept {
     m_activeTooltip = {};
     m_activeTooltipAnchor = {};
     m_activeTooltipViewport = {};
+    m_activeTooltipTheme = nullptr;
 }
 
 void OverlayManager::RegisterEndFrameHook(EndFrameHook hook) {
@@ -380,11 +381,12 @@ bool OverlayManager::IsTopPopover(Id id) const noexcept {
     return true;
 }
 
-void OverlayManager::SetTooltip(UiText tooltip, Rect frameAnchor, Rect frameViewport) noexcept {
+void OverlayManager::SetTooltip(UiText tooltip, Rect frameAnchor, Rect frameViewport, const UiTheme* tooltipTheme) noexcept {
     if (!tooltip.empty()) {
         m_activeTooltip = tooltip;
         m_activeTooltipAnchor = frameAnchor;
         m_activeTooltipViewport = frameViewport;
+        m_activeTooltipTheme = tooltipTheme;
     }
 }
 
@@ -392,9 +394,11 @@ void OverlayManager::RenderTooltipOverlay(
     ICanvas& canvas,
     Vec2 logicalSize,
     Vec2 mousePos,
-    const UiTheme& theme
+    const UiTheme& fallbackTheme
 ) const {
     if (m_activeTooltip.empty()) return;
+    const UiTheme& theme = (m_activeTooltipTheme != nullptr) ? *m_activeTooltipTheme : fallbackTheme;
+    const ICanvas::ScopedDefaultFont fontScope(&canvas, theme.DefaultFontStyle());
 
     const keel::f32 fontSize = theme.ResolveFontSize(m_activeTooltip, TextRole::LabelSmall, UiSize::Sm);
     const keel::f32 lineH = canvas.GetLineHeight(fontSize);

@@ -221,6 +221,9 @@ void Context::PopZone() noexcept {
     if (m_zoneStack.size() > 1) {
         m_zoneStack.pop_back();
     }
+    if (m_lastCanvas != nullptr) {
+        m_lastCanvas->SetDefaultFontStyle(GetTheme().DefaultFontStyle());
+    }
 }
 
 ScopedId::~ScopedId() noexcept {
@@ -1463,7 +1466,7 @@ void Context::SetTooltip(UiText tooltip, Rect anchorRect) {
     if (tooltip.empty() || m_overlays.GetOpenPopupId().IsValid() || IsModalBlockingInFrame(m_mousePos) || IsPopoverBlockingInFrame(m_mousePos)) {
         return;
     }
-    m_overlays.SetTooltip(AllocText(tooltip), CurrentSpace().Apply(anchorRect), PopupViewportInFrame());
+    m_overlays.SetTooltip(AllocText(tooltip), CurrentSpace().Apply(anchorRect), PopupViewportInFrame(), &GetTheme());
 }
 
 void Context::RegisterFocusable(Id id, bool disabled) {
@@ -1899,6 +1902,7 @@ void Context::ScrollToId(Id id) {
 
 void Context::EndFrame(ICanvas& canvas) {
     m_lastCanvas = &canvas;
+    canvas.SetDefaultFontStyle(m_theme.DefaultFontStyle());
 
     // Balance any unclosed container, zone, identity, and modal scopes
     while (m_containerStack.size() > 1) {
@@ -2071,6 +2075,7 @@ void Context::EndFrame(ICanvas& canvas) {
 
     // Overlays draw (and query the context) in the space they were registered from
     auto invokeOverlay = [&](const OverlayPass& pass, ICanvas& sink) {
+        const ICanvas::ScopedDefaultFont fontScope(&sink, pass.defaultFontStyle);
         const bool transformed = !pass.space.IsIdentity();
         if (transformed) {
             sink.PushTransform(pass.space);
@@ -2298,6 +2303,7 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
     const Rect nodeDirty = transformed ? local.Invert(dirtyRect) : dirtyRect;
 
     const UiTheme& activeTheme = node->GetTheme(parentTheme);
+    const ICanvas::ScopedDefaultFont fontScope(&canvas, activeTheme.DefaultFontStyle());
 
     // 1. Render container surface background & shadow before children via active IStylePainter
     const bool isContainerSurface = (!node->IsLeaf() && !node->IsOutOfFlow());
@@ -2319,7 +2325,9 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
         .elevation = (resolvedSurfaceRole == SurfaceRole::Raised) ? Elevation::Md
                    : (resolvedSurfaceRole == SurfaceRole::Popup ? Elevation::Lg : Elevation::None),
         .bgGradient = nodeGrads.bg,
-        .borderGradient = nodeGrads.border
+        .borderGradient = nodeGrads.border,
+        .title = (node->type == NodeType::Card) ? node->text : keel::StringRef{},
+        .active = (node->active != 0)
     };
     const bool hasContainerBorder = isContainerSurface && resolvedSurfaceRole != SurfaceRole::None &&
         (((node->borderColor.a > 0 || nodeGrads.border != nullptr) && node->borderWidth > 0.0f) ||
@@ -2430,6 +2438,7 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
 void Context::RenderModalsRecursive(Node* node, ICanvas& canvas, const Rect& dirtyRect, const UiTheme& parentTheme) {
     if (!node) return;
     const UiTheme& activeTheme = node->GetTheme(parentTheme);
+    const ICanvas::ScopedDefaultFont fontScope(&canvas, activeTheme.DefaultFontStyle());
 
     for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
         if (child->type == NodeType::Modal) {

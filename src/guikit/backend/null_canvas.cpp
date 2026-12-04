@@ -162,7 +162,7 @@ void NullCanvas::DrawGradientRoundRect(
 }
 
 Vec2 NullCanvas::MeasureText(keel::StringRef text, keel::f32 fontSize) {
-    return MeasureTextStyled(text, fontSize, FontStyle::Regular);
+    return MeasureTextStyled(text, fontSize, GetDefaultFontStyle());
 }
 
 Vec2 NullCanvas::MeasureTextStyled(keel::StringRef text, keel::f32 fontSize, FontStyle style) {

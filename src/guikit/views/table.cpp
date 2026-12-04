@@ -2318,7 +2318,7 @@ void detail::Table::RenderBody(
                     keel::max(0.0f, data->rowNumberColW - cellPadX),
                     data->rowHeight
                 );
-                canvas.DrawTextBox(
+                canvas.DrawDefaultTextBox(
                     numStr,
                     numRect,
                     bodyFontSize * 0.9f,
@@ -2406,12 +2406,20 @@ void detail::Table::RenderBody(
                     const bool rowSel = HasSelectedRow(data->state->selectedRows, tc.rowIndex);
                     const bool rowHov = data->opts.hoverableRows && (data->hoveredRow == keel::as<keel::i32>(tc.rowIndex)) && !tc.rowDisabled;
                     const bool effDis = node->disabled || tc.rowDisabled;
-                    const Color txtCol = (solidSelTheme && rowSel && !tc.text.color.HasAny())
-                        ? (effDis ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText)
-                        : theme.ResolveTextColor(tc.text, UiVariant::Default, effDis, rowHov, rowSel);
+                    const Color rawTxtCol = theme.ResolveTextColor(tc.text, UiVariant::Default, effDis, rowHov, rowSel);
+                    Color txtCol = rawTxtCol;
+                    if (solidSelTheme && rowSel) {
+                        const bool autoDerivedSingle = tc.text.color.normal.has_value() &&
+                            tc.text.color.active.has_value() &&
+                            (*tc.text.color.active == StateColor::DarkenColor(*tc.text.color.normal));
+                        if (!tc.text.color.active.has_value() || autoDerivedSingle ||
+                            Color::ContrastRatio(rawTxtCol, pal.accent) < 4.5f) {
+                            txtCol = effDis ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText;
+                        }
+                    }
                     const Align effAlign = tc.opts.align.value_or(data->columns[tc.colIndex].align);
                     const auto truncated = TextUtil::TruncateWithEllipsis(tc.text.text, textRect.w, fs, &canvas);
-                    canvas.DrawTextBox(truncated, textRect, fs, txtCol, AlignToFactor(effAlign), 0.5f);
+                    canvas.DrawDefaultTextBox(truncated, textRect, fs, txtCol, AlignToFactor(effAlign), 0.5f);
                 }
             };
 
@@ -2546,7 +2554,7 @@ void detail::Table::RenderChromeAndScrollbars(
                 keel::max(0.0f, data->rowNumberColW - cellPadX),
                 data->headerRect.h
             );
-            canvas.DrawTextBox("#", numHdrRect, headerFontSize, pal.textMuted, 1.0f, 0.5f);
+            canvas.DrawDefaultTextBox("#", numHdrRect, headerFontSize, pal.textMuted, 1.0f, 0.5f);
         };
 
         auto drawHeaderCol = [&](keel::usize i, keel::f32 colX, bool isFrozenSeam) {
@@ -2610,7 +2618,7 @@ void detail::Table::RenderChromeAndScrollbars(
                     colFontSize,
                     &canvas
                 );
-                canvas.DrawTextBox(
+                canvas.DrawDefaultTextBox(
                     truncated,
                     titleRect,
                     colFontSize,

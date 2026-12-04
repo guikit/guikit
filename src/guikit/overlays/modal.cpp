@@ -56,6 +56,10 @@ void ModalScope::Close() noexcept {
 }
 
 void ModalScope::EndModalIfNeeded() noexcept {
+    if (m_pushedOverlayZone && m_ctx) {
+        m_ctx->PopZone();
+        m_pushedOverlayZone = false;
+    }
     if (m_activeModal && m_ctx) {
         const bool stillOpen = m_openPtr ? *m_openPtr : false;
         const Id modalId = m_node ? m_node->id : Id::Null();
@@ -183,7 +187,15 @@ ModalScope detail::Modal::Open(
     ctx.BeginModalScope(id, backdropRect);
     ctx.FinishContainer(node);
 
-    return ModalScope(&ctx, node, &open, res, false);
+    // Optional dialog skin (e.g. gray Norton Commander dialogs over blue panels): children inherit the overlay theme.
+    const UiTheme& activeTheme = node->GetTheme(ctx.GetTheme());
+    const bool pushOverlayZone = activeTheme.overlayPalette.has_value();
+    if (pushOverlayZone) {
+        const UiTheme overlayTheme = activeTheme.MakeOverlayTheme();
+        ctx.PushZone(ZoneOptions{.theme = overlayTheme});
+    }
+
+    return ModalScope(&ctx, node, &open, res, false, pushOverlayZone);
 }
 
 Vec2 detail::Modal::Measure(

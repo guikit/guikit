@@ -620,7 +620,12 @@ public:
     void SetDrawListEnabled(bool enabled) noexcept { m_drawListEnabled = enabled; }
     [[nodiscard]] bool IsDrawListEnabled() const noexcept { return m_drawListEnabled; }
     [[nodiscard]] const DrawList& GetLastDrawList() const noexcept { return m_drawList; }
-    [[nodiscard]] ICanvas* GetCanvas() const noexcept { return m_lastCanvas; }
+    [[nodiscard]] ICanvas* GetCanvas() const noexcept {
+        if (m_lastCanvas != nullptr) {
+            m_lastCanvas->SetDefaultFontStyle(GetTheme().DefaultFontStyle());
+        }
+        return m_lastCanvas;
+    }
     void ClearCanvas() noexcept { m_lastCanvas = nullptr; }
 
     // --- Clipboard & Host Services ---
@@ -774,7 +779,8 @@ public:
             .destroy = nullptr,  // owned by m_arena DtorNode
             .clipRect = PopupViewportInFrame(),
             .space = CurrentSpace(),
-            .layer = layer
+            .layer = layer,
+            .defaultFontStyle = GetTheme().DefaultFontStyle()
         });
     }
     void MarkModalOverlayActive() noexcept { m_overlays.MarkModalOverlayActive(); }

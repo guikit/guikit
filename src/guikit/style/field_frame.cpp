@@ -98,7 +98,7 @@ void FieldFrame::Draw(
     const keel::f32 radius = p.border.radius.has_value() ? *p.border.radius : p.defaultRadius;
     const bool isBorderlessNoBevel = (p.style == FieldStyle::Borderless) && !p.border.color.HasAny() && (p.border.width <= 0.0f);
 
-    if (isBorderlessNoBevel) {
+    if (isBorderlessNoBevel && theme.chrome.frame != FrameTreatment::BoxLine) {
         if (boxBg.a > 0u || (strokeW > 0.0f && boxBorder.a > 0u)) {
             canvas.DrawRoundRect(p.rect, radius, boxBg, boxBorder, strokeW);
         }

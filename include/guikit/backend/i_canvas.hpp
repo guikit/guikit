@@ -8,15 +8,6 @@ namespace guikit {
 
 class DrawList;
 
-/// Typographic style variants for rich text and Markdown rendering.
-enum class FontStyle : keel::u8 {
-    Regular = 0,
-    Bold,
-    Italic,
-    BoldItalic,
-    Monospace
-};
-
 /// Anti-aliasing / subpixel smoothing mode for text rasterization.
 enum class FontSmoothing : keel::u8 {
     Auto = 0,     ///< SubpixelRGB when canvas scale < 1.5, Grayscale on HiDPI (>= 1.5)
@@ -441,6 +432,67 @@ public:
         DrawTextBoxStyled(text, bounds, fontSize, color, style, alignX, alignY);
     }
 
+    /// Sets the active default typographic style used by zone-scoped `MeasureDefaultText` / `DrawDefaultText*` / `DrawListRecorder` calls.
+    void SetDefaultFontStyle(FontStyle style) noexcept { m_defaultFontStyle = style; }
+
+    /// Returns the active default typographic style (`FontStyle::Regular` unless overridden by a `Monospace` theme/zone).
+    [[nodiscard]] FontStyle GetDefaultFontStyle() const noexcept { return m_defaultFontStyle; }
+
+    /// RAII scope guard temporarily overriding `GetDefaultFontStyle()` on a canvas (safe with `nullptr`).
+    class ScopedDefaultFont {
+    public:
+        ScopedDefaultFont(ICanvas* canvas, FontStyle style) noexcept
+            : m_canvas(canvas)
+            , m_prev(canvas != nullptr ? canvas->GetDefaultFontStyle() : FontStyle::Regular) {
+            if (m_canvas != nullptr) {
+                m_canvas->SetDefaultFontStyle(style);
+            }
+        }
+        ~ScopedDefaultFont() noexcept {
+            if (m_canvas != nullptr) {
+                m_canvas->SetDefaultFontStyle(m_prev);
+            }
+        }
+        ScopedDefaultFont(const ScopedDefaultFont&) = delete;
+        ScopedDefaultFont& operator=(const ScopedDefaultFont&) = delete;
+
+    private:
+        ICanvas* m_canvas{nullptr};
+        FontStyle m_prev{FontStyle::Regular};
+    };
+
+    /// Measures single-line text using `GetDefaultFontStyle()` (`MeasureText` for `Regular`, `MeasureTextStyled` otherwise).
+    [[nodiscard]] Vec2 MeasureDefaultText(keel::StringRef text, keel::f32 fontSize) {
+        return (m_defaultFontStyle == FontStyle::Regular)
+            ? MeasureText(text, fontSize)
+            : MeasureTextStyled(text, fontSize, m_defaultFontStyle);
+    }
+
+    /// Draws single-line text using `GetDefaultFontStyle()`.
+    void DrawDefaultText(keel::StringRef text, Vec2 pos, keel::f32 fontSize, Color color) {
+        if (m_defaultFontStyle == FontStyle::Regular) {
+            DrawText(text, pos, fontSize, color);
+        } else {
+            DrawTextStyled(text, pos, fontSize, color, m_defaultFontStyle, 0.0f);
+        }
+    }
+
+    /// Draws box-aligned text using `GetDefaultFontStyle()`.
+    void DrawDefaultTextBox(
+        keel::StringRef text,
+        Rect bounds,
+        keel::f32 fontSize,
+        Color color,
+        keel::f32 alignX = 0.0f,
+        keel::f32 alignY = 0.5f
+    ) {
+        if (m_defaultFontStyle == FontStyle::Regular) {
+            DrawTextBox(text, bounds, fontSize, color, alignX, alignY);
+        } else {
+            DrawTextBoxStyled(text, bounds, fontSize, color, m_defaultFontStyle, alignX, alignY);
+        }
+    }
+
     /// Draws a soft Gaussian drop shadow for a rounded rectangle.
     virtual void DrawShadow(
         Rect rect,
@@ -632,6 +684,9 @@ public:
         static constexpr TextRenderSettings kDefault{};
         return kDefault;
     }
+
+private:
+    FontStyle m_defaultFontStyle{FontStyle::Regular};
 };
 
 } // namespace guikit

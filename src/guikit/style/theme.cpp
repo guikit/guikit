@@ -372,10 +372,26 @@ void PopulateAllMetrics(UiTheme& theme) noexcept {
     PopulateBaseMetrics(theme);
 }
 
+void ApplyTextModeShadows(UiTheme& theme) noexcept {
+    // Text-mode: the iconic hard black drop shadow (no blur) under dialogs, menus & popups.
+    const Color hardCol = Color::Hex(0x000000B4);
+    theme.shadowsEnabled = true;
+    theme.shadows = {{
+        ShadowStyle{0.0f, {0.0f, 0.0f}, Color(0, 0, 0, 0)},
+        ShadowStyle{0.0f, {4.0f, 4.0f}, hardCol},
+        ShadowStyle{0.0f, {8.0f, 8.0f}, hardCol},
+        ShadowStyle{0.0f, {10.0f, 10.0f}, hardCol}
+    }};
+}
+
 void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
     theme.preset = p;
     theme.chromeStyle = ChromeStyle::Modern;
     theme.fillStyle = FillStyle::Solid;
+    theme.overlayPalette = keel::kNullOpt;
+    if (theme.typeface != UiTypeface::Proportional) {
+        theme.SetTypeface(UiTypeface::Proportional);
+    }
     switch (p) {
         case ThemePreset::Dark:
             theme.mode = ThemeMode::Dark;
@@ -872,6 +888,93 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.syntax.selectionBg   = Color::Hex(0xC2136528);
             PopulateShadows(theme, ThemeMode::Light, 0.95f);
             break;
+
+        case ThemePreset::Commander:
+            // Authentic 16-color CGA text-mode palette (Commander / FAR Manager panels).
+            theme.mode = ThemeMode::Dark;
+            theme.chromeStyle = ChromeStyle::TextMode;
+            theme.fillStyle = FillStyle::Solid;
+            theme.palette = {
+                .background        = Color::Hex(0x0000AAFF), // CGA blue panel field
+                .surface           = Color::Hex(0x0000AAFF), // Panels share the blue field
+                .surfaceHover      = Color::Hex(0x1C1CC4FF), // Subtle lit blue (text-mode has no hover; kept readable)
+                .surfaceActive     = Color::Hex(0x000000FF), // Black inverse cell (pressed / active tab)
+                .surfaceElevated   = Color::Hex(0x0000AAFF), // Menus & popups stay blue with double frames
+                .border            = Color::Hex(0x55FFFFFF), // Light-cyan box-drawing frames
+                .borderHover       = Color::Hex(0xFFFFFFFF), // Bright white frame
+                .borderSubtle      = Color::Hex(0x00AAAAFF), // Dim cyan separators
+                .focusRing         = Color::Hex(0xFFFF55FF), // Yellow highlight (focused brackets)
+                .textPrimary       = Color::Hex(0x55FFFFFF), // Light-cyan file ink (10.8:1 on blue)
+                .textSecondary     = Color::Hex(0xAAAAAAFF), // Light gray (5.7:1)
+                .textMuted         = Color::Hex(0x00AAAAFF), // Cyan (4.6:1)
+                .textDisabled      = Color::Hex(0x5555FFFF), // CGA light blue (disabled menu items)
+                .inputBackground   = Color::Hex(0x000000FF), // Black command line
+                .inputBorder       = Color::Hex(0x000000FF),
+                .caret             = Color::Hex(0xFFFFFFFF),
+                .controlTrack      = Color::Hex(0x000000FF),
+                .controlTrackHover = Color::Hex(0x00005AFF),
+                .controlKnob       = Color::Hex(0x55FFFFFF),
+                .controlKnobHover  = Color::Hex(0xFFFFFFFF),
+                .controlKnobActive = Color::Hex(0xFFFF55FF),
+                .accent            = Color::Hex(0x00AAAAFF), // Cyan cursor bar
+                .accentHover       = Color::Hex(0x55FFFFFF),
+                .accentText        = Color::Hex(0x000000FF)  // Black ink on cyan (7.3:1)
+            };
+            PopulateVariants(theme, ThemeMode::Dark);
+            theme.variants[keel::as<keel::usize>(UiVariant::Default)]   = { Color::Hex(0x00000000), Color::Hex(0x1C1CC4FF), Color::Hex(0x000000FF), Color::Hex(0x55FFFFFF), Color::Hex(0x55FFFFFF), 1.0f };
+            theme.variants[keel::as<keel::usize>(UiVariant::Secondary)] = theme.variants[keel::as<keel::usize>(UiVariant::Default)];
+            theme.variants[keel::as<keel::usize>(UiVariant::Primary)]   = { Color::Hex(0x00AAAAFF), Color::Hex(0x55FFFFFF), Color::Hex(0x008888FF), Color::Hex(0x000000FF), Color::Hex(0x000000FF), 1.0f };
+            theme.variants[keel::as<keel::usize>(UiVariant::Success)]   = { Color::Hex(0x00AA00FF), Color::Hex(0x55FF55FF), Color::Hex(0x008800FF), Color::Hex(0x000000FF), Color::Hex(0x000000FF), 1.0f };
+            theme.variants[keel::as<keel::usize>(UiVariant::Warning)]   = { Color::Hex(0xFFFF55FF), Color::Hex(0xFFFFAAFF), Color::Hex(0xAAAA00FF), Color::Hex(0x000000FF), Color::Hex(0x000000FF), 1.0f };
+            theme.variants[keel::as<keel::usize>(UiVariant::Danger)]    = { Color::Hex(0xAA0000FF), Color::Hex(0xFF5555FF), Color::Hex(0x880000FF), Color::Hex(0xFFFFFFFF), Color::Hex(0xFFFFFFFF), 1.0f };
+            theme.variants[keel::as<keel::usize>(UiVariant::Info)]      = { Color::Hex(0x55FFFFFF), Color::Hex(0xAAFFFFFF), Color::Hex(0x00AAAAFF), Color::Hex(0x000000FF), Color::Hex(0x000000FF), 1.0f };
+            theme.variants[keel::as<keel::usize>(UiVariant::Ghost)]     = { Color::Hex(0x00000000), Color::Hex(0x1C1CC4FF), Color::Hex(0x000000FF), Color::Hex(0x55FFFFFF), Color::Hex(0x00000000), 0.0f };
+            theme.variants[keel::as<keel::usize>(UiVariant::Muted)]     = { Color::Hex(0x00000000), Color::Hex(0x00000000), Color::Hex(0x00000000), Color::Hex(0xAAAAAAFF), Color::Hex(0x00000000), 0.0f };
+            // Gray dialog palette (FAR / NC confirmation dialogs): black ink, cyan edit fields, white frames.
+            theme.overlayPalette = ThemePalette{
+                .background        = Color::Hex(0xAAAAAAFF),
+                .surface           = Color::Hex(0xAAAAAAFF),
+                .surfaceHover      = Color::Hex(0xBEBEBEFF),
+                .surfaceActive     = Color::Hex(0x00AAAAFF),
+                .surfaceElevated   = Color::Hex(0xAAAAAAFF),
+                .border            = Color::Hex(0xFFFFFFFF),
+                .borderHover       = Color::Hex(0xFFFFFFFF),
+                .borderSubtle      = Color::Hex(0x555555FF),
+                .focusRing         = Color::Hex(0x000000FF),
+                .textPrimary       = Color::Hex(0x000000FF), // 9.0:1 on gray
+                .textSecondary     = Color::Hex(0x000000FF),
+                .textMuted         = Color::Hex(0x555555FF),
+                .textDisabled      = Color::Hex(0x555555C0),
+                .inputBackground   = Color::Hex(0x00AAAAFF),
+                .inputBorder       = Color::Hex(0x00AAAAFF),
+                .caret             = Color::Hex(0x000000FF),
+                .controlTrack      = Color::Hex(0x00AAAAFF),
+                .controlTrackHover = Color::Hex(0x55FFFFFF),
+                .controlKnob       = Color::Hex(0x000000FF),
+                .controlKnobHover  = Color::Hex(0x000000FF),
+                .controlKnobActive = Color::Hex(0xFFFFFFFF),
+                .accent            = Color::Hex(0x00AAAAFF),
+                .accentHover       = Color::Hex(0x55FFFFFF),
+                .accentText        = Color::Hex(0x000000FF)
+            };
+            theme.syntax = SyntaxPalette{
+                .keyword       = Color::Hex(0xFFFFFFFF),
+                .type          = Color::Hex(0x55FF55FF),
+                .function      = Color::Hex(0xFFFF55FF),
+                .string        = Color::Hex(0xFF55FFFF),
+                .number        = Color::Hex(0x55FF55FF),
+                .comment       = Color::Hex(0xAAAAAAFF),
+                .preprocessor  = Color::Hex(0x55FF55FF),
+                .punctuation   = Color::Hex(0xFFFFFFFF),
+                .identifier    = Color::Hex(0xFFFF55FF),
+                .lineHighlight = Color::Hex(0x00AAAA30),
+                .selectionBg   = Color::Hex(0x00AAAA90),
+                .editorBg      = Color::Hex(0x0000AAFF),
+                .gutterBg      = Color::Hex(0x0000AAFF)
+            };
+            ApplyTextModeShadows(theme);
+            theme.SetTypeface(UiTypeface::Monospace);
+            break;
     }
     PopulateBevelPalette(theme, /*exactClassic98=*/(p == ThemePreset::Classic98));
     PopulateChromeTokens(theme, theme.chromeStyle);
@@ -979,6 +1082,7 @@ void UiTheme::SetSliderThumbSize(keel::f32 mdSize) noexcept {
 void UiTheme::SetMode(ThemeMode m) noexcept {
     mode = m;
     preset = (m == ThemeMode::Light) ? ThemePreset::Light : ThemePreset::Dark;
+    overlayPalette = keel::kNullOpt;
     PopulatePalette(*this, m);
     PopulateSyntaxPalette(*this, m);
     PopulateVariants(*this, m);
@@ -1146,6 +1250,7 @@ void UiTheme::SetShadowIntensity(keel::f32 intensity) noexcept {
 }
 
 void UiTheme::SetChromeStyle(ChromeStyle style) noexcept {
+    const ChromeStyle prevStyle = chromeStyle;
     chromeStyle = style;
     const keel::f32 bwScale = keel::max(borderScale, 0.5f);
 
@@ -1166,6 +1271,11 @@ void UiTheme::SetChromeStyle(ChromeStyle style) noexcept {
             ShadowStyle{0.0f, {5.0f, 5.0f}, hardCol}
         }};
         shell.panelBorderWidth = 1.5f * bwScale;
+    } else if (style == ChromeStyle::TextMode) {
+        // Text-mode: sharp character cells and hard black drop shadows.
+        SetRadiusScale(0.0f);
+        ApplyTextModeShadows(*this);
+        shell.panelBorderWidth = 1.0f * bwScale;
     } else {
         // Modern / Fluent / Glass
         if (GetRadius(UiSize::Md) <= 0.01f) {
@@ -1192,6 +1302,48 @@ void UiTheme::SetChromeStyle(ChromeStyle style) noexcept {
     PopulateBevelPalette(*this, /*exactClassic98=*/(preset == ThemePreset::Classic98 && style == ChromeStyle::Classic3D));
     PopulateChromeTokens(*this, style);
     SetFillStyle(fillStyle);
+    // Text-mode implies the monospace face; only flip the typeface when entering or leaving TextMode so
+    // switching between the other chrome styles never touches typography.
+    if (style == ChromeStyle::TextMode && prevStyle != ChromeStyle::TextMode) {
+        SetTypeface(UiTypeface::Monospace);
+    } else if (style != ChromeStyle::TextMode && prevStyle == ChromeStyle::TextMode) {
+        SetTypeface(UiTypeface::Proportional);
+    }
+}
+
+void UiTheme::SetTypeface(UiTypeface face) noexcept {
+    typeface = face;
+    const bool mono = (face == UiTypeface::Monospace);
+    const keel::usize firstCodeRole = keel::as<keel::usize>(TextRole::CodeLarge);
+    for (keel::usize i = 0u; i < typography.size(); ++i) {
+        typography[i].isMonospace = mono || (i >= firstCodeRole);
+    }
+}
+
+UiTheme UiTheme::MakeOverlayTheme() const noexcept {
+    UiTheme t = *this;
+    if (!overlayPalette.has_value()) {
+        return t;
+    }
+    t.palette = *overlayPalette;
+    t.overlayPalette = keel::kNullOpt; // Nested dialogs keep the overlay skin
+    const ThemePalette& p = t.palette;
+    t.mode = (p.surface.RelativeLuminance() > 0.18f) ? ThemeMode::Light : ThemeMode::Dark;
+
+    // Re-derive neutral (non-semantic) variants so ink stays readable on the overlay surfaces.
+    auto reinkNeutral = [&p](VariantColors& v, Color ink) noexcept {
+        v.text = ink;
+        if (v.bg.a > 0u) v.bg = p.surface;
+        if (v.bgHover.a > 0u) v.bgHover = p.surfaceHover;
+        if (v.bgActive.a > 0u) v.bgActive = p.surfaceActive;
+        if (v.border.a > 0u) v.border = ink;
+    };
+    reinkNeutral(t.variants[keel::as<keel::usize>(UiVariant::Default)], p.textPrimary);
+    reinkNeutral(t.variants[keel::as<keel::usize>(UiVariant::Secondary)], p.textPrimary);
+    reinkNeutral(t.variants[keel::as<keel::usize>(UiVariant::Ghost)], p.textPrimary);
+    reinkNeutral(t.variants[keel::as<keel::usize>(UiVariant::Muted)], p.textMuted);
+    PopulateBevelPalette(t, /*exactClassic98=*/false);
+    return t;
 }
 
 void UiTheme::SetFillStyle(FillStyle style) noexcept {
@@ -1397,6 +1549,8 @@ UiTheme UiTheme::FromPreset(ThemePreset p) noexcept {
     } else if (p == ThemePreset::Pulse || p == ThemePreset::PulseLight) {
         theme.SetChromeStyle(ChromeStyle::Luminous);
         theme.SetShellStyle(ShellStyle::Floating);
+    } else if (p == ThemePreset::Commander) {
+        theme.SetRadiusScale(0.0f);
     }
     return theme;
 }
@@ -1414,6 +1568,7 @@ UiTheme UiTheme::HighContrastLight() noexcept { return FromPreset(ThemePreset::H
 UiTheme UiTheme::Classic98() noexcept         { return FromPreset(ThemePreset::Classic98); }
 UiTheme UiTheme::Pulse() noexcept             { return FromPreset(ThemePreset::Pulse); }
 UiTheme UiTheme::PulseLight() noexcept        { return FromPreset(ThemePreset::PulseLight); }
+UiTheme UiTheme::Commander() noexcept         { return FromPreset(ThemePreset::Commander); }
 
 UiTheme UiTheme::Build(const ThemeSpec& spec) noexcept {
     UiTheme theme = FromPreset(spec.base);
@@ -1555,6 +1710,9 @@ UiTheme UiTheme::Build(const ThemeSpec& spec) noexcept {
     }
     theme.SetShellStyle(spec.shellStyle);
     theme.shell.windowCorners = spec.windowCorners;
+    if (spec.typeface.has_value()) {
+        theme.SetTypeface(*spec.typeface);
+    }
     return theme;
 }
 
@@ -1629,6 +1787,38 @@ void BlendThemeColorFields(UiTheme& out, const UiTheme& a, const UiTheme& b, kee
 
     // Keep perceived Dark/Light mode in sync with the blended canvas luminance
     out.mode = (out.palette.background.RelativeLuminance() < 0.25f) ? ThemeMode::Dark : ThemeMode::Light;
+
+    // Optional dialog overlay palette: blend when both endpoints define one (otherwise keep `out`'s snapped value)
+    if (a.overlayPalette.has_value() && b.overlayPalette.has_value()) {
+        const ThemePalette& pa = *a.overlayPalette;
+        const ThemePalette& pb = *b.overlayPalette;
+        out.overlayPalette = ThemePalette{
+            .background        = lerpC(pa.background, pb.background),
+            .surface           = lerpC(pa.surface, pb.surface),
+            .surfaceHover      = lerpC(pa.surfaceHover, pb.surfaceHover),
+            .surfaceActive     = lerpC(pa.surfaceActive, pb.surfaceActive),
+            .surfaceElevated   = lerpC(pa.surfaceElevated, pb.surfaceElevated),
+            .border            = lerpC(pa.border, pb.border),
+            .borderHover       = lerpC(pa.borderHover, pb.borderHover),
+            .borderSubtle      = lerpC(pa.borderSubtle, pb.borderSubtle),
+            .focusRing         = lerpC(pa.focusRing, pb.focusRing),
+            .textPrimary       = lerpC(pa.textPrimary, pb.textPrimary),
+            .textSecondary     = lerpC(pa.textSecondary, pb.textSecondary),
+            .textMuted         = lerpC(pa.textMuted, pb.textMuted),
+            .textDisabled      = lerpC(pa.textDisabled, pb.textDisabled),
+            .inputBackground   = lerpC(pa.inputBackground, pb.inputBackground),
+            .inputBorder       = lerpC(pa.inputBorder, pb.inputBorder),
+            .caret             = lerpC(pa.caret, pb.caret),
+            .controlTrack      = lerpC(pa.controlTrack, pb.controlTrack),
+            .controlTrackHover = lerpC(pa.controlTrackHover, pb.controlTrackHover),
+            .controlKnob       = lerpC(pa.controlKnob, pb.controlKnob),
+            .controlKnobHover  = lerpC(pa.controlKnobHover, pb.controlKnobHover),
+            .controlKnobActive = lerpC(pa.controlKnobActive, pb.controlKnobActive),
+            .accent            = lerpC(pa.accent, pb.accent),
+            .accentHover       = lerpC(pa.accentHover, pb.accentHover),
+            .accentText        = lerpC(pa.accentText, pb.accentText)
+        };
+    }
 }
 
 } // namespace

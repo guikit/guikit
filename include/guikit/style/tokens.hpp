@@ -1193,10 +1193,11 @@ enum class ThemePreset : keel::u8 {
     HighContrastLight,///< WCAG AAA high-contrast light
     Classic98,        ///< Classic 98 retro silver-gray & navy blue (0dp sharp corners)
     Pulse,            ///< Signature GuiKit gradient dark theme (Obsidian + Hot Magenta + Electric Lime, Luminous x Gradient)
-    PulseLight        ///< Signature GuiKit gradient light theme (Pearl + Berry Magenta + Vivid Lime, Luminous x Gradient)
+    PulseLight,       ///< Signature GuiKit gradient light theme (Pearl + Berry Magenta + Vivid Lime, Luminous x Gradient)
+    Commander         ///< Classic DOS/TUI file-manager palette (CGA blue panels, light-cyan ink, gray dialogs; TextMode chrome, monospace)
 };
 
-inline constexpr keel::usize kThemePresetCount = 13u;
+inline constexpr keel::usize kThemePresetCount = 14u;
 
 /// Human-readable display name for a `ThemePreset`.
 [[nodiscard]] constexpr keel::StringRef ThemePresetName(ThemePreset preset) noexcept {
@@ -1214,9 +1215,19 @@ inline constexpr keel::usize kThemePresetCount = 13u;
         case ThemePreset::Classic98:         return "Classic 98";
         case ThemePreset::Pulse:             return "Pulse";
         case ThemePreset::PulseLight:        return "Pulse Light";
+        case ThemePreset::Commander:         return "Commander";
     }
     return "Dark";
 }
+
+/// Canonical display-name table for all `kThemePresetCount` presets (loop-populated so no entry can ever be omitted).
+inline constexpr keel::StaticArray<keel::StringRef, kThemePresetCount> kThemePresetNames = []() constexpr noexcept {
+    keel::StaticArray<keel::StringRef, kThemePresetCount> arr{};
+    for (keel::usize i = 0u; i < kThemePresetCount; ++i) {
+        arr[i] = ThemePresetName(keel::from_underlying<ThemePreset>(i));
+    }
+    return arr;
+}();
 
 /// Unified visual surface role shared across `surfaces/`, `overlays/`, `views/`, `Node`, and `IStylePainter`.
 enum class SurfaceRole : keel::u8 {
@@ -1273,10 +1284,11 @@ enum class ChromeStyle : keel::u8 {
     Classic3D,   ///< 2px raised/sunken/etched 3D bevels, sharp corners, 1dp press shift, 3D controls (Classic 98 style)
     Brutalist,   ///< Bold 2px borders, hard offset shadows, sharp corners, flat controls
     Glass,       ///< Frosted & refractive translucent glass with GPU backdrop blur and specular rim lighting
-    Luminous     ///< Modern studio tonal gradient surfaces with luminous top-left gradient borders (single-pass, zero blur)
+    Luminous,    ///< Modern studio tonal gradient surfaces with luminous top-left gradient borders (single-pass, zero blur)
+    TextMode     ///< DOS text-mode UI (Norton Commander / FAR): double box-line frames, `[ ]` brackets, hard shadows, monospace
 };
 
-inline constexpr keel::usize kChromeStyleCount = 6u;
+inline constexpr keel::usize kChromeStyleCount = 7u;
 
 /// Human-readable display name for a `ChromeStyle`.
 [[nodiscard]] constexpr keel::StringRef ChromeStyleName(ChromeStyle style) noexcept {
@@ -1287,8 +1299,35 @@ inline constexpr keel::usize kChromeStyleCount = 6u;
         case ChromeStyle::Brutalist: return "Brutalist";
         case ChromeStyle::Glass:     return "Glass";
         case ChromeStyle::Luminous:  return "Luminous";
+        case ChromeStyle::TextMode:  return "Text Mode";
     }
     return "Modern";
+}
+
+/// Canonical display-name table for all `kChromeStyleCount` chrome styles.
+inline constexpr keel::StaticArray<keel::StringRef, kChromeStyleCount> kChromeStyleNames = []() constexpr noexcept {
+    keel::StaticArray<keel::StringRef, kChromeStyleCount> arr{};
+    for (keel::usize i = 0u; i < kChromeStyleCount; ++i) {
+        arr[i] = ChromeStyleName(keel::from_underlying<ChromeStyle>(i));
+    }
+    return arr;
+}();
+
+/// Primary UI typeface family for default UI text (honored globally and locally inside any `ui.Zone(...)`).
+enum class UiTypeface : keel::u8 {
+    Proportional = 0, ///< Default proportional UI face (Roboto)
+    Monospace         ///< Monospace UI face for all UI text (JetBrains Mono) - text-mode / terminal look
+};
+
+inline constexpr keel::usize kUiTypefaceCount = 2u;
+
+/// Human-readable display name for a `UiTypeface`.
+[[nodiscard]] constexpr keel::StringRef UiTypefaceName(UiTypeface face) noexcept {
+    switch (face) {
+        case UiTypeface::Proportional: return "Proportional";
+        case UiTypeface::Monospace:    return "Monospace";
+    }
+    return "Proportional";
 }
 
 /// Semantic accent fill treatment applied to Primary / Success / Warning / Danger / Info variants.
@@ -1311,6 +1350,15 @@ inline constexpr keel::usize kFillStyleCount = 4u;
     }
     return "Solid";
 }
+
+/// Canonical display-name table for all `kFillStyleCount` fill styles.
+inline constexpr keel::StaticArray<keel::StringRef, kFillStyleCount> kFillStyleNames = []() constexpr noexcept {
+    keel::StaticArray<keel::StringRef, kFillStyleCount> arr{};
+    for (keel::usize i = 0u; i < kFillStyleCount; ++i) {
+        arr[i] = FillStyleName(keel::from_underlying<FillStyle>(i));
+    }
+    return arr;
+}();
 
 /// Curated syntax highlighting scheme selectable independently from UI theme preset.
 enum class SyntaxPreset : keel::u8 {
@@ -1356,7 +1404,8 @@ enum class FrameTreatment : keel::u8 {
     Bevel3D,        ///< Classic 2px raised/sunken/etched 3D bevel frames (Classic3D / Classic 98)
     HardShadow,     ///< High-contrast crisp 2px border + hard non-blurred offset shadow (Brutalist)
     Glass,          ///< Refractive & frosted backdrop-blur glass with specular rim lighting (Glass)
-    GradientSurface ///< Studio tonal gradient surfaces + directional luminous gradient borders (Luminous)
+    GradientSurface,///< Studio tonal gradient surfaces + directional luminous gradient borders (Luminous)
+    BoxLine         ///< Text-mode box-drawing frames: double `═` panel/dialog lines, single `─` wells, `[ ]` buttons, hard shadow (TextMode)
 };
 
 /// Structural treatment for editable input & selection field wells (`fields/`).
@@ -1371,14 +1420,16 @@ enum class FieldTreatment : keel::u8 {
 enum class FieldButtonStyle : keel::u8 {
     Ghost = 0,      ///< Transparent inline trigger with subtle hover tint (Modern / Fluent)
     Framed,         ///< Crisp outlined button inside/beside field (Brutalist)
-    Raised3D        ///< Classic raised 3D bevel trigger button (Classic3D)
+    Raised3D,       ///< Classic raised 3D bevel trigger button (Classic3D)
+    Glyph           ///< Bare frameless glyph trigger (`↓`, `▲▼`) without hover pill (TextMode)
 };
 
 /// Keyboard focus indicator treatment rendered by `IStylePainter`.
 enum class FocusStyle : keel::u8 {
     OuterRing = 0,  ///< Standard outer focus ring stroke (Modern / Fluent)
     InnerFrame,     ///< Classic inset focus outline inside control bounds (Classic3D)
-    BorderAccent    ///< Bold border accent highlight (Brutalist)
+    BorderAccent,   ///< Bold border accent highlight (Brutalist)
+    ColorOnly       ///< No ring: focus shown purely by color (highlighted `[ ]` brackets / fill) (TextMode)
 };
 
 /// Selected/hovered row highlight style for menus, popups, lists, sidebars, tables, and trees.
@@ -1398,7 +1449,8 @@ enum class DividerStyle : keel::u8 {
 /// Structural treatment for `Checkbox` and `Radio` indicators.
 enum class CheckControlStyle : keel::u8 {
     FilledAccent = 0, ///< Solid accent fill with contrasting check/dot ink when checked (Modern / Fluent / Brutalist)
-    SunkenInk         ///< Sunken inputBackground well with primary-text check/dot ink (Classic3D)
+    SunkenInk,        ///< Sunken inputBackground well with primary-text check/dot ink (Classic3D)
+    Glyph             ///< Text-mode `[x]` brackets / `(•)` parentheses with primary-text ink (TextMode)
 };
 
 /// Structural geometry of `Slider` / `StepSlider` / `RangeSlider` thumb knobs.
@@ -1480,13 +1532,15 @@ inline constexpr keel::usize kSliderTrackCapsCount = 2u;
 /// Structural fill style for `ProgressBar`.
 enum class ProgressFillStyle : keel::u8 {
     Smooth = 0,     ///< Continuous bar (rounded or sharp according to theme radius)
-    Segmented       ///< Classic sunken trough with segmented rectangular blocks (Classic3D)
+    Segmented,      ///< Classic sunken trough with segmented rectangular blocks (Classic3D)
+    Blocks          ///< Text-mode `████░░░░` cell-quantized solid blocks on a shaded track (TextMode)
 };
 
 /// Structural rendering style for `TabBar`.
 enum class TabBarChrome : keel::u8 {
     Modern = 0,     ///< Standard GuiKit Underline / Card / Pill / Folder tabs
-    Classic3D       ///< Contiguous chamfered 3D property-sheet tabs (zero gap)
+    Classic3D,      ///< Contiguous chamfered 3D property-sheet tabs (zero gap)
+    Bracket         ///< Text-mode `[ Tab ]` items: active tab on inverse fill, focus via highlighted brackets (TextMode)
 };
 
 /// Structural corner shape for badges, counters, and tags.
@@ -1507,10 +1561,11 @@ enum class ScrollbarChromeStyle : keel::u8 {
     Modern = 0,     ///< Rounded pill thumb without stepper buttons (Modern / Fluent)
     Flat,           ///< Wide sharp 0dp flat rectangular track, thumb & borderless chevron buttons (Windows 10 / VS Code)
     ClassicBevel,   ///< 3D raised bevel buttons & thumb, sunken track (Classic3D)
-    Framed          ///< Sharp 0dp geometric scrollbar with bold rail divider, bordered thumb & chevron buttons (Brutalist)
+    Framed,         ///< Sharp 0dp geometric scrollbar with bold rail divider, bordered thumb & chevron buttons (Brutalist)
+    Shaded          ///< Text-mode `▲ ░░▓░░ ▼` scrollbar: shaded track, solid block thumb, triangle steppers (TextMode)
 };
 
-inline constexpr keel::usize kScrollbarChromeStyleCount = 4u;
+inline constexpr keel::usize kScrollbarChromeStyleCount = 5u;
 
 /// Human-readable display name for a `ScrollbarChromeStyle`.
 [[nodiscard]] constexpr keel::StringRef ScrollbarChromeStyleName(ScrollbarChromeStyle style) noexcept {
@@ -1519,6 +1574,7 @@ inline constexpr keel::usize kScrollbarChromeStyleCount = 4u;
         case ScrollbarChromeStyle::Flat:         return "Flat";
         case ScrollbarChromeStyle::ClassicBevel: return "Classic 3D";
         case ScrollbarChromeStyle::Framed:       return "Framed";
+        case ScrollbarChromeStyle::Shaded:       return "Shaded";
     }
     return "Modern";
 }
@@ -1622,6 +1678,25 @@ struct ChromeTokens {
                     .buttonPressOffset = 0.0f,
                     .tabGapOverride    = -1.0f
                 };
+            case ChromeStyle::TextMode:
+                return ChromeTokens{
+                    .frame             = FrameTreatment::BoxLine,
+                    .field             = FieldTreatment::Filled,
+                    .fieldButton       = FieldButtonStyle::Glyph,
+                    .focus             = FocusStyle::ColorOnly,
+                    .selection         = SelectionHighlightStyle::SolidAccent,
+                    .divider           = DividerStyle::Hairline,
+                    .checkControl      = CheckControlStyle::Glyph,
+                    .sliderThumb       = SliderThumbShape::Square,
+                    .sliderTrack       = SliderTrackStyle::Filled,
+                    .progressFill      = ProgressFillStyle::Blocks,
+                    .tabChrome         = TabBarChrome::Bracket,
+                    .badgeShape        = BadgeShape::Sharp,
+                    .disabledText      = DisabledTextStyle::Opacity,
+                    .scrollbar         = ScrollbarChromeStyle::Shaded,
+                    .buttonPressOffset = 0.0f,
+                    .tabGapOverride    = 0.0f
+                };
             case ChromeStyle::Luminous:
                 return ChromeTokens{
                     .frame             = FrameTreatment::GradientSurface,
@@ -1681,6 +1756,7 @@ struct ScrollbarStyleTokens {
                 s.thumbInset      = 0.0f;
                 return s;
             case ScrollbarChromeStyle::ClassicBevel:
+            case ScrollbarChromeStyle::Shaded:
                 s.arrowStyle      = ScrollbarArrowStyle::Triangle;
                 s.showButtons     = true;
                 s.showCornerBox   = true;
@@ -1716,7 +1792,8 @@ struct SliderStyleTokens {
         s.tickStyle  = (chrome.sliderThumb == SliderThumbShape::Pointer3D)
             ? SliderTickStyle::Line
             : SliderTickStyle::Dot;
-        s.trackCaps  = (chrome.frame == FrameTreatment::Bevel3D || chrome.frame == FrameTreatment::HardShadow)
+        s.trackCaps  = (chrome.frame == FrameTreatment::Bevel3D || chrome.frame == FrameTreatment::HardShadow ||
+                        chrome.frame == FrameTreatment::BoxLine)
             ? SliderTrackCaps::Square
             : SliderTrackCaps::Round;
         return s;
@@ -1782,6 +1859,7 @@ struct ThemeSpec {
     keel::Optional<keel::f32>        sliderTrackHeight{keel::kNullOpt};   ///< Optional Md slider track thickness in dp (2..12)
     keel::Optional<keel::f32>        sliderThumbSize{keel::kNullOpt};     ///< Optional Md slider thumb size in dp (10..24)
     WindowCornerStyle                windowCorners{WindowCornerStyle::Auto}; ///< OS window corner preference (`Auto`, `Square`, `Round`, `RoundSmall`)
+    keel::Optional<UiTypeface>       typeface{keel::kNullOpt};             ///< Optional UI typeface override (`Proportional`, `Monospace`; default follows chrome)
 
     /// Serializes this `ThemeSpec` to a human-readable (or compact) JSON object.
     [[nodiscard]] keel::String ToJson(bool pretty = true) const;

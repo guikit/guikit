@@ -120,21 +120,6 @@ bool ShellControls::RenderSidebarToggle(
 void ShellControls::RenderThemeControls(MainWindow& win, ToolbarScope& tb, bool showShellStyle) {
     (void)tb;
     Context& ui = win.GetUi();
-    static constexpr keel::StaticArray<keel::StringRef, kThemePresetCount> kPresetLabels = {{
-        ThemePresetName(ThemePreset::Dark),
-        ThemePresetName(ThemePreset::Light),
-        ThemePresetName(ThemePreset::Nord),
-        ThemePresetName(ThemePreset::Dracula),
-        ThemePresetName(ThemePreset::CatppuccinMocha),
-        ThemePresetName(ThemePreset::CatppuccinLatte),
-        ThemePresetName(ThemePreset::Industrial),
-        ThemePresetName(ThemePreset::IndustrialLight),
-        ThemePresetName(ThemePreset::HighContrastDark),
-        ThemePresetName(ThemePreset::HighContrastLight),
-        ThemePresetName(ThemePreset::Classic98),
-        ThemePresetName(ThemePreset::Pulse),
-        ThemePresetName(ThemePreset::PulseLight)
-    }};
 
     keel::usize scaleIdx = win.GetShellScaleIndex();
     if (guikit::Select(ui, scaleIdx, MainWindow::kScaleLabels, {.size = UiSize::Sm, .width = 96.0f}).changed) {
@@ -145,7 +130,7 @@ void ShellControls::RenderThemeControls(MainWindow& win, ToolbarScope& tb, bool 
     if (presetIndex >= kThemePresetCount) {
         presetIndex = 0u;
     }
-    if (guikit::Select(ui, presetIndex, kPresetLabels, {.size = UiSize::Sm, .width = 160.0f}).changed) {
+    if (guikit::Select(ui, presetIndex, kThemePresetNames, {.size = UiSize::Sm, .width = 160.0f}).changed) {
         win.SetShellThemePreset(keel::from_underlying<ThemePreset>(presetIndex));
     }
 

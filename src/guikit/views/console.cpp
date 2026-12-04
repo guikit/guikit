@@ -133,7 +133,7 @@ inline constexpr keel::usize kMaxVisibleCompletions = 8u;
 ) noexcept {
     if (text.empty()) return 0.0f;
     if (canvas != nullptr) {
-        return canvas->MeasureText(text, fontSize).x;
+        return canvas->MeasureDefaultText(text, fontSize).x;
     }
     return keel::as<keel::f32>(text.size()) * fontSize * kDefaultCharAdvanceRatio;
 }

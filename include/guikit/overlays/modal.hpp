@@ -39,13 +39,15 @@ public:
         detail::Node* node,
         bool* openPtr,
         Response res,
-        bool closed = false
+        bool closed = false,
+        bool pushedOverlayZone = false
     ) noexcept
         : ContainerScope(ctx, node)
         , response(res)
         , closedByUser(closed)
         , m_openPtr(openPtr)
-        , m_activeModal(node != nullptr) {}
+        , m_activeModal(node != nullptr)
+        , m_pushedOverlayZone(pushedOverlayZone) {}
 
     ~ModalScope() noexcept;
 
@@ -57,9 +59,11 @@ public:
         , response(other.response)
         , closedByUser(other.closedByUser)
         , m_openPtr(other.m_openPtr)
-        , m_activeModal(other.m_activeModal) {
+        , m_activeModal(other.m_activeModal)
+        , m_pushedOverlayZone(other.m_pushedOverlayZone) {
         other.m_openPtr = nullptr;
         other.m_activeModal = false;
+        other.m_pushedOverlayZone = false;
     }
 
     ModalScope& operator=(ModalScope&& other) noexcept {
@@ -70,8 +74,10 @@ public:
             closedByUser = other.closedByUser;
             m_openPtr = other.m_openPtr;
             m_activeModal = other.m_activeModal;
+            m_pushedOverlayZone = other.m_pushedOverlayZone;
             other.m_openPtr = nullptr;
             other.m_activeModal = false;
+            other.m_pushedOverlayZone = false;
         }
         return *this;
     }
@@ -88,6 +94,7 @@ private:
 
     bool* m_openPtr{nullptr};
     bool m_activeModal{false};
+    bool m_pushedOverlayZone{false}; ///< True when content renders inside `UiTheme::MakeOverlayTheme()` (theme has `overlayPalette`)
 };
 
 /// Out-of-flow modal overlay host with backdrop dimming and focus/input isolation.

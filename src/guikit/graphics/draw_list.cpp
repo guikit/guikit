@@ -322,6 +322,7 @@ void DrawList::PushGpuShaderPass(const GpuShaderPassDesc& pass, bool punchHole) 
 }
 
 void DrawList::Replay(ICanvas& target) const {
+    const ICanvas::ScopedDefaultFont regFontScope(&target, FontStyle::Regular);
     VectorPath scratchPath;
     for (const DrawCommand& cmd : m_commands) {
         switch (cmd.type) {
@@ -449,6 +450,7 @@ void DrawListRecorder::FlushToTarget() {
         return;
     }
     // Replay only the newly recorded tail since the last flush
+    const ICanvas::ScopedDefaultFont regFontScope(m_target, FontStyle::Regular);
     DrawList tail;
     VectorPath scratchPath;
     for (keel::usize i = m_flushedCount; i < cmds.size(); ++i) {
@@ -690,13 +692,20 @@ void DrawListRecorder::DrawGradientRoundRect(
 }
 
 Vec2 DrawListRecorder::MeasureText(keel::StringRef text, keel::f32 fontSize) {
-    if (m_target) return m_target->MeasureText(text, fontSize);
-    return {keel::as<keel::f32>(text.size()) * fontSize * kDefaultCharAdvanceRatio, fontSize * kDefaultLineHeightMultiplier};
+    const FontStyle defStyle = GetDefaultFontStyle();
+    if (m_target) {
+        return (defStyle == FontStyle::Regular)
+            ? m_target->MeasureText(text, fontSize)
+            : m_target->MeasureTextStyled(text, fontSize, defStyle);
+    }
+    const keel::f32 advRatio = (defStyle == FontStyle::Monospace) ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio;
+    return {keel::as<keel::f32>(text.size()) * fontSize * advRatio, fontSize * kDefaultLineHeightMultiplier};
 }
 
 Vec2 DrawListRecorder::MeasureTextStyled(keel::StringRef text, keel::f32 fontSize, FontStyle style) {
     if (m_target) return m_target->MeasureTextStyled(text, fontSize, style);
-    return MeasureText(text, fontSize);
+    const keel::f32 advRatio = (style == FontStyle::Monospace) ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio;
+    return {keel::as<keel::f32>(text.size()) * fontSize * advRatio, fontSize * kDefaultLineHeightMultiplier};
 }
 
 keel::f32 DrawListRecorder::GetLineHeight(keel::f32 fontSize) {
@@ -705,7 +714,12 @@ keel::f32 DrawListRecorder::GetLineHeight(keel::f32 fontSize) {
 }
 
 void DrawListRecorder::DrawText(keel::StringRef text, Vec2 pos, keel::f32 fontSize, Color color) {
-    m_list.PushText(text, pos, fontSize, color);
+    const FontStyle defStyle = GetDefaultFontStyle();
+    if (defStyle == FontStyle::Regular) {
+        m_list.PushText(text, pos, fontSize, color);
+    } else {
+        m_list.PushTextStyled(text, pos, fontSize, color, defStyle, 0.0f);
+    }
 }
 
 void DrawListRecorder::DrawTextStyled(keel::StringRef text, Vec2 pos, keel::f32 fontSize, Color color, FontStyle style, keel::f32 angleDeg) {
@@ -713,7 +727,12 @@ void DrawListRecorder::DrawTextStyled(keel::StringRef text, Vec2 pos, keel::f32 
 }
 
 void DrawListRecorder::DrawTextBox(keel::StringRef text, Rect bounds, keel::f32 fontSize, Color color, keel::f32 alignX, keel::f32 alignY) {
-    m_list.PushTextBox(text, bounds, fontSize, color, alignX, alignY);
+    const FontStyle defStyle = GetDefaultFontStyle();
+    if (defStyle == FontStyle::Regular) {
+        m_list.PushTextBox(text, bounds, fontSize, color, alignX, alignY);
+    } else {
+        m_list.PushTextBoxStyled(text, bounds, fontSize, color, defStyle, alignX, alignY);
+    }
 }
 
 void DrawListRecorder::DrawTextBoxStyled(keel::StringRef text, Rect bounds, keel::f32 fontSize, Color color, FontStyle style, keel::f32 alignX, keel::f32 alignY) {

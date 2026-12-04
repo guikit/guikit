@@ -1,5 +1,6 @@
 #pragma once
 
+#include "guikit/backend/i_canvas.hpp"
 #include "guikit/core/id.hpp"
 #include "guikit/style/tokens.hpp"
 #include "guikit/core/types.hpp"
@@ -43,6 +44,7 @@ struct OverlayPass {
     Rect clipRect{};     ///< Frame space
     Transform2D space{}; ///< Space the overlay was registered from; it draws in that space
     OverlayLayer layer{OverlayLayer::Popup};
+    FontStyle defaultFontStyle{FontStyle::Regular};
 };
 
 /// Deferred overlay hit-region builder executed after layout completes.
@@ -162,7 +164,7 @@ public:
     [[nodiscard]] bool IsTopPopover(Id id) const noexcept;
 
     // --- Tooltip ---
-    void SetTooltip(UiText tooltip, Rect frameAnchor, Rect frameViewport) noexcept;
+    void SetTooltip(UiText tooltip, Rect frameAnchor, Rect frameViewport, const UiTheme* tooltipTheme = nullptr) noexcept;
     [[nodiscard]] const UiText& GetActiveTooltip() const noexcept { return m_activeTooltip; }
     void RenderTooltipOverlay(ICanvas& canvas, Vec2 logicalSize, Vec2 mousePos, const UiTheme& theme) const;
 
@@ -214,6 +216,7 @@ private:
     UiText m_activeTooltip{};
     Rect m_activeTooltipAnchor{0.0f, 0.0f, 0.0f, 0.0f};
     Rect m_activeTooltipViewport{0.0f, 0.0f, 0.0f, 0.0f};
+    const UiTheme* m_activeTooltipTheme{nullptr};
     keel::u64 m_prevTooltipHash{0};
     bool m_hadTooltipLastFrame{false};
 

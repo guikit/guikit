@@ -205,6 +205,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
     static void MeasureNodeLocal(Node* node, ICanvas* canvas, const UiTheme& theme, keel::u32 depth) {
         if (!node || depth >= kMaxLayoutDepth) return;
         const UiTheme& activeTheme = node->GetTheme(theme);
+        const ICanvas::ScopedDefaultFont fontScope(canvas, activeTheme.DefaultFontStyle());
 
         // Measure children bottom-up first
         for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
@@ -502,6 +503,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             availableWidth = (availableWidth > 0.0f) ? keel::min(availableWidth, node->fixedWidth) : node->fixedWidth;
         }
         const UiTheme& activeTheme = node->GetTheme(theme);
+        const ICanvas::ScopedDefaultFont fontScope(canvas, activeTheme.DefaultFontStyle());
         if ((node->type == NodeType::Element || node->type == NodeType::TreeItem || node->type == NodeType::Scene) && node->measureFn) {
             return keel::max(node->minHeight, node->measureFn(node, availableWidth, canvas, activeTheme).y);
         }
@@ -751,6 +753,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         if (!node || depth >= kMaxLayoutDepth) return;
 
         const UiTheme& activeTheme = node->GetTheme(theme);
+        const ICanvas::ScopedDefaultFont fontScope(canvas, activeTheme.DefaultFontStyle());
 
         // Custom autonomous arrangement delegate (e.g. Toolbar, Carousel, custom containers)
         if (node->arrangeFn) {

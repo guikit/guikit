@@ -2,6 +2,7 @@
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
 #include "guikit/core/internal_aliases.hpp"
+#include "keel/math.h"
 
 namespace guikit {
 
@@ -41,8 +42,15 @@ ContainerScope detail::Card::Open(
     }
     outerNode->flexGrow = Control::ResolveFlexGrow(outerNode->parent, opts.width, opts.height, opts.flexGrow);
     outerNode->padding = theme.ResolvePadding(opts.padding, UiSize::Md, density);
+    if (!opts.title.empty()) {
+        // Caption is notched into the top border: reserve half a caption line above the content.
+        const keel::f32 captionFont = theme.GetTypography(TextRole::LabelLarge).fontSize;
+        outerNode->padding.top += keel::round(theme.GetLineHeight(captionFont) * 0.5f);
+        outerNode->text = ctx.AllocText(opts.title).text;
+    }
     outerNode->explicitRadius = opts.border.radius.has_value() ? 1 : 0;
     outerNode->explicitBorder = opts.border.HasExplicitStroke() ? 1 : 0;
+    outerNode->active = opts.active ? 1 : 0;
     outerNode->cornerRadius = theme.ResolveRadius(opts.border.radius, UiSize::Md);
     outerNode->clipChildren = opts.clipChildren;
     outerNode->uiSize = UiSize::Md;
@@ -90,8 +98,12 @@ ContainerScope detail::Card::Open(
         opts.background,
         opts.border,
         opts.surface,
+        opts.active,
         isHovered
     );
+    if (!opts.title.empty()) {
+        outerNode->visualHash = detail::HashArgs(outerNode->visualHash, opts.title);
+    }
 
     ctx.FinishContainer(outerNode);
     return ContainerScope(&ctx, outerNode);

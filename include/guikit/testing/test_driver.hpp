@@ -17,6 +17,7 @@ struct FoundText {
     Rect bounds{};
     keel::f32 fontSize{0.0f};
     Color color{};
+    FontStyle fontStyle{FontStyle::Regular};
 
     [[nodiscard]] keel::StringRef Text() const noexcept { return text.as_ref(); }
 };
@@ -76,7 +77,7 @@ private:
 
     [[nodiscard]] Rect ToFrameDp(Rect localRect) const noexcept;
     [[nodiscard]] Rect CurrentClipDp() const noexcept;
-    void RecordTextDp(keel::StringRef text, Rect frameBounds, keel::f32 fontSize, Color color);
+    void RecordTextDp(keel::StringRef text, Rect frameBounds, keel::f32 fontSize, Color color, FontStyle style);
 
     keel::f32 m_pixelsPerDp{1.0f};
     keel::f32 m_xfScale{1.0f};

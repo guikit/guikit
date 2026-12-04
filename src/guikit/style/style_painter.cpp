@@ -3,6 +3,7 @@
 #include "guikit/core/pixel_grid.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "keel/math.h"
+#include "style_painter_textmode.hpp"
 
 namespace guikit {
 
@@ -599,6 +600,41 @@ void DrawAmbientStudioBackdrop(ICanvas& canvas, const UiTheme& theme, Rect rect,
     return gp;
 }
 
+/// Draws a surface caption notched into the top border (`SurfacePaintParams::title`): a Windows group-box /
+/// fieldset legend for most chrome styles, or a centered `══ Title ══` panel caption for `FrameTreatment::BoxLine`.
+void DrawSurfaceCaption(ICanvas& canvas, const UiTheme& theme, const SurfacePaintParams& p) {
+    const PixelGrid pg = PixelGrid::From(canvas);
+    const Rect r = pg.SnapRect(p.rect);
+    const bool boxLine = (theme.chrome.frame == FrameTreatment::BoxLine);
+    const keel::f32 fontSize = theme.GetTypography(TextRole::LabelLarge).fontSize;
+    const keel::f32 lineH = keel::max(fontSize, canvas.GetLineHeight(fontSize));
+    const keel::f32 padX = boxLine ? keel::round(fontSize * 0.6f) : 5.0f;  // One text cell / legend gap
+    const keel::f32 sideMargin = boxLine ? 12.0f : 10.0f;
+    const keel::f32 maxW = r.w - sideMargin * 2.0f;
+    if (maxW <= padX * 2.0f + 4.0f) return;
+
+    const keel::f32 textW = canvas.MeasureDefaultText(p.title, fontSize).x;
+    const keel::f32 boxW = keel::min(textW + padX * 2.0f, maxW);
+    const keel::f32 lineY = r.y + (boxLine
+        ? detail::textmode::FrameCaptionLineOffset(canvas, theme, p.role)
+        : pg.PxToDp(keel::max(1, pg.StrokePx(p.borderWidth))) * 0.5f);
+    const keel::f32 x = boxLine ? keel::round(r.x + (r.w - boxW) * 0.5f) : keel::round(r.x + sideMargin);
+    const Rect band = pg.SnapRect(Rect(x, lineY - lineH * 0.5f, boxW, lineH));
+
+    const Color host = (boxLine && p.active)
+        ? theme.palette.accent.WithAlpha(255u)
+        : ((p.bg.a > 0u) ? p.bg.WithAlpha(255u) : theme.palette.surface.WithAlpha(255u));
+    canvas.DrawRect(band, host);
+    const Color ink = boxLine
+        ? (p.active
+            ? theme.EnsureReadableInk(theme.palette.accentText, host)
+            : theme.EnsureReadableInk((p.border.a > 0u) ? p.border : theme.palette.border, host))
+        : theme.EnsureReadableInk(p.active ? theme.palette.accent : theme.palette.textSecondary, host);
+    canvas.PushClip(band);
+    canvas.DrawDefaultTextBox(p.title, Rect(band.x + padX, band.y, keel::max(0.0f, band.w - padX * 2.0f), band.h), fontSize, ink, 0.5f, 0.5f);
+    canvas.PopClip();
+}
+
 } // namespace
 
 void DefaultStylePainter::DrawSurfaceBg(
@@ -607,6 +643,10 @@ void DefaultStylePainter::DrawSurfaceBg(
     const SurfacePaintParams& p
 ) const {
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        detail::textmode::DrawSurfaceBg(canvas, theme, p);
+        return;
+    }
 
     const PixelGrid pg = PixelGrid::From(canvas);
     const Rect surfRect = pg.SnapRect(p.rect);
@@ -668,6 +708,19 @@ void DefaultStylePainter::DrawSurfaceFrame(
     const SurfacePaintParams& p
 ) const {
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f || p.role == SurfaceRole::None) return;
+
+    // Optional frame caption (Card title): draw the untitled frame, then notch the caption into its top edge.
+    if (!p.title.empty()) {
+        SurfacePaintParams untitled = p;
+        untitled.title = {};
+        DrawSurfaceFrame(canvas, theme, untitled);
+        DrawSurfaceCaption(canvas, theme, p);
+        return;
+    }
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        detail::textmode::DrawSurfaceFrame(canvas, theme, p);
+        return;
+    }
 
     const PixelGrid pg = PixelGrid::From(canvas);
     const Rect r = pg.SnapRect(p.rect);
@@ -818,6 +871,10 @@ void DefaultStylePainter::DrawFrame(
     const FramePaintParams& p
 ) const {
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        detail::textmode::DrawFrame(canvas, theme, kind, p);
+        return;
+    }
 
     const PixelGrid pg = PixelGrid::From(canvas);
     const Rect frameRect = pg.SnapRect(p.rect);
@@ -1055,13 +1112,18 @@ ChromeMetrics DefaultStylePainter::GetChromeMetrics(const UiTheme& theme) const 
         m.frameBevelInset = 2.0f;
         m.sliderTrackMinHeight = 6.0f;
         m.recessedRegions = true;
+    } else if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        m.sliderTrackMinHeight = 6.0f;
     }
     if (theme.chrome.progressFill == ProgressFillStyle::Segmented) {
         m.progressBarMinHeight = 14.0f;
         m.progressBarHeightBonus = 4.0f;
+    } else if (theme.chrome.progressFill == ProgressFillStyle::Blocks) {
+        m.progressBarMinHeight = 10.0f;
     }
     m.badgeShape = theme.chrome.badgeShape;
     m.solidSelectionHighlight = (theme.chrome.selection == SelectionHighlightStyle::SolidAccent);
+    m.suppressFocusRing = (theme.chrome.focus == FocusStyle::ColorOnly);
     return m;
 }
 
@@ -1084,6 +1146,9 @@ keel::f32 DefaultStylePainter::DrawFieldButton(
 ) const {
     const auto& pal = theme.palette;
     const bool roundedOverride = explicitRadius && (cornerRadius > 0.01f);
+    if (theme.chrome.fieldButton == FieldButtonStyle::Glyph) {
+        return detail::textmode::DrawFieldButton(canvas, theme, fieldRect, paddingX, iconSize, disabled, outIconRect, outIconColor);
+    }
     const bool useRaised = (theme.chrome.fieldButton == FieldButtonStyle::Raised3D) && !roundedOverride;
     const bool useFramed = (theme.chrome.fieldButton == FieldButtonStyle::Framed);
 
@@ -1256,11 +1321,11 @@ void DefaultStylePainter::DrawControlText(
         const Color fgCol = (theme.mode == ThemeMode::Dark)
             ? theme.palette.textDisabled
             : theme.bevel.shadowInner;
-        canvas.DrawTextBox(text, shadowR, fontSize, hiCol, alignX, alignY);
-        canvas.DrawTextBox(text, rect, fontSize, fgCol, alignX, alignY);
+        canvas.DrawDefaultTextBox(text, shadowR, fontSize, hiCol, alignX, alignY);
+        canvas.DrawDefaultTextBox(text, rect, fontSize, fgCol, alignX, alignY);
         return;
     }
-    canvas.DrawTextBox(text, rect, fontSize, color, alignX, alignY);
+    canvas.DrawDefaultTextBox(text, rect, fontSize, color, alignX, alignY);
 }
 
 void DefaultStylePainter::DrawSliderTrack(
@@ -1282,6 +1347,10 @@ void DefaultStylePainter::DrawSliderTrack(
     const bool sharp = isBevel || (theme.sliderStyle.trackCaps == SliderTrackCaps::Square);
     const keel::f32 trackR = sharp ? 0.0f : ((vertical ? trackRect.w : trackRect.h) * 0.5f);
     const bool drawFill = hasFill && (theme.sliderStyle.trackStyle == SliderTrackStyle::Filled || explicitColor);
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        detail::textmode::DrawSliderTrack(canvas, theme, trackRect, fillRect, vertical, drawFill, fillColor);
+        return;
+    }
 
     if (isBevel) {
         const PixelGrid pg = PixelGrid::From(canvas);
@@ -1350,6 +1419,12 @@ void DefaultStylePainter::DrawSliderThumb(
     const auto& pal = theme.palette;
     const Color accent = (p.accent.a > 0u) ? p.accent : pal.accent;
     const SliderThumbShape shape = theme.sliderStyle.thumbShape;
+
+    // 0. Text-mode solid block cell (BoxLine chrome with the default Square thumb)
+    if (theme.chrome.frame == FrameTreatment::BoxLine && shape == SliderThumbShape::Square) {
+        detail::textmode::DrawSliderThumb(canvas, theme, p);
+        return;
+    }
 
     // 1. Classic 3D vector pentagonal pointer
     if (shape == SliderThumbShape::Pointer3D) {
@@ -1501,6 +1576,10 @@ void DefaultStylePainter::DrawProgressBar(
     keel::f32 cornerRadius,
     bool disabled
 ) const {
+    if (theme.chrome.progressFill == ProgressFillStyle::Blocks) {
+        detail::textmode::DrawProgressBar(canvas, theme, trackRect, ratio, vertical, indeterminate, animPhase, fillColor, disabled);
+        return;
+    }
     const PixelGrid pg = PixelGrid::From(canvas);
     const PixelGrid::SnappedPxRect trackPx = pg.SnapRectPx(trackRect);
     const Rect snappedTrack = pg.PxRectToLogical(trackPx);
@@ -1613,6 +1692,10 @@ void DefaultStylePainter::DrawSwitch(
     bool disabled,
     keel::f32 themeRadius
 ) const {
+    if (theme.chrome.checkControl == CheckControlStyle::Glyph) {
+        detail::textmode::DrawSwitch(canvas, theme, trackRect, checked, focused, disabled);
+        return;
+    }
     const PixelGrid pg = PixelGrid::From(canvas);
     const bool isBevel = (theme.chrome.frame == FrameTreatment::Bevel3D);
     const bool sharp = isBevel || (themeRadius <= 0.01f);
@@ -1669,6 +1752,9 @@ Color DefaultStylePainter::DrawCheckboxBox(
 ) const {
     const PixelGrid pg = PixelGrid::From(canvas);
     const Rect sr = pg.SnapRect(boxRect);
+    if (theme.chrome.checkControl == CheckControlStyle::Glyph) {
+        return detail::textmode::DrawCheckboxBox(canvas, theme, boxRect, focused, disabled);
+    }
     if (theme.chrome.checkControl == CheckControlStyle::SunkenInk) {
         const auto& pal = theme.palette;
         const Color bevelFill = (disabled || pressed) ? pal.surface : pal.inputBackground;
@@ -1702,6 +1788,9 @@ Color DefaultStylePainter::DrawRadioCircle(
     auto circleRect = [](Vec2 c, keel::f32 rad) noexcept -> Rect {
         return Rect(c.x - rad, c.y - rad, rad * 2.0f, rad * 2.0f);
     };
+    if (theme.chrome.checkControl == CheckControlStyle::Glyph) {
+        return detail::textmode::DrawRadioCircle(canvas, theme, center, radius, focused, disabled);
+    }
     if (theme.chrome.checkControl == CheckControlStyle::SunkenInk) {
         const auto& pal = theme.palette;
         const Color bevelFill = (disabled || pressed) ? pal.surface : pal.inputBackground;
@@ -1731,6 +1820,10 @@ void DefaultStylePainter::DrawTabBarBaseline(
     const keel::i32 step = pg.UnitStepPx();
     if (bp.Width() <= 0 || bp.Height() <= 0) return;
 
+    if (theme.chrome.tabChrome == TabBarChrome::Bracket) {
+        detail::textmode::DrawTabBarBaseline(canvas, theme, barRect);
+        return;
+    }
     if (theme.chrome.tabChrome == TabBarChrome::Classic3D) {
         canvas.DrawRect(pg.PxRectToLogical(bp.x0, bp.y1 - step, bp.x1, bp.y1), theme.bevel.highlightOuter);
         return;
@@ -1759,6 +1852,9 @@ keel::f32 DefaultStylePainter::DrawTabChrome(
     Color pillActiveCol,
     keel::f32 radius
 ) const {
+    if (theme.chrome.tabChrome == TabBarChrome::Bracket) {
+        return detail::textmode::DrawTabChrome(canvas, theme, bounds, active, hovered, focused, disabled, accentCol);
+    }
     const auto& pal = theme.palette;
     const PixelGrid pg = PixelGrid::From(canvas);
     const PixelGrid::SnappedPxRect bp = pg.SnapRectPx(bounds);
@@ -1953,6 +2049,10 @@ void DefaultStylePainter::DrawMenuBarTrigger(
     const auto& pal = theme.palette;
     outTextShift = Vec2{0.0f, 0.0f};
 
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        detail::textmode::DrawMenuBarTrigger(canvas, theme, rect, hovered, open, disabled, outTextColor, outTextShift);
+        return;
+    }
     if (theme.chrome.frame == FrameTreatment::Bevel3D) {
         outTextColor = disabled ? pal.textPrimary.WithAlphaF(theme.disabledOpacity) : pal.textPrimary;
         if (!disabled && open) {
@@ -2173,6 +2273,11 @@ void DefaultStylePainter::DrawScrollbar(
 ) const {
     if (p.trackRect.w <= 0.0f || p.trackRect.h <= 0.0f) return;
 
+    if (theme.scrollbarStyle.chrome == ScrollbarChromeStyle::Shaded) {
+        detail::textmode::DrawScrollbar(canvas, theme, p);
+        return;
+    }
+
     const auto& pal = theme.palette;
     const ScrollbarStyleTokens& sb = theme.scrollbarStyle;
     const bool isFramed = (sb.chrome == ScrollbarChromeStyle::Framed);
@@ -2313,6 +2418,10 @@ void DefaultStylePainter::DrawScrollbarCorner(
     const ScrollbarStyleTokens& sb = theme.scrollbarStyle;
     if (!sb.showCornerBox) return;
 
+    if (sb.chrome == ScrollbarChromeStyle::Shaded) {
+        detail::textmode::DrawScrollbarCorner(canvas, theme, cornerRect);
+        return;
+    }
     const auto& pal = theme.palette;
     if (sb.chrome == ScrollbarChromeStyle::ClassicBevel) {
         canvas.DrawRect(cornerRect, pal.surface);
@@ -2340,6 +2449,11 @@ void DefaultStylePainter::DrawSplitSash(
     bool disabled
 ) const {
     if (sashRect.w <= 0.0f || sashRect.h <= 0.0f) return;
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        (void)showGrip;
+        detail::textmode::DrawSplitSash(canvas, theme, sashRect, verticalBar, hovered, dragging, disabled);
+        return;
+    }
 
     const PixelGrid pg = PixelGrid::From(canvas);
     const PixelGrid::SnappedPxRect sp = pg.SnapRectPx(sashRect);
@@ -2494,6 +2608,10 @@ void DefaultStylePainter::DrawTableHeaderCell(
     const TableHeaderCellPaintParams& p
 ) const {
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        detail::textmode::DrawTableHeaderCell(canvas, theme, p);
+        return;
+    }
     const auto& pal = theme.palette;
     const PixelGrid pg = PixelGrid::From(canvas);
     const Rect sr = pg.SnapRect(p.rect);
@@ -2547,6 +2665,10 @@ void DefaultStylePainter::DrawTreeExpander(
 ) const {
     if (rect.w <= 0.0f || rect.h <= 0.0f) return;
 
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        detail::textmode::DrawTreeExpander(canvas, theme, rect, expanded, hovered, disabled, fallbackColor);
+        return;
+    }
     if (theme.chrome.frame == FrameTreatment::Bevel3D) {
         const auto& pal = theme.palette;
         const PixelGrid pg = PixelGrid::From(canvas);
@@ -2693,6 +2815,9 @@ HeaderBarChromeMetrics DefaultStylePainter::GetHeaderBarMetrics(
     bool focused
 ) const noexcept {
     const auto& pal = theme.palette;
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        return detail::textmode::GetHeaderBarMetrics(theme, focused);
+    }
     if (theme.chrome.frame == FrameTreatment::Bevel3D) {
         const Color captionBase = focused ? pal.accent : pal.border;
         const Color preferredInk = focused ? pal.accentText : pal.surfaceHover;
@@ -2731,6 +2856,10 @@ void DefaultStylePainter::DrawHeaderBar(
     if (p.rect.w <= 0.5f || p.rect.h <= 0.5f) return;
     const auto& pal = theme.palette;
 
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        detail::textmode::DrawHeaderBar(canvas, theme, p);
+        return;
+    }
     if (theme.chrome.frame == FrameTreatment::Bevel3D) {
         const PixelGrid pg = PixelGrid::From(canvas);
         const PixelGrid::SnappedPxRect sp = pg.SnapRectPx(p.rect);
@@ -2825,6 +2954,10 @@ void DefaultStylePainter::DrawWindowControlButton(
         return;
     }
 
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        detail::textmode::DrawWindowControlButton(canvas, theme, p);
+        return;
+    }
     if (theme.chrome.frame == FrameTreatment::Bevel3D) {
         const Rect sr = PixelGrid::From(canvas).SnapRect(r);
         const Color face = p.disabled

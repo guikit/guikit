@@ -39,11 +39,13 @@ namespace {
         return 0.0f;
     }
     if (canvas) {
-        return (style == FontStyle::Regular)
+        const FontStyle effStyle = (style == FontStyle::Regular) ? canvas->GetDefaultFontStyle() : style;
+        return (effStyle == FontStyle::Regular)
             ? canvas->MeasureText(text, fontSize).x
-            : canvas->MeasureTextStyled(text, fontSize, style).x;
+            : canvas->MeasureTextStyled(text, fontSize, effStyle).x;
     }
-    return keel::as<keel::f32>(text.length()) * (fontSize * kDefaultCharAdvanceRatio);
+    const keel::f32 adv = (style == FontStyle::Monospace) ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio;
+    return keel::as<keel::f32>(text.length()) * (fontSize * adv);
 }
 
 } // namespace
@@ -57,7 +59,7 @@ keel::f32 TextUtil::MeasureWidth(
         return 0.0f;
     }
     if (canvas) {
-        return canvas->MeasureText(text, fontSize).x;
+        return canvas->MeasureDefaultText(text, fontSize).x;
     }
     return keel::as<keel::f32>(text.length()) * (fontSize * kDefaultCharAdvanceRatio);
 }
@@ -72,10 +74,11 @@ keel::f32 TextUtil::MeasureUiTextWidth(
     }
     if (text.wrap.rich) {
         const keel::f32 codeFs = fontSize * 0.92f;
+        const FontStyle baseStyle = canvas ? canvas->GetDefaultFontStyle() : FontStyle::Regular;
         auto measureRich = [&](keel::StringRef sv) -> keel::f32 {
             if (sv.empty()) return 0.0f;
             return GetOrMeasureRichTextIntrinsicWidths(
-                canvas, sv, fontSize, codeFs, FontStyle::Regular, 1.0f
+                canvas, sv, fontSize, codeFs, baseStyle, 1.0f
             ).second;
         };
         keel::f32 maxW = measureRich(text.text);
@@ -294,10 +297,11 @@ keel::f32 TextUtil::MeasureUiTextHeight(
         const UiTheme& activeTheme = theme ? *theme : defaultTheme;
         const keel::f32 baseLh = canvas ? canvas->GetLineHeight(fontSize) : (fontSize * kDefaultLineHeightMultiplier);
         const keel::f32 lhScale = (baseLh > 0.0f) ? (lineHeight / baseLh) : 1.0f;
+        const FontStyle baseStyle = canvas ? canvas->GetDefaultFontStyle() : activeTheme.DefaultFontStyle();
         auto measureRichH = [&](keel::StringRef sv) -> keel::f32 {
             if (sv.empty()) return 0.0f;
             const keel::f32 effAvailW = (maxWidth > 0.0f) ? maxWidth : 100000.0f;
-            auto flow = GetOrBuildRichTextFlow(canvas, sv, effAvailW, fontSize, fontSize * 0.92f, lhScale, activeTheme);
+            auto flow = GetOrBuildRichTextFlow(canvas, sv, effAvailW, fontSize, fontSize * 0.92f, lhScale, activeTheme, 1.0f, baseStyle);
             return flow->height;
         };
         keel::f32 maxH = keel::max(keel::as<keel::f32>(linesCount) * lineHeight, measureRichH(text.text));
@@ -378,7 +382,7 @@ void TextUtil::DrawUiText(
             lhScale,
             activeTheme,
             1.0f,
-            FontStyle::Regular,
+            canvas.GetDefaultFontStyle(),
             text.wrap.IsWordWrap() ? horizAlign : Align::Start
         );
         keel::f32 drawY = bounds.y;
@@ -419,22 +423,22 @@ void TextUtil::DrawUiText(
             keel::FixedString<256> withDots(firstLine.data(), copyLen);
             withDots.append("...");
             if (MeasureWidth(withDots, fontSize, &canvas) <= drawRect.w + kTextSubpixelTolerance) {
-                canvas.DrawTextBox(withDots, drawRect, fontSize, color, alignX, effAlignY);
+                canvas.DrawDefaultTextBox(withDots, drawRect, fontSize, color, alignX, effAlignY);
             } else {
                 const auto truncated = TruncateWithEllipsis(firstLine, drawRect.w, fontSize, &canvas);
                 if (!truncated.empty()) {
-                    canvas.DrawTextBox(truncated, drawRect, fontSize, color, alignX, effAlignY);
+                    canvas.DrawDefaultTextBox(truncated, drawRect, fontSize, color, alignX, effAlignY);
                 }
             }
             return;
         }
 
         if (MeasureWidth(firstLine, fontSize, &canvas) <= drawRect.w + kTextSubpixelTolerance) {
-            canvas.DrawTextBox(firstLine, drawRect, fontSize, color, alignX, effAlignY);
+            canvas.DrawDefaultTextBox(firstLine, drawRect, fontSize, color, alignX, effAlignY);
         } else {
             const auto truncated = TruncateWithEllipsis(firstLine, drawRect.w, fontSize, &canvas);
             if (!truncated.empty()) {
-                canvas.DrawTextBox(truncated, drawRect, fontSize, color, alignX, effAlignY);
+                canvas.DrawDefaultTextBox(truncated, drawRect, fontSize, color, alignX, effAlignY);
             }
         }
         return;
@@ -476,10 +480,10 @@ void TextUtil::DrawUiText(
                 }
             }
             if (!truncated.empty()) {
-                canvas.DrawTextBox(truncated, lineRect, fontSize, color, alignX, 0.5f);
+                canvas.DrawDefaultTextBox(truncated, lineRect, fontSize, color, alignX, 0.5f);
             }
         } else {
-            canvas.DrawTextBox(lines[i], lineRect, fontSize, color, alignX, 0.5f);
+            canvas.DrawDefaultTextBox(lines[i], lineRect, fontSize, color, alignX, 0.5f);
         }
     }
 }
@@ -535,7 +539,7 @@ keel::f32 TextUtil::DrawAffix(
         if (textW > 0.0f) {
             if (!affix.text.empty()) {
                 const Rect txtRect(curX, rowBounds.y, textW, rowBounds.h);
-                canvas.DrawTextBox(affix.text.text, txtRect, fontSize, textColor, 0.0f, 0.5f);
+                canvas.DrawDefaultTextBox(affix.text.text, txtRect, fontSize, textColor, 0.0f, 0.5f);
             }
             curX += textW;
         }
@@ -543,7 +547,7 @@ keel::f32 TextUtil::DrawAffix(
         if (textW > 0.0f) {
             if (!affix.text.empty()) {
                 const Rect txtRect(curX, rowBounds.y, textW, rowBounds.h);
-                canvas.DrawTextBox(affix.text.text, txtRect, fontSize, textColor, 0.0f, 0.5f);
+                canvas.DrawDefaultTextBox(affix.text.text, txtRect, fontSize, textColor, 0.0f, 0.5f);
             }
             curX += textW;
             if (hasIcon) {
@@ -663,7 +667,8 @@ void TextUtil::DrawHighlightedTextBox(
         return;
     }
 
-    const auto truncText = TruncateWithEllipsis(text, bounds.w, fontSize, &canvas, style);
+    const FontStyle effStyle = (style == FontStyle::Regular) ? canvas.GetDefaultFontStyle() : style;
+    const auto truncText = TruncateWithEllipsis(text, bounds.w, fontSize, &canvas, effStyle);
     if (truncText.empty()) {
         return;
     }
@@ -675,8 +680,8 @@ void TextUtil::DrawHighlightedTextBox(
         const keel::usize safeEnd = keel::min(text.size(), matchPos + matchLen);
         const keel::f32 x0 = bounds.x + (matchPos == 0
             ? 0.0f
-            : canvas.MeasureTextStyled(text.substr(0, matchPos), fontSize, style).x);
-        const keel::f32 x1 = bounds.x + canvas.MeasureTextStyled(text.substr(0, safeEnd), fontSize, style).x;
+            : canvas.MeasureTextStyled(text.substr(0, matchPos), fontSize, effStyle).x);
+        const keel::f32 x1 = bounds.x + canvas.MeasureTextStyled(text.substr(0, safeEnd), fontSize, effStyle).x;
 
         if (x1 > x0 + 0.5f && x0 < bounds.Right()) {
             const keel::f32 clampedX1 = keel::min(x1, bounds.Right());
@@ -701,7 +706,7 @@ void TextUtil::DrawHighlightedTextBox(
         }
     }
 
-    canvas.DrawTextBoxStyled(truncText, bounds, fontSize, textColor, style, 0.0f, alignY);
+    canvas.DrawTextBoxStyled(truncText, bounds, fontSize, textColor, effStyle, 0.0f, alignY);
 }
 
 } // namespace guikit
