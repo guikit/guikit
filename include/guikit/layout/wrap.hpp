@@ -20,6 +20,7 @@ struct WrapOptions {
     Justify justify{Justify::Start};
     AxisSize width{SizeMode::Stretch};
     AxisSize height{SizeMode::Fit};
+    bool equalWidths{false};                              ///< Balance items into equal-width columns across wrapped rows
     keel::Optional<keel::f32> minWidth{keel::kNullOpt};
     keel::Optional<keel::f32> maxWidth{keel::kNullOpt};
     keel::Optional<keel::f32> minHeight{keel::kNullOpt};

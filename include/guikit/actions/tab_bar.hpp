@@ -38,8 +38,10 @@ struct TabBarOptions {
     bool showSeparator{true};   ///< In Underline/Card/Folder styles: draws a 1px baseline line under tabs
     bool fullWidth{false};      ///< Stretch tabs equally to fill available container width
     bool scrollable{true};      ///< Enable horizontal scrolling with arrows when tabs overflow
+    bool wrap{false};           ///< Wrap tabs onto multiple rows instead of scrolling horizontally when overflowing
     bool disabled{false};       ///< Disable interaction across the entire TabBar
-    keel::Optional<keel::f32> gap{keel::kNullOpt};   ///< Gap between consecutive tab items (nullopt = from theme)
+    keel::Optional<keel::f32> gap{keel::kNullOpt};    ///< Gap between consecutive tab items (nullopt = from theme)
+    keel::Optional<keel::f32> runGap{keel::kNullOpt}; ///< Vertical gap between wrapped tab rows when `wrap` is true (nullopt = match gap)
     keel::Optional<Padding> padding{keel::kNullOpt};   ///< Container padding around tabs (nullopt = auto based on style)
     UiSize size{UiSize::Md};                     ///< Component size scale
     UiVariant variant{UiVariant::Default};       ///< Default semantic accent variant for active tab indicator / pill (overridden by `TabItem::variant`)

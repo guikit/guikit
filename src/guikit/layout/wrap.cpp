@@ -20,6 +20,7 @@ ContainerScope detail::Wrap::Open(
     node->padding = theme.ResolvePadding(opts.padding, UiSize::None, density);
     node->align = opts.align;
     node->justify = opts.justify;
+    node->equalWidths = opts.equalWidths;
     node->widthMode = opts.width.ResolveMode(SizeMode::Stretch);
     node->fixedWidth = opts.width.IsFixed() ? opts.width.Dp() : 0.0f;
     node->heightMode = opts.height.ResolveMode(SizeMode::Fit);

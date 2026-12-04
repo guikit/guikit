@@ -458,6 +458,29 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         return childW;
     }
 
+    static keel::u32 ComputeWrapBalancedCols(const Node* node, keel::f32 maxLineWidth) noexcept {
+        if (!node->equalWidths) return 0u;
+        keel::u32 totalItems = 0u;
+        keel::f32 maxItemW = 0.0f;
+        for (const Node* c = node->firstChild; c != nullptr; c = c->nextSibling) {
+            if (c->isSpacer || c->type == NodeType::Sidebar || c->IsOutOfFlow()) continue;
+            const keel::f32 cw = (c->widthMode == SizeMode::Fixed)
+                ? c->fixedWidth
+                : keel::max(c->minWidth, c->intrinsicSize.x);
+            maxItemW = keel::max(maxItemW, cw);
+            ++totalItems;
+        }
+        if (totalItems == 0u) return 0u;
+        if (maxLineWidth <= 0.0f || maxItemW <= 0.0f) return totalItems;
+        const keel::f32 denom = maxItemW + node->gap;
+        keel::u32 maxFitCols = (denom > 0.001f)
+            ? keel::as<keel::u32>(keel::max(1.0f, keel::floor((maxLineWidth + node->gap + 0.5f) / denom)))
+            : totalItems;
+        maxFitCols = keel::clamp<keel::u32>(maxFitCols, 1u, totalItems);
+        const keel::u32 rows = (totalItems + maxFitCols - 1u) / maxFitCols;
+        return keel::max<keel::u32>(1u, (totalItems + rows - 1u) / rows);
+    }
+
     static keel::f32 ResolveNodeHeightLocal(Node* node, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme, keel::u32 depth);
 
     /// Resolves a node's height for an available width, both in its parent's units.
@@ -498,6 +521,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
 
         if (node->direction == FlexDirection::Wrap) {
             const keel::f32 maxLineWidth = keel::max(0.0f, availableWidth - node->padding.Horizontal());
+            const keel::u32 balancedCols = ComputeWrapBalancedCols(node, maxLineWidth);
             Node* lineStart = node->firstChild;
             keel::f32 totalH = 0.0f;
             bool hasLines = false;
@@ -514,11 +538,15 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                         continue;
                     }
 
+                    if (balancedCols > 0u && itemsInLine >= balancedCols) {
+                        break;
+                    }
+
                     const keel::f32 cw = (lineEnd->widthMode == SizeMode::Fixed) ? lineEnd->fixedWidth : lineEnd->intrinsicSize.x;
                     const keel::f32 ch = (lineEnd->heightMode == SizeMode::Fixed) ? lineEnd->fixedHeight : lineEnd->intrinsicSize.y;
                     const keel::f32 neededWidth = (itemsInLine > 0) ? (node->gap + cw) : cw;
 
-                    if (itemsInLine > 0 && currentLineWidth + neededWidth > maxLineWidth) {
+                    if (balancedCols == 0u && itemsInLine > 0 && currentLineWidth + neededWidth > maxLineWidth) {
                         break;
                     }
 
@@ -1201,6 +1229,8 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
 
     static void ArrangeWrap(Node* node, const Rect& contentRect, const UiTheme& theme, ICanvas* canvas, keel::u32 depth) {
         const keel::f32 maxLineWidth = keel::max(0.0f, contentRect.w);
+        const keel::u32 balancedCols = ComputeWrapBalancedCols(node, maxLineWidth);
+        const bool canStretchLine = (node->widthMode != SizeMode::Fit && maxLineWidth > 0.0f);
         Node* lineStart = node->firstChild;
         keel::f32 currentY = contentRect.y;
         keel::f32 maxUsedLineW = 0.0f;
@@ -1211,6 +1241,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             keel::f32 currentLineWidth = 0.0f;
             keel::f32 lineMaxH = 0.0f;
             keel::u32 itemsInLine = 0;
+            keel::f32 lineStretchFlex = 0.0f;
 
             while (lineEnd != nullptr) {
                 if (lineEnd->isSpacer || lineEnd->type == NodeType::Sidebar || lineEnd->IsOutOfFlow()) {
@@ -1218,16 +1249,23 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                     continue;
                 }
 
+                if (balancedCols > 0u && itemsInLine >= balancedCols) {
+                    break;
+                }
+
                 const keel::f32 cw = (lineEnd->widthMode == SizeMode::Fixed) ? lineEnd->fixedWidth : lineEnd->intrinsicSize.x;
                 const keel::f32 ch = (lineEnd->heightMode == SizeMode::Fixed) ? lineEnd->fixedHeight : lineEnd->intrinsicSize.y;
                 const keel::f32 neededWidth = (itemsInLine > 0) ? (node->gap + cw) : cw;
 
-                if (itemsInLine > 0 && currentLineWidth + neededWidth > maxLineWidth) {
+                if (balancedCols == 0u && itemsInLine > 0 && currentLineWidth + neededWidth > maxLineWidth) {
                     break;
                 }
 
                 currentLineWidth += neededWidth;
                 lineMaxH = keel::max(lineMaxH, ch);
+                if (lineEnd->widthMode == SizeMode::Stretch) {
+                    lineStretchFlex += keel::max(0.01f, lineEnd->flexGrow);
+                }
                 ++itemsInLine;
                 lineEnd = lineEnd->nextSibling;
             }
@@ -1240,24 +1278,42 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                 currentY += ResolveRunGap(node);
             }
 
-            // Main axis justification for this line
+            // Main axis justification & stretch distribution for this line
             keel::f32 itemX = contentRect.x;
             keel::f32 itemGap = node->gap;
             const keel::f32 freeLineWidth = keel::max(0.0f, maxLineWidth - currentLineWidth);
+            const bool useEqualGridCols = (balancedCols > 0u && canStretchLine);
+            const bool useLineFlex = (!useEqualGridCols && canStretchLine && lineStretchFlex > 0.0f && freeLineWidth > 0.0f);
 
-            if (node->justify == Justify::Center) {
-                itemX += freeLineWidth * 0.5f;
-            } else if (node->justify == Justify::End) {
-                itemX += freeLineWidth;
-            } else if (node->justify == Justify::SpaceBetween && itemsInLine > 1) {
-                itemGap += freeLineWidth / keel::as<keel::f32>(itemsInLine - 1);
+            if (!useEqualGridCols && !useLineFlex) {
+                if (node->justify == Justify::Center) {
+                    itemX += freeLineWidth * 0.5f;
+                } else if (node->justify == Justify::End) {
+                    itemX += freeLineWidth;
+                } else if (node->justify == Justify::SpaceBetween && itemsInLine > 1) {
+                    itemGap += freeLineWidth / keel::as<keel::f32>(itemsInLine - 1);
+                }
             }
 
+            const keel::u32 eqDivisor = (lineStretchFlex > 0.0f) ? itemsInLine : balancedCols;
+            const keel::f32 eqTrackW = (useEqualGridCols && eqDivisor > 0u)
+                ? keel::max(0.0f, (maxLineWidth - keel::as<keel::f32>(eqDivisor - 1u) * node->gap) / keel::as<keel::f32>(eqDivisor))
+                : 0.0f;
+
             // Place items along this line
+            keel::f32 usedW = 0.0f;
             for (Node* child = lineStart; child != lineEnd; child = child->nextSibling) {
                 if (child->isSpacer || child->type == NodeType::Sidebar || child->IsOutOfFlow()) continue;
 
-                const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
+                keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
+                if (useEqualGridCols && child->widthMode != SizeMode::Fixed) {
+                    cw = eqTrackW;
+                } else if (useLineFlex && child->widthMode == SizeMode::Stretch) {
+                    cw += freeLineWidth * (keel::max(0.01f, child->flexGrow) / lineStretchFlex);
+                }
+                if (child->minWidth > 0.0f) cw = keel::max(cw, child->minWidth);
+                if (child->maxWidth > 0.0f) cw = keel::min(cw, child->maxWidth);
+
                 keel::f32 ch = (child->heightMode == SizeMode::Fixed) ? child->fixedHeight : child->intrinsicSize.y;
 
                 if (node->align == Alignment::Stretch && child->heightMode == SizeMode::Stretch) {
@@ -1273,9 +1329,10 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
 
                 ArrangeNode(child, Rect(itemX, childY, cw, ch), theme, canvas, depth);
                 itemX += cw + itemGap;
+                usedW = itemX - contentRect.x - itemGap;
             }
 
-            maxUsedLineW = keel::max(maxUsedLineW, currentLineWidth);
+            maxUsedLineW = keel::max(maxUsedLineW, usedW);
             currentY += lineMaxH;
             hasLines = true;
             lineStart = lineEnd;

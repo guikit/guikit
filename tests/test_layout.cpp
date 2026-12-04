@@ -1767,6 +1767,125 @@ void TestDockLayoutTreeAndSerialization() {
     CHECK(specFloat.SaveLayout() == beforeBad);
 }
 
+void TestWrapBalancedEqualColumnsAndMultiLineTabBar() {
+    using namespace guikit;
+
+    // 1. Solver-level test: 6 items (intrinsic 80x30, gap 10) with equalWidths + Stretch
+    {
+        keel::Arena arena;
+        Node* wrap = arena.create<Node>();
+        wrap->direction = FlexDirection::Wrap;
+        wrap->widthMode = SizeMode::Stretch;
+        wrap->heightMode = SizeMode::Fit;
+        wrap->equalWidths = true;
+        wrap->gap = 10.0f;
+        wrap->runGap = 8.0f;
+
+        Node* items[6];
+        for (keel::i32 i = 0; i < 6; ++i) {
+            items[i] = arena.create<Node>();
+            items[i]->widthMode = SizeMode::Stretch;
+            items[i]->heightMode = SizeMode::Fit;
+            items[i]->measureFn = [](const Node*, keel::f32, ICanvas*, const UiTheme&) noexcept -> Vec2 {
+                return {80.0f, 30.0f};
+            };
+            wrap->AddChild(items[i]);
+        }
+
+        Solver::Measure(wrap);
+
+        // Wide (600px >= 6*80 + 5*10 = 530px): single row 1x6
+        Solver::Arrange(wrap, Rect(0.0f, 0.0f, 600.0f, 200.0f));
+        CHECK_NEAR(wrap->computedRect.h, 30.0f, 0.001f);
+        for (keel::i32 i = 0; i < 6; ++i) {
+            CHECK_NEAR(items[i]->computedRect.y, 0.0f, 0.001f);
+            CHECK_NEAR(items[i]->computedRect.w, (600.0f - 50.0f) / 6.0f, 0.01f);
+        }
+
+        // Medium (370px: maxFitCols = 4 -> balanced into 2 rows of 3 instead of ragged 4 + 2!)
+        Solver::Arrange(wrap, Rect(0.0f, 0.0f, 370.0f, 200.0f));
+        CHECK_NEAR(wrap->computedRect.h, 68.0f, 0.001f); // 30 + 8 + 30
+        for (keel::i32 c = 0; c < 3; ++c) {
+            CHECK_NEAR(items[c]->computedRect.y, 0.0f, 0.001f);
+            CHECK_NEAR(items[c + 3]->computedRect.y, 38.0f, 0.001f);
+            CHECK_NEAR(items[c]->computedRect.x, items[c + 3]->computedRect.x, 0.01f);
+            CHECK_NEAR(items[c]->computedRect.w, (370.0f - 20.0f) / 3.0f, 0.01f);
+        }
+
+        // Narrow (210px: maxFitCols = 2 -> balanced into 3 rows of 2)
+        Solver::Arrange(wrap, Rect(0.0f, 0.0f, 210.0f, 200.0f));
+        CHECK_NEAR(wrap->computedRect.h, 106.0f, 0.001f); // 30*3 + 8*2
+        CHECK_NEAR(items[0]->computedRect.y, 0.0f, 0.001f);
+        CHECK_NEAR(items[2]->computedRect.y, 38.0f, 0.001f);
+        CHECK_NEAR(items[4]->computedRect.y, 76.0f, 0.001f);
+    }
+
+    // 2. Widget-level test: multi-line TabBar (both array and scoped overloads) + click on 2nd row
+    {
+        Context ui;
+        NullCanvas canvas;
+        keel::i32 activeIdx = 0;
+        keel::i32 scopedIdx = 0;
+        TabBarResponse barRes;
+        Rect bodyProbeRect{};
+
+        static const TabItem kTabs[6] = {
+            {.text = "Probes"},
+            {.text = "Groove"},
+            {.text = "Zones"},
+            {.text = "Channels"},
+            {.text = "Beam"},
+            {.text = "Scan"},
+        };
+
+        auto frameFn = [&](keel::f32 w) {
+            ui.BeginFrame({w, 400.0f});
+            if (auto col = Column(ui, {.gap = 8.0f, .width = SizeMode::Stretch})) {
+                barRes = TabBar(ui, activeIdx, kTabs, {
+                    .style = TabBarStyle::Pill,
+                    .fullWidth = true,
+                    .wrap = true,
+                    .size = UiSize::Sm,
+                });
+                if (auto bar = TabBar(ui, scopedIdx, {
+                        .style = TabBarStyle::Pill,
+                        .fullWidth = true,
+                        .wrap = true,
+                        .size = UiSize::Sm,
+                    })) {
+                    for (keel::i32 i = 0; i < 6; ++i) {
+                        if (auto pane = bar.Tab(kTabs[i].text)) {
+                            bodyProbeRect = Button(ui, {.text = "PaneBody", .width = SizeMode::Stretch}).rect;
+                        }
+                    }
+                }
+            }
+            ui.EndFrame(canvas);
+        };
+
+        // Wide frame (640px): 1 row height
+        frameFn(640.0f);
+        frameFn(640.0f);
+        const keel::f32 singleRowH = barRes.rect.h;
+        CHECK(singleRowH > 20.0f && singleRowH < 42.0f);
+
+        // Constrained sidebar width (280px): wraps cleanly into multiple rows (height >= 2 * singleRowH)
+        frameFn(280.0f);
+        frameFn(280.0f);
+        CHECK(barRes.rect.h >= singleRowH * 1.9f);
+        CHECK(bodyProbeRect.y > barRes.rect.h * 2.0f);
+
+        // Click near bottom-right of the wrapped TabBar (last tab on row 2 -> index 5 "Scan")
+        const Vec2 clickPos{barRes.rect.Right() - 20.0f, barRes.rect.Bottom() - 8.0f};
+        ui.OnMouseMove(clickPos);
+        ui.OnMouseDown(MouseButton::Left);
+        frameFn(280.0f);
+        ui.OnMouseUp(MouseButton::Left);
+        frameFn(280.0f);
+        CHECK(activeIdx == 5);
+    }
+}
+
 int main() {
     keel::println("[RUN] Testing GuiKit Layout Solver...");
 
@@ -1793,6 +1912,7 @@ int main() {
     TestRowAndColumnJustifySpaceBetween();
     TestGridZeroRunGapIndependentOfColumnGap();
     TestDockLayoutTreeAndSerialization();
+    TestWrapBalancedEqualColumnsAndMultiLineTabBar();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Layout tests passed successfully!");

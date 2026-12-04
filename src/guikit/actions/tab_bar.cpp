@@ -105,7 +105,7 @@ TabBarResponse RunTabBarImpl(
     keel::Optional<ContainerScope> carouselScope;
     Node* barNode = nullptr;
 
-    if (opts.scrollable && !opts.fullWidth) {
+    if (!opts.wrap && opts.scrollable && !opts.fullWidth) {
         CarouselOptions cOpts;
         cOpts.scrollWheel = true;
         cOpts.size = activeSize;
@@ -115,12 +115,13 @@ TabBarResponse RunTabBarImpl(
         barNode = carouselScope->GetNode();
     } else {
         const Id barId = ctx.MakeChildId(loc);
-        barNode = ctx.CreateNode(NodeType::Row, barId);
-        barNode->direction = FlexDirection::Row;
+        barNode = ctx.CreateNode(opts.wrap ? NodeType::Wrap : NodeType::Row, barId);
+        barNode->direction = opts.wrap ? FlexDirection::Wrap : FlexDirection::Row;
         barNode->align = Alignment::Center;
+        barNode->equalWidths = (opts.wrap && opts.fullWidth);
         barNode->uiSize = activeSize;
         barNode->disabled = activeDisabled;
-        barNode->widthMode = (opts.fullWidth || stretchInScope) ? SizeMode::Stretch : SizeMode::Fit;
+        barNode->widthMode = (opts.wrap || opts.fullWidth || stretchInScope) ? SizeMode::Stretch : SizeMode::Fit;
         if (stretchInScope) {
             barNode->flexGrow = 1.0f;
         }
@@ -134,9 +135,14 @@ TabBarResponse RunTabBarImpl(
     const TabBarResolvedChrome chrome = ResolveTabBarChrome(theme, opts, activeSize, barDensity, activeDisabled);
 
     barNode->gap = chrome.activeTabGap;
+    if (opts.wrap) {
+        barNode->runGap = opts.runGap.has_value()
+            ? keel::max(0.0f, *opts.runGap * barDensity)
+            : chrome.activeTabGap;
+    }
     barNode->padding = chrome.resolvedPadding;
-    barNode->heightMode = stretchInScope ? SizeMode::Stretch : SizeMode::Fixed;
-    barNode->fixedHeight = stretchInScope ? 0.0f : chrome.fixedHeight;
+    barNode->heightMode = opts.wrap ? SizeMode::Fit : (stretchInScope ? SizeMode::Stretch : SizeMode::Fixed);
+    barNode->fixedHeight = (opts.wrap || stretchInScope) ? 0.0f : chrome.fixedHeight;
     barNode->backgroundColor = chrome.resolvedBg;
     barNode->borderColor = chrome.resolvedBorderCol;
     barNode->borderWidth = chrome.effectiveBorderWidth;
@@ -149,6 +155,8 @@ TabBarResponse RunTabBarImpl(
     barNode->visualHash = detail::HashArgs(
         opts.style,
         opts.showSeparator,
+        opts.wrap,
+        opts.runGap.value_or(-1.0f),
         drawBaseline,
         chrome.resolvedBg.ToUint32(),
         chrome.resolvedBorderCol.ToUint32(),
@@ -289,7 +297,7 @@ TabBarResponse RunTabBarImpl(
         tabNode->pressed = tabRes.pressed;
         tabNode->focused = ctx.IsFocusVisible(tabId);
         tabNode->widthMode = opts.fullWidth ? SizeMode::Stretch : SizeMode::Fit;
-        tabNode->heightMode = SizeMode::Stretch;
+        tabNode->heightMode = opts.wrap ? SizeMode::Fit : SizeMode::Stretch;
     }
 
     if (!carouselScope) {
@@ -326,8 +334,8 @@ TabBarScope detail::TabBar::Open(
     barNode->gap = keel::max(4.0f, theme.GetGap(UiSize::Xs)) * barDensity;
     barNode->padding = chrome.resolvedPadding;
     barNode->widthMode = SizeMode::Stretch;
-    barNode->heightMode = SizeMode::Fixed;
-    barNode->fixedHeight = chrome.fixedHeight;
+    barNode->heightMode = opts.wrap ? SizeMode::Fit : SizeMode::Fixed;
+    barNode->fixedHeight = opts.wrap ? 0.0f : chrome.fixedHeight;
     barNode->uiSize = activeSize;
     barNode->backgroundColor = chrome.resolvedBg;
     barNode->borderColor = chrome.resolvedBorderCol;
@@ -341,6 +349,8 @@ TabBarScope detail::TabBar::Open(
     barNode->visualHash = detail::HashArgs(
         opts.style,
         opts.showSeparator,
+        opts.wrap,
+        opts.runGap.value_or(-1.0f),
         chrome.resolvedBg.ToUint32(),
         chrome.resolvedBorderCol.ToUint32(),
         chrome.effectiveBorderWidth,
@@ -421,14 +431,20 @@ TabContentScope detail::TabBar::RunScopedTab(
         outerNode->renderFn = nullptr;
 
         const Id hdrId(detail::HashArgs(outerNode->id.value, keel::u64(0x5441425F484452ull)));
-        Node* hdrNode = ctx.CreateNode(NodeType::Row, hdrId, outerNode->disabled);
-        hdrNode->direction = FlexDirection::Row;
+        Node* hdrNode = ctx.CreateNode(opts.wrap ? NodeType::Wrap : NodeType::Row, hdrId, outerNode->disabled);
+        hdrNode->direction = opts.wrap ? FlexDirection::Wrap : FlexDirection::Row;
         hdrNode->align = Alignment::Center;
+        hdrNode->equalWidths = (opts.wrap && opts.fullWidth);
         hdrNode->gap = chrome.activeTabGap;
+        if (opts.wrap) {
+            hdrNode->runGap = opts.runGap.has_value()
+                ? keel::max(0.0f, *opts.runGap * barDensity)
+                : chrome.activeTabGap;
+        }
         hdrNode->padding = chrome.resolvedPadding;
         hdrNode->widthMode = SizeMode::Stretch;
-        hdrNode->heightMode = SizeMode::Fixed;
-        hdrNode->fixedHeight = chrome.fixedHeight;
+        hdrNode->heightMode = opts.wrap ? SizeMode::Fit : SizeMode::Fixed;
+        hdrNode->fixedHeight = opts.wrap ? 0.0f : chrome.fixedHeight;
         hdrNode->uiSize = activeSize;
         hdrNode->backgroundColor = chrome.resolvedBg;
         hdrNode->borderColor = chrome.resolvedBorderCol;
@@ -576,7 +592,7 @@ TabContentScope detail::TabBar::RunScopedTab(
     tabNode->pressed = tabRes.pressed;
     tabNode->focused = ctx.IsFocusVisible(tabId);
     tabNode->widthMode = opts.fullWidth ? SizeMode::Stretch : SizeMode::Fit;
-    tabNode->heightMode = SizeMode::Stretch;
+    tabNode->heightMode = opts.wrap ? SizeMode::Fit : SizeMode::Stretch;
 
     if (!bar.m_bodyEmitted && bar.m_activeTabIdx == iIdx && bar.m_bodyNode != nullptr) {
         bar.m_bodyEmitted = true;
