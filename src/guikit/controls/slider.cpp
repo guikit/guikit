@@ -452,10 +452,17 @@ void RenderSliderTrack(
 
     const Color trackBg = disabled ? pal.surfaceActive.WithAlphaF(theme.disabledOpacity) : pal.surfaceActive;
     const Color trackBorder = disabled ? pal.border.WithAlphaF(theme.disabledOpacity) : pal.border;
-    theme.Painter().DrawSliderTrack(
-        canvas, theme, trackBgRect, fillRect, layout.vertical, hasFill && (fillLen > 0.0f),
-        trackBg, trackBorder, fillColor, m.cornerRadius, explicitColor
-    );
+    theme.Painter().DrawSliderTrack(canvas, theme, SliderTrackPaintParams{
+        .trackRect = trackBgRect,
+        .fillRect = fillRect,
+        .vertical = layout.vertical,
+        .hasFill = hasFill && (fillLen > 0.0f),
+        .trackBg = trackBg,
+        .trackBorder = trackBorder,
+        .fillColor = fillColor,
+        .cornerRadius = m.cornerRadius,
+        .explicitColor = explicitColor
+    });
 }
 
 
@@ -1104,7 +1111,15 @@ void detail::StepSlider::Render(
             const Vec2 tick = layout.ThumbCenter(stepRatio(i));
             Color tickCol = (i <= index) ? pal.surface : pal.textDisabled;
             if (disabled) tickCol = tickCol.WithAlphaF(theme.disabledOpacity);
-            theme.Painter().DrawSliderTick(canvas, theme, tick, layout.cross, vertical, m.tickSize, m.thumbSize, tickCol, disabled);
+            theme.Painter().DrawSliderTick(canvas, theme, SliderTickPaintParams{
+                .center     = tick,
+                .crossCoord = layout.cross,
+                .vertical   = vertical,
+                .tickSize   = m.tickSize,
+                .thumbSize  = m.thumbSize,
+                .color      = tickCol,
+                .disabled   = disabled
+            });
         }
     }
 

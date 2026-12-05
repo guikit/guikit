@@ -412,18 +412,13 @@ void RenderMultiPopup(
         const bool isSelected = (i < itemSelectedFlags.size()) && (itemSelectedFlags[i] != 0);
         const bool isHovered = (keel::as<keel::i32>(i) == hoveredIndex) && !itemDisabled;
 
-        const bool accentHighlight = theme.Painter().DrawSelectionHighlight(
-            canvas,
-            theme,
-            itemRect,
-            keel::min(4.0f, m.cornerRadius),
-            isHovered,
-            isSelected,
-            false,
-            false,
-            itemDisabled,
-            Color::Transparent()
-        );
+        const bool accentHighlight = theme.Painter().DrawSelectionHighlight(canvas, theme, SelectionPaintParams{
+            .rect = itemRect,
+            .radius = keel::min(4.0f, m.cornerRadius),
+            .hovered = isHovered,
+            .selected = isSelected,
+            .disabled = itemDisabled
+        });
 
         Color itemTextCol = accentHighlight
             ? pal.accentText
@@ -454,23 +449,17 @@ void RenderMultiPopup(
         const Color cbBorder = isSelected
             ? (accentHighlight ? pal.accentText : cbFill)
             : (accentHighlight ? pal.accentText : (isHovered ? pal.borderHover : pal.border));
-        const Color cbMarkCol = theme.Painter().DrawCheckboxBox(
-            canvas,
-            theme,
-            cbRect,
-            cbRadius,
-            cbFill,
-            cbBorder,
-            1.0f,
-            pal.accentText,
-            /*pressed=*/false,
-            /*focused=*/false,
-            itemDisabled
-        );
-        if (isSelected) {
-            const Rect checkRect(cbRect.x + 2.0f, cbRect.y + 2.0f, cbSize - 4.0f, cbSize - 4.0f);
-            Icon::Check().Draw(canvas, checkRect, cbMarkCol);
-        }
+        theme.Painter().DrawCheckbox(canvas, theme, CheckboxPaintParams{
+            .rect = cbRect,
+            .cornerRadius = cbRadius,
+            .fill = cbFill,
+            .stroke = cbBorder,
+            .strokeWidth = 1.0f,
+            .markColor = pal.accentText,
+            .state = isSelected ? CheckState::Checked : CheckState::Unchecked,
+            .disabled = itemDisabled,
+            .onSolidHighlight = accentHighlight
+        });
         textLeftX += cbSize + 8.0f;
 
         if (item.prefix.HasContentOrReserve()) {

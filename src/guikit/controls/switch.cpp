@@ -322,21 +322,19 @@ void detail::Switch::Render(
     }
 
     // Draw track & knob via active style painter
-    theme.Painter().DrawSwitch(
-        canvas,
-        theme,
-        trackRect,
-        m.knobDiameter,
-        m.knobPadding,
-        trackFill,
-        trackStroke,
-        strokeWidth,
-        knobFill,
-        checked,
-        focused,
-        disabled,
-        theme.GetRadius(size)
-    );
+    theme.Painter().DrawSwitch(canvas, theme, SwitchPaintParams{
+        .trackRect = trackRect,
+        .knobDiameter = m.knobDiameter,
+        .knobPadding = m.knobPadding,
+        .trackFill = trackFill,
+        .trackStroke = trackStroke,
+        .strokeWidth = strokeWidth,
+        .knobFill = knobFill,
+        .checked = checked,
+        .focused = focused,
+        .disabled = disabled,
+        .themeRadius = theme.GetRadius(size)
+    });
 }
 
 } // namespace guikit

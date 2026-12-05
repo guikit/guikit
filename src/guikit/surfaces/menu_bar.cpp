@@ -69,9 +69,15 @@ void RenderMenuBarTrigger(const Node* node, ICanvas& canvas, const UiTheme& them
     const Rect& r = node->computedRect;
     if (r.w <= 0.0f || r.h <= 0.0f) return;
 
-    Color fg = theme.palette.textPrimary;
-    Vec2 shift{};
-    theme.Painter().DrawMenuBarTrigger(canvas, theme, r, data->radius, data->hovered, data->open, data->disabled, fg, shift);
+    const MenuBarTriggerResult trig = theme.Painter().DrawMenuBarTrigger(canvas, theme, MenuBarTriggerPaintParams{
+        .rect     = r,
+        .radius   = data->radius,
+        .hovered  = data->hovered,
+        .open     = data->open,
+        .disabled = data->disabled
+    });
+    Color fg = trig.textColor;
+    const Vec2 shift = trig.textShift;
     if (!data->open) {
         Color ambPrimary{};
         Color ambSecondary{};

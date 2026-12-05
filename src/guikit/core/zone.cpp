@@ -50,6 +50,12 @@ const Zone* ResolveZone(
         if (opts.shadowIntensity.has_value()) {
             arenaTheme->SetShadowIntensity(*opts.shadowIntensity);
         }
+        if (opts.typeface.has_value()) {
+            arenaTheme->SetTypeface(*opts.typeface);
+        }
+        if (opts.stylePainter != nullptr) {
+            arenaTheme->SetStylePainter(opts.stylePainter);
+        }
         resolved->theme = arenaTheme;
     }
     if (opts.HasLocaleOverride()) {

@@ -488,11 +488,13 @@ void DrawCommandList(
         for (const auto& row : drawRows) {
             const Rect& rr = row.rowRect;
 
-            const bool solidAccent = theme.Painter().DrawSelectionHighlight(
-                c, theme, rr, l.rowRadius,
-                /*hovered=*/row.highlighted, /*selected=*/row.highlighted,
-                /*subExpanded=*/false, /*isDanger=*/false, row.disabled, Color::Transparent()
-            );
+            const bool solidAccent = theme.Painter().DrawSelectionHighlight(c, theme, SelectionPaintParams{
+                .rect = rr,
+                .radius = l.rowRadius,
+                .hovered = row.highlighted,
+                .selected = row.highlighted,
+                .disabled = row.disabled
+            });
 
             const Color fg = row.disabled ? pal.textDisabled : (solidAccent ? pal.accentText : pal.textPrimary);
             const Color mutedFg = row.disabled ? pal.textDisabled : (solidAccent ? pal.accentText.WithAlphaF(0.85f) : pal.textMuted);

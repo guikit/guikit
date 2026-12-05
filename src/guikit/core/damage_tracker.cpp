@@ -1,4 +1,5 @@
 #include "guikit/core/damage_tracker.hpp"
+#include "guikit/style/style_painter.hpp"
 #include "guikit/style/theme.hpp"
 
 namespace guikit::detail {
@@ -83,6 +84,37 @@ void DamageTracker::ComputeFrameDamage(
             snap.borderColor = n->borderColor.ToUint32();
 
             const Vec2 scrollOff = n->GetScrollOffset();
+            const keel::u64 chromeHash = detail::HashArgs(
+                keel::as<keel::u8>(activeTheme.chrome.frame),
+                keel::as<keel::u8>(activeTheme.chrome.field),
+                keel::as<keel::u8>(activeTheme.chrome.fieldButton),
+                keel::as<keel::u8>(activeTheme.chrome.focus),
+                keel::as<keel::u8>(activeTheme.chrome.selection),
+                keel::as<keel::u8>(activeTheme.chrome.divider),
+                keel::as<keel::u8>(activeTheme.chrome.checkControl),
+                keel::as<keel::u8>(activeTheme.chrome.sliderThumb),
+                keel::as<keel::u8>(activeTheme.chrome.sliderTrack),
+                keel::as<keel::u8>(activeTheme.chrome.progressFill),
+                keel::as<keel::u8>(activeTheme.chrome.tabChrome),
+                keel::as<keel::u8>(activeTheme.chrome.badgeShape),
+                keel::as<keel::u8>(activeTheme.chrome.disabledText),
+                keel::as<keel::u8>(activeTheme.chrome.scrollbar),
+                activeTheme.chrome.buttonPressOffset,
+                activeTheme.chrome.tabGapOverride
+            );
+            const keel::u64 overlayHash = activeTheme.overlayPalette.has_value()
+                ? detail::HashArgs(
+                    keel::u8(1u),
+                    activeTheme.overlayPalette->surface.ToUint32(),
+                    activeTheme.overlayPalette->textPrimary.ToUint32(),
+                    activeTheme.overlayPalette->accent.ToUint32(),
+                    activeTheme.overlayPalette->border.ToUint32()
+                )
+                : keel::u64(0u);
+            const keel::u64 painterHash = detail::HashArgs(
+                reinterpret_cast<keel::usize>(activeTheme.stylePainter),
+                activeTheme.Painter().Fingerprint()
+            );
             const keel::u64 themeFingerprint = detail::HashArgs(
                 keel::as<keel::u8>(activeTheme.preset),
                 keel::as<keel::u8>(activeTheme.mode),
@@ -103,8 +135,9 @@ void DamageTracker::ComputeFrameDamage(
                 activeTheme.metrics[3].cornerRadius,
                 activeTheme.metrics[3].defaultHeight,
                 activeTheme.metrics[3].fontSize,
-                keel::as<keel::u8>(activeTheme.chrome.frame),
-                keel::as<keel::u8>(activeTheme.chrome.field),
+                chromeHash,
+                overlayHash,
+                painterHash,
                 n->GetScale(),
                 n->GetDensity(),
                 (n->zone && n->zone->locale) ? n->zone->locale->Fingerprint() : keel::u64(0u)

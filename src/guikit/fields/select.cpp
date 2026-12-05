@@ -1506,18 +1506,13 @@ void detail::Select::RenderPopup(
         const bool itemDisabled = item.disabled;
         const bool isSelected = (i == selectedIndex);
         const bool isHovered = (keel::as<keel::i32>(i) == hoveredIndex) && !itemDisabled;
-        const bool accentHighlight = theme.Painter().DrawSelectionHighlight(
-            canvas,
-            theme,
-            itemRect,
-            keel::min(4.0f, m.cornerRadius),
-            isHovered,
-            isSelected,
-            false,
-            false,
-            itemDisabled,
-            Color::Transparent()
-        );
+        const bool accentHighlight = theme.Painter().DrawSelectionHighlight(canvas, theme, SelectionPaintParams{
+            .rect = itemRect,
+            .radius = keel::min(4.0f, m.cornerRadius),
+            .hovered = isHovered,
+            .selected = isSelected,
+            .disabled = itemDisabled
+        });
 
         // Colors for item text and checkmark
         Color itemTextCol = accentHighlight

@@ -350,10 +350,14 @@ void detail::SidebarMenu::RenderItem(
     canvas.PushClip(bounds);
 
     if (useSelectionPainter) {
-        const bool solidHighlight = theme.Painter().DrawSelectionHighlight(
-            canvas, theme, bounds, radius,
-            hovered || pressed, item.active, false, false, disabled, Color::Transparent(), pal.surface
-        );
+        const bool solidHighlight = theme.Painter().DrawSelectionHighlight(canvas, theme, SelectionPaintParams{
+            .rect = bounds,
+            .radius = radius,
+            .hovered = hovered || pressed,
+            .selected = item.active,
+            .disabled = disabled,
+            .hostBg = pal.surface
+        });
         if (solidHighlight) {
             if (!item.text.color.HasAny()) textCol = pal.accentText;
             iconCol = pal.accentText;

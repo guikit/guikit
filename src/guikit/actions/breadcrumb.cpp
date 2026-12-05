@@ -339,10 +339,12 @@ void RenderBreadcrumbPopup(
             ? theme.ResolveColor(opts.color, isHovered, false, false, baseAccent)
             : baseAccent;
 
-        const bool solidHighlight = theme.Painter().DrawSelectionHighlight(
-            canvas, theme, itemRect, 4.0f,
-            isHovered, isSelected, false, false, false, Color::Transparent()
-        );
+        const bool solidHighlight = theme.Painter().DrawSelectionHighlight(canvas, theme, SelectionPaintParams{
+            .rect = itemRect,
+            .radius = 4.0f,
+            .hovered = isHovered,
+            .selected = isSelected
+        });
 
         const Color fgColor = solidHighlight
             ? pal.accentText

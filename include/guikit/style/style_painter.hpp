@@ -21,6 +21,13 @@ enum class FrameKind : keel::u8 {
     Keycap           ///< Keyboard shortcut keycap pill (raised 1px 3D key in Classic3D, subtle bordered pill otherwise)
 };
 
+/// Tri-state selection value passed to `IStylePainter::DrawCheckbox`.
+enum class CheckState : keel::u8 {
+    Unchecked = 0,
+    Checked,
+    Indeterminate
+};
+
 /// Chrome-driven layout & geometry metrics returned by `IStylePainter::GetChromeMetrics`.
 struct ChromeMetrics {
     keel::f32  buttonPressOffset{0.0f};      ///< Pressed/active button content shift in dp
@@ -43,7 +50,7 @@ enum class TabChromeStyle : keel::u8 {
     Folder
 };
 
-/// Parameters describing a container/overlay/view surface rendered via `DrawSurfaceBg` / `DrawSurfaceFrame`.
+/// Parameters describing a container/overlay/view surface rendered via `DrawSurfaceBg` / `DrawSurfaceFrame` / `DrawSurfaceTitle`.
 struct SurfacePaintParams {
     Rect        rect{};
     SurfaceRole role{SurfaceRole::Flat};
@@ -62,7 +69,7 @@ struct SurfacePaintParams {
     bool        active{false};               ///< True when the surface represents the active pane (highlights `title` caption in `BoxLine` / group-box chrome)
 };
 
-/// Parameters describing a generic control or surface frame for `IStylePainter::DrawFrame`.
+/// Parameters describing a generic control frame for `IStylePainter::DrawFrame`.
 struct FramePaintParams {
     Rect      rect{};
     keel::f32 radius{0.0f};
@@ -71,6 +78,7 @@ struct FramePaintParams {
     Color     border{Color::Transparent()};
     keel::f32 borderWidth{0.0f};
     bool      explicitBorder{false};
+    bool      borderless{false};           ///< True for `FieldStyle::Borderless` inputs without explicit border overrides
     bool      hovered{false};
     bool      pressed{false};
     bool      active{false};
@@ -82,6 +90,160 @@ struct FramePaintParams {
     bool      hasStatusAccent{false};       ///< True when field has an active semantic status (Success/Warning/Danger/Info)
     const Gradient* bgGradient{nullptr};     ///< Optional explicit per-control background gradient
     const Gradient* borderGradient{nullptr}; ///< Optional explicit per-control border gradient
+};
+
+/// Parameters describing an embedded right-side field trigger button (`Select`, `MultiSelect`, `DatePicker`, `ColorPicker`).
+struct FieldButtonPaintParams {
+    Rect      fieldRect{};
+    Icon      icon{};
+    keel::f32 paddingX{8.0f};
+    keel::f32 iconSize{14.0f};
+    keel::f32 cornerRadius{0.0f};
+    bool      explicitRadius{false};
+    bool      hovered{false};
+    bool      pressed{false};
+    bool      active{false};
+    bool      disabled{false};
+    bool      showHoverPill{true};
+    Color     fallbackIconColor{Color::Transparent()};
+};
+
+/// Parameters describing a checkbox control (frame + check/indeterminate mark) for `IStylePainter::DrawCheckbox`.
+struct CheckboxPaintParams {
+    Rect       rect{};
+    keel::f32  cornerRadius{0.0f};
+    Color      fill{Color::Transparent()};
+    Color      stroke{Color::Transparent()};
+    keel::f32  strokeWidth{1.5f};
+    Color      markColor{Color::Transparent()};
+    keel::f32  markStrokeWidth{0.0f}; ///< <= 0 derives proportional stroke thickness from `rect.w`
+    CheckState state{CheckState::Unchecked};
+    bool       pressed{false};
+    bool       focused{false};
+    bool       disabled{false};
+    bool       onSolidHighlight{false}; ///< True when embedded inside a solid-accent selected row (`MultiSelect` / `TreeView`)
+};
+
+/// Parameters describing a radio button (outer ring + active center dot) for `IStylePainter::DrawRadio`.
+struct RadioPaintParams {
+    Vec2      center{};
+    keel::f32 radius{0.0f};
+    Color     fill{Color::Transparent()};
+    Color     stroke{Color::Transparent()};
+    keel::f32 strokeWidth{1.5f};
+    Color     dotColor{Color::Transparent()};
+    bool      checked{false};
+    bool      pressed{false};
+    bool      focused{false};
+    bool      disabled{false};
+};
+
+/// Parameters describing a toggle switch (track + thumb knob) for `IStylePainter::DrawSwitch`.
+struct SwitchPaintParams {
+    Rect      trackRect{};
+    keel::f32 knobDiameter{0.0f};
+    keel::f32 knobPadding{2.0f};
+    Color     trackFill{Color::Transparent()};
+    Color     trackStroke{Color::Transparent()};
+    keel::f32 strokeWidth{0.0f};
+    Color     knobFill{Color::Transparent()};
+    bool      checked{false};
+    bool      focused{false};
+    bool      disabled{false};
+    keel::f32 themeRadius{0.0f};
+};
+
+/// Parameters describing a slider track groove and active fill span for `IStylePainter::DrawSliderTrack`.
+struct SliderTrackPaintParams {
+    Rect      trackRect{};
+    Rect      fillRect{};
+    bool      vertical{false};
+    bool      hasFill{false};
+    Color     trackBg{Color::Transparent()};
+    Color     trackBorder{Color::Transparent()};
+    Color     fillColor{Color::Transparent()};
+    keel::f32 cornerRadius{0.0f};
+    bool      explicitColor{false};
+};
+
+/// Unified parameters for `IStylePainter::DrawSliderThumb`.
+struct SliderThumbPaintParams {
+    Vec2      center{};
+    keel::f32 thumbSize{13.5f};
+    bool      vertical{false};
+    Color     accent{Color::Transparent()}; ///< Semantic active/accent color for this slider (falls back to `palette.accent`)
+    bool      hovered{false};
+    bool      active{false};
+    bool      focused{false};
+    bool      disabled{false};
+    keel::f32 cornerRadius{0.0f};
+};
+
+/// Parameters describing a discrete slider tick mark for `IStylePainter::DrawSliderTick`.
+struct SliderTickPaintParams {
+    Vec2      center{};
+    keel::f32 crossCoord{0.0f};
+    bool      vertical{false};
+    keel::f32 tickSize{4.0f};
+    keel::f32 thumbSize{13.5f};
+    Color     color{Color::Transparent()};
+    bool      disabled{false};
+};
+
+/// Parameters describing a continuous, indeterminate, or segmented progress bar for `IStylePainter::DrawProgressBar`.
+struct ProgressBarPaintParams {
+    Rect      trackRect{};
+    keel::f32 ratio{0.0f};
+    bool      vertical{false};
+    bool      indeterminate{false};
+    keel::f32 animPhase{0.0f};
+    Color     trackBg{Color::Transparent()};
+    Color     trackBorder{Color::Transparent()};
+    Color     fillColor{Color::Transparent()};
+    keel::f32 cornerRadius{0.0f};
+    bool      disabled{false};
+};
+
+/// Parameters describing a single `TabBar` item chrome for `IStylePainter::DrawTabChrome`.
+struct TabPaintParams {
+    Rect           bounds{};
+    TabChromeStyle style{TabChromeStyle::Underline};
+    bool           active{false};
+    bool           hovered{false};
+    bool           focused{false};
+    bool           disabled{false};
+    bool           showSeparator{false};
+    Color          accentColor{Color::Transparent()};
+    Color          pillActiveColor{Color::Transparent()};
+    keel::f32      radius{0.0f};
+};
+
+/// Parameters describing a `MenuBar` top-level trigger item for `IStylePainter::DrawMenuBarTrigger`.
+struct MenuBarTriggerPaintParams {
+    Rect      rect{};
+    keel::f32 radius{0.0f};
+    bool      hovered{false};
+    bool      open{false};
+    bool      disabled{false};
+};
+
+/// Resolved foreground ink & content offset returned by `IStylePainter::DrawMenuBarTrigger`.
+struct MenuBarTriggerResult {
+    Color textColor{};
+    Vec2  textShift{};
+};
+
+/// Parameters describing an interactive list/menu/table/sidebar row highlight for `IStylePainter::DrawSelectionHighlight`.
+struct SelectionPaintParams {
+    Rect      rect{};
+    keel::f32 radius{0.0f};
+    bool      hovered{false};
+    bool      selected{false};
+    bool      subExpanded{false};
+    bool      isDanger{false};
+    bool      disabled{false};
+    Color     dangerColor{Color::Transparent()};
+    Color     hostBg{Color::Transparent()};
 };
 
 /// Parameters describing a scrollbar's layout and interactive state for `IStylePainter::DrawScrollbar`.
@@ -104,17 +266,24 @@ struct ScrollbarPaintParams {
     Color     accentColor{Color::Transparent()};
 };
 
-/// Unified parameters for `IStylePainter::DrawSliderThumb`.
-struct SliderThumbPaintParams {
-    Vec2      center{};
-    keel::f32 thumbSize{13.5f};
-    bool      vertical{false};
-    Color     accent{Color::Transparent()}; ///< Semantic active/accent color for this slider (falls back to `palette.accent`)
-    bool      hovered{false};
-    bool      active{false};
-    bool      focused{false};
-    bool      disabled{false};
-    keel::f32 cornerRadius{0.0f};
+/// Parameters describing an interactive `SplitView` / `DockArea` resize sash for `IStylePainter::DrawSplitSash`.
+struct SplitSashPaintParams {
+    Rect rect{};
+    bool verticalBar{true}; ///< True for a vertical sash bar separating left/right panes (`Orientation::Horizontal`)
+    bool showGrip{true};
+    bool hovered{false};
+    bool dragging{false};
+    bool disabled{false};
+};
+
+/// Parameters describing a tree branch expander glyph for `IStylePainter::DrawTreeExpander`.
+struct TreeExpanderPaintParams {
+    Rect  rect{};
+    bool  expanded{false};
+    bool  hovered{false};
+    bool  selected{false};
+    bool  disabled{false};
+    Color fallbackColor{Color::Transparent()};
 };
 
 /// Direction of a dockable panel collapse/expand edge toggle arrow (`BottomPanel` / `Sidebar`).
@@ -196,9 +365,14 @@ struct WindowControlPaintParams {
 /// All 8 element classes delegate visual physics (shadows, fills, borders, 3D bevels, directional 1px lighting,
 /// bottom-accent fields, selection bars, dividers, tabs, toggles, sliders, progress bars, badges, scrollbars)
 /// to `theme.Painter()`, reading strictly from `theme.palette`, `theme.bevel`, and `theme.chrome`.
+/// Custom styles can subclass `DefaultStylePainter` in application code and attach via `theme.SetStylePainter(&painter)`
+/// or `ui.Zone({.stylePainter = &painter})`.
 class IStylePainter {
 public:
     virtual ~IStylePainter() noexcept = default;
+
+    /// Optional state fingerprint mixed into `DamageTracker` for stateful custom painters whose internal configuration mutates at runtime.
+    [[nodiscard]] virtual keel::u64 Fingerprint() const noexcept { return 0u; }
 
     /// Draws the background & elevation shadow of a container/overlay/view surface (before children).
     virtual void DrawSurfaceBg(
@@ -213,6 +387,20 @@ public:
         const UiTheme& theme,
         const SurfacePaintParams& p
     ) const = 0;
+
+    /// Draws an optional surface caption (`SurfacePaintParams::title`) notched into or across the top frame edge.
+    virtual void DrawSurfaceTitle(
+        ICanvas& canvas,
+        const UiTheme& theme,
+        const SurfacePaintParams& p
+    ) const = 0;
+
+    /// Returns extra top content padding in dp reserved when a surface specifies a non-empty `title` (`CardOptions::title`).
+    [[nodiscard]] virtual keel::f32 GetSurfaceTitleTopInset(
+        const UiTheme& theme,
+        SurfaceRole role,
+        keel::f32 captionLineHeight
+    ) const noexcept = 0;
 
     /// Convenience helper drawing a self-contained surface (`DrawSurfaceBg` followed by `DrawSurfaceFrame`).
     void DrawSurface(
@@ -295,24 +483,11 @@ public:
         return defaultRadius;
     }
 
-    /// Draws an embedded right-side field trigger button (e.g., Select/DatePicker/ColorPicker chevron) according to
-    /// `chrome.fieldButton`, writing the resolved icon rect & color and returning the remaining `rightX` for content.
+    /// Draws an embedded right-side field trigger button and its glyph, returning the remaining `rightX` for field content.
     [[nodiscard]] virtual keel::f32 DrawFieldButton(
         ICanvas& canvas,
         const UiTheme& theme,
-        Rect fieldRect,
-        keel::f32 paddingX,
-        keel::f32 iconSize,
-        keel::f32 cornerRadius,
-        bool explicitRadius,
-        bool hovered,
-        bool pressed,
-        bool active,
-        bool disabled,
-        bool showHoverPill,
-        Color fallbackIconCol,
-        Rect& outIconRect,
-        Color& outIconColor
+        const FieldButtonPaintParams& p
     ) const = 0;
 
     /// Draws a floating dropdown list surface (e.g., Select/Autocomplete/MultiSelect popup) according to active chrome.
@@ -327,13 +502,7 @@ public:
     virtual void DrawSliderTick(
         ICanvas& canvas,
         const UiTheme& theme,
-        Vec2 tickCenter,
-        keel::f32 crossCoord,
-        bool vertical,
-        keel::f32 tickSize,
-        keel::f32 thumbSize,
-        Color color,
-        bool disabled
+        const SliderTickPaintParams& p
     ) const = 0;
 
     /// Draws a horizontal or vertical divider / separator line (hairline, etched 3D groove, or bold stroke).
@@ -363,18 +532,10 @@ public:
     virtual void DrawSliderTrack(
         ICanvas& canvas,
         const UiTheme& theme,
-        Rect trackRect,
-        Rect fillRect,
-        bool vertical,
-        bool hasFill,
-        Color trackBg,
-        Color trackBorder,
-        Color fillColor,
-        keel::f32 cornerRadius,
-        bool explicitColor
+        const SliderTrackPaintParams& p
     ) const = 0;
 
-    /// Draws a slider / step-slider / range-slider thumb knob according to `theme.chrome.sliderThumb`.
+    /// Draws a slider / step-slider / range-slider thumb knob according to `theme.sliderStyle.thumbShape`.
     virtual void DrawSliderThumb(
         ICanvas& canvas,
         const UiTheme& theme,
@@ -385,64 +546,28 @@ public:
     virtual void DrawProgressBar(
         ICanvas& canvas,
         const UiTheme& theme,
-        Rect trackRect,
-        keel::f32 ratio,
-        bool vertical,
-        bool indeterminate,
-        keel::f32 animPhase,
-        Color trackBg,
-        Color trackBorder,
-        Color fillColor,
-        keel::f32 cornerRadius,
-        bool disabled
+        const ProgressBarPaintParams& p
     ) const = 0;
 
     /// Draws a toggle switch track and sliding thumb knob.
     virtual void DrawSwitch(
         ICanvas& canvas,
         const UiTheme& theme,
-        Rect trackRect,
-        keel::f32 knobDiameter,
-        keel::f32 knobPadding,
-        Color trackFill,
-        Color trackStroke,
-        keel::f32 strokeWidth,
-        Color knobFill,
-        bool checked,
-        bool focused,
-        bool disabled,
-        keel::f32 themeRadius
+        const SwitchPaintParams& p
     ) const = 0;
 
-    /// Draws a checkbox box and returns the resolved checkmark/indeterminate ink color.
-    [[nodiscard]] virtual Color DrawCheckboxBox(
+    /// Draws a checkbox control (outer frame + checked/indeterminate mark).
+    virtual void DrawCheckbox(
         ICanvas& canvas,
         const UiTheme& theme,
-        Rect boxRect,
-        keel::f32 cornerRadius,
-        Color fill,
-        Color stroke,
-        keel::f32 strokeWidth,
-        Color defaultMarkColor,
-        bool pressed,
-        bool focused,
-        bool disabled
+        const CheckboxPaintParams& p
     ) const = 0;
 
-    /// Draws a radio circle and returns the resolved inner dot ink color.
-    [[nodiscard]] virtual Color DrawRadioCircle(
+    /// Draws a radio button control (outer ring + active center dot).
+    virtual void DrawRadio(
         ICanvas& canvas,
         const UiTheme& theme,
-        Vec2 center,
-        keel::f32 radius,
-        Color fill,
-        Color stroke,
-        keel::f32 strokeWidth,
-        Color defaultDotColor,
-        bool checked,
-        bool pressed,
-        bool focused,
-        bool disabled
+        const RadioPaintParams& p
     ) const = 0;
 
     /// Draws the baseline separator along a `TabBar`.
@@ -456,29 +581,14 @@ public:
     [[nodiscard]] virtual keel::f32 DrawTabChrome(
         ICanvas& canvas,
         const UiTheme& theme,
-        Rect bounds,
-        TabChromeStyle style,
-        bool active,
-        bool hovered,
-        bool focused,
-        bool disabled,
-        bool showSeparator,
-        Color accentCol,
-        Color pillActiveCol,
-        keel::f32 radius
+        const TabPaintParams& p
     ) const = 0;
 
-    /// Draws a `MenuBar` top-level trigger background/border, writing resolved text color & content shift.
-    virtual void DrawMenuBarTrigger(
+    /// Draws a `MenuBar` top-level trigger background/border and returns the resolved text color & content shift.
+    [[nodiscard]] virtual MenuBarTriggerResult DrawMenuBarTrigger(
         ICanvas& canvas,
         const UiTheme& theme,
-        Rect rect,
-        keel::f32 radius,
-        bool hovered,
-        bool open,
-        bool disabled,
-        Color& outTextColor,
-        Vec2& outTextShift
+        const MenuBarTriggerPaintParams& p
     ) const = 0;
 
     /// Draws a row highlight for menus, dropdown lists, command palettes, sidebars, tables, and trees.
@@ -486,15 +596,7 @@ public:
     [[nodiscard]] virtual bool DrawSelectionHighlight(
         ICanvas& canvas,
         const UiTheme& theme,
-        Rect itemRect,
-        keel::f32 itemRadius,
-        bool hovered,
-        bool selected,
-        bool subExpanded,
-        bool isDanger,
-        bool disabled,
-        Color dangerColor,
-        Color hostBg = Color::Transparent()
+        const SelectionPaintParams& p
     ) const = 0;
 
     /// Draws a compact badge / counter pill (respecting `chrome.badgeShape` and `chrome.frame`).
@@ -522,17 +624,11 @@ public:
         Rect cornerRect
     ) const = 0;
 
-    /// Draws an interactive SplitView resize sash and optional grip handle according to active chrome.
-    /// `verticalBar` is true for a vertical sash bar separating left/right panes (`Orientation::Horizontal`).
+    /// Draws an interactive SplitView / DockArea resize sash and optional grip handle according to active chrome.
     virtual void DrawSplitSash(
         ICanvas& canvas,
         const UiTheme& theme,
-        Rect sashRect,
-        bool verticalBar,
-        bool showGrip,
-        bool hovered,
-        bool dragging,
-        bool disabled
+        const SplitSashPaintParams& p
     ) const = 0;
 
     /// Draws a dockable panel collapse/expand edge toggle button (`BottomPanel` / `Sidebar`) according to active chrome.
@@ -549,16 +645,11 @@ public:
         const TableHeaderCellPaintParams& p
     ) const = 0;
 
-    /// Draws a tree branch expander glyph (`[+]`/`[-]` box in Classic3D, chevron arrows otherwise).
+    /// Draws a tree branch expander glyph (`[+]`/`[-]` box in Classic3D/TextMode, chevron arrows otherwise).
     virtual void DrawTreeExpander(
         ICanvas& canvas,
         const UiTheme& theme,
-        Rect rect,
-        bool expanded,
-        bool hovered,
-        bool selected,
-        bool disabled,
-        Color fallbackColor
+        const TreeExpanderPaintParams& p
     ) const = 0;
 
     /// Returns chrome-driven geometry & foreground ink tokens for `guikit::HeaderBar`.
@@ -567,7 +658,7 @@ public:
         bool focused
     ) const noexcept = 0;
 
-    /// Draws the `HeaderBar` surface (classic 3D accent gradient bar, glass, luminous, or modern strip) and bottom seam.
+    /// Draws the `HeaderBar` surface (classic 3D accent gradient bar, glass, luminous, text-mode, or modern strip) and bottom seam.
     virtual void DrawHeaderBar(
         ICanvas& canvas,
         const UiTheme& theme,
@@ -583,7 +674,7 @@ public:
 };
 
 /// Built-in default look-and-feel painter supporting all `ChromeStyle`, `ChromeTokens`, and `FillStyle` modes
-/// (`Modern`, `Fluent`, `Classic3D`, `Brutalist` across any `ThemePalette`).
+/// (`Modern`, `Fluent`, `Classic3D`, `Brutalist`, `Glass`, `Luminous`, `TextMode` across any `ThemePalette`).
 /// Subclass this painter to override only specific control primitives while keeping default behavior.
 class DefaultStylePainter : public IStylePainter {
 public:
@@ -591,30 +682,32 @@ public:
 
     void DrawSurfaceBg(ICanvas& canvas, const UiTheme& theme, const SurfacePaintParams& p) const override;
     void DrawSurfaceFrame(ICanvas& canvas, const UiTheme& theme, const SurfacePaintParams& p) const override;
+    void DrawSurfaceTitle(ICanvas& canvas, const UiTheme& theme, const SurfacePaintParams& p) const override;
+    [[nodiscard]] keel::f32 GetSurfaceTitleTopInset(const UiTheme& theme, SurfaceRole role, keel::f32 captionLineHeight) const noexcept override;
     void DrawFrame(ICanvas& canvas, const UiTheme& theme, FrameKind kind, const FramePaintParams& p) const override;
     [[nodiscard]] ChromeMetrics GetChromeMetrics(const UiTheme& theme) const noexcept override;
-    [[nodiscard]] keel::f32 DrawFieldButton(ICanvas& canvas, const UiTheme& theme, Rect fieldRect, keel::f32 paddingX, keel::f32 iconSize, keel::f32 cornerRadius, bool explicitRadius, bool hovered, bool pressed, bool active, bool disabled, bool showHoverPill, Color fallbackIconCol, Rect& outIconRect, Color& outIconColor) const override;
+    [[nodiscard]] keel::f32 DrawFieldButton(ICanvas& canvas, const UiTheme& theme, const FieldButtonPaintParams& p) const override;
     void DrawDropdownSurface(ICanvas& canvas, const UiTheme& theme, Rect popupRect, keel::f32 cornerRadius) const override;
-    void DrawSliderTick(ICanvas& canvas, const UiTheme& theme, Vec2 tickCenter, keel::f32 crossCoord, bool vertical, keel::f32 tickSize, keel::f32 thumbSize, Color color, bool disabled) const override;
+    void DrawSliderTick(ICanvas& canvas, const UiTheme& theme, const SliderTickPaintParams& p) const override;
     void DrawDivider(ICanvas& canvas, const UiTheme& theme, Vec2 p0, Vec2 p1, Color fallbackColor, keel::f32 thickness = 1.0f) const override;
     void DrawControlText(ICanvas& canvas, const UiTheme& theme, keel::StringRef text, Rect rect, keel::f32 fontSize, Color color, bool disabled, keel::f32 alignX = 0.5f, keel::f32 alignY = 0.5f) const override;
-    void DrawSliderTrack(ICanvas& canvas, const UiTheme& theme, Rect trackRect, Rect fillRect, bool vertical, bool hasFill, Color trackBg, Color trackBorder, Color fillColor, keel::f32 cornerRadius, bool explicitColor) const override;
+    void DrawSliderTrack(ICanvas& canvas, const UiTheme& theme, const SliderTrackPaintParams& p) const override;
     void DrawSliderThumb(ICanvas& canvas, const UiTheme& theme, const SliderThumbPaintParams& p) const override;
-    void DrawProgressBar(ICanvas& canvas, const UiTheme& theme, Rect trackRect, keel::f32 ratio, bool vertical, bool indeterminate, keel::f32 animPhase, Color trackBg, Color trackBorder, Color fillColor, keel::f32 cornerRadius, bool disabled) const override;
-    void DrawSwitch(ICanvas& canvas, const UiTheme& theme, Rect trackRect, keel::f32 knobDiameter, keel::f32 knobPadding, Color trackFill, Color trackStroke, keel::f32 strokeWidth, Color knobFill, bool checked, bool focused, bool disabled, keel::f32 themeRadius) const override;
-    [[nodiscard]] Color DrawCheckboxBox(ICanvas& canvas, const UiTheme& theme, Rect boxRect, keel::f32 cornerRadius, Color fill, Color stroke, keel::f32 strokeWidth, Color defaultMarkColor, bool pressed, bool focused, bool disabled) const override;
-    [[nodiscard]] Color DrawRadioCircle(ICanvas& canvas, const UiTheme& theme, Vec2 center, keel::f32 radius, Color fill, Color stroke, keel::f32 strokeWidth, Color defaultDotColor, bool checked, bool pressed, bool focused, bool disabled) const override;
+    void DrawProgressBar(ICanvas& canvas, const UiTheme& theme, const ProgressBarPaintParams& p) const override;
+    void DrawSwitch(ICanvas& canvas, const UiTheme& theme, const SwitchPaintParams& p) const override;
+    void DrawCheckbox(ICanvas& canvas, const UiTheme& theme, const CheckboxPaintParams& p) const override;
+    void DrawRadio(ICanvas& canvas, const UiTheme& theme, const RadioPaintParams& p) const override;
     void DrawTabBarBaseline(ICanvas& canvas, const UiTheme& theme, Rect barRect) const override;
-    [[nodiscard]] keel::f32 DrawTabChrome(ICanvas& canvas, const UiTheme& theme, Rect bounds, TabChromeStyle style, bool active, bool hovered, bool focused, bool disabled, bool showSeparator, Color accentCol, Color pillActiveCol, keel::f32 radius) const override;
-    void DrawMenuBarTrigger(ICanvas& canvas, const UiTheme& theme, Rect rect, keel::f32 radius, bool hovered, bool open, bool disabled, Color& outTextColor, Vec2& outTextShift) const override;
-    [[nodiscard]] bool DrawSelectionHighlight(ICanvas& canvas, const UiTheme& theme, Rect itemRect, keel::f32 itemRadius, bool hovered, bool selected, bool subExpanded, bool isDanger, bool disabled, Color dangerColor, Color hostBg = Color::Transparent()) const override;
+    [[nodiscard]] keel::f32 DrawTabChrome(ICanvas& canvas, const UiTheme& theme, const TabPaintParams& p) const override;
+    [[nodiscard]] MenuBarTriggerResult DrawMenuBarTrigger(ICanvas& canvas, const UiTheme& theme, const MenuBarTriggerPaintParams& p) const override;
+    [[nodiscard]] bool DrawSelectionHighlight(ICanvas& canvas, const UiTheme& theme, const SelectionPaintParams& p) const override;
     void DrawBadge(ICanvas& canvas, const UiTheme& theme, Rect rect, Color bg, Color border, keel::f32 borderWidth, keel::f32 fallbackRadius) const override;
     void DrawScrollbar(ICanvas& canvas, const UiTheme& theme, const ScrollbarPaintParams& p) const override;
     void DrawScrollbarCorner(ICanvas& canvas, const UiTheme& theme, Rect cornerRect) const override;
-    void DrawSplitSash(ICanvas& canvas, const UiTheme& theme, Rect sashRect, bool verticalBar, bool showGrip, bool hovered, bool dragging, bool disabled) const override;
+    void DrawSplitSash(ICanvas& canvas, const UiTheme& theme, const SplitSashPaintParams& p) const override;
     void DrawPanelToggle(ICanvas& canvas, const UiTheme& theme, const PanelTogglePaintParams& p) const override;
     void DrawTableHeaderCell(ICanvas& canvas, const UiTheme& theme, const TableHeaderCellPaintParams& p) const override;
-    void DrawTreeExpander(ICanvas& canvas, const UiTheme& theme, Rect rect, bool expanded, bool hovered, bool selected, bool disabled, Color fallbackColor) const override;
+    void DrawTreeExpander(ICanvas& canvas, const UiTheme& theme, const TreeExpanderPaintParams& p) const override;
     [[nodiscard]] HeaderBarChromeMetrics GetHeaderBarMetrics(const UiTheme& theme, bool focused) const noexcept override;
     void DrawHeaderBar(ICanvas& canvas, const UiTheme& theme, const HeaderBarPaintParams& p) const override;
     void DrawWindowControlButton(ICanvas& canvas, const UiTheme& theme, const WindowControlPaintParams& p) const override;

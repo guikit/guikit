@@ -24889,19 +24889,12 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         UiTheme brokenCustom = UiTheme::Nord();
         brokenCustom.palette.surfaceHover = brokenCustom.palette.surfaceElevated;
         HighlightSpyCanvas spy;
-        (void)brokenCustom.Painter().DrawSelectionHighlight(
-            spy,
-            brokenCustom,
-            Rect(0.0f, 0.0f, 120.0f, 24.0f),
-            4.0f,
-            /*hovered=*/true,
-            /*selected=*/false,
-            /*subExpanded=*/false,
-            /*isDanger=*/false,
-            /*disabled=*/false,
-            Color::Transparent(),
-            brokenCustom.palette.surfaceElevated
-        );
+        (void)brokenCustom.Painter().DrawSelectionHighlight(spy, brokenCustom, SelectionPaintParams{
+            .rect = Rect(0.0f, 0.0f, 120.0f, 24.0f),
+            .radius = 4.0f,
+            .hovered = true,
+            .hostBg = brokenCustom.palette.surfaceElevated
+        });
         const Color drawnOnElev = compositeOver(spy.lastFill, brokenCustom.palette.surfaceElevated);
         CHECK(maxChannelDelta(drawnOnElev, brokenCustom.palette.surfaceElevated.WithAlpha(255u)) >= 12);
     }
@@ -25557,6 +25550,201 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         if (modalTxt != nullptr && cmdTheme.overlayPalette.has_value()) {
             CHECK(modalTxt->color == cmdTheme.overlayPalette->textPrimary);
         }
+    }
+
+    // 11h. User-space custom complex style (`DefaultStylePainter` subclass + `ZoneOptions::stylePainter` / `typeface` + `DamageTracker` invalidation)
+    {
+        struct UserLcarsStylePainter final : public DefaultStylePainter {
+            keel::u64 revision{1u};
+            mutable keel::u32 surfaceTitleCalls{0u};
+            mutable keel::u32 borderlessInputCalls{0u};
+            mutable keel::u32 checkboxCalls{0u};
+            mutable keel::u32 radioCalls{0u};
+            mutable keel::u32 fieldButtonCalls{0u};
+
+            void ResetCounters() const noexcept {
+                surfaceTitleCalls = 0u;
+                borderlessInputCalls = 0u;
+                checkboxCalls = 0u;
+                radioCalls = 0u;
+                fieldButtonCalls = 0u;
+            }
+
+            [[nodiscard]] keel::u64 Fingerprint() const noexcept override {
+                return revision;
+            }
+
+            [[nodiscard]] ChromeMetrics GetChromeMetrics(const UiTheme& theme) const noexcept override {
+                ChromeMetrics m = DefaultStylePainter::GetChromeMetrics(theme);
+                m.buttonPressOffset = 2.0f;
+                m.solidSelectionHighlight = true;
+                m.suppressFocusRing = true;
+                return m;
+            }
+
+            [[nodiscard]] keel::f32 GetSurfaceTitleTopInset(
+                const UiTheme& /*theme*/,
+                SurfaceRole /*role*/,
+                keel::f32 captionLineHeight
+            ) const noexcept override {
+                return keel::round(captionLineHeight * 1.5f);
+            }
+
+            void DrawSurfaceTitle(
+                ICanvas& canvas,
+                const UiTheme& theme,
+                const SurfacePaintParams& p
+            ) const override {
+                ++surfaceTitleCalls;
+                const keel::f32 fs = theme.GetTypography(TextRole::LabelLarge).fontSize;
+                const Rect banner(p.rect.x + 8.0f, p.rect.y + 2.0f, keel::max(20.0f, p.rect.w - 16.0f), fs * 1.35f);
+                canvas.DrawRect(banner, p.active ? theme.palette.accent : theme.palette.surfaceElevated);
+                canvas.DrawDefaultTextBox(p.title, banner, fs, p.active ? theme.palette.accentText : theme.palette.textPrimary, 0.0f, 0.5f);
+            }
+
+            void DrawFrame(
+                ICanvas& canvas,
+                const UiTheme& theme,
+                FrameKind kind,
+                const FramePaintParams& p
+            ) const override {
+                if (kind == FrameKind::Input && p.borderless) {
+                    ++borderlessInputCalls;
+                }
+                DefaultStylePainter::DrawFrame(canvas, theme, kind, p);
+            }
+
+            void DrawCheckbox(
+                ICanvas& canvas,
+                const UiTheme& theme,
+                const CheckboxPaintParams& p
+            ) const override {
+                ++checkboxCalls;
+                const keel::StringRef glyph = (p.state == CheckState::Checked)
+                    ? "[ON]"
+                    : ((p.state == CheckState::Indeterminate) ? "[--]" : "[  ]");
+                canvas.DrawDefaultTextBox(glyph, Rect(p.rect.x - 6.0f, p.rect.y, p.rect.w + 12.0f, p.rect.h), 11.0f, theme.palette.textPrimary, 0.5f, 0.5f);
+            }
+
+            void DrawRadio(
+                ICanvas& canvas,
+                const UiTheme& theme,
+                const RadioPaintParams& p
+            ) const override {
+                ++radioCalls;
+                const Rect rr(p.center.x - p.radius - 6.0f, p.center.y - p.radius, p.radius * 2.0f + 12.0f, p.radius * 2.0f);
+                canvas.DrawDefaultTextBox(p.checked ? "(O)" : "( )", rr, 11.0f, theme.palette.textPrimary, 0.5f, 0.5f);
+            }
+
+            [[nodiscard]] keel::f32 DrawFieldButton(
+                ICanvas& canvas,
+                const UiTheme& theme,
+                const FieldButtonPaintParams& p
+            ) const override {
+                ++fieldButtonCalls;
+                const keel::f32 btnW = p.iconSize + 10.0f;
+                const keel::f32 x = p.fieldRect.Right() - p.paddingX - btnW;
+                const Rect triggerRect(x, p.fieldRect.y, btnW, p.fieldRect.h);
+                canvas.DrawDefaultTextBox("<V>", triggerRect, 11.0f, theme.palette.accent, 0.5f, 0.5f);
+                return x - 4.0f;
+            }
+        };
+
+        UserLcarsStylePainter customPainter{};
+        bool useCustomPainter = true;
+        bool chkOn = true;
+        keel::i32 radioChoice = 1;
+        keel::usize selIdx = 0u;
+        keel::FixedString<64> cmdInput{"STATUS"};
+        bool modalOpen = true;
+
+        UiTheme baseWithOverlay = UiTheme::Industrial();
+        ThemePalette dialogSkin = UiTheme::Light().palette;
+        dialogSkin.surface = Color::Hex(0xD8DEE9FF);
+        dialogSkin.textPrimary = Color::Hex(0x1E293BFF);
+        baseWithOverlay.overlayPalette = dialogSkin;
+
+        TestDriver udrv({800.0f, 520.0f});
+        udrv.GetContext().SetTheme(baseWithOverlay);
+
+        udrv.Mount([&](Context& ui) {
+            if (auto root = Column(ui, {.gap = 8.0f, .padding = Padding::All(8.0f), .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                if (auto z = ui.Zone({
+                    .typeface = useCustomPainter ? keel::Optional<UiTypeface>(UiTypeface::Monospace) : keel::kNullOpt,
+                    .stylePainter = useCustomPainter ? static_cast<const IStylePainter*>(&customPainter) : nullptr
+                })) {
+                    if (auto card = Card(ui, {
+                        .gap = 6.0f,
+                        .padding = Padding::All(8.0f),
+                        .width = SizeMode::Stretch,
+                        .title = "LCARS-DECK",
+                        .active = true
+                    })) {
+                        Text(ui, "Deck First Child");
+                        (void)Checkbox(ui, "Shields", chkOn);
+                        (void)Radio(ui, "Warp", radioChoice, 1);
+                        static constexpr keel::StaticArray<keel::StringRef, 2> kModes = {"Alpha", "Beta"};
+                        (void)Select(ui, selIdx, kModes, {.width = 160.0f});
+                        (void)InputField(ui, cmdInput, {.width = 160.0f, .style = FieldStyle::Borderless});
+                    }
+                    if (auto m = Modal(ui, modalOpen, {.backdropOpacity = 0.0f})) {
+                        if (auto dlg = Card(ui, {.width = 260.0f, .surface = SurfaceRole::Raised, .title = "ALERT-DLG"})) {
+                            Text(ui, "Overlay Alert Copy");
+                        }
+                    }
+                }
+            }
+        }, 3u);
+
+        CHECK(customPainter.surfaceTitleCalls >= 2u); // Both main Card and Modal Card routed through custom DrawSurfaceTitle
+        CHECK(customPainter.borderlessInputCalls >= 1u); // FieldStyle::Borderless routed 100% through custom DrawFrame
+        CHECK(customPainter.checkboxCalls >= 1u);
+        CHECK(customPainter.radioCalls >= 1u);
+        CHECK(customPainter.fieldButtonCalls >= 1u);
+
+        auto findRendered = [&](keel::StringRef exact) -> const FoundText* {
+            for (const FoundText& ft : udrv.Canvas().GetRenderedTexts()) {
+                if (ft.Text() == exact) return &ft;
+            }
+            return nullptr;
+        };
+
+        const FoundText* deckTitle = findRendered("LCARS-DECK");
+        const FoundText* firstChild = findRendered("Deck First Child");
+        const FoundText* customChk = findRendered("[ON]");
+        const FoundText* customRad = findRendered("(O)");
+        const FoundText* customTrig = findRendered("<V>");
+        const FoundText* alertTitle = findRendered("ALERT-DLG");
+        const FoundText* alertCopy = findRendered("Overlay Alert Copy");
+
+        CHECK(deckTitle != nullptr && deckTitle->fontStyle == FontStyle::Monospace);
+        CHECK(firstChild != nullptr && firstChild->fontStyle == FontStyle::Monospace);
+        CHECK(customChk != nullptr && customChk->fontStyle == FontStyle::Monospace);
+        CHECK(customRad != nullptr && customRad->fontStyle == FontStyle::Monospace);
+        CHECK(customTrig != nullptr && customTrig->fontStyle == FontStyle::Monospace);
+        CHECK(alertTitle != nullptr && alertTitle->fontStyle == FontStyle::Monospace);
+        CHECK(alertCopy != nullptr && alertCopy->color == dialogSkin.textPrimary);
+
+        // Verify custom GetSurfaceTitleTopInset (1.5x caption line height) pushed child content further down than default (0.5x)
+        if (deckTitle != nullptr && firstChild != nullptr) {
+            CHECK(firstChild->bounds.y > deckTitle->bounds.y + 18.0f);
+        }
+
+        // Settle until idle (0 dirty rects), then mutate stateful `Fingerprint()` -> DamageTracker MUST auto-invalidate!
+        udrv.StepFrame();
+        CHECK(!udrv.GetContext().HasDirtyDamage());
+        customPainter.ResetCounters();
+        customPainter.revision = 2u;
+        udrv.StepFrame();
+        CHECK(udrv.GetContext().HasDirtyDamage());
+        CHECK(customPainter.checkboxCalls >= 1u);
+
+        // Settle again, then detach `stylePainter` -> DamageTracker MUST auto-invalidate!
+        udrv.StepFrame();
+        CHECK(!udrv.GetContext().HasDirtyDamage());
+        useCustomPainter = false;
+        udrv.StepFrame();
+        CHECK(udrv.GetContext().HasDirtyDamage());
     }
 
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");

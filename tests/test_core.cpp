@@ -3042,20 +3042,14 @@ void TestStylePainterChromeDispatchAndPolish() {
             .hovered = true,
             .cornerRadius = 9.0f
         });
-        (void)glassTheme.Painter().DrawTabChrome(
-            nc,
-            glassTheme,
-            Rect(24.0f, 240.0f, 96.0f, 30.0f),
-            TabChromeStyle::Pill,
-            /*active=*/true,
-            /*hovered=*/false,
-            /*focused=*/false,
-            /*disabled=*/false,
-            /*showSeparator=*/false,
-            glassTheme.palette.accent,
-            glassTheme.palette.surfaceElevated,
-            15.0f
-        );
+        (void)glassTheme.Painter().DrawTabChrome(nc, glassTheme, TabPaintParams{
+            .bounds = Rect(24.0f, 240.0f, 96.0f, 30.0f),
+            .style = TabChromeStyle::Pill,
+            .active = true,
+            .accentColor = glassTheme.palette.accent,
+            .pillActiveColor = glassTheme.palette.surfaceElevated,
+            .radius = 15.0f
+        });
         CHECK(nc.GetStats().drawGlassRectCount >= 5u);
 
         static constexpr ChromeStyle kNonGlassStyles[4] = {
@@ -3108,20 +3102,14 @@ void TestStylePainterChromeDispatchAndPolish() {
                 .border = lumTheme.palette.border,
                 .borderWidth = 1.0f
             });
-            lumTheme.Painter().DrawProgressBar(
-                nc,
-                lumTheme,
-                Rect(24.0f, 200.0f, 160.0f, 10.0f),
-                0.65f,
-                false,
-                false,
-                0.0f,
-                lumTheme.palette.controlTrack,
-                lumTheme.palette.border,
-                lumTheme.palette.accent,
-                5.0f,
-                false
-            );
+            lumTheme.Painter().DrawProgressBar(nc, lumTheme, ProgressBarPaintParams{
+                .trackRect = Rect(24.0f, 200.0f, 160.0f, 10.0f),
+                .ratio = 0.65f,
+                .trackBg = lumTheme.palette.controlTrack,
+                .trackBorder = lumTheme.palette.border,
+                .fillColor = lumTheme.palette.accent,
+                .cornerRadius = 5.0f
+            });
             CHECK(nc.GetStats().drawGlassRectCount == 0u);
             CHECK(nc.GetStats().drawGradientRectCount >= 4u);
         }
@@ -3903,11 +3891,15 @@ void TestSwitchKnobCenterSymmetry() {
         const Rect track(10.0f, 20.0f, m.trackSize.x, m.trackSize.y);
         for (bool checked : {false, true}) {
             RecordingCanvas canvas;
-            theme.Painter().DrawSwitch(
-                canvas, theme, track, m.knobDiameter, m.knobPadding,
-                Color(40, 50, 70, 255), Color::Transparent(), 0.0f,
-                Color(255, 255, 255, 255), checked, false, false, theme.GetRadius(sz)
-            );
+            theme.Painter().DrawSwitch(canvas, theme, SwitchPaintParams{
+                .trackRect = track,
+                .knobDiameter = m.knobDiameter,
+                .knobPadding = m.knobPadding,
+                .trackFill = Color(40, 50, 70, 255),
+                .knobFill = Color(255, 255, 255, 255),
+                .checked = checked,
+                .themeRadius = theme.GetRadius(sz)
+            });
             CHECK(canvas.roundRects.size() == 2u);
             if (canvas.roundRects.size() == 2u) {
                 const Rect tr = canvas.roundRects[0];
@@ -4075,7 +4067,9 @@ void TestSplitViewSashChromeStyles() {
         const UiTheme classic = UiTheme::Build(spec);
 
         SashRecordingCanvas canvas;
-        classic.Painter().DrawSplitSash(canvas, classic, sash, true, true, false, false, false);
+        classic.Painter().DrawSplitSash(canvas, classic, SplitSashPaintParams{
+            .rect = sash, .verticalBar = true, .showGrip = true
+        });
 
         bool foundHighlight = false;
         bool foundShadow = false;
@@ -4102,7 +4096,9 @@ void TestSplitViewSashChromeStyles() {
                 {
                     SashRecordingCanvas canvas;
                     const Rect r(origin, 0.0f, thick, 200.0f);
-                    brutal.Painter().DrawSplitSash(canvas, brutal, r, true, true, false, false, false);
+                    brutal.Painter().DrawSplitSash(canvas, brutal, SplitSashPaintParams{
+                        .rect = r, .verticalBar = true, .showGrip = true
+                    });
                     CHECK(canvas.rects.size() == 3u); // track, 2px line, 4px grip
                     CHECK(canvas.roundRectColors.empty());
                     if (canvas.rects.size() == 3u) {
@@ -4117,7 +4113,9 @@ void TestSplitViewSashChromeStyles() {
                 {
                     SashRecordingCanvas canvas;
                     const Rect r(0.0f, origin, 200.0f, thick);
-                    brutal.Painter().DrawSplitSash(canvas, brutal, r, false, true, false, false, false);
+                    brutal.Painter().DrawSplitSash(canvas, brutal, SplitSashPaintParams{
+                        .rect = r, .verticalBar = false, .showGrip = true
+                    });
                     CHECK(canvas.rects.size() == 3u);
                     CHECK(canvas.roundRectColors.empty());
                     if (canvas.rects.size() == 3u) {
@@ -4144,7 +4142,9 @@ void TestSplitViewSashChromeStyles() {
             for (keel::f32 thick : {6.0f, 7.0f}) {
                 SashRecordingCanvas canvas;
                 const Rect r(origin, 0.0f, thick, 200.0f);
-                modernOutline.Painter().DrawSplitSash(canvas, modernOutline, r, true, true, true, false, false);
+                modernOutline.Painter().DrawSplitSash(canvas, modernOutline, SplitSashPaintParams{
+                    .rect = r, .verticalBar = true, .showGrip = true, .hovered = true
+                });
                 CHECK(canvas.rects.size() == 2u);      // track + 1px center line
                 CHECK(canvas.roundRects.size() == 1u); // 3px pill grip
                 if (canvas.rects.size() == 2u && canvas.roundRects.size() == 1u) {
@@ -4164,16 +4164,11 @@ void TestSplitViewSashChromeStyles() {
             void DrawSplitSash(
                 ICanvas& c,
                 const UiTheme& th,
-                Rect r,
-                bool verticalBar,
-                bool showGrip,
-                bool hovered,
-                bool dragging,
-                bool disabled
+                const SplitSashPaintParams& p
             ) const override {
                 ++sashCalls;
-                lastVerticalBar = verticalBar;
-                DefaultStylePainter::DrawSplitSash(c, th, r, verticalBar, showGrip, hovered, dragging, disabled);
+                lastVerticalBar = p.verticalBar;
+                DefaultStylePainter::DrawSplitSash(c, th, p);
             }
         };
 
@@ -4357,11 +4352,14 @@ void TestSliderThumbShapesAndContrast() {
             .chrome = ChromeStyle::Classic3D
         });
         cap.Reset();
-        hcClassic.Painter().DrawSliderTrack(
-            cap, hcClassic, Rect(10.0f, 20.0f, 180.0f, 6.0f), Rect(10.0f, 20.0f, 90.0f, 6.0f),
-            false, true, hcClassic.palette.surfaceActive, hcClassic.palette.border,
-            hcClassic.palette.accent, 0.0f, false
-        );
+        hcClassic.Painter().DrawSliderTrack(cap, hcClassic, SliderTrackPaintParams{
+            .trackRect = Rect(10.0f, 20.0f, 180.0f, 6.0f),
+            .fillRect = Rect(10.0f, 20.0f, 90.0f, 6.0f),
+            .hasFill = true,
+            .trackBg = hcClassic.palette.surfaceActive,
+            .trackBorder = hcClassic.palette.border,
+            .fillColor = hcClassic.palette.accent
+        });
         CHECK(!cap.rects.empty());
         CHECK(Color::ContrastRatio(cap.rects[0].fill, hcClassic.palette.surface) >= 1.08f);
     }
@@ -4407,10 +4405,16 @@ void TestSliderThumbShapesAndContrast() {
                         : Rect(20.0f, 40.0f, 160.0f, thick);
                     // Full 100% span: verify neither end bevel nor cross-axis bevel is overwritten
                     cap.Reset();
-                    w98.Painter().DrawSliderTrack(
-                        cap, w98, tr, tr, vert, true,
-                        w98.palette.surfaceActive, w98.palette.border, fillCol, 0.0f, true
-                    );
+                    w98.Painter().DrawSliderTrack(cap, w98, SliderTrackPaintParams{
+                        .trackRect = tr,
+                        .fillRect = tr,
+                        .vertical = vert,
+                        .hasFill = true,
+                        .trackBg = w98.palette.surfaceActive,
+                        .trackBorder = w98.palette.border,
+                        .fillColor = fillCol,
+                        .explicitColor = true
+                    });
                     bool foundFill = false;
                     const PixelGrid::SnappedPxRect snappedTr = pg.SnapRectPx(tr);
                     const keel::i32 step = pg.UnitStepPx();
@@ -4625,10 +4629,14 @@ void TestPixelGridAndPhysicalBevelConsistency() {
                     const bool isAct = (tabIdx == 0);
                     const Rect tabR(tabBarR.x + keel::as<keel::f32>(tabIdx) * 73.0f, tabBarR.y, 73.0f, tabBarR.h);
                     cap.rects.clear();
-                    (void)win98.Painter().DrawTabChrome(
-                        cap, win98, tabR, TabChromeStyle::Card, isAct, false, false, false,
-                        true, win98.palette.accent, win98.palette.accent, 0.0f
-                    );
+                    (void)win98.Painter().DrawTabChrome(cap, win98, TabPaintParams{
+                        .bounds = tabR,
+                        .style = TabChromeStyle::Card,
+                        .active = isAct,
+                        .showSeparator = true,
+                        .accentColor = win98.palette.accent,
+                        .pillActiveColor = win98.palette.accent
+                    });
                     // 3 body rects + 8 bevel strips + 1 bottom cover/baseline rect = 12 rects
                     CHECK(cap.rects.size() == 12u);
                     for (keel::usize i = 3u; i < cap.rects.size(); ++i) {
@@ -4644,10 +4652,10 @@ void TestPixelGridAndPhysicalBevelConsistency() {
 
                 // Verify TreeExpander [+] box border & strokes are exact integer step physical pixels
                 cap.rects.clear();
-                win98.Painter().DrawTreeExpander(
-                    cap, win98, Rect(card.x + 6.0f, card.y + 6.0f, 12.0f, 12.0f),
-                    false, false, false, false, win98.palette.textPrimary
-                );
+                win98.Painter().DrawTreeExpander(cap, win98, TreeExpanderPaintParams{
+                    .rect = Rect(card.x + 6.0f, card.y + 6.0f, 12.0f, 12.0f),
+                    .fallbackColor = win98.palette.textPrimary
+                });
                 CHECK(cap.rects.size() == 7u); // 1 fill + 4 border + 2 plus bars
                 for (keel::usize i = 1u; i < cap.rects.size(); ++i) {
                     const Rect stripPx = pxXf.Apply(cap.rects[i]);
@@ -5043,15 +5051,17 @@ void TestTextModeChromeAndCommanderPreset() {
     struct BoxSpyCanvas final : public NullCanvas {
         keel::usize rects{0};
         keel::usize roundRects{0};
+        keel::usize lines{0};
         keel::usize arcs{0};
         keel::usize triangles{0};
         keel::Array<keel::String> texts{};
         keel::Array<Rect> rectList{};
         keel::Array<Color> rectColors{};
         keel::Array<Color> textColors{};
-        void Reset() { rects = 0; roundRects = 0; arcs = 0; triangles = 0; texts.clear(); rectList.clear(); rectColors.clear(); textColors.clear(); }
+        void Reset() { rects = 0; roundRects = 0; lines = 0; arcs = 0; triangles = 0; texts.clear(); rectList.clear(); rectColors.clear(); textColors.clear(); }
         void DrawRect(Rect r, Color c) override { ++rects; rectList.push_back(r); rectColors.push_back(c); NullCanvas::DrawRect(r, c); }
         void DrawRoundRect(Rect r, keel::f32 rad, Color f, Color s, keel::f32 w) override { ++roundRects; NullCanvas::DrawRoundRect(r, rad, f, s, w); }
+        void DrawLine(Vec2 a, Vec2 b, Color c, keel::f32 w) override { ++lines; NullCanvas::DrawLine(a, b, c, w); }
         void DrawArc(Vec2 c, keel::f32 r, keel::f32 a0, keel::f32 a1, Color col, keel::f32 w, bool caps) override {
             ++arcs;
             NullCanvas::DrawArc(c, r, a0, a1, col, w, caps);
@@ -5116,25 +5126,88 @@ void TestTextModeChromeAndCommanderPreset() {
 
         // `[■ ]` / `[ ■]` switch toggle & `░░░░` slider track
         spy.Reset();
-        painter.DrawSwitch(spy, nc, Rect(10.0f, 10.0f, 36.0f, 20.0f), 14.0f, 2.0f, nc.palette.accent, nc.palette.border, 1.0f, nc.palette.accentText, true, false, false, 0.0f);
+        painter.DrawSwitch(spy, nc, SwitchPaintParams{
+            .trackRect = Rect(10.0f, 10.0f, 36.0f, 20.0f),
+            .knobDiameter = 14.0f,
+            .knobPadding = 2.0f,
+            .trackFill = nc.palette.accent,
+            .trackStroke = nc.palette.border,
+            .strokeWidth = 1.0f,
+            .knobFill = nc.palette.accentText,
+            .checked = true
+        });
         CHECK(spy.rects == 8u && spy.roundRects == 0u);
         spy.Reset();
-        painter.DrawSliderTrack(spy, nc, Rect(10.0f, 10.0f, 120.0f, 6.0f), Rect(10.0f, 10.0f, 60.0f, 6.0f), false, true, nc.palette.controlTrack, nc.palette.border, nc.palette.accent, 0.0f, false);
+        painter.DrawSliderTrack(spy, nc, SliderTrackPaintParams{
+            .trackRect = Rect(10.0f, 10.0f, 120.0f, 6.0f),
+            .fillRect = Rect(10.0f, 10.0f, 60.0f, 6.0f),
+            .hasFill = true,
+            .trackBg = nc.palette.controlTrack,
+            .trackBorder = nc.palette.border,
+            .fillColor = nc.palette.accent
+        });
         CHECK(spy.rects == 2u && spy.roundRects == 0u);
 
-        // `[x]` checkbox & `( )` radio glyph controls return primary ink
+        // `[ ]` / `[x]` / `[-]` checkbox & `( )` / `(•)` radio glyph controls
         spy.Reset();
-        const Color mark = painter.DrawCheckboxBox(spy, nc, Rect(10.0f, 10.0f, 16.0f, 16.0f), 0.0f, nc.palette.accent, nc.palette.border, 1.0f, nc.palette.accentText, false, false, false);
-        CHECK(mark == nc.palette.textPrimary);
-        CHECK(spy.rects == 6u && spy.roundRects == 0u);
+        painter.DrawCheckbox(spy, nc, CheckboxPaintParams{
+            .rect = Rect(10.0f, 10.0f, 16.0f, 16.0f),
+            .fill = nc.palette.accent,
+            .stroke = nc.palette.border,
+            .strokeWidth = 1.0f,
+            .markColor = nc.palette.accentText,
+            .state = CheckState::Unchecked
+        });
+        CHECK(spy.rects == 6u && spy.lines == 0u && spy.roundRects == 0u);
         spy.Reset();
-        const Color dot = painter.DrawRadioCircle(spy, nc, Vec2(20.0f, 20.0f), 7.0f, nc.palette.accent, nc.palette.border, 1.0f, nc.palette.accentText, true, false, false, false);
-        CHECK(dot == nc.palette.textPrimary);
+        painter.DrawCheckbox(spy, nc, CheckboxPaintParams{
+            .rect = Rect(10.0f, 10.0f, 16.0f, 16.0f),
+            .fill = nc.palette.accent,
+            .stroke = nc.palette.border,
+            .strokeWidth = 1.0f,
+            .markColor = nc.palette.accentText,
+            .state = CheckState::Checked
+        });
+        CHECK(spy.rects == 6u && spy.lines == 2u && spy.roundRects == 0u);
+        spy.Reset();
+        painter.DrawCheckbox(spy, nc, CheckboxPaintParams{
+            .rect = Rect(10.0f, 10.0f, 16.0f, 16.0f),
+            .state = CheckState::Indeterminate
+        });
+        CHECK(spy.rects == 7u && spy.lines == 0u && spy.roundRects == 0u);
+
+        spy.Reset();
+        painter.DrawRadio(spy, nc, RadioPaintParams{
+            .center = Vec2(20.0f, 20.0f),
+            .radius = 7.0f,
+            .fill = nc.palette.accent,
+            .stroke = nc.palette.border,
+            .strokeWidth = 1.0f,
+            .dotColor = nc.palette.accentText,
+            .checked = false
+        });
         CHECK(spy.arcs == 2u && spy.roundRects == 0u);
+        spy.Reset();
+        painter.DrawRadio(spy, nc, RadioPaintParams{
+            .center = Vec2(20.0f, 20.0f),
+            .radius = 7.0f,
+            .fill = nc.palette.accent,
+            .stroke = nc.palette.border,
+            .strokeWidth = 1.0f,
+            .dotColor = nc.palette.accentText,
+            .checked = true
+        });
+        CHECK(spy.arcs == 2u && spy.roundRects == 1u);
 
         // `████░░░░` block progress quantized to whole character cells
         spy.Reset();
-        painter.DrawProgressBar(spy, nc, Rect(0.0f, 0.0f, 160.0f, 12.0f), 0.5f, false, false, 0.0f, nc.palette.surface, nc.palette.border, nc.palette.accent, 0.0f, false);
+        painter.DrawProgressBar(spy, nc, ProgressBarPaintParams{
+            .trackRect = Rect(0.0f, 0.0f, 160.0f, 12.0f),
+            .ratio = 0.5f,
+            .trackBg = nc.palette.surface,
+            .trackBorder = nc.palette.border,
+            .fillColor = nc.palette.accent
+        });
         CHECK(spy.rects == 2u);
         if (spy.rectList.size() == 2u) {
             CHECK(keel::abs(spy.rectList[1].w - 80.0f) <= 8.5f);

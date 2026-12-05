@@ -61,8 +61,9 @@ Never manually nest `Column` + `Row` + `Text` just to attach a label, descriptio
     - `actions/` (`Button`, `ToolButton`, `MenuButton`, `SplitButton`, `PopoverButton`): `.style` (`ButtonStyle`: `Default`, `Solid`, `Soft`, `Outline`, `Ghost`), `.variant` (`UiVariant`), flat `.background` & `.border` overrides.
     - `fields/` (`InputField`, `TextArea`, `Select`, `MultiSelect`, `SpinBox`, `DatePicker`, `TagInput`, `ColorPicker`): `.style` (`FieldStyle`: `Default`, `Filled`, `Borderless`), `.status` (`UiVariant`), flat `.background` & `.border` overrides via shared `FieldFrame`.
     - `controls/` (`Switch`, `Checkbox`, `Radio`, `Slider`, `RangeSlider`, `StepSlider`, `HybridSlider`, `Knob`) & `display/` (`ProgressBar`, `LevelMeter`): `.variant` (`UiVariant`) + `.color` (`StateColor` override).
-    - `surfaces/` & `display/Readout`: `.surface` (`SurfaceRole`: `None`, `Flat`, `Sunken`, `Raised`, `Popup`, `DockEdge`), flat `.background` & `.border` overrides.
-  - **No Ad-Hoc Chrome Checks in Widgets**: Element implementations in `src/guikit/{actions,fields,controls,surfaces,overlays,display,views}/` must **never** reference `theme.chrome.*`, `ThemePreset::`, `ChromeStyle::`, or `FrameTreatment::*`. All visual physics routes through `theme.Painter()` (`IStylePainter`), enforced by CTest `guikit_style_architecture_guard`.
+    - `surfaces/` & `display/Readout`: `.surface` (`SurfaceRole`: `None`, `Flat`, `Sunken`, `Raised`, `Popup`, `DockEdge`), flat `.background` & `.border` overrides (`CardOptions` also supports `.title` & `.active` frame captions via `IStylePainter::DrawSurfaceTitle`).
+  - **Custom User-Space Styles (`IStylePainter` / `DefaultStylePainter`)**: Every method on `IStylePainter` accepts structured `*PaintParams` with zero out-reference parameters and exposes `Fingerprint()` for `DamageTracker`. Applications can implement bespoke visual styles purely in user code (zero library changes) by subclassing `DefaultStylePainter` and attaching it globally (`theme.SetStylePainter(&painter)`) or locally (`ui.Zone({.stylePainter = &painter, .typeface = UiTypeface::Monospace})`), optionally pairing with `UiTheme::overlayPalette` for independent dialog/menu palettes.
+  - **No Ad-Hoc Chrome Checks in Widgets**: Element and shared frame implementations in `src/guikit/{actions,fields,controls,surfaces,overlays,display,views,layout}/`, `src/guikit/style/field_frame.cpp`, and `src/guikit/core/scrollbar.cpp` must **never** reference `theme.chrome.*`, `ThemePreset::`, `ChromeStyle::`, `FrameTreatment::*`, `SurfaceDepth::*`, `ControlElevation::*`, `FocusIndicator::*`, or `TabChromeStyle::*`. All visual physics routes through `theme.Painter()` (`IStylePainter`), enforced by CTest `guikit_style_architecture_guard`.
 
 ```cpp
 // GOOD: Section Heading + declarative Element form-field wrapper + keel::format syntax
@@ -80,7 +81,7 @@ if (auto el = guikit::Element(ui, {
 
 ### Rule 3: Flat Top-Level `.size` (`UiSize`), `.width`/`.height` (`AxisSize`), & `ui.Zone(...)`
 - `UiSize` (`Xs`, `Sm`, `Md`, `Lg`, `Xl`, `UiSize::Dp(dp)`, `UiSize::Factor(f)`) is a direct property on controls (`Md` by default), NOT an ambient zone property.
-- Ambient environment (`theme`, `scale`, `density`, `debugBounds`, `inspectMode`) flows through `ui.Zone(ZoneOptions)`. `DamageTracker` automatically fingerprints active `Zone` themes, scales, densities, radii, and borders — do NOT sprinkle defensive `ui.InvalidateAll()` calls after form controls!
+- Ambient environment (`theme`, `scale`, `density`, `typeface`, `stylePainter`, `debugBounds`, `inspectMode`) flows through `ui.Zone(ZoneOptions)`. `DamageTracker` automatically fingerprints active `Zone` themes, custom `IStylePainter::Fingerprint()`, typefaces, overlay palettes, scales, densities, radii, and borders — do NOT sprinkle defensive `ui.InvalidateAll()` calls after form controls!
 
 ```cpp
 if (auto zone = ui.Zone({

@@ -24,62 +24,25 @@ void DrawFrame(ICanvas& canvas, const UiTheme& theme, FrameKind kind, const Fram
 [[nodiscard]] keel::f32 FrameCaptionLineOffset(const ICanvas& canvas, const UiTheme& theme, SurfaceRole role);
 
 // --- Fields & controls ---
-[[nodiscard]] keel::f32 DrawFieldButton(
-    ICanvas& canvas,
-    const UiTheme& theme,
-    Rect fieldRect,
-    keel::f32 paddingX,
-    keel::f32 iconSize,
-    bool disabled,
-    Rect& outIconRect,
-    Color& outIconColor
-);
-[[nodiscard]] Color DrawCheckboxBox(ICanvas& canvas, const UiTheme& theme, Rect boxRect, bool focused, bool disabled);
-[[nodiscard]] Color DrawRadioCircle(ICanvas& canvas, const UiTheme& theme, Vec2 center, keel::f32 radius, bool focused, bool disabled);
-void DrawSwitch(ICanvas& canvas, const UiTheme& theme, Rect trackRect, bool checked, bool focused, bool disabled);
-void DrawSliderTrack(ICanvas& canvas, const UiTheme& theme, Rect trackRect, Rect fillRect, bool vertical, bool drawFill, Color fillColor);
+[[nodiscard]] keel::f32 DrawFieldButton(ICanvas& canvas, const UiTheme& theme, const FieldButtonPaintParams& p);
+void DrawCheckbox(ICanvas& canvas, const UiTheme& theme, const CheckboxPaintParams& p);
+void DrawRadio(ICanvas& canvas, const UiTheme& theme, const RadioPaintParams& p);
+void DrawSwitch(ICanvas& canvas, const UiTheme& theme, const SwitchPaintParams& p);
+void DrawSliderTrack(ICanvas& canvas, const UiTheme& theme, const SliderTrackPaintParams& p, bool drawFill);
 void DrawSliderThumb(ICanvas& canvas, const UiTheme& theme, const SliderThumbPaintParams& p);
-void DrawProgressBar(
-    ICanvas& canvas,
-    const UiTheme& theme,
-    Rect trackRect,
-    keel::f32 ratio,
-    bool vertical,
-    bool indeterminate,
-    keel::f32 animPhase,
-    Color fillColor,
-    bool disabled
-);
+void DrawProgressBar(ICanvas& canvas, const UiTheme& theme, const ProgressBarPaintParams& p);
 
 // --- Navigation chrome ---
 void DrawTabBarBaseline(ICanvas& canvas, const UiTheme& theme, Rect barRect);
-[[nodiscard]] keel::f32 DrawTabChrome(
-    ICanvas& canvas,
-    const UiTheme& theme,
-    Rect bounds,
-    bool active,
-    bool hovered,
-    bool focused,
-    bool disabled,
-    Color accentCol
-);
-void DrawMenuBarTrigger(
-    ICanvas& canvas,
-    const UiTheme& theme,
-    Rect rect,
-    bool hovered,
-    bool open,
-    bool disabled,
-    Color& outTextColor,
-    Vec2& outTextShift
-);
+[[nodiscard]] keel::f32 DrawTabChrome(ICanvas& canvas, const UiTheme& theme, const TabPaintParams& p);
+[[nodiscard]] MenuBarTriggerResult DrawMenuBarTrigger(ICanvas& canvas, const UiTheme& theme, const MenuBarTriggerPaintParams& p);
 
 // --- Scrollbars, sashes, headers ---
 void DrawScrollbar(ICanvas& canvas, const UiTheme& theme, const ScrollbarPaintParams& p);
 void DrawScrollbarCorner(ICanvas& canvas, const UiTheme& theme, Rect cornerRect);
-void DrawSplitSash(ICanvas& canvas, const UiTheme& theme, Rect sashRect, bool verticalBar, bool hovered, bool dragging, bool disabled);
+void DrawSplitSash(ICanvas& canvas, const UiTheme& theme, const SplitSashPaintParams& p);
 void DrawTableHeaderCell(ICanvas& canvas, const UiTheme& theme, const TableHeaderCellPaintParams& p);
-void DrawTreeExpander(ICanvas& canvas, const UiTheme& theme, Rect rect, bool expanded, bool hovered, bool disabled, Color fallbackColor);
+void DrawTreeExpander(ICanvas& canvas, const UiTheme& theme, const TreeExpanderPaintParams& p);
 
 // --- Window chrome ---
 [[nodiscard]] HeaderBarChromeMetrics GetHeaderBarMetrics(const UiTheme& theme, bool focused) noexcept;

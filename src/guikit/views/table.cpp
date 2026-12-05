@@ -2270,36 +2270,28 @@ void detail::Table::RenderBody(
             bool usedSolidSelection = false;
             const Color dangerBg = theme.GetSemanticAccent(UiVariant::Danger);
             if (isSelected) {
-                usedSolidSelection = theme.Painter().DrawSelectionHighlight(
-                    canvas,
-                    theme,
-                    rowRect,
-                    0.0f,
-                    isHovered,
-                    true,
-                    false,
-                    false,
-                    rowRec.opts.disabled,
-                    dangerBg,
-                    tableBodyHostBg
-                );
+                usedSolidSelection = theme.Painter().DrawSelectionHighlight(canvas, theme, SelectionPaintParams{
+                    .rect = rowRect,
+                    .radius = 0.0f,
+                    .hovered = isHovered,
+                    .selected = true,
+                    .disabled = rowRec.opts.disabled,
+                    .dangerColor = dangerBg,
+                    .hostBg = tableBodyHostBg
+                });
             } else if (isHovered) {
                 if (solidSelTheme) {
                     canvas.DrawRect(rowRect, theme.ResolveHighlightFill(pal.surfaceHover.WithAlphaF(0.65f), tableBodyHostBg, 10));
                 } else {
-                    (void)theme.Painter().DrawSelectionHighlight(
-                        canvas,
-                        theme,
-                        rowRect,
-                        0.0f,
-                        true,
-                        false,
-                        false,
-                        false,
-                        rowRec.opts.disabled,
-                        dangerBg,
-                        tableBodyHostBg
-                    );
+                    (void)theme.Painter().DrawSelectionHighlight(canvas, theme, SelectionPaintParams{
+                        .rect = rowRect,
+                        .radius = 0.0f,
+                        .hovered = true,
+                        .selected = false,
+                        .disabled = rowRec.opts.disabled,
+                        .dangerColor = dangerBg,
+                        .hostBg = tableBodyHostBg
+                    });
                 }
             } else if (rowRec.opts.tint.has_value()) {
                 const Color tintCol = theme.GetSemanticAccent(*rowRec.opts.tint).WithAlpha(28);

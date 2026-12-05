@@ -238,35 +238,23 @@ void detail::Checkbox::Render(
         strokeWidth = keel::max(strokeWidth, theme.focusRingWidth);
     }
 
-    // Draw box via active style painter
-    markColor = theme.Painter().DrawCheckboxBox(
-        canvas,
-        theme,
-        boxRect,
-        m.cornerRadius,
-        boxFill,
-        boxStroke,
-        strokeWidth,
-        markColor,
-        pressed,
-        focused,
-        disabled
-    );
-
-    // Draw checkmark or indeterminate dash
-    if (checked) {
-        const Vec2 p1(boxRect.x + boxRect.w * 0.22f, boxRect.y + boxRect.h * 0.52f);
-        const Vec2 p2(boxRect.x + boxRect.w * 0.42f, boxRect.y + boxRect.h * 0.74f);
-        const Vec2 p3(boxRect.x + boxRect.w * 0.78f, boxRect.y + boxRect.h * 0.26f);
-
-        canvas.DrawLine(p1, p2, markColor, m.strokeWidth);
-        canvas.DrawLine(p2, p3, markColor, m.strokeWidth);
-    } else if (opts.indeterminate) {
-        const Vec2 p1(boxRect.x + boxRect.w * 0.25f, boxRect.y + boxRect.h * 0.50f);
-        const Vec2 p2(boxRect.x + boxRect.w * 0.75f, boxRect.y + boxRect.h * 0.50f);
-
-        canvas.DrawLine(p1, p2, markColor, m.strokeWidth);
-    }
+    // Draw box and check/indeterminate mark via active style painter
+    const CheckState state = checked
+        ? CheckState::Checked
+        : (opts.indeterminate ? CheckState::Indeterminate : CheckState::Unchecked);
+    theme.Painter().DrawCheckbox(canvas, theme, CheckboxPaintParams{
+        .rect = boxRect,
+        .cornerRadius = m.cornerRadius,
+        .fill = boxFill,
+        .stroke = boxStroke,
+        .strokeWidth = strokeWidth,
+        .markColor = markColor,
+        .markStrokeWidth = m.strokeWidth,
+        .state = state,
+        .pressed = pressed,
+        .focused = focused,
+        .disabled = disabled
+    });
 }
 
 } // namespace guikit

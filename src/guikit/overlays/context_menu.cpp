@@ -694,16 +694,17 @@ void FinalizeMenuSession(detail::MenuTreeFrameSession& sess) {
                 const Color dangerCol = theme.GetSemanticAccent(UiVariant::Danger);
                 const bool iconWithCheck = it.icon.IsValid() && (it.hasCheck || it.checked);
                 const keel::f32 itemRadius = keel::max(0.0f, radius - 2.0f * s);
-                const bool accentHighlight = theme.Painter().DrawSelectionHighlight(
-                    c, theme, it.rect, itemRadius,
-                    it.hovered,
-                    it.checked && iconWithCheck,
-                    it.subExpanded,
-                    isDanger,
-                    it.disabled,
-                    dangerCol,
-                    surfaceBg
-                );
+                const bool accentHighlight = theme.Painter().DrawSelectionHighlight(c, theme, SelectionPaintParams{
+                    .rect = it.rect,
+                    .radius = itemRadius,
+                    .hovered = it.hovered,
+                    .selected = it.checked && iconWithCheck,
+                    .subExpanded = it.subExpanded,
+                    .isDanger = isDanger,
+                    .disabled = it.disabled,
+                    .dangerColor = dangerCol,
+                    .hostBg = surfaceBg
+                });
 
                 Color fg = accentHighlight
                     ? pal.accentText

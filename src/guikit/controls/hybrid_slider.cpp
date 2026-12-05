@@ -714,10 +714,15 @@ void detail::HybridSlider::Render(
             const bool insideFill = hasFill && (zones.StopPos(i) <= thumbTravel + 0.5f);
             Color tickCol = insideFill ? pal.surface : pal.textDisabled;
             if (disabled) tickCol = tickCol.WithAlphaF(theme.disabledOpacity);
-            theme.Painter().DrawSliderTick(
-                canvas, theme, tickCenter, layout.cross, vertical,
-                m.tickSize, m.thumbSize, tickCol, disabled
-            );
+            theme.Painter().DrawSliderTick(canvas, theme, SliderTickPaintParams{
+                .center     = tickCenter,
+                .crossCoord = layout.cross,
+                .vertical   = vertical,
+                .tickSize   = m.tickSize,
+                .thumbSize  = m.thumbSize,
+                .color      = tickCol,
+                .disabled   = disabled
+            });
         }
 
         // Subtle boundary tick marking the start of the continuous `[min .. max]` range
@@ -726,10 +731,15 @@ void detail::HybridSlider::Render(
         const bool minInsideFill = hasFill && (zones.contStartPos <= thumbTravel + 0.5f);
         Color minTickCol = minInsideFill ? pal.surface.WithAlphaF(0.85f) : pal.textDisabled.WithAlphaF(0.75f);
         if (disabled) minTickCol = minTickCol.WithAlphaF(theme.disabledOpacity);
-        theme.Painter().DrawSliderTick(
-            canvas, theme, minTickCenter, layout.cross, vertical,
-            keel::max(2.5f, m.tickSize * 0.75f), m.thumbSize, minTickCol, disabled
-        );
+        theme.Painter().DrawSliderTick(canvas, theme, SliderTickPaintParams{
+            .center     = minTickCenter,
+            .crossCoord = layout.cross,
+            .vertical   = vertical,
+            .tickSize   = keel::max(2.5f, m.tickSize * 0.75f),
+            .thumbSize  = m.thumbSize,
+            .color      = minTickCol,
+            .disabled   = disabled
+        });
     }
 
     // 3. Thumb knob via active style painter (muted neutral on stop 0 "Off", semantic accent otherwise)

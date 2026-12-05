@@ -290,62 +290,86 @@ void DrawFrame(ICanvas& canvas, const UiTheme& theme, FrameKind kind, const Fram
 // Fields & controls
 // ==============================================================================
 
-keel::f32 DrawFieldButton(
-    ICanvas& /*canvas*/,
-    const UiTheme& theme,
-    Rect fieldRect,
-    keel::f32 paddingX,
-    keel::f32 iconSize,
-    bool disabled,
-    Rect& outIconRect,
-    Color& outIconColor
-) {
+keel::f32 DrawFieldButton(ICanvas& canvas, const UiTheme& theme, const FieldButtonPaintParams& p) {
     // Bare glyph trigger (`↓`) at the right of the field, no pill / frame.
-    const keel::f32 iconX = fieldRect.x + fieldRect.w - paddingX - iconSize;
-    outIconRect = Rect(iconX, fieldRect.y + (fieldRect.h - iconSize) * 0.5f, iconSize, iconSize);
-    outIconColor = disabled ? theme.palette.textDisabled : theme.palette.textPrimary;
+    const keel::f32 iconX = p.fieldRect.x + p.fieldRect.w - p.paddingX - p.iconSize;
+    const Rect iconRect(iconX, p.fieldRect.y + (p.fieldRect.h - p.iconSize) * 0.5f, p.iconSize, p.iconSize);
+    const Color iconCol = p.disabled ? theme.palette.textDisabled : theme.palette.textPrimary;
+    if (p.icon.IsValid()) {
+        p.icon.Draw(canvas, iconRect, iconCol);
+    }
     return iconX - 6.0f;
 }
 
-Color DrawCheckboxBox(ICanvas& canvas, const UiTheme& theme, Rect boxRect, bool focused, bool disabled) {
+void DrawCheckbox(ICanvas& canvas, const UiTheme& theme, const CheckboxPaintParams& p) {
     const auto& pal = theme.palette;
     const PixelGrid pg = PixelGrid::From(canvas);
-    const SnappedPxRect r = pg.SnapRectPx(boxRect);
-    const Color ink = disabled ? pal.textDisabled : pal.textPrimary;
-    const Color bracketInk = (focused && !disabled) ? pal.focusRing : ink;
+    const SnappedPxRect r = pg.SnapRectPx(p.rect);
+    const Color baseInk = p.onSolidHighlight ? pal.accentText : pal.textPrimary;
+    const Color ink = p.disabled ? baseInk.WithAlphaF(theme.disabledOpacity) : baseInk;
+    const Color bracketInk = (p.focused && !p.disabled) ? pal.focusRing : ink;
     DrawBracketsPx(canvas, pg, r, bracketInk, 0, 0);
-    return ink;
+
+    if (p.state == CheckState::Checked) {
+        // Crisp diagonal `[x]` mark inside the brackets
+        const keel::i32 step = pg.UnitStepPx();
+        const keel::i32 padX = keel::max(step * 4, r.Width() / 4);
+        const keel::i32 padY = keel::max(step * 3, r.Height() / 4);
+        if (r.Width() > padX * 2 && r.Height() > padY * 2) {
+            const keel::f32 x0 = pg.PxToLogicalX(r.x0 + padX);
+            const keel::f32 x1 = pg.PxToLogicalX(r.x1 - padX);
+            const keel::f32 y0 = pg.PxToLogicalY(r.y0 + padY);
+            const keel::f32 y1 = pg.PxToLogicalY(r.y1 - padY);
+            const keel::f32 stroke = keel::max(1.0f, pg.StrokeDp((p.markStrokeWidth > 0.0f) ? p.markStrokeWidth : 1.4f));
+            canvas.DrawLine(Vec2(x0, y0), Vec2(x1, y1), ink, stroke);
+            canvas.DrawLine(Vec2(x1, y0), Vec2(x0, y1), ink, stroke);
+        }
+    } else if (p.state == CheckState::Indeterminate) {
+        // Crisp horizontal `[-]` dash inside the brackets
+        const keel::i32 step = pg.UnitStepPx();
+        const keel::i32 cx = (r.x0 + r.x1) / 2;
+        const keel::i32 cy = (r.y0 + r.y1) / 2;
+        const keel::i32 half = keel::max(step * 2, r.Width() / 4);
+        FillPx(canvas, pg, cx - half, cy - step / 2, cx + half, cy - step / 2 + step, ink);
+    }
 }
 
-Color DrawRadioCircle(ICanvas& canvas, const UiTheme& theme, Vec2 center, keel::f32 radius, bool focused, bool disabled) {
+void DrawRadio(ICanvas& canvas, const UiTheme& theme, const RadioPaintParams& p) {
     const auto& pal = theme.palette;
-    const Color ink = disabled ? pal.textDisabled : pal.textPrimary;
-    const Color parenInk = (focused && !disabled) ? pal.focusRing : ink;
+    const Color ink = p.disabled ? pal.textDisabled : pal.textPrimary;
+    const Color parenInk = (p.focused && !p.disabled) ? pal.focusRing : ink;
     const keel::f32 stroke = keel::max(1.0f, PixelGrid::From(canvas).StrokeDp(1.25f));
     const keel::f32 kDeg = keel::pi<keel::f32> / 180.0f;
     // `(` and `)` arcs (0 rad = +X, clockwise in screen space)
-    canvas.DrawArc(center, radius, 125.0f * kDeg, 235.0f * kDeg, parenInk, stroke, false);
-    canvas.DrawArc(center, radius, -55.0f * kDeg, 55.0f * kDeg, parenInk, stroke, false);
-    return ink;
+    canvas.DrawArc(p.center, p.radius, 125.0f * kDeg, 235.0f * kDeg, parenInk, stroke, false);
+    canvas.DrawArc(p.center, p.radius, -55.0f * kDeg, 55.0f * kDeg, parenInk, stroke, false);
+
+    if (p.checked) {
+        const keel::f32 diam = p.radius * 2.0f;
+        const keel::f32 snappedGap = keel::round((diam * 0.56f) * 2.0f) * 0.5f;
+        const keel::f32 dotDia = keel::max(4.0f, diam - snappedGap);
+        const Rect dotRect(p.center.x - dotDia * 0.5f, p.center.y - dotDia * 0.5f, dotDia, dotDia);
+        canvas.DrawRoundRect(dotRect, dotDia * 0.5f, ink);
+    }
 }
 
-void DrawSwitch(ICanvas& canvas, const UiTheme& theme, Rect trackRect, bool checked, bool focused, bool disabled) {
-    if (trackRect.w <= 0.0f || trackRect.h <= 0.0f) return;
+void DrawSwitch(ICanvas& canvas, const UiTheme& theme, const SwitchPaintParams& p) {
+    if (p.trackRect.w <= 0.0f || p.trackRect.h <= 0.0f) return;
     const auto& pal = theme.palette;
     const PixelGrid pg = PixelGrid::From(canvas);
-    const SnappedPxRect r = pg.SnapRectPx(trackRect);
+    const SnappedPxRect r = pg.SnapRectPx(p.trackRect);
     if (r.Width() <= 0 || r.Height() <= 0) return;
 
     const keel::i32 step = pg.UnitStepPx();
-    const Color face = disabled
+    const Color face = p.disabled
         ? pal.surface.WithAlphaF(theme.disabledOpacity)
-        : (checked ? ShadeTone(pal.surface, pal.accent) : pal.surface);
+        : (p.checked ? ShadeTone(pal.surface, pal.accent) : pal.surface);
     canvas.DrawRect(pg.PxRectToLogical(r), face);
 
     const Color refFace = (face.a >= 200u) ? face : pal.surface;
-    Color bracketInk = disabled
+    const Color bracketInk = p.disabled
         ? pal.textDisabled
-        : theme.EnsureReadableInk(focused ? pal.focusRing : pal.textPrimary, refFace);
+        : theme.EnsureReadableInk(p.focused ? pal.focusRing : pal.textPrimary, refFace);
     DrawBracketsPx(canvas, pg, r, bracketInk, 0, step);
 
     // `[■ ]` (off) / `[ ■]` (on) solid block knob inside the brackets
@@ -356,35 +380,27 @@ void DrawSwitch(ICanvas& canvas, const UiTheme& theme, Rect trackRect, bool chec
     const keel::i32 ky0 = r.y0 + padY;
     const keel::i32 ky1 = r.y1 - padY;
     if (innerW > knobW && ky1 > ky0) {
-        const keel::i32 kx0 = checked ? (r.x1 - padX - knobW) : (r.x0 + padX);
-        Color knobInk = disabled
+        const keel::i32 kx0 = p.checked ? (r.x1 - padX - knobW) : (r.x0 + padX);
+        const Color knobInk = p.disabled
             ? pal.textDisabled
-            : theme.EnsureReadableInk(checked ? (focused ? pal.focusRing : pal.accent) : pal.textMuted, refFace);
+            : theme.EnsureReadableInk(p.checked ? (p.focused ? pal.focusRing : pal.accent) : pal.textMuted, refFace);
         FillPx(canvas, pg, kx0, ky0, kx0 + knobW, ky1, knobInk);
     }
 }
 
-void DrawSliderTrack(
-    ICanvas& canvas,
-    const UiTheme& theme,
-    Rect trackRect,
-    Rect fillRect,
-    bool /*vertical*/,
-    bool drawFill,
-    Color fillColor
-) {
-    if (trackRect.w <= 0.0f || trackRect.h <= 0.0f) return;
+void DrawSliderTrack(ICanvas& canvas, const UiTheme& theme, const SliderTrackPaintParams& p, bool drawFill) {
+    if (p.trackRect.w <= 0.0f || p.trackRect.h <= 0.0f) return;
     const auto& pal = theme.palette;
     const PixelGrid pg = PixelGrid::From(canvas);
-    const Rect snappedTrack = pg.SnapRect(trackRect);
+    const Rect snappedTrack = pg.SnapRect(p.trackRect);
     if (snappedTrack.w <= 0.0f || snappedTrack.h <= 0.0f) return;
 
     // `░░░░` shaded cell band with optional solid `████` active span
     canvas.DrawRect(snappedTrack, ShadeTone(pal.surface, pal.textMuted));
-    if (drawFill && fillRect.w > 0.0f && fillRect.h > 0.0f && fillColor.a > 0u) {
-        const Rect clipped = pg.SnapRect(fillRect).Intersect(snappedTrack);
+    if (drawFill && p.fillRect.w > 0.0f && p.fillRect.h > 0.0f && p.fillColor.a > 0u) {
+        const Rect clipped = pg.SnapRect(p.fillRect).Intersect(snappedTrack);
         if (clipped.w > 0.0f && clipped.h > 0.0f) {
-            canvas.DrawRect(clipped, fillColor);
+            canvas.DrawRect(clipped, p.fillColor);
         }
     }
 }
@@ -397,52 +413,42 @@ void DrawSliderThumb(ICanvas& canvas, const UiTheme& theme, const SliderThumbPai
     const keel::f32 w = p.vertical ? across : along;
     const keel::f32 h = p.vertical ? along : across;
     const Rect cell = PixelGrid::From(canvas).SnapRect(Rect(p.center.x - w * 0.5f, p.center.y - h * 0.5f, w, h));
-    Color col = p.disabled ? pal.textDisabled
-              : ((p.active || p.focused) ? pal.focusRing
-              : (p.hovered ? pal.borderHover : pal.textPrimary));
+    const Color col = p.disabled ? pal.textDisabled
+                    : ((p.active || p.focused) ? pal.focusRing
+                    : (p.hovered ? pal.borderHover : pal.textPrimary));
     canvas.DrawRect(cell, col);
 }
 
-void DrawProgressBar(
-    ICanvas& canvas,
-    const UiTheme& theme,
-    Rect trackRect,
-    keel::f32 ratio,
-    bool vertical,
-    bool indeterminate,
-    keel::f32 animPhase,
-    Color fillColor,
-    bool disabled
-) {
+void DrawProgressBar(ICanvas& canvas, const UiTheme& theme, const ProgressBarPaintParams& p) {
     const auto& pal = theme.palette;
     const PixelGrid pg = PixelGrid::From(canvas);
-    const Rect track = pg.SnapRect(trackRect);
+    const Rect track = pg.SnapRect(p.trackRect);
     if (track.w <= 0.0f || track.h <= 0.0f) return;
 
-    const Color fill = disabled ? fillColor.WithAlphaF(theme.disabledOpacity) : fillColor;
-    const Color shade = ShadeTone(pal.surface, fillColor);
-    canvas.DrawRect(track, disabled ? shade.WithAlphaF(theme.disabledOpacity) : shade); // `░░░░`
+    const Color fill = p.disabled ? p.fillColor.WithAlphaF(theme.disabledOpacity) : p.fillColor;
+    const Color shade = ShadeTone(pal.surface, p.fillColor);
+    canvas.DrawRect(track, p.disabled ? shade.WithAlphaF(theme.disabledOpacity) : shade); // `░░░░`
 
     // Character-cell quantization of the solid `████` run
-    const keel::f32 axisLen = vertical ? track.h : track.w;
+    const keel::f32 axisLen = p.vertical ? track.h : track.w;
     const keel::f32 cell = keel::clamp(keel::round(theme.GetTypography(TextRole::BodyMedium).fontSize * 0.6f), 4.0f, 16.0f);
     const keel::i32 cells = keel::max(1, keel::as<keel::i32>(keel::floor(axisLen / cell)));
     const keel::f32 cellLen = axisLen / keel::as<keel::f32>(cells);
 
     keel::f32 start = 0.0f;
     keel::f32 len = 0.0f;
-    if (indeterminate) {
+    if (p.indeterminate) {
         const keel::i32 shuttle = keel::min(3, cells);
-        const keel::f32 pingPong = 1.0f - keel::abs(keel::fmod(animPhase * 2.0f, 2.0f) - 1.0f);
+        const keel::f32 pingPong = 1.0f - keel::abs(keel::fmod(p.animPhase * 2.0f, 2.0f) - 1.0f);
         const keel::i32 first = keel::as<keel::i32>(keel::round(pingPong * keel::as<keel::f32>(cells - shuttle)));
         start = keel::as<keel::f32>(first) * cellLen;
         len = keel::as<keel::f32>(shuttle) * cellLen;
     } else {
-        const keel::i32 filled = keel::as<keel::i32>(keel::round(keel::clamp(ratio, 0.0f, 1.0f) * keel::as<keel::f32>(cells)));
+        const keel::i32 filled = keel::as<keel::i32>(keel::round(keel::clamp(p.ratio, 0.0f, 1.0f) * keel::as<keel::f32>(cells)));
         len = keel::as<keel::f32>(filled) * cellLen;
     }
     if (len <= 0.0f) return;
-    const Rect run = vertical
+    const Rect run = p.vertical
         ? Rect(track.x, track.Bottom() - start - len, track.w, len)
         : Rect(track.x + start, track.y, len, track.h);
     canvas.DrawRect(pg.SnapRect(run), fill);
@@ -460,55 +466,40 @@ void DrawTabBarBaseline(ICanvas& canvas, const UiTheme& theme, Rect barRect) {
     FillPx(canvas, pg, r.x0, r.y1 - step, r.x1, r.y1, theme.palette.borderSubtle);
 }
 
-keel::f32 DrawTabChrome(
-    ICanvas& canvas,
-    const UiTheme& theme,
-    Rect bounds,
-    bool active,
-    bool hovered,
-    bool focused,
-    bool disabled,
-    Color accentCol
-) {
+keel::f32 DrawTabChrome(ICanvas& canvas, const UiTheme& theme, const TabPaintParams& p) {
     const auto& pal = theme.palette;
     const PixelGrid pg = PixelGrid::From(canvas);
-    const SnappedPxRect r = pg.SnapRectPx(bounds);
+    const SnappedPxRect r = pg.SnapRectPx(p.bounds);
     if (r.Width() <= 0 || r.Height() <= 0) return 0.0f;
     const Rect sr = pg.PxRectToLogical(r);
 
-    const Color face = active ? pal.surfaceActive : ((hovered && !disabled) ? pal.surfaceHover : Color::Transparent());
+    const Color face = p.active ? pal.surfaceActive : ((p.hovered && !p.disabled) ? pal.surfaceHover : Color::Transparent());
     if (face.a > 0u) {
         canvas.DrawRect(sr, face);
     }
-    if ((active || focused) && !disabled) {
-        const Color ink = theme.EnsureReadableInk(focused ? pal.focusRing : accentCol, (face.a > 0u) ? face : pal.surface);
+    if ((p.active || p.focused) && !p.disabled) {
+        const Color ink = theme.EnsureReadableInk(p.focused ? pal.focusRing : p.accentColor, (face.a > 0u) ? face : pal.surface);
         const keel::i32 step = pg.UnitStepPx();
         DrawBracketsPx(canvas, pg, r, ink, step, keel::max(step * 2, r.Height() / 6));
     }
     return 0.0f;
 }
 
-void DrawMenuBarTrigger(
-    ICanvas& canvas,
-    const UiTheme& theme,
-    Rect rect,
-    bool hovered,
-    bool open,
-    bool disabled,
-    Color& outTextColor,
-    Vec2& outTextShift
-) {
+MenuBarTriggerResult DrawMenuBarTrigger(ICanvas& canvas, const UiTheme& theme, const MenuBarTriggerPaintParams& p) {
     const auto& pal = theme.palette;
-    outTextShift = Vec2{0.0f, 0.0f};
-    outTextColor = disabled ? pal.textDisabled : pal.textPrimary;
-    if (disabled) return;
-    if (open) {
+    MenuBarTriggerResult res{
+        .textColor = p.disabled ? pal.textDisabled : pal.textPrimary,
+        .textShift = Vec2{0.0f, 0.0f}
+    };
+    if (p.disabled) return res;
+    if (p.open) {
         // Inverse cursor cell (black on cyan)
-        canvas.DrawRect(rect, pal.accent);
-        outTextColor = pal.accentText;
-    } else if (hovered) {
-        canvas.DrawRect(rect, pal.surfaceHover);
+        canvas.DrawRect(p.rect, pal.accent);
+        res.textColor = pal.accentText;
+    } else if (p.hovered) {
+        canvas.DrawRect(p.rect, pal.surfaceHover);
     }
+    return res;
 }
 
 // ==============================================================================
@@ -554,18 +545,18 @@ void DrawScrollbarCorner(ICanvas& canvas, const UiTheme& theme, Rect cornerRect)
     canvas.DrawRect(cornerRect, theme.palette.surface);
 }
 
-void DrawSplitSash(ICanvas& canvas, const UiTheme& theme, Rect sashRect, bool verticalBar, bool hovered, bool dragging, bool disabled) {
-    if (sashRect.w <= 0.0f || sashRect.h <= 0.0f) return;
+void DrawSplitSash(ICanvas& canvas, const UiTheme& theme, const SplitSashPaintParams& p) {
+    if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
     const auto& pal = theme.palette;
     const PixelGrid pg = PixelGrid::From(canvas);
-    const SnappedPxRect r = pg.SnapRectPx(sashRect);
+    const SnappedPxRect r = pg.SnapRectPx(p.rect);
     const BoxGeom g = ResolveBoxGeom(pg);
     canvas.DrawRect(pg.PxRectToLogical(r), pal.surface);
 
-    const bool active = !disabled && (hovered || dragging);
-    const Color ink = disabled ? pal.borderSubtle : (active ? pal.focusRing : pal.border);
+    const bool active = !p.disabled && (p.hovered || p.dragging);
+    const Color ink = p.disabled ? pal.borderSubtle : (active ? pal.focusRing : pal.border);
     const keel::i32 span = g.step * 2 + g.gap;
-    if (verticalBar) {
+    if (p.verticalBar) {
         const keel::i32 thick = r.Width();
         const keel::i32 cx = r.x0 + thick / 2;
         if (thick >= span + g.step) {                    // `║`
@@ -603,22 +594,22 @@ void DrawTableHeaderCell(ICanvas& canvas, const UiTheme& theme, const TableHeade
     }
 }
 
-void DrawTreeExpander(ICanvas& canvas, const UiTheme& theme, Rect rect, bool expanded, bool hovered, bool disabled, Color fallbackColor) {
-    if (rect.w <= 0.0f || rect.h <= 0.0f) return;
+void DrawTreeExpander(ICanvas& canvas, const UiTheme& theme, const TreeExpanderPaintParams& p) {
+    if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
     const auto& pal = theme.palette;
     const PixelGrid pg = PixelGrid::From(canvas);
     const keel::i32 step = pg.UnitStepPx();
-    const Color ink = disabled ? pal.textDisabled : (hovered ? pal.focusRing : ((fallbackColor.a > 0u) ? fallbackColor : pal.textPrimary));
+    const Color ink = p.disabled ? pal.textDisabled : (p.hovered ? pal.focusRing : ((p.fallbackColor.a > 0u) ? p.fallbackColor : pal.textPrimary));
 
     // `[+]` / `[-]`
-    const keel::f32 side = keel::max(7.0f, keel::floor(keel::min(rect.w, rect.h) * 0.80f));
-    const SnappedPxRect r = pg.SnapRectPx(Rect(rect.Center().x - side * 0.5f, rect.Center().y - side * 0.5f, side, side));
+    const keel::f32 side = keel::max(7.0f, keel::floor(keel::min(p.rect.w, p.rect.h) * 0.80f));
+    const SnappedPxRect r = pg.SnapRectPx(Rect(p.rect.Center().x - side * 0.5f, p.rect.Center().y - side * 0.5f, side, side));
     DrawBracketsPx(canvas, pg, r, ink, 0, 0);
     const keel::i32 cx = (r.x0 + r.x1) / 2;
     const keel::i32 cy = (r.y0 + r.y1) / 2;
     const keel::i32 half = keel::max(step * 2, r.Width() / 4);
     FillPx(canvas, pg, cx - half, cy - step / 2, cx + half, cy - step / 2 + step, ink);
-    if (!expanded) {
+    if (!p.expanded) {
         FillPx(canvas, pg, cx - step / 2, cy - half, cx - step / 2 + step, cy + half, ink);
     }
 }

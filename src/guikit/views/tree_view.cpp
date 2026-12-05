@@ -2408,20 +2408,18 @@ void detail::TreeView::RenderRow(
         const bool chevHover = hovered && p->state && p->state->chevronRect.Contains(p->ctx ? p->ctx->GetMousePos() : Vec2{-1.0f, -1.0f});
         Color chevCol = onSolidSel ? pal.accentText : (selected ? accentCol : (chevHover ? pal.textPrimary : pal.textSecondary));
         if (disabled) chevCol = chevCol.WithAlphaF(theme.disabledOpacity);
-        theme.Painter().DrawTreeExpander(
-            canvas,
-            theme,
-            Rect(chevX, chevY, rm.chevronSize, rm.chevronSize),
-            p->open,
-            chevHover,
-            selected,
-            disabled,
-            chevCol
-        );
+        theme.Painter().DrawTreeExpander(canvas, theme, TreeExpanderPaintParams{
+            .rect          = Rect(chevX, chevY, rm.chevronSize, rm.chevronSize),
+            .expanded      = p->open,
+            .hovered       = chevHover,
+            .selected      = selected,
+            .disabled      = disabled,
+            .fallbackColor = chevCol
+        });
     }
     curX += rm.chevronSlotW + rm.gap;
 
-    // 3. Optional Checkbox (delegated to active IStylePainter::DrawCheckboxBox)
+        // 3. Optional Checkbox (delegated to active IStylePainter::DrawCheckbox)
     if (p->opts.checked != nullptr) {
         const keel::f32 chkY = bounds.y + (bounds.h - rm.checkboxSize) * 0.5f;
         const Rect chkRect(curX, chkY, rm.checkboxSize, rm.checkboxSize);
@@ -2431,36 +2429,27 @@ void detail::TreeView::RenderRow(
         const bool chkPressed = pressed && p->state && p->state->checkboxRect.Contains(p->ctx ? p->ctx->GetMousePos() : Vec2{-1.0f, -1.0f});
 
         Color boxBg = (isChecked || isIndet) ? accentCol : pal.surface;
-        Color boxBorder = (isChecked || isIndet) ? accentCol : pal.border;
+        Color boxBorder = (isChecked || isIndet) ? (onSolidSel ? pal.accentText : accentCol) : (onSolidSel ? pal.accentText : pal.border);
         if (disabled) {
             boxBg = boxBg.WithAlphaF(theme.disabledOpacity);
             boxBorder = boxBorder.WithAlphaF(theme.disabledOpacity);
         }
         const Color defaultMarkCol = disabled ? pal.textPrimary.WithAlphaF(theme.disabledOpacity) : pal.accentText;
-        const Color glyphCol = theme.Painter().DrawCheckboxBox(
-            canvas,
-            theme,
-            chkRect,
-            chkRadius,
-            boxBg,
-            boxBorder,
-            1.25f,
-            defaultMarkCol,
-            chkPressed,
-            false,
-            disabled
-        );
-        if (isIndet) {
-            const keel::f32 dashW = rm.checkboxSize * 0.52f;
-            const keel::f32 dashH = 2.0f;
-            canvas.DrawRoundRect(
-                Rect(chkRect.Center().x - dashW * 0.5f, chkRect.Center().y - dashH * 0.5f, dashW, dashH),
-                (chkRadius > 0.0f) ? (dashH * 0.5f) : 0.0f,
-                glyphCol
-            );
-        } else if (isChecked) {
-            Icon::Check().Draw(canvas, chkRect.Inset(2.0f), glyphCol);
-        }
+        const CheckState chkState = isIndet
+            ? CheckState::Indeterminate
+            : (isChecked ? CheckState::Checked : CheckState::Unchecked);
+        theme.Painter().DrawCheckbox(canvas, theme, CheckboxPaintParams{
+            .rect = chkRect,
+            .cornerRadius = chkRadius,
+            .fill = boxBg,
+            .stroke = boxBorder,
+            .strokeWidth = 1.25f,
+            .markColor = defaultMarkCol,
+            .state = chkState,
+            .pressed = chkPressed,
+            .disabled = disabled,
+            .onSolidHighlight = onSolidSel
+        });
         curX += rm.checkboxSize + rm.gap;
     }
 

@@ -256,16 +256,14 @@ void RenderSplitView(
         return;
     }
 
-    theme.Painter().DrawSplitSash(
-        canvas,
-        theme,
-        sashRect,
-        payload->opts.orientation == Orientation::Horizontal,
-        payload->opts.showGrip,
-        payload->sashHovered,
-        payload->dragging,
-        node->disabled
-    );
+    theme.Painter().DrawSplitSash(canvas, theme, SplitSashPaintParams{
+        .rect        = sashRect,
+        .verticalBar = (payload->opts.orientation == Orientation::Horizontal),
+        .showGrip    = payload->opts.showGrip,
+        .hovered     = payload->sashHovered,
+        .dragging    = payload->dragging,
+        .disabled    = node->disabled
+    });
 }
 
 } // namespace

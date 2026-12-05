@@ -235,25 +235,18 @@ void detail::Radio::Render(
     }
 
     const keel::f32 outerRadius = boxRect.w * 0.5f;
-    const Color resolvedDotColor = theme.Painter().DrawRadioCircle(
-        canvas, theme, boxRect.Center(), outerRadius,
-        ringFill, ringStroke, strokeWidth, dotColor,
-        selected, pressed, focused, disabled
-    );
-
-    if (selected) {
-        // Choose dot diameter so (boxRect.w - dotDia) * 0.5 lands on a clean 0.25-dp grid (eliminating relative subpixel drift)
-        const keel::f32 rawGap = boxRect.w * 0.56f;
-        const keel::f32 snappedGap = keel::round(rawGap * 2.0f) * 0.5f;
-        const keel::f32 dotDia = keel::max(4.0f, boxRect.w - snappedGap);
-        const Rect dotRect(
-            boxRect.x + (boxRect.w - dotDia) * 0.5f,
-            boxRect.y + (boxRect.h - dotDia) * 0.5f,
-            dotDia,
-            dotDia
-        );
-        canvas.DrawRoundRect(dotRect, dotDia * 0.5f, resolvedDotColor);
-    }
+    theme.Painter().DrawRadio(canvas, theme, RadioPaintParams{
+        .center = boxRect.Center(),
+        .radius = outerRadius,
+        .fill = ringFill,
+        .stroke = ringStroke,
+        .strokeWidth = strokeWidth,
+        .dotColor = dotColor,
+        .checked = selected,
+        .pressed = pressed,
+        .focused = focused,
+        .disabled = disabled
+    });
 }
 
 } // namespace guikit

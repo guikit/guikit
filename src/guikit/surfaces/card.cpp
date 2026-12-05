@@ -2,6 +2,7 @@
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
 #include "guikit/core/internal_aliases.hpp"
+#include "guikit/style/style_painter.hpp"
 #include "keel/math.h"
 
 namespace guikit {
@@ -43,9 +44,9 @@ ContainerScope detail::Card::Open(
     outerNode->flexGrow = Control::ResolveFlexGrow(outerNode->parent, opts.width, opts.height, opts.flexGrow);
     outerNode->padding = theme.ResolvePadding(opts.padding, UiSize::Md, density);
     if (!opts.title.empty()) {
-        // Caption is notched into the top border: reserve half a caption line above the content.
         const keel::f32 captionFont = theme.GetTypography(TextRole::LabelLarge).fontSize;
-        outerNode->padding.top += keel::round(theme.GetLineHeight(captionFont) * 0.5f);
+        const keel::f32 captionLineH = theme.GetLineHeight(captionFont);
+        outerNode->padding.top += theme.Painter().GetSurfaceTitleTopInset(theme, opts.surface, captionLineH);
         outerNode->text = ctx.AllocText(opts.title).text;
     }
     outerNode->explicitRadius = opts.border.radius.has_value() ? 1 : 0;

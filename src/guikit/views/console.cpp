@@ -1751,9 +1751,12 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
         auto drawSearchIconBtn = [&](Rect r, Icon ic, keel::i32 btnIdx) {
             const bool hov = (st.searchHoveredBtn == btnIdx);
             if (hov) {
-                (void)theme.Painter().DrawSelectionHighlight(
-                    canvas, theme, r, scm.cornerRadius, true, false, false, false, false, Color::Transparent(), pal.surfaceElevated
-                );
+                (void)theme.Painter().DrawSelectionHighlight(canvas, theme, SelectionPaintParams{
+                    .rect = r,
+                    .radius = scm.cornerRadius,
+                    .hovered = true,
+                    .hostBg = pal.surfaceElevated
+                });
             }
             const keel::f32 icSz = keel::min(12.0f, r.h - 4.0f);
             ic.Draw(canvas, Rect(r.Center().x - icSz * 0.5f, r.Center().y - icSz * 0.5f, icSz, icSz), pal.textPrimary);
@@ -3333,9 +3336,13 @@ ConsoleResponse RunConsoleImpl(
                     const Rect rowR(contentR.x, ry, contentR.w, compRowH);
                     const bool isSel = (i == selIdx);
                     const bool isHov = (keel::as<keel::i32>(i) == hovIdx);
-                    const bool solidHl = (isSel || isHov) && theme.Painter().DrawSelectionHighlight(
-                        c, theme, rowR, keel::max(0.0f, popRadius - 2.0f), isHov, isSel, false, false, false, Color::Transparent(), pal.surfaceElevated
-                    );
+                    const bool solidHl = (isSel || isHov) && theme.Painter().DrawSelectionHighlight(c, theme, SelectionPaintParams{
+                        .rect = rowR,
+                        .radius = keel::max(0.0f, popRadius - 2.0f),
+                        .hovered = isHov,
+                        .selected = isSel,
+                        .hostBg = pal.surfaceElevated
+                    });
                     const Color fg = solidHl
                         ? pal.accentText
                         : theme.EnsureReadableInk(pal.textPrimary, pal.surfaceElevated);

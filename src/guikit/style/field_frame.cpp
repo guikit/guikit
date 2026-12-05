@@ -96,14 +96,7 @@ void FieldFrame::Draw(
     }
 
     const keel::f32 radius = p.border.radius.has_value() ? *p.border.radius : p.defaultRadius;
-    const bool isBorderlessNoBevel = (p.style == FieldStyle::Borderless) && !p.border.color.HasAny() && (p.border.width <= 0.0f);
-
-    if (isBorderlessNoBevel && theme.chrome.frame != FrameTreatment::BoxLine) {
-        if (boxBg.a > 0u || (strokeW > 0.0f && boxBorder.a > 0u)) {
-            canvas.DrawRoundRect(p.rect, radius, boxBg, boxBorder, strokeW);
-        }
-        return;
-    }
+    const bool isBorderless = (p.style == FieldStyle::Borderless) && !p.border.color.HasAny() && (p.border.width <= 0.0f);
 
     theme.Painter().DrawFrame(canvas, theme, FrameKind::Input, FramePaintParams{
         .rect = p.rect,
@@ -113,6 +106,7 @@ void FieldFrame::Draw(
         .border = boxBorder,
         .borderWidth = strokeW,
         .explicitBorder = p.border.HasExplicitStroke(),
+        .borderless = isBorderless,
         .hovered = p.hovered,
         .active = p.active,
         .focused = p.focused,
@@ -138,17 +132,20 @@ keel::f32 FieldFrame::DrawTrigger(
     bool showHoverPill,
     Color fallbackIconCol
 ) {
-    Rect iconRect{};
-    Color iconCol = fallbackIconCol;
-    const keel::f32 nextRightX = theme.Painter().DrawFieldButton(
-        canvas, theme, fieldRect, paddingX, iconSize, cornerRadius, explicitRadius,
-        hovered, pressed, active, disabled, showHoverPill, fallbackIconCol,
-        iconRect, iconCol
-    );
-    if (icon.IsValid()) {
-        icon.Draw(canvas, iconRect, iconCol);
-    }
-    return nextRightX;
+    return theme.Painter().DrawFieldButton(canvas, theme, FieldButtonPaintParams{
+        .fieldRect = fieldRect,
+        .icon = icon,
+        .paddingX = paddingX,
+        .iconSize = iconSize,
+        .cornerRadius = cornerRadius,
+        .explicitRadius = explicitRadius,
+        .hovered = hovered,
+        .pressed = pressed,
+        .active = active,
+        .disabled = disabled,
+        .showHoverPill = showHoverPill,
+        .fallbackIconColor = fallbackIconCol
+    });
 }
 
 } // namespace guikit

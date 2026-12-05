@@ -1015,20 +1015,17 @@ void DrawDockTab(
 
     canvas.PushClip(bounds);
 
-    const keel::f32 yShift = theme.Painter().DrawTabChrome(
-        canvas,
-        theme,
-        bounds,
-        ToTabChromeStyle(style),
-        tab.active,
-        tab.hovered,
-        false,
-        disabled,
-        true,
-        pal.accent,
-        pal.surfaceActive,
-        m.cornerRadius
-    );
+    const keel::f32 yShift = theme.Painter().DrawTabChrome(canvas, theme, TabPaintParams{
+        .bounds = bounds,
+        .style = ToTabChromeStyle(style),
+        .active = tab.active,
+        .hovered = tab.hovered,
+        .disabled = disabled,
+        .showSeparator = true,
+        .accentColor = pal.accent,
+        .pillActiveColor = pal.surfaceActive,
+        .radius = m.cornerRadius
+    });
 
     Color fgCol = disabled
         ? pal.textDisabled
@@ -2282,16 +2279,14 @@ void RenderDockArea(
     for (keel::usize si = 0; si < payload->sashCount; ++si) {
         const LaidOutSash& s = payload->sashes[si];
         if (s.sashRect.w <= 0.0f || s.sashRect.h <= 0.0f) continue;
-        theme.Painter().DrawSplitSash(
-            canvas,
-            theme,
-            s.sashRect,
-            s.orientation == Orientation::Horizontal,
-            !isFloatingShell,
-            s.hovered,
-            s.dragging,
-            node->disabled || !opts.resizable
-        );
+        theme.Painter().DrawSplitSash(canvas, theme, SplitSashPaintParams{
+            .rect        = s.sashRect,
+            .verticalBar = (s.orientation == Orientation::Horizontal),
+            .showGrip    = !isFloatingShell,
+            .hovered     = s.hovered,
+            .dragging    = s.dragging,
+            .disabled    = node->disabled || !opts.resizable
+        });
     }
 }
 
@@ -2932,10 +2927,13 @@ void DrawOverflowMenuOverlay(
         if (rowR.Bottom() > popRect.Bottom()) break;
         const bool isAct = (i == dn.activeTab);
         const bool isHov = (keel::as<keel::i32>(i) == hovIdx);
-        const bool solidSel = themeCopy.Painter().DrawSelectionHighlight(
-            c, themeCopy, rowR, m.cornerRadius, isHov, isAct, false, false, false,
-            themeCopy.GetSemanticAccent(UiVariant::Danger)
-        );
+        const bool solidSel = themeCopy.Painter().DrawSelectionHighlight(c, themeCopy, SelectionPaintParams{
+            .rect = rowR,
+            .radius = m.cornerRadius,
+            .hovered = isHov,
+            .selected = isAct,
+            .dangerColor = themeCopy.GetSemanticAccent(UiVariant::Danger)
+        });
         const Color ink = solidSel ? pal.accentText : ((isAct || isHov) ? pal.textPrimary : pal.textSecondary);
         const RegisteredPanelEntry* meta = FindRegisteredPanel(*plPtr, dn.panelIds[i].as_ref());
 

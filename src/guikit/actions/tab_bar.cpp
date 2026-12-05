@@ -748,20 +748,18 @@ void detail::TabBar::RenderTab(
         ? theme.ResolveColor(opts.color, hovered, active, disabled, defaultPillCol)
         : defaultPillCol;
 
-    const keel::f32 chromeYShift = theme.Painter().DrawTabChrome(
-        canvas,
-        theme,
-        bounds,
-        chromeStyle,
-        active,
-        hovered,
-        focused,
-        disabled,
-        opts.showSeparator,
-        accentCol,
-        pillActiveCol,
-        tabRadius
-    );
+    const keel::f32 chromeYShift = theme.Painter().DrawTabChrome(canvas, theme, TabPaintParams{
+        .bounds = bounds,
+        .style = chromeStyle,
+        .active = active,
+        .hovered = hovered,
+        .focused = focused,
+        .disabled = disabled,
+        .showSeparator = opts.showSeparator,
+        .accentColor = accentCol,
+        .pillActiveColor = pillActiveCol,
+        .radius = tabRadius
+    });
 
     // Determine foreground colors for text and icon
     Color fgCol;

@@ -9,6 +9,7 @@ namespace keel { class Arena; }
 namespace guikit {
 
 class Context;
+class IStylePainter;
 struct UiTheme;
 
 /// Resolved subtree environment inherited down UI nodes (`Context::GetZone()` / `Node::zone`).
@@ -36,8 +37,10 @@ struct ZoneOptions {
     const I18nCatalog* catalog{nullptr};                  ///< Optional subtree translation catalog override
     keel::Optional<ThemePreset> preset{keel::kNullOpt};   ///< Lightweight subtree preset override (Nord, Dracula, Industrial, ...)
     keel::Optional<ThemeMode> mode{keel::kNullOpt};       ///< Lightweight subtree Dark/Light flip
-    keel::Optional<ChromeStyle> chrome{keel::kNullOpt};    ///< Lightweight subtree structural chrome override (`Modern`, `Fluent`, `Classic3D`, `Brutalist`)
-    keel::Optional<FillStyle> fillStyle{keel::kNullOpt};   ///< Lightweight subtree semantic fill override (`Solid`, `Soft`, `Outline`)
+    keel::Optional<ChromeStyle> chrome{keel::kNullOpt};    ///< Lightweight subtree structural chrome override (`Modern`, `Fluent`, `Classic3D`, `Brutalist`, `Glass`, `Luminous`, `TextMode`)
+    keel::Optional<FillStyle> fillStyle{keel::kNullOpt};   ///< Lightweight subtree semantic fill override (`Solid`, `Soft`, `Outline`, `Gradient`)
+    keel::Optional<UiTypeface> typeface{keel::kNullOpt};   ///< Lightweight subtree primary UI typeface override (`Proportional`, `Monospace`)
+    const IStylePainter* stylePainter{nullptr};            ///< Optional subtree custom look-and-feel `IStylePainter` override
     keel::Optional<Color> accent{keel::kNullOpt};         ///< Lightweight subtree brand accent override
     keel::Optional<keel::f32> radiusScale{keel::kNullOpt};///< Lightweight subtree corner radius multiplier
     keel::Optional<keel::f32> shadowIntensity{keel::kNullOpt}; ///< Lightweight subtree elevation shadow strength (0.0 = flat)
@@ -52,6 +55,8 @@ struct ZoneOptions {
             || mode.has_value()
             || chrome.has_value()
             || fillStyle.has_value()
+            || typeface.has_value()
+            || stylePainter != nullptr
             || accent.has_value()
             || radiusScale.has_value()
             || shadowIntensity.has_value();

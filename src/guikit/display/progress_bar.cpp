@@ -402,10 +402,18 @@ void detail::ProgressBar::Render(
         const Rect trackBgRect(trackRegionX, barY, trackRegionW, effBarThick);
         const Color trackBg = disabled ? pal.surfaceActive.WithAlphaF(theme.disabledOpacity) : pal.surfaceActive;
         const Color trackBorder = disabled ? pal.border.WithAlphaF(theme.disabledOpacity) : pal.border;
-        theme.Painter().DrawProgressBar(
-            canvas, theme, trackBgRect, 0.0f, false, true, animPhase,
-            trackBg, trackBorder, ResolveSliderTrackColor(effColor, disabled, theme), m.cornerRadius, disabled
-        );
+        theme.Painter().DrawProgressBar(canvas, theme, ProgressBarPaintParams{
+            .trackRect = trackBgRect,
+            .ratio = 0.0f,
+            .vertical = false,
+            .indeterminate = true,
+            .animPhase = animPhase,
+            .trackBg = trackBg,
+            .trackBorder = trackBorder,
+            .fillColor = ResolveSliderTrackColor(effColor, disabled, theme),
+            .cornerRadius = m.cornerRadius,
+            .disabled = disabled
+        });
         return;
     }
 
@@ -459,10 +467,18 @@ void detail::ProgressBar::Render(
         const Rect trackBgRect(trackRegionX, barY, trackRegionW, effBarThick);
         const Color trackBg = disabled ? pal.surfaceActive.WithAlphaF(theme.disabledOpacity) : pal.surfaceActive;
         const Color trackBorder = disabled ? pal.border.WithAlphaF(theme.disabledOpacity) : pal.border;
-        theme.Painter().DrawProgressBar(
-            canvas, theme, trackBgRect, ratio, false, false, animPhase,
-            trackBg, trackBorder, resolveZoneColor(ratio), m.cornerRadius, disabled
-        );
+        theme.Painter().DrawProgressBar(canvas, theme, ProgressBarPaintParams{
+            .trackRect = trackBgRect,
+            .ratio = ratio,
+            .vertical = false,
+            .indeterminate = false,
+            .animPhase = animPhase,
+            .trackBg = trackBg,
+            .trackBorder = trackBorder,
+            .fillColor = resolveZoneColor(ratio),
+            .cornerRadius = m.cornerRadius,
+            .disabled = disabled
+        });
 
         // Optional peak-hold marker tick on smooth bar
         if (opts.peakHoldValue.has_value() && range > 0.0) {
