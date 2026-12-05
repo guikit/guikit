@@ -534,9 +534,9 @@ Response detail::HybridSlider::Run(
 
     keel::u64 stopsHash = effStopCount;
     for (keel::usize i = 0; i < effStopCount; ++i) {
-        stopsHash = detail::HashArgs(stopsHash, data->opts.stops[i]);
+        keel::hash_append(stopsHash, data->opts.stops[i]);
     }
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         curMode,
         stopsHash,
         curVal,

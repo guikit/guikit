@@ -496,7 +496,7 @@ OverlayDamageSummary OverlayManager::FinalizeFrameState(const Context& ctx, Vec2
 
     const bool hasTooltip = !m_activeTooltip.empty();
     const keel::u64 tooltipHash = hasTooltip
-        ? detail::HashArgs(
+        ? keel::hash_args(
               m_activeTooltip,
               m_activeTooltipAnchor,
               m_activeTooltipViewport,

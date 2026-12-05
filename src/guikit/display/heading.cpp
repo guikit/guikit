@@ -247,7 +247,7 @@ Response detail::Heading::Run(
     node->heightMode = SizeMode::Fit;
     node->flexGrow = Control::ResolveFlexGrow(node->parent, opts.width, AxisSize::Fit(), 1.0f);
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(opts.level),
         keel::as<keel::u8>(opts.layout),
         keel::as<keel::u8>(opts.align),

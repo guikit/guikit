@@ -84,7 +84,7 @@ void DamageTracker::ComputeFrameDamage(
             snap.borderColor = n->borderColor.ToUint32();
 
             const Vec2 scrollOff = n->GetScrollOffset();
-            const keel::u64 chromeHash = detail::HashArgs(
+            const keel::u64 chromeHash = keel::hash_args(
                 keel::as<keel::u8>(activeTheme.chrome.frame),
                 keel::as<keel::u8>(activeTheme.chrome.field),
                 keel::as<keel::u8>(activeTheme.chrome.fieldButton),
@@ -103,7 +103,7 @@ void DamageTracker::ComputeFrameDamage(
                 activeTheme.chrome.tabGapOverride
             );
             const keel::u64 overlayHash = activeTheme.overlayPalette.has_value()
-                ? detail::HashArgs(
+                ? keel::hash_args(
                     keel::u8(1u),
                     activeTheme.overlayPalette->surface.ToUint32(),
                     activeTheme.overlayPalette->textPrimary.ToUint32(),
@@ -111,11 +111,11 @@ void DamageTracker::ComputeFrameDamage(
                     activeTheme.overlayPalette->border.ToUint32()
                 )
                 : keel::u64(0u);
-            const keel::u64 painterHash = detail::HashArgs(
+            const keel::u64 painterHash = keel::hash_args(
                 reinterpret_cast<keel::usize>(activeTheme.stylePainter),
                 activeTheme.Painter().Fingerprint()
             );
-            const keel::u64 themeFingerprint = detail::HashArgs(
+            const keel::u64 themeFingerprint = keel::hash_args(
                 keel::as<keel::u8>(activeTheme.preset),
                 keel::as<keel::u8>(activeTheme.mode),
                 keel::as<keel::u8>(activeTheme.chromeStyle),
@@ -142,14 +142,11 @@ void DamageTracker::ComputeFrameDamage(
                 n->GetDensity(),
                 (n->zone && n->zone->locale) ? n->zone->locale->Fingerprint() : keel::u64(0u)
             );
-            keel::u64 h = n->visualHash != 0 ? n->visualHash : detail::HashStringView(n->text);
-            h = detail::HashArgs(
+            keel::u64 h = n->visualHash != 0 ? n->visualHash : keel::hash_args(n->text);
+            keel::hash_append(
                 h,
                 themeFingerprint,
-                n->computedRect.x,
-                n->computedRect.y,
-                n->computedRect.w,
-                n->computedRect.h,
+                n->computedRect,
                 n->borderWidth,
                 n->cornerRadius,
                 n->padding.left,
@@ -161,14 +158,13 @@ void DamageTracker::ComputeFrameDamage(
                 keel::as<keel::u16>(n->surfaceRoleBits),
                 keel::as<keel::u8>(n->dockSeamBits),
                 keel::as<keel::u8>(n->dockFlags),
-                scrollOff.x,
-                scrollOff.y
+                scrollOff
             );
             if (editInfo.id.IsValid() && n->id == editInfo.id) {
                 snap.flags |= (editInfo.cursorVisible ? 16u : 0u) | 32u;
                 snap.cursor = editInfo.cursor;
                 snap.selectionAnchor = editInfo.selectionAnchor;
-                h = detail::HashStringView(editInfo.text, h);
+                keel::hash_append(h, editInfo.text);
             }
             snap.visualHash = h;
 

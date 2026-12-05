@@ -151,7 +151,7 @@ TabBarResponse RunTabBarImpl(
     if (chrome.resolvedRadius > 0.0f) {
         barNode->clipChildren = true;
     }
-    barNode->visualHash = detail::HashArgs(
+    barNode->visualHash = keel::hash_args(
         opts.style,
         opts.showSeparator,
         opts.wrap,
@@ -247,7 +247,7 @@ TabBarResponse RunTabBarImpl(
         tData->closeHovered = closeHovered;
         tabNode->text = tData->item.text.text;
         tabNode->SetPayload(tData);
-        tabNode->visualHash = detail::HashArgs(
+        tabNode->visualHash = keel::hash_args(
             opts.style,
             opts.showSeparator,
             opts.variant,
@@ -345,7 +345,7 @@ TabBarScope detail::TabBar::Open(
     if (chrome.resolvedRadius > 0.0f) {
         barNode->clipChildren = true;
     }
-    barNode->visualHash = detail::HashArgs(
+    barNode->visualHash = keel::hash_args(
         opts.style,
         opts.showSeparator,
         opts.wrap,
@@ -429,7 +429,7 @@ TabContentScope detail::TabBar::RunScopedTab(
         outerNode->clipChildren = false;
         outerNode->renderFn = nullptr;
 
-        const Id hdrId(detail::HashArgs(outerNode->id.value, keel::u64(0x5441425F484452ull)));
+        const Id hdrId(keel::hash_args(outerNode->id.value, keel::u64(0x5441425F484452ull)));
         Node* hdrNode = ctx.CreateNode(opts.wrap ? NodeType::Wrap : NodeType::Row, hdrId, outerNode->disabled);
         hdrNode->direction = opts.wrap ? FlexDirection::Wrap : FlexDirection::Row;
         hdrNode->align = Alignment::Center;
@@ -473,7 +473,7 @@ TabContentScope detail::TabBar::RunScopedTab(
             }
         }
 
-        const Id bodyId(detail::HashArgs(outerNode->id.value, keel::u64(0x5441425F424459ull)));
+        const Id bodyId(keel::hash_args(outerNode->id.value, keel::u64(0x5441425F424459ull)));
         Node* bodyNode = ctx.CreateNode(NodeType::Column, bodyId, outerNode->disabled);
         bodyNode->direction = FlexDirection::Column;
         bodyNode->align = Alignment::Stretch;
@@ -558,7 +558,7 @@ TabContentScope detail::TabBar::RunScopedTab(
     tData->closeHovered = closeHovered;
     tabNode->text = tData->item.text.text;
     tabNode->SetPayload(tData);
-    tabNode->visualHash = detail::HashArgs(
+    tabNode->visualHash = keel::hash_args(
         opts.style,
         opts.showSeparator,
         opts.variant,

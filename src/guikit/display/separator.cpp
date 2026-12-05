@@ -78,7 +78,7 @@ void detail::Separator::Run(
     const keel::f32 effThick = keel::max(1.0f, thickness);
     sep->borderWidth = effThick;
     const keel::f32 clampedExtent = (extentRatio > 0.0f) ? keel::clamp(extentRatio, 0.05f, 1.0f) : 0.0f;
-    sep->visualHash = detail::HashArgs(sep->borderColor, drawVerticalLine, clampedExtent, effThick);
+    sep->visualHash = keel::hash_args(sep->borderColor, drawVerticalLine, clampedExtent, effThick);
 
     if (drawVerticalLine) {
         const bool isStatusBar = (parent != nullptr && parent->type == NodeType::StatusBar);

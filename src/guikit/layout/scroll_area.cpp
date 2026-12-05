@@ -81,7 +81,7 @@ ContainerScope detail::ScrollArea::Open(
     node->explicitRadius = opts.border.radius.has_value() ? 1 : 0;
     node->explicitBorder = opts.border.HasExplicitStroke() ? 1 : 0;
     node->uiSize = activeSize;
-    node->visualHash = detail::HashArgs(opts.scrollable, opts.background, opts.border);
+    node->visualHash = keel::hash_args(opts.scrollable, opts.background, opts.border);
 
     if (opts.scrollable) {
         node->panelHooks = detail::ScrollArea::Hooks();

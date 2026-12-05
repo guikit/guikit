@@ -42,6 +42,9 @@ set(FORBIDDEN_PATTERNS
     "(^|[^A-Za-z0-9_])SliderTrackStyle::"
     "(^|[^A-Za-z0-9_])DisabledTextStyle::"
     "(^|[^A-Za-z0-9_])ScrollbarChromeStyle::"
+    "14695981039346656037"
+    "1099511628211"
+    "detail::Hash(Bytes|StringView|Int64|Val|Args)"
 )
 
 set(ALL_GUARDED_FILES "")

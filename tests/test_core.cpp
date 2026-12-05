@@ -489,9 +489,13 @@ void TestHeadingLevelMetricsTokens() {
     static_assert(divBottom == HeadingSeparator::Bottom);
     static_assert(divCustom.IsEnabled());
     static_assert(divCustom != divBottom);
-    CHECK(detail::HashVal(divNone) != detail::HashVal(divBottom));
-    CHECK(detail::HashVal(divBottom) != detail::HashVal(divCustom));
-    CHECK(detail::HashVal(divCustom) != detail::HashVal(divTrailing));
+    static_assert(keel::hash_args(divNone) != keel::hash_args(divBottom));
+    static_assert(keel::hash_args(divBottom) != keel::hash_args(divCustom));
+    static_assert(keel::hash_args(divCustom) != keel::hash_args(divTrailing));
+    static_assert(MakeId(0).IsValid());
+    CHECK(keel::hash_args(divNone) != keel::hash_args(divBottom));
+    CHECK(keel::hash_args(divBottom) != keel::hash_args(divCustom));
+    CHECK(keel::hash_args(divCustom) != keel::hash_args(divTrailing));
 }
 
 void TestComputeBoxFit() {
@@ -1439,9 +1443,9 @@ void TestThemeTokensPaddingAndDateTime() {
     CHECK(customHalf == Color(100, 150, 200, 128));
 
     // Dirty-rect hash sensitivity for `surfaceTint` and `alphaScale`
-    CHECK(detail::HashArgs(dgrPure) != detail::HashArgs(dgrTint15));
-    CHECK(detail::HashArgs(dgrTint15) != detail::HashArgs(dgrTint15.WithAlphaF(0.5f)));
-    CHECK(detail::HashArgs(StateColor::Surface()) != detail::HashArgs(surfHalf));
+    CHECK(keel::hash_args(dgrPure) != keel::hash_args(dgrTint15));
+    CHECK(keel::hash_args(dgrTint15) != keel::hash_args(dgrTint15.WithAlphaF(0.5f)));
+    CHECK(keel::hash_args(StateColor::Surface()) != keel::hash_args(surfHalf));
 
     // 2. Negative Padding must never collide with Padding::IsToken()
     const Padding neg1 = Padding::All(-1.0f);

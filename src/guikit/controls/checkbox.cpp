@@ -104,7 +104,7 @@ Response detail::Checkbox::Run(
     const ControlSpec ctrl = EffectiveCheckboxControl(activeSize, ctx.GetTheme());
     Node* node = ctx.CreateNode(NodeType::Checkbox, id);
     node->SetPayload(ctx.AllocPayload<CheckboxOptions>(optsCopy));
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(optsCopy.variant),
         optsCopy.color,
         optsCopy.indeterminate,

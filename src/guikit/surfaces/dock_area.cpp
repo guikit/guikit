@@ -2992,7 +2992,7 @@ Node* CreateDockScrollAreaNode(
     auto& scrollState = ctx.GetOrCreatePersistentState<ScrollState>(scrollId);
     scrollNode->scroll->offset = scrollState.offset;
     scrollNode->scroll->contentSize = scrollState.contentSize;
-    scrollNode->visualHash = detail::HashArgs(panelId, scrollState.offset.x, scrollState.offset.y);
+    scrollNode->visualHash = keel::hash_args(panelId, scrollState.offset.x, scrollState.offset.y);
     return scrollNode;
 }
 
@@ -3087,9 +3087,9 @@ DockAreaScope OpenDockAreaImpl(
     keel::SourceLocation loc
 ) {
     const Id id = ctx.MakeChildId(loc);
-    const Id idInteract(detail::HashArgs(id.value, keel::u64(0x444F434B5F494E54ull)));
-    const Id idOverflowPopup(detail::HashArgs(id.value, keel::u64(0x444F434B5F4F5646ull)));
-    const Id idExpandedModal(detail::HashArgs(id.value, keel::u64(0x444F434B5F455850ull)));
+    const Id idInteract(keel::hash_args(id.value, keel::u64(0x444F434B5F494E54ull)));
+    const Id idOverflowPopup(keel::hash_args(id.value, keel::u64(0x444F434B5F4F5646ull)));
+    const Id idExpandedModal(keel::hash_args(id.value, keel::u64(0x444F434B5F455850ull)));
 
     auto& st = ctx.GetOrCreatePersistentState<DockAreaPersistState>(id);
     DockLayout& layout = externalLayout ? *externalLayout : st.ownedLayout;
@@ -3293,7 +3293,7 @@ DockAreaScope OpenDockAreaImpl(
     node->measureFn = &MeasureDockArea;
     node->arrangeFn = &ArrangeDockArea;
     node->renderFn = &RenderDockArea;
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         layout.Revision(),
         keel::as<keel::u8>(theme.shellStyle),
         keel::as<keel::u8>(opts.tabStyle),
@@ -3572,7 +3572,7 @@ DockPanelScope detail::DockArea::OpenPanel(
         modalNode->arrangeFn = &ArrangeExpandedModal;
         modalNode->renderFn = &RenderExpandedModal;
         modalNode->panelHooks = &kExpandedModalHooks;
-        modalNode->visualHash = detail::HashArgs(
+        modalNode->visualHash = keel::hash_args(
             vp.x, vp.y, vp.w, vp.h,
             isFs,
             payload->opts.expandBackdropOpacity,
@@ -3584,7 +3584,7 @@ DockPanelScope detail::DockArea::OpenPanel(
 
         // Card container uses NodeType::Box (NOT DockFloat) so HitTestTree preserves Modal's zLayer=2 and portalId!
         const Id cardNodeId = opts.scrollable
-            ? Id(detail::HashArgs(panelNodeId.value, keel::u64(0x45585043415244ull)))
+            ? Id(keel::hash_args(panelNodeId.value, keel::u64(0x45585043415244ull)))
             : panelNodeId;
         Node* cardNode = ctx.CreateNode(NodeType::Box, cardNodeId, panelDisabled);
         cardNode->direction = FlexDirection::Column;
@@ -3625,7 +3625,7 @@ DockPanelScope detail::DockArea::OpenPanel(
         cardNode->arrangeFn = &ArrangeDockFloat;
         cardNode->renderFn = &RenderDockFloat;
         cardNode->panelHooks = &kExpandedCardHooks;
-        cardNode->visualHash = detail::HashArgs(
+        cardNode->visualHash = keel::hash_args(
             panelId,
             isFs,
             fp->closeHovered,
@@ -3664,7 +3664,7 @@ DockPanelScope detail::DockArea::OpenPanel(
         // When scrollable, outer DockFloat uses a distinct frame Id so the inner ScrollArea
         // keeps `panelNodeId` and shares its exact `ScrollState` across dock <-> float transitions.
         const Id floatNodeId = opts.scrollable
-            ? Id(detail::HashArgs(panelNodeId.value, keel::u64(0x464C4F4154ull)))
+            ? Id(keel::hash_args(panelNodeId.value, keel::u64(0x464C4F4154ull)))
             : panelNodeId;
         panelNode = ctx.CreateNode(NodeType::DockFloat, floatNodeId, panelDisabled);
         panelNode->direction = FlexDirection::Column;
@@ -3705,7 +3705,7 @@ DockPanelScope detail::DockArea::OpenPanel(
         panelNode->arrangeFn = &ArrangeDockFloat;
         panelNode->renderFn = &RenderDockFloat;
         panelNode->panelHooks = &kDockFloatHooks;
-        panelNode->visualHash = detail::HashArgs(
+        panelNode->visualHash = keel::hash_args(
             panelId,
             fp->closeHovered,
             fp->redockHovered,

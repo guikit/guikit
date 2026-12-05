@@ -169,7 +169,7 @@ ModalScope detail::Modal::Open(
     node->arrangeFn = &detail::Modal::Arrange;
     node->panelHooks = &kModalHooks;
     node->renderFn = &detail::Modal::Render;
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         backdropRect.x,
         backdropRect.y,
         backdropRect.w,

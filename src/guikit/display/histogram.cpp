@@ -455,7 +455,7 @@ HistogramResponse detail::Histogram::Run(
         if (b.empty()) return;
         const keel::usize step = keel::max<keel::usize>(1, b.size() / 16);
         for (keel::usize i = 0; i < b.size(); i += step) {
-            binsFp = detail::HashArgs(binsFp, b[i]);
+            keel::hash_append(binsFp, b[i]);
         }
     };
     mixBins(data.binsLum);
@@ -465,7 +465,7 @@ HistogramResponse detail::Histogram::Run(
         mixBins(data.binsB);
     }
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         node->type,
         binsFp,
         data.channelCount,

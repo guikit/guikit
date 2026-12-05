@@ -539,7 +539,7 @@ ToolbarScope detail::Toolbar::Open(
 
     const auto* tbCar = node->As<CarouselData>();
     node->uiSize = activeSize;
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(theme.shellStyle),
         keel::as<keel::u8>(opts.style),
         keel::as<keel::u8>(opts.orientation),
@@ -625,7 +625,7 @@ Response detail::Toolbar::ToolButton(
     payload->badgeVariant = (opts.variant == UiVariant::Default) ? UiVariant::Primary : opts.variant;
 
     node->SetPayload(payload);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(resolvedStyle),
         keel::as<keel::u8>(opts.variant),
         opts.background,
@@ -793,7 +793,7 @@ SplitButtonResponse detail::Toolbar::SplitButton(
     payload->chevronPressed = !effectiveDisabled && inChevron && (ctx.IsMouseClicked() || menuRes.isOpen);
 
     node->SetPayload(payload);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(resolvedStyle),
         keel::as<keel::u8>(opts.variant),
         opts.background,

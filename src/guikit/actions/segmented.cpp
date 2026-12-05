@@ -370,8 +370,7 @@ Response detail::Segmented::Run(
         arenaItems[i].text = ctx.AllocText(items[i].text);
         arenaItems[i].tooltip = ctx.AllocText(items[i].tooltip);
         arenaItems[i].icon = ctx.AllocIcon(items[i].icon);
-        itemsHash = detail::HashArgs(
-            itemsHash,
+        keel::hash_append(itemsHash,
             arenaItems[i].text,
             arenaItems[i].icon,
             keel::as<keel::u8>(arenaItems[i].iconPlacement),
@@ -389,7 +388,7 @@ Response detail::Segmented::Run(
     data->pressedSegment = pressedSegment;
 
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         itemsHash,
         currIndex,
         currMask,

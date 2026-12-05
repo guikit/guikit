@@ -167,7 +167,7 @@ PopoverScope detail::Popover::Open(
     };
     node->measureFn = &detail::Popover::Measure;
     node->panelHooks = &kPopoverHooks;
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         opts.anchorRect.x,
         opts.anchorRect.y,
         opts.anchorRect.w,

@@ -51,12 +51,12 @@ struct CarouselData {
 
 /// Deterministic 64-bit ID for Carousel left navigation arrow button.
 [[nodiscard]] inline constexpr Id GetCarouselLeftArrowId(Id carouselId) noexcept {
-    return Id(detail::HashInt64(0xFF01, carouselId.value));
+    return Id(keel::fnv1a64_int(keel::u64{0xFF01}, carouselId.value));
 }
 
 /// Deterministic 64-bit ID for Carousel right navigation arrow button.
 [[nodiscard]] inline constexpr Id GetCarouselRightArrowId(Id carouselId) noexcept {
-    return Id(detail::HashInt64(0xFF02, carouselId.value));
+    return Id(keel::fnv1a64_int(keel::u64{0xFF02}, carouselId.value));
 }
 
 /// Autonomous Carousel container logic (measuring, arrangement, and navigation overlay).

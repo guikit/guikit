@@ -79,7 +79,7 @@ BottomPanelScope detail::BottomPanel::Open(
     keel::SourceLocation loc
 ) {
     const Id id = ctx.MakeChildId(loc);
-    const Id sashId(detail::HashArgs(id.value, keel::u64(0x42505F53415348ull)));
+    const Id sashId(keel::hash_args(id.value, keel::u64(0x42505F53415348ull)));
 
     Node* node = ctx.CreateNode(NodeType::BottomPanel, id, opts.disabled);
     const UiTheme& theme = node->GetTheme(ctx.GetTheme());
@@ -380,7 +380,7 @@ BottomPanelScope detail::BottomPanel::Open(
         );
     }
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(state.mode),
         keel::as<keel::u8>(theme.shellStyle),
         state.customHeight,

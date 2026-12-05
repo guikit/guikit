@@ -639,7 +639,7 @@ Rect TableRowScope::GetBounds() const noexcept {
 Response TableRowScope::GetResponse() const noexcept {
     Response res{};
     if (!m_visible || !m_ctx || !m_table || !m_table->m_node) return res;
-    res.id = Id(detail::HashArgs(m_table->m_node->id.value, keel::u64(0x524F575F4944ULL), m_rowIndex));
+    res.id = Id(keel::hash_args(m_table->m_node->id.value, keel::u64(0x524F575F4944ULL), m_rowIndex));
     res.ctx = m_ctx;
     res.rect = GetBounds();
     res.hovered = m_hovered;
@@ -700,8 +700,7 @@ void TableScope::EndTableIfNeeded() noexcept {
         keel::u64 h = m_node->visualHash;
         if (m_data->state) {
             const ScrollData* sd = m_node->scroll;
-            h = detail::HashArgs(
-                h,
+            keel::hash_append(h,
                 m_data->state->scrollOffset.x,
                 m_data->state->scrollOffset.y,
                 m_data->state->resizingCol,
@@ -731,11 +730,10 @@ void TableScope::EndTableIfNeeded() noexcept {
                 m_data->state->textCells.size()
             );
             for (keel::usize i = 0; i < m_data->state->colOrder.size(); ++i) {
-                h = detail::HashArgs(h, m_data->state->colOrder[i]);
+                keel::hash_append(h, m_data->state->colOrder[i]);
             }
             for (const auto& tc : m_data->state->textCells) {
-                h = detail::HashArgs(
-                    h,
+                keel::hash_append(h,
                     tc.rowIndex,
                     tc.colIndex,
                     tc.text,
@@ -745,14 +743,13 @@ void TableScope::EndTableIfNeeded() noexcept {
                 );
             }
             for (keel::usize i = 0; i < m_data->state->selectedRows.size(); ++i) {
-                h = detail::HashArgs(h, m_data->state->selectedRows[i]);
+                keel::hash_append(h, m_data->state->selectedRows[i]);
             }
             for (keel::usize i = 0; i < m_data->columnCount; ++i) {
-                h = detail::HashArgs(h, m_data->resolvedColX[i], m_data->resolvedColW[i]);
+                keel::hash_append(h, m_data->resolvedColX[i], m_data->resolvedColW[i]);
             }
             for (const auto& rowRec : m_data->state->visibleRows) {
-                h = detail::HashArgs(
-                    h,
+                keel::hash_append(h,
                     rowRec.rowIndex,
                     rowRec.opts.disabled,
                     rowRec.opts.tint.has_value(),
@@ -762,8 +759,7 @@ void TableScope::EndTableIfNeeded() noexcept {
             for (const auto& binding : m_data->state->cellBindings) {
                 const Node* c = binding.child;
                 if (!c) continue;
-                h = detail::HashArgs(
-                    h,
+                keel::hash_append(h,
                     c->id.value,
                     c->visualHash,
                     c->hovered,
@@ -773,8 +769,7 @@ void TableScope::EndTableIfNeeded() noexcept {
                     binding.colIndex
                 );
                 for (const Node* gc = c->firstChild; gc != nullptr; gc = gc->nextSibling) {
-                    h = detail::HashArgs(
-                        h,
+                    keel::hash_append(h,
                         gc->id.value,
                         gc->visualHash,
                         gc->hovered,
@@ -794,8 +789,8 @@ void TableScope::EndTableIfNeeded() noexcept {
             m_node->lastChild = nullptr;
             m_node->childCount = 0;
 
-            const Id scrollPaneId(detail::HashArgs(m_node->id.value, keel::u64(0x5343524FULL)));
-            const Id frozenPaneId(detail::HashArgs(m_node->id.value, keel::u64(0x46525A4EULL)));
+            const Id scrollPaneId(keel::hash_args(m_node->id.value, keel::u64(0x5343524FULL)));
+            const Id frozenPaneId(keel::hash_args(m_node->id.value, keel::u64(0x46525A4EULL)));
             Node* scrollPane = m_ctx->CreateNode(NodeType::Box, scrollPaneId, m_node->disabled);
             Node* frozenPane = m_ctx->CreateNode(NodeType::Box, frozenPaneId, m_node->disabled);
             scrollPane->clipChildren = true;
@@ -1003,7 +998,7 @@ TableRowScope TableScope::Row(keel::usize rowIndex, const TableRowOptions& opts)
     m_ctx->PushId(keel::as<keel::u64>(rowIndex));
     const bool prevDisabled = m_ctx->PushRowDisabled(opts.disabled);
 
-    const Id rowId(detail::HashArgs(m_node ? m_node->id.value : keel::u64(0), keel::u64(0x524F575F4944ULL), rowIndex));
+    const Id rowId(keel::hash_args(m_node ? m_node->id.value : keel::u64(0), keel::u64(0x524F575F4944ULL), rowIndex));
     const keel::f32 rowY = m_data->bodyViewportRect.y + keel::as<keel::f32>(rowIndex) * m_data->rowHeight - m_data->state->scrollOffset.y;
     const keel::f32 rowW = keel::max(0.0f, m_data->bodyViewportRect.w - m_data->scrollbarGutterW);
     m_ctx->SetLastItem(rowId, Rect(m_data->bodyViewportRect.x, rowY, rowW, m_data->rowHeight));
@@ -1053,7 +1048,7 @@ ContainerScope TableScope::CellAt(keel::usize colIndex, const TableCellOptions& 
         return ContainerScope(nullptr, nullptr);
     }
 
-    const Id cellId(detail::HashArgs(m_node->id.value, m_data->activeRowIndex, colIndex));
+    const Id cellId(keel::hash_args(m_node->id.value, m_data->activeRowIndex, colIndex));
     Node* cellNode = m_ctx->CreateNode(NodeType::Cell, cellId);
     cellNode->direction = FlexDirection::Row;
     cellNode->align = Alignment::Center;
@@ -1848,7 +1843,7 @@ TableScope detail::Table::Open(
         node->scroll->offset = state.scrollOffset;
     }
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         optsCopy.striped,
         optsCopy.gridLines,
         optsCopy.background,

@@ -258,13 +258,13 @@ ScopedId Context::IdScope(const void* ptr) {
 }
 
 void Context::PushId(keel::StringRef key) {
-    const keel::u64 base = m_idStack.empty() ? detail::Fnv1aOffsetBasis : m_idStack.back();
-    m_idStack.push_back(detail::HashStringView(key, base));
+    keel::u64 h = m_idStack.empty() ? keel::kFnv1aOffsetBasis : m_idStack.back();
+    m_idStack.push_back(keel::hash_append(h, key));
 }
 
 void Context::PushId(keel::u64 key) {
-    const keel::u64 base = m_idStack.empty() ? detail::Fnv1aOffsetBasis : m_idStack.back();
-    m_idStack.push_back(detail::HashInt64(key, base));
+    keel::u64 h = m_idStack.empty() ? keel::kFnv1aOffsetBasis : m_idStack.back();
+    m_idStack.push_back(keel::hash_append(h, key));
 }
 
 void Context::PushId(keel::i64 key) {
@@ -348,7 +348,7 @@ void Context::AttachContainerUnderlay(Node* node, CustomContainerPaintThunk thun
     entry.underlayThunk = thunk;
     entry.underlayObj = fnObj;
     m_nodeCustomPaint.put(node, entry);
-    node->visualHash = detail::HashArgs(node->visualHash, keel::u64(0x554E444C59ull), contentHash);
+    keel::hash_append(node->visualHash, keel::u64(0x554E444C59ull), contentHash);
 }
 
 void Context::AttachContainerOverlay(Node* node, CustomContainerPaintThunk thunk, const void* fnObj, keel::u64 contentHash) {
@@ -357,7 +357,7 @@ void Context::AttachContainerOverlay(Node* node, CustomContainerPaintThunk thunk
     entry.overlayThunk = thunk;
     entry.overlayObj = fnObj;
     m_nodeCustomPaint.put(node, entry);
-    node->visualHash = detail::HashArgs(node->visualHash, keel::u64(0x4F56524C59ull), contentHash);
+    keel::hash_append(node->visualHash, keel::u64(0x4F56524C59ull), contentHash);
 }
 
 Context::NodeCustomPaint Context::GetNodeCustomPaint(const Node* node) const noexcept {
@@ -373,14 +373,14 @@ Context::NodeCustomPaint Context::GetNodeCustomPaint(const Node* node) const noe
 Id Context::MakeChildIdForParent(Id parentId, keel::SourceLocation loc) {
     const Id effectiveParent = m_idStack.empty()
         ? parentId
-        : Id(detail::HashArgs(parentId.value, m_idStack.back()));
+        : Id(keel::hash_args(parentId.value, m_idStack.back()));
     const char* filePtr = loc.file_name();
-    keel::u64 fileHash = detail::Fnv1aOffsetBasis;
+    keel::u64 fileHash = keel::kFnv1aOffsetBasis;
     if (filePtr != nullptr) {
         if (const keel::u64* cached = m_fileHashCache.get(filePtr)) {
             fileHash = *cached;
         } else {
-            fileHash = detail::HashStringView(filePtr);
+            fileHash = keel::fnv1a64(keel::StringRef(filePtr));
             m_fileHashCache.put(filePtr, fileHash);
         }
     }

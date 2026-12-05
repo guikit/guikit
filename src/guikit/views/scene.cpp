@@ -386,9 +386,9 @@ SceneItemScope SceneScope::Item(const SceneItemOptions& opts) {
     const keel::i32 prevIdx = m_payload->activeItemIndex;
     const keel::i32 newIdx = keel::as<keel::i32>(m_payload->items.size());
 
-    keel::u64 baseKey = detail::HashStringView(opts.id.empty() ? opts.title : opts.id);
+    keel::u64 baseKey = keel::hash_args(opts.id.empty() ? opts.title : opts.id);
     if (baseKey == 0) {
-        baseKey = detail::HashArgs(keel::as<keel::u32>(newIdx + 1));
+        baseKey = keel::hash_args(keel::as<keel::u32>(newIdx + 1));
     }
     // Disambiguate if another item in the same scene shares the same base string key
     keel::u64 key = baseKey;
@@ -397,7 +397,7 @@ SceneItemScope SceneScope::Item(const SceneItemOptions& opts) {
         for (const SceneItemInfo& existing : m_payload->items) {
             if (existing.key == key) {
                 ++dupCount;
-                key = detail::HashArgs(baseKey, dupCount);
+                key = keel::hash_args(baseKey, dupCount);
             }
         }
     }
@@ -443,24 +443,27 @@ SceneItemScope SceneScope::Item(const SceneItemOptions& opts) {
 }
 
 void SceneScope::PushCmd(const SceneDrawCmd& cmd) noexcept {
-    keel::u64 h = m_payload->contentHash;
-    const keel::u8 type = keel::as<keel::u8>(cmd.type);
-    const keel::u8 style = keel::as<keel::u8>(cmd.fontStyle);
-    const keel::u32 fill = cmd.fill.ToUint32();
-    const keel::u32 stroke = cmd.stroke.ToUint32();
-    const keel::f32 geom[] = {cmd.rect.x, cmd.rect.y, cmd.rect.w, cmd.rect.h, cmd.p1.x, cmd.p1.y, cmd.p2.x, cmd.p2.y,
-                          cmd.p3.x, cmd.p3.y, cmd.radius, cmd.strokeWidth, cmd.fontSize, cmd.alignX, cmd.alignY,
-                          cmd.angleDeg};
-    h = detail::HashBytes(&type, sizeof(type), h);
-    h = detail::HashBytes(&cmd.itemIndex, sizeof(cmd.itemIndex), h);
-    h = detail::HashBytes(geom, sizeof(geom), h);
-    h = detail::HashBytes(&fill, sizeof(fill), h);
-    h = detail::HashBytes(&stroke, sizeof(stroke), h);
-    h = detail::HashBytes(&style, sizeof(style), h);
-    h = detail::HashBytes(&cmd.opacity, sizeof(cmd.opacity), h);
-    h = detail::HashBytes(&cmd.scaleFontWithZoom, sizeof(cmd.scaleFontWithZoom), h);
-    h = detail::HashStringView(cmd.textOrSource, h);
-    m_payload->contentHash = h;
+    keel::hash_append(
+        m_payload->contentHash,
+        cmd.type,
+        cmd.itemIndex,
+        cmd.rect,
+        cmd.p1,
+        cmd.p2,
+        cmd.p3,
+        cmd.radius,
+        cmd.strokeWidth,
+        cmd.fontSize,
+        cmd.alignX,
+        cmd.alignY,
+        cmd.angleDeg,
+        cmd.fill,
+        cmd.stroke,
+        cmd.fontStyle,
+        cmd.opacity,
+        cmd.scaleFontWithZoom,
+        cmd.textOrSource
+    );
     m_payload->drawCmds.push_back(cmd);
 }
 
@@ -579,7 +582,7 @@ void SceneScope::ClearSelection() noexcept {
 
 void SceneScope::SelectItem(keel::StringRef id, bool addToSelection) noexcept {
     if (!m_payload || !m_payload->state || id.empty()) return;
-    const keel::u64 key = detail::HashStringView(id);
+    const keel::u64 key = keel::hash_args(id);
     if (!addToSelection) {
         m_payload->state->selectedItemKeys.clear();
     }
@@ -747,7 +750,7 @@ void SceneScope::DrawPixels(
 ) {
     if (!m_payload || pixels.Empty()) return;
     m_payload->contentHash = contentVersion != 0
-        ? detail::HashInt64(contentVersion, m_payload->contentHash)
+        ? keel::fnv1a64_int(contentVersion, m_payload->contentHash)
         : HashPixelBuffer(pixels.Flat(), pixels.Size(), m_payload->contentHash);
     SceneDrawCmd cmd{};
     cmd.type = SceneDrawCmd::Type::Pixels;
@@ -912,14 +915,14 @@ void SceneScope::DrawPath(
         maxY = keel::max(maxY, pt.y);
     }
 
-    m_payload->contentHash = detail::HashBytes(verbsCopy, path.verbs.size() * sizeof(PathVerb), m_payload->contentHash);
-    m_payload->contentHash = detail::HashBytes(ptsCopy, path.points.size() * sizeof(Vec2), m_payload->contentHash);
-    m_payload->contentHash = detail::HashArgs(
+    keel::hash_append(
         m_payload->contentHash,
-        paint.fillColor.ToUint32(),
-        paint.strokeColor.ToUint32(),
+        path.verbs,
+        path.points,
+        paint.fillColor,
+        paint.strokeColor,
         paint.strokeWidthPx,
-        keel::as<keel::u8>(paint.fillRule),
+        paint.fillRule,
         paint.renderFill,
         paint.renderStroke,
         paint.dashed
@@ -1403,7 +1406,7 @@ SceneScope OpenSceneNodeImpl(
         state.preUpdatedCamera = true;
     }
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         optsCopy.worldSize.has_value() ? optsCopy.worldSize->x : 0.0f,
         optsCopy.worldSize.has_value() ? optsCopy.worldSize->y : 0.0f,
         optsCopy.worldBounds.has_value() ? optsCopy.worldBounds->x : 0.0f,
@@ -1726,7 +1729,7 @@ void detail::Scene::Update(Context& ctx, Node* node) {
     // Sync current-frame item flags and visualHash so rendering & damage tracking are immediate
     keel::u64 selHash = 0;
     for (keel::u64 k : state.selectedItemKeys) {
-        selHash = detail::HashArgs(selHash, k);
+        keel::hash_append(selHash, k);
     }
     for (SceneItemInfo& item : payload->items) {
         item.hovered = (item.key != 0 && item.key == state.hoveredItemKey);
@@ -1736,8 +1739,7 @@ void detail::Scene::Update(Context& ctx, Node* node) {
 
     ClampCameraToWorld(state, opts, vp, theme);
 
-    node->visualHash = detail::HashArgs(
-        node->visualHash,
+    keel::hash_append(node->visualHash,
         payload->openViewport.w,
         payload->openViewport.h,
         payload->drawCmds.size(),

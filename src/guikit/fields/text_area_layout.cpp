@@ -48,9 +48,9 @@ namespace {
 // =============================================================================
 
 keel::u64 HashFoldedLines(keel::ArrayRef<keel::usize> foldedLines) noexcept {
-    keel::u64 h = detail::HashArgs(foldedLines.size());
+    keel::u64 h = keel::hash_args(foldedLines.size());
     for (keel::usize fl : foldedLines) {
-        h = detail::HashArgs(h, fl);
+        keel::hash_append(h, fl);
     }
     return h;
 }
@@ -978,7 +978,7 @@ void PrepareTextViewProjection(
     if (lineCount <= kExactWrapMaxLines && maxLineBytes <= kExactWrapMaxLineBytes) {
         outProj.mode = TextViewProjection::Mode::ExactWrap;
         const keel::i32 wrapWQuant = keel::round_i32(wrapWidth * 2.0f);
-        const keel::u64 exactKey = detail::HashArgs(
+        const keel::u64 exactKey = keel::hash_args(
             docCacheKey, wrapWQuant, keel::round_i32(metrics.fontSize * 10.0f),
             keel::as<keel::u8>(textStyle), tabSize, foldedHash, foldRegions.size()
         );
@@ -1021,7 +1021,7 @@ void PrepareTextViewProjection(
         return;
     }
 
-    const keel::u64 analyticKey = detail::HashArgs(docCacheKey, wrapCols, foldedHash, foldRegions.size());
+    const keel::u64 analyticKey = keel::hash_args(docCacheKey, wrapCols, foldedHash, foldRegions.size());
 
     if (lineCount <= kExactWrapMaxLines) {
         outProj.mode = TextViewProjection::Mode::AnalyticSmallWrap;
@@ -1640,7 +1640,7 @@ EditorLayoutRects ComputeEditorLayout(
         if (renderData != nullptr && renderData->hasPrecomputedMaxLineW) {
             L.maxLineW = renderData->precomputedMaxLineW;
         } else {
-            const keel::u64 maxWKey = detail::HashArgs(
+            const keel::u64 maxWKey = keel::hash_args(
                 docCacheKey,
                 keel::round_i32(L.fontSize * 10.0f),
                 keel::as<keel::u8>(textStyle),

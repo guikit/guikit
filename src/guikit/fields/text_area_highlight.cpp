@@ -345,7 +345,7 @@ bool ResolveBlockCommentStateAtLine(
         return inBlock;
     }
 
-    const keel::u64 cfgKey = detail::HashArgs(
+    const keel::u64 cfgKey = keel::hash_args(
         cfg.blockCommentStart,
         cfg.blockCommentEnd,
         cfg.lineComment,

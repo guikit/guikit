@@ -142,61 +142,51 @@ void PopulateCatalogFromJsonObject(
     }
 }
 
-[[nodiscard]] keel::u64 HashStrField(keel::StringRef s, keel::u64 seed) noexcept {
-    const keel::usize len = s.size();
-    seed = keel::hash_bytes(&len, sizeof(len), seed);
-    return len > 0u ? keel::hash_bytes(s.data(), len, seed) : seed;
-}
-
 [[nodiscard]] keel::u64 HashUiStrings(const UiStrings& s, keel::u64 h) noexcept {
-    h = HashStrField(s.selectPlaceholder, h);
-    h = HashStrField(s.noMatchingItems, h);
-    h = HashStrField(s.tagInputPlaceholder, h);
-    h = HashStrField(s.treeFilterPlaceholder, h);
-    h = HashStrField(s.expandAll, h);
-    h = HashStrField(s.expandAllTooltip, h);
-    h = HashStrField(s.collapseAll, h);
-    h = HashStrField(s.collapseAllTooltip, h);
-    h = HashStrField(s.commandPalettePlaceholder, h);
-    h = HashStrField(s.noMatchingCommands, h);
-    h = HashStrField(s.commandNavigate, h);
-    h = HashStrField(s.commandExecute, h);
-    h = HashStrField(s.commandClose, h);
-    h = HashStrField(s.today, h);
-    h = HashStrField(s.now, h);
-    h = HashStrField(s.done, h);
-    h = HashStrField(s.am, h);
-    h = HashStrField(s.pm, h);
-    for (const keel::StringRef u : s.timeUnitsShort) {
-        h = HashStrField(u, h);
-    }
-    for (const keel::StringRef m : s.months) {
-        h = HashStrField(m, h);
-    }
-    for (const keel::StringRef w : s.weekdaysShort) {
-        h = HashStrField(w, h);
-    }
-    h = HashStrField(s.cut, h);
-    h = HashStrField(s.copy, h);
-    h = HashStrField(s.copied, h);
-    h = HashStrField(s.paste, h);
-    h = HashStrField(s.selectAll, h);
-    h = HashStrField(s.undo, h);
-    h = HashStrField(s.redo, h);
-    h = HashStrField(s.clear, h);
-    h = HashStrField(s.ok, h);
-    h = HashStrField(s.cancel, h);
-    h = HashStrField(s.findPlaceholder, h);
-    h = HashStrField(s.findInDocumentPlaceholder, h);
-    h = HashStrField(s.replacePlaceholder, h);
-    h = HashStrField(s.replaceAll, h);
-    h = HashStrField(s.goToLineFormat, h);
-    h = HashStrField(s.pageOfFormat, h);
-    h = HashStrField(s.fit, h);
-    h = HashStrField(s.reset, h);
-    h = HashStrField(s.flipHorizontal, h);
-    h = HashStrField(s.flipVertical, h);
-    return h;
+    return keel::hash_append(
+        h,
+        s.selectPlaceholder,
+        s.noMatchingItems,
+        s.tagInputPlaceholder,
+        s.treeFilterPlaceholder,
+        s.expandAll,
+        s.expandAllTooltip,
+        s.collapseAll,
+        s.collapseAllTooltip,
+        s.commandPalettePlaceholder,
+        s.noMatchingCommands,
+        s.commandNavigate,
+        s.commandExecute,
+        s.commandClose,
+        s.today,
+        s.now,
+        s.done,
+        s.am,
+        s.pm,
+        s.timeUnitsShort,
+        s.months,
+        s.weekdaysShort,
+        s.cut,
+        s.copy,
+        s.copied,
+        s.paste,
+        s.selectAll,
+        s.undo,
+        s.redo,
+        s.clear,
+        s.ok,
+        s.cancel,
+        s.findPlaceholder,
+        s.findInDocumentPlaceholder,
+        s.replacePlaceholder,
+        s.replaceAll,
+        s.goToLineFormat,
+        s.pageOfFormat,
+        s.fit,
+        s.reset,
+        s.flipHorizontal,
+        s.flipVertical
+    );
 }
 
 // ============================================================================
@@ -1058,26 +1048,22 @@ Locale Locale::FromTag(keel::StringRef localeTag, const I18nCatalog* appCatalog)
 }
 
 keel::u64 Locale::Fingerprint() const noexcept {
-    keel::u64 h = keel::hash_bytes(tag.data(), tag.size(), 0x4C4F43414C453031ULL);
-    h = keel::hash_bytes(&direction, sizeof(direction), h);
-    h = keel::hash_bytes(&number, sizeof(number), h);
-    h = keel::hash_bytes(&dateTime, sizeof(dateTime), h);
-    const keel::usize ruleAddr = reinterpret_cast<keel::usize>(pluralRule);
-    h = keel::hash_bytes(&ruleAddr, sizeof(ruleAddr), h);
+    keel::u64 h = keel::hash_args(
+        keel::u64{0x4C4F43414C453031ULL},
+        tag,
+        direction,
+        number,
+        dateTime,
+        reinterpret_cast<keel::usize>(pluralRule)
+    );
     h = HashUiStrings(strings, h);
     if (catalog != nullptr) {
-        const keel::usize catAddr = reinterpret_cast<keel::usize>(catalog);
-        const keel::u64 catRev = catalog->GetRevision();
-        h = keel::hash_bytes(&catAddr, sizeof(catAddr), h);
-        h = keel::hash_bytes(&catRev, sizeof(catRev), h);
+        keel::hash_append(h, catalog, catalog->GetRevision());
     }
     if (builtinCatalog != nullptr) {
-        const keel::usize bAddr = reinterpret_cast<keel::usize>(builtinCatalog);
-        const keel::u64 bRev = builtinCatalog->GetRevision();
-        h = keel::hash_bytes(&bAddr, sizeof(bAddr), h);
-        h = keel::hash_bytes(&bRev, sizeof(bRev), h);
+        keel::hash_append(h, builtinCatalog, builtinCatalog->GetRevision());
     }
-    return h;
+    return keel::hash_u64(h);
 }
 
 keel::StringRef Locale::TranslateOr(

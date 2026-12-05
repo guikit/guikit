@@ -336,7 +336,7 @@ SplitViewScope detail::SplitView::Open(
     keel::SourceLocation loc
 ) {
     const Id id = ctx.MakeChildId(loc);
-    const Id idSash(detail::HashArgs(id.value, keel::u64(0x53504C545F535348ull)));
+    const Id idSash(keel::hash_args(id.value, keel::u64(0x53504C545F535348ull)));
 
     const UiSize activeSize = UiSize::Md;
     const bool activeDisabled = opts.disabled || ctx.IsDisabled();
@@ -510,7 +510,7 @@ SplitViewScope detail::SplitView::Open(
     outerNode->measureFn = &MeasureSplitView;
     outerNode->arrangeFn = &ArrangeSplitView;
     outerNode->renderFn = &RenderSplitView;
-    outerNode->visualHash = detail::HashArgs(
+    outerNode->visualHash = keel::hash_args(
         st.ratio,
         st.sashHovered,
         st.dragging,

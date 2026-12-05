@@ -31,6 +31,11 @@ struct DateTime {
     [[nodiscard]] static DateTime Today() noexcept;
 
     [[nodiscard]] constexpr bool operator==(const DateTime&) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const DateTime& dt) noexcept {
+        h.add(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second);
+    }
 };
 
 /// Component ordering for numeric calendar dates.
@@ -48,6 +53,11 @@ struct DateTimeFormat {
     bool use24Hour{true};
 
     [[nodiscard]] constexpr bool operator==(const DateTimeFormat&) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const DateTimeFormat& fmt) noexcept {
+        h.add(fmt.dateOrder, fmt.dateSeparator, fmt.firstDayMonday, fmt.use24Hour);
+    }
 };
 
 /// Regional numeric formatting conventions carried by a `Locale`.
@@ -56,6 +66,11 @@ struct NumberFormat {
     char groupSeparator{'\0'}; ///< Optional integer thousands separator (`' '`, `','`, `'.'`, `'\''`, or `'\0'`)
 
     [[nodiscard]] constexpr bool operator==(const NumberFormat&) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, NumberFormat fmt) noexcept {
+        h.add(fmt.decimalSeparator, fmt.groupSeparator);
+    }
 };
 
 /// CLDR cardinal plural categories used by `PluralRuleFn` and `I18nCatalog`.

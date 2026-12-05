@@ -202,7 +202,8 @@ CHECK(saved);
 1. **Zero-STL Public Headers (`keel` only) & Encapsulation**:
    - Public headers in `include/guikit/` must **never** include `<cstdint>`, `<cstddef>`, `<cmath>`, or STL headers (`<string>`, `<vector>`, `<span>`, `<optional>`, `<functional>`, etc.) and must never use raw C integers (`int`, `unsigned`, `size_t`) — use `keel::i32`, `keel::u32`, `keel::usize`, `keel::f32`, `keel::f64`, `keel::StringRef`, `keel::ArrayRef<T>`, `keel::Optional<T>`, and `"keel/math.h"`.
    - Internal widget payloads, persistent states, and low-level layout/engine subsystems (`Node`, `Solver`, `DamageTracker`, `HitTestTree`, `OverlayManager`, `FocusManager`, `StateStore`, `TextBuffer`, `DebugInspector`) live inside `.cpp` files or `namespace guikit::detail` — never leak internal `*Data` / `*Payload` / `*PersistState` or engine subsystem types into public `namespace guikit`.
-   - Enforced automatically by CTest `guikit_header_purity_scan`, `guikit_style_architecture_guard`, and `doc_snippets`.
+   - **Value Hashing & Cache Keys (`keel_hash`)**: Never write raw FNV-1a/Murmur magic-constant loops, manual `*KeyHash` boilerplate, or `sizeof(T)` byte-hashing on structs (which risks hashing padding bytes). Instead, define `template <typename H> friend constexpr void keel_hash(H& h, const MyType& v) noexcept { h.add(...); }` inside composite structs (automatically enabling `keel::Hash<MyType>` for `HashMap`/`HashSet`/`LruCache`) and compute fingerprints via `keel::hash_args(...)` and `keel::hash_append(state, ...)`.
+   - Enforced automatically by CTest `guikit_header_purity_scan`, `guikit_style_architecture_guard`, `guikit_ecosystem_encapsulation_guard`, and `doc_snippets`.
 2. **Symbol Naming**:
    - **Namespaces**: `snake_case` (`guikit`, `guikit::detail`).
    - **Classes, Structs, `enum class`, Enumerators, Free Widget Functions, Methods**: `PascalCase` (`Context`, `ButtonOptions`, `UiSize::Md`, `BeginDragSource`).

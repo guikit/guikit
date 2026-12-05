@@ -302,8 +302,8 @@ void MenuBarScope::EnsureOverflowSlot(const ContextMenuOptions& sampleOpts, keel
     Context& ctx = *m_ctx;
     auto& st = ctx.GetOrCreateState<MenuBarPersistState>(m_barId);
     const keel::i32 slotIdx = m_visibleLimit;
-    const Id triggerId(detail::HashArgs(m_barId.value, keel::u64(0x4D424F5646545247ull)));
-    const Id popupId(detail::HashArgs(m_barId.value, keel::u64(0x4D424F5646504F50ull)));
+    const Id triggerId(keel::hash_args(m_barId.value, keel::u64(0x4D424F5646545247ull)));
+    const Id popupId(keel::hash_args(m_barId.value, keel::u64(0x4D424F5646504F50ull)));
 
     const bool effDisabled = m_opts.disabled || ctx.IsDisabled();
     const UiTheme& theme = ctx.GetTheme();
@@ -353,7 +353,7 @@ void MenuBarScope::EnsureOverflowSlot(const ContextMenuOptions& sampleOpts, keel
     trigNode->text = payload->label;
     trigNode->SetPayload(payload);
     trigNode->renderFn = &RenderMenuBarTrigger;
-    trigNode->visualHash = detail::HashArgs(keel::u8(1), hovered, isOpen, effDisabled, m.fontSize);
+    trigNode->visualHash = keel::hash_args(keel::u8(1), hovered, isOpen, effDisabled, m.fontSize);
 
     if (!isOpen) {
         detail::ContextMenu::ResetState(ctx, popupId);
@@ -394,7 +394,7 @@ MenuBarScope::TriggerResult MenuBarScope::RunMenuTrigger(
     auto& st = ctx.GetOrCreateState<MenuBarPersistState>(m_barId);
     const keel::i32 idx = m_menuCount++;
     const Id triggerId = ctx.MakeChildId(loc);
-    const Id popupId(detail::HashArgs(m_barId.value, keel::u64(0x4D42504F505550ull), idx));
+    const Id popupId(keel::hash_args(m_barId.value, keel::u64(0x4D42504F505550ull), idx));
 
     const bool effDisabled = m_opts.disabled || itemDisabled || ctx.IsDisabled();
     const UiTheme& theme = ctx.GetTheme();
@@ -459,7 +459,7 @@ MenuBarScope::TriggerResult MenuBarScope::RunMenuTrigger(
         return Vec2(keel::ceil(tw + d->padX * 2.0f), n->fixedHeight);
     };
     trigNode->renderFn = &RenderMenuBarTrigger;
-    trigNode->visualHash = detail::HashArgs(payload->label, hovered, isOpen, effDisabled, m.fontSize);
+    trigNode->visualHash = keel::hash_args(payload->label, hovered, isOpen, effDisabled, m.fontSize);
 
     out.popupId = popupId;
     out.triggerRect = prevTriggerRect;
@@ -653,7 +653,7 @@ void MenuBarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
     sep->fixedHeight = m.itemHeight;
     sep->SetPayload(ctx.AllocPayload<MenuBarSepPayload>(MenuBarSepPayload{.heightRatio = ratio}));
     sep->renderFn = &RenderMenuBarSeparator;
-    sep->visualHash = detail::HashArgs(ratio);
+    sep->visualHash = keel::hash_args(ratio);
 }
 
 bool MenuBarScope::IsAnyMenuOpen() const noexcept {
@@ -737,7 +737,7 @@ MenuBarScope detail::MenuBar::Open(
     );
     node->SetSurfaceRole(inHostBar ? SurfaceRole::None : (isSurface ? SurfaceRole::Flat : SurfaceRole::DockEdge));
     node->SetDockSeam((inHostBar || isSurface || isFloatingShell) ? DockSeam::None : DockSeam::Bottom);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(theme.shellStyle),
         opts.style,
         opts.size,

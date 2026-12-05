@@ -54,7 +54,7 @@ Response detail::Text::Run(
 
     node->text = data->label.text;
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(data->opts.role, data->opts.variant, data->opts.align, data->label);
+    node->visualHash = keel::hash_args(data->opts.role, data->opts.variant, data->opts.align, data->label);
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         const auto* d = n->As<TextPayload>();
         if (!d) {

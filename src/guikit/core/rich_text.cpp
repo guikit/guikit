@@ -257,7 +257,7 @@ FloatPair GetOrMeasureRichTextIntrinsicWidths(
     const keel::i32 qCodeFs = keel::round_i32(inlineCodeFs * 10.0f);
     const keel::i32 qScale = keel::round_i32(scale * 100.0f);
 
-    const keel::u64 key = detail::HashArgs(
+    const keel::u64 key = keel::hash_args(
         richMarkup,
         richMarkup.size(),
         qBodyFs,
@@ -921,7 +921,7 @@ keel::Arc<const InlineFlowLayout> GetOrBuildRichTextFlow(
     const keel::i32 qLhScale = keel::round_i32(lineHeightScale * 100.0f);
     const keel::i32 qZoom = keel::round_i32(zoom * 100.0f);
 
-    const keel::u64 key = detail::HashArgs(
+    const keel::u64 key = keel::hash_args(
         richMarkup,
         richMarkup.size(),
         qWidth,

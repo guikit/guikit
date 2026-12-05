@@ -91,15 +91,15 @@ constexpr keel::f32 kDefaultImageViewMinHeightDp = 360.0f;
         return 0;
     }
     if (data.dataGeneration != 0) {
-        return detail::HashArgs(data.dataGeneration, data.width, data.height, data.channels, keel::as<keel::u8>(data.format));
+        return keel::hash_args(data.dataGeneration, data.width, data.height, data.channels, keel::as<keel::u8>(data.format));
     }
-    keel::u64 h = detail::HashArgs(data.width, data.height, data.channels, keel::as<keel::u8>(data.format), data.sampleCount);
+    keel::u64 h = keel::hash_args(data.width, data.height, data.channels, keel::as<keel::u8>(data.format), data.sampleCount);
     const keel::usize probes = keel::min<keel::usize>(64, data.sampleCount);
     for (keel::usize i = 0; i < probes; ++i) {
         const keel::usize idx = (i * (data.sampleCount - 1)) / keel::max<keel::usize>(1, probes - 1);
         const keel::f32 v = ReadSampleAsFloat(data, idx);
         const keel::u32 bits = keel::bit_cast<keel::u32>(v);
-        h = detail::HashArgs(h, bits);
+        keel::hash_append(h, bits);
     }
     return h;
 }
@@ -449,7 +449,7 @@ struct ImageViewInternalState {
         }
         const keel::usize pixelCount = *pixelCountOpt;
 
-        keel::u64 rKey = detail::HashArgs(
+        keel::u64 rKey = keel::hash_args(
             cachedDataFp,
             od.dispW,
             od.dispH,
@@ -460,7 +460,7 @@ struct ImageViewInternalState {
             keel::as<keel::u8>(params.colormap)
         );
         for (const auto& ch : params.channels) {
-            rKey = detail::HashArgs(rKey, ch.window, ch.level, ch.gamma, ch.invert);
+            keel::hash_append(rKey, ch.window, ch.level, ch.gamma, ch.invert);
         }
 
         if (rKey == cachedRenderKey && displayW == od.dispW && displayH == od.dispH &&
@@ -991,7 +991,7 @@ ImageViewResponse RunViewportNode(
         ctx.AdaptChildToContainer(node);
     }
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         node->type,
         st.cachedRenderKey,
         st.zoom,
@@ -1719,7 +1719,7 @@ ImageViewResponse RunImageViewImpl(
             }
         }
 
-        const Id vpId = Id{detail::HashArgs(rootId, 0x494D'4756'5001ULL)};
+        const Id vpId = Id{keel::hash_args(rootId, 0x494D'4756'5001ULL)};
         if (!optsCopy.sidebarOnRight) {
             renderSidebar();
             if (sidebarChangedParams) {

@@ -44,12 +44,12 @@ void AccumulateSlotSubtree(
     if (sub->hovered) ioHovered = true;
     if (sub->pressed) ioPressed = true;
     if (sub->focused || sub->active) ioActive = true;
-    ioHash = detail::HashArgs(
+    keel::hash_append(
         ioHash,
-        keel::as<keel::u8>(sub->type),
+        sub->type,
         sub->visualHash,
-        keel::as<keel::u8>(sub->widthMode),
-        keel::as<keel::u8>(sub->heightMode),
+        sub->widthMode,
+        sub->heightMode,
         sub->fixedWidth,
         sub->fixedHeight,
         sub->flexGrow,
@@ -414,7 +414,7 @@ void detail::Element::SyncWithChildren(Context& /*ctx*/, Node* elNode) noexcept 
         elNode->flexGrow = 1.0f;
     }
 
-    elNode->visualHash = detail::HashArgs(
+    elNode->visualHash = keel::hash_args(
         keel::as<keel::u8>(ep->opts.layout.value_or(ElementLayout::Stacked)),
         ep->opts.layout.has_value(),
         keel::as<keel::u8>(ep->opts.align),

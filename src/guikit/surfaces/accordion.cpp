@@ -27,8 +27,8 @@ AccordionScope detail::Accordion::Open(
     keel::SourceLocation loc
 ) {
     const Id idOuter = ctx.MakeChildId(loc);
-    const Id idHeader = Id{detail::HashArgs(idOuter, 0xACC0'4EAD'0001ULL)};
-    const Id idBody = Id{detail::HashArgs(idOuter, 0xACC0'B0D1'0002ULL)};
+    const Id idHeader = Id{keel::hash_args(idOuter, 0xACC0'4EAD'0001ULL)};
+    const Id idBody = Id{keel::hash_args(idOuter, 0xACC0'B0D1'0002ULL)};
 
     const UiSize headerSize = opts.size;
     Node* outerNode = ctx.CreateNode(NodeType::Accordion, idOuter, opts.disabled);
@@ -94,7 +94,7 @@ AccordionScope detail::Accordion::Open(
     headerNode->checked = isOpen;
     headerNode->widthMode = SizeMode::Stretch;
     headerNode->heightMode = SizeMode::Fit;
-    headerNode->visualHash = detail::HashArgs(
+    headerNode->visualHash = keel::hash_args(
         hData->opts.label,
         hData->opts.description,
         hData->opts.badge,

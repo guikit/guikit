@@ -295,7 +295,7 @@ Response detail::Knob::Run(
     data->active = state.dragging || res.pressed;
     node->SetPayload(data);
     node->text = data->valueText;
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(optsCopy.variant),
         optsCopy.color,
         optsCopy.showValue,

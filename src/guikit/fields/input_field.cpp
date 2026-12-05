@@ -573,7 +573,7 @@ Response detail::InputField::Run(
     data->revealHovered = revealHovered;
     data->passwordRevealed = state.passwordRevealed;
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(optsCopy.style),
         keel::as<keel::u8>(optsCopy.status),
         optsCopy.background,

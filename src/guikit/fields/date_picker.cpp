@@ -717,7 +717,7 @@ Response detail::DatePicker::Run(
                             : Vec2{238.0f, 190.0f};
                     };
                     calNode->renderFn = &RenderCalendarGridNode;
-                    calNode->visualHash = detail::HashArgs(
+                    calNode->visualHash = keel::hash_args(
                         value.year,
                         value.month,
                         value.day,
@@ -929,7 +929,7 @@ Response detail::DatePicker::Run(
 
     node->text = data->formattedText.text;
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(optsCopy.mode),
         optsCopy.showSeconds,
         optsCopy.showTodayButton,

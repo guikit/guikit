@@ -168,8 +168,7 @@ void Control::SetupNode(
 
     if (parent && (parent->type == NodeType::TreeItem ||
                    (parent->parent && parent->parent->type == NodeType::TreeItem))) {
-        parent->visualHash = detail::HashArgs(
-            parent->visualHash,
+        keel::hash_append(parent->visualHash,
             node->visualHash,
             keel::as<keel::u8>(node->widthMode),
             keel::as<keel::u8>(node->heightMode),
@@ -177,7 +176,7 @@ void Control::SetupNode(
             node->fixedHeight
         );
         if (parent->parent && parent->parent->type == NodeType::TreeItem) {
-            parent->parent->visualHash = detail::HashArgs(parent->parent->visualHash, parent->visualHash);
+            keel::hash_append(parent->parent->visualHash, parent->visualHash);
         }
         return;
     }

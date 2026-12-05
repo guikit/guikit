@@ -91,7 +91,7 @@ ContainerScope detail::Card::Open(
         false,
         activeDisabled
     );
-    outerNode->visualHash = detail::HashArgs(
+    outerNode->visualHash = keel::hash_args(
         keel::as<keel::u8>(theme.shellStyle),
         keel::as<keel::u8>(opts.direction),
         keel::as<keel::u8>(opts.align),
@@ -103,7 +103,7 @@ ContainerScope detail::Card::Open(
         isHovered
     );
     if (!opts.title.empty()) {
-        outerNode->visualHash = detail::HashArgs(outerNode->visualHash, opts.title);
+        keel::hash_append(outerNode->visualHash, opts.title);
     }
 
     ctx.FinishContainer(outerNode);

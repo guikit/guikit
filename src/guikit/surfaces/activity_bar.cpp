@@ -125,7 +125,7 @@ ActivityBarScope detail::ActivityBar::Open(
     node->clipChildren = true;
     node->uiSize = activeSize;
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(theme.shellStyle),
         keel::as<keel::u8>(opts.side),
         keel::as<keel::u8>(opts.style),
@@ -225,7 +225,7 @@ Response detail::ActivityBar::Item(
     node->fixedWidth = m.defaultHeight;
     node->fixedHeight = m.defaultHeight;
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(barOpts.side),
         keel::as<keel::u8>(barOpts.style),
         keel::as<keel::u8>(item.style.value_or(barOpts.buttonStyle)),

@@ -80,7 +80,7 @@ bool HalfOpenContains(const Rect& r, Vec2 pt) noexcept {
 }
 
 Id MakeMenuItemId(Id panelId, keel::u32 ordinal, keel::StringRef label) noexcept {
-    return Id(detail::HashArgs(panelId.value, ordinal, label));
+    return Id(keel::hash_args(panelId.value, ordinal, label));
 }
 
 struct RecordedMenuItem {
@@ -616,11 +616,11 @@ void FinalizeMenuSession(detail::MenuTreeFrameSession& sess) {
         }
     }
 
-    keel::u64 visualHash = detail::HashArgs(computedPanels.size(), activeSize);
+    keel::u64 visualHash = keel::hash_args(computedPanels.size(), activeSize);
     for (keel::usize pIdx = 0; pIdx < computedPanels.size(); ++pIdx) {
         const auto& dp = computedPanels[pIdx];
         const Id hl = (pIdx < persist.highlightPath.size()) ? persist.highlightPath[pIdx] : Id::Null();
-        visualHash = detail::HashArgs(visualHash, dp.popupRect, dp.scrollY, dp.rows.size(), hl.value, dp.title);
+        keel::hash_append(visualHash, dp.popupRect, dp.scrollY, dp.rows.size(), hl.value, dp.title);
     }
     ctx.SetOpenPopupVisualHash(visualHash);
 
@@ -1021,10 +1021,10 @@ MenuScope detail::ContextMenu::OpenOnRightClick(
     keel::SourceLocation loc
 ) {
     const Id stateId = target.id.IsValid()
-        ? Id(detail::HashArgs(target.id.value, detail::HashStringView(loc.file_name()), loc.line()))
+        ? Id(keel::hash_args(target.id.value, loc.file_name(), loc.line()))
         : ctx.MakeChildId(loc);
     auto& state = ctx.GetOrCreateState<AutonomousContextMenuState>(stateId);
-    const Id menuId(detail::HashArgs(stateId.value, keel::u64(0x4354585F52434Dull)));
+    const Id menuId(keel::hash_args(stateId.value, keel::u64(0x4354585F52434Dull)));
 
     if (!opts.disabled && !ctx.IsDisabled() && target.rightClicked) {
         state.open = true;
@@ -1044,7 +1044,7 @@ MenuScope detail::ContextMenu::OpenOnRightClick(
 ) {
     const Id stateId = ctx.MakeChildId(loc);
     auto& state = ctx.GetOrCreateState<AutonomousContextMenuState>(stateId);
-    const Id menuId(detail::HashArgs(stateId.value, keel::u64(0x4354585F505243ull)));
+    const Id menuId(keel::hash_args(stateId.value, keel::u64(0x4354585F505243ull)));
 
     Node* parent = ctx.GetCurrentContainer();
     if (parent != nullptr && !parent->disabled && !opts.disabled && !ctx.IsDisabled()) {

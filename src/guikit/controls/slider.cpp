@@ -633,7 +633,7 @@ Response detail::Slider::Run(
     node->SetPayload(data);
 
     const keel::u64 valBits = keel::bit_cast<keel::u64>(currentVal);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         valBits,
         keel::as<keel::u8>(data->opts.orientation),
         keel::as<keel::u8>(data->opts.variant),
@@ -949,7 +949,7 @@ Response detail::StepSlider::Run(
         auto* arenaLabels = ctx.GetArena().alloc_array<keel::StringRef>(optsCopy.stepLabels.size());
         for (keel::usize i = 0; i < optsCopy.stepLabels.size(); ++i) {
             arenaLabels[i] = ctx.AllocString(optsCopy.stepLabels[i]);
-            labelsHash = detail::HashArgs(labelsHash, arenaLabels[i]);
+            keel::hash_append(labelsHash, arenaLabels[i]);
         }
         data->opts.stepLabels = keel::ArrayRef<keel::StringRef>(arenaLabels, optsCopy.stepLabels.size());
     }
@@ -959,7 +959,7 @@ Response detail::StepSlider::Run(
     data->totalSteps = totalSteps;
     node->SetPayload(data);
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         curIdx,
         totalSteps,
         labelsHash,

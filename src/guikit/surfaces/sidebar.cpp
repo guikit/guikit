@@ -128,7 +128,7 @@ SidebarScope detail::Sidebar::Open(
     }
 
     const Id id = ctx.MakeChildId(loc);
-    const Id sashId(detail::HashArgs(id.value, keel::u64(0x53425F53415348ull)));
+    const Id sashId(keel::hash_args(id.value, keel::u64(0x53425F53415348ull)));
 
     const UiSize activeSize = opts.size;
     const bool activeDisabled = opts.disabled || ctx.IsDisabled();
@@ -483,7 +483,7 @@ SidebarScope detail::Sidebar::Open(
         );
     }
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(state.mode),
         keel::as<keel::u8>(theme.shellStyle),
         state.customWidth,

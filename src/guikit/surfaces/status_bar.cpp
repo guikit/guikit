@@ -390,7 +390,7 @@ StatusBarScope detail::StatusBar::Open(
     node->arrangeFn = &detail::StatusBar::Arrange;
 
     node->uiSize = activeSize;
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(theme.shellStyle),
         keel::as<keel::u8>(opts.style),
         keel::as<keel::u8>(opts.overflow),
@@ -721,7 +721,7 @@ Response detail::StatusBar::RenderSegment(
     node->SetPayload(payload);
     node->text = payload->opts.text.text;
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         payload->opts.text,
         payload->opts.badge,
         keel::as<keel::u8>(payload->opts.icon.GetType()),

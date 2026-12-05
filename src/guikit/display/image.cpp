@@ -265,17 +265,17 @@ Response RunImageCommon(
     node->text = !payload->source.empty() ? payload->source : payload->opts.alt.text;
     node->SetPayload(payload);
 
-    keel::u64 contentKey = detail::HashStringView(payload->source);
+    keel::u64 contentKey = keel::hash_args(payload->source);
     if (kind == ImagePayload::SourceKind::Pixels) {
-        contentKey = detail::HashArgs(pixels.Width(), pixels.Height(), optsCopy.contentVersion);
+        contentKey = keel::hash_args(pixels.Width(), pixels.Height(), optsCopy.contentVersion);
         if (optsCopy.contentVersion == 0 && !pixels.Empty()) {
             contentKey = HashImagePixelsFast(pixels.Flat(), pixels.Size(), contentKey);
         }
     } else if (kind == ImagePayload::SourceKind::Texture) {
-        contentKey = detail::HashArgs(textureId, explicitNaturalSize.x, explicitNaturalSize.y, optsCopy.contentVersion);
+        contentKey = keel::hash_args(textureId, explicitNaturalSize.x, explicitNaturalSize.y, optsCopy.contentVersion);
     }
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(kind),
         contentKey,
         payload->opts.alt,

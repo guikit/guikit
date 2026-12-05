@@ -207,7 +207,7 @@ Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::Sour
     node->SetPayload(payload);
 
     const ControlSpec ctrl = EffectiveButtonControl(*bOpts, activeSize, ctx.GetTheme());
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(bOpts->style),
         keel::as<keel::u8>(bOpts->variant),
         bOpts->iconPlacement,

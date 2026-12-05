@@ -178,6 +178,11 @@ public:
     void Draw(ICanvas& canvas, Rect bounds, Color tint) const;
     void Render(ICanvas& canvas, Rect bounds, Color tint) const { Draw(canvas, bounds, tint); }
 
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const Icon& ic) noexcept {
+        h.add(ic.m_type, ic.m_id, ic.m_path, ic.m_textureId, ic.m_texSize);
+    }
+
 private:
     IconId m_id{IconId::None};
     SourceType m_type{SourceType::None};

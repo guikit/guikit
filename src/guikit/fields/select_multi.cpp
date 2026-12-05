@@ -1185,7 +1185,7 @@ Response detail::Select::RunMulti(
             }
             arenaSelectedFlags[fi] = isSel ? 1 : 0;
             if (isSel) {
-                selectionHash = detail::HashArgs(selectionHash, fi);
+                keel::hash_append(selectionHash, fi);
             }
             SelectItem copy = items[origIdx];
             copy.text = ctx.AllocText(copy.text);
@@ -1197,7 +1197,7 @@ Response detail::Select::RunMulti(
         const keel::ArrayRef<keel::u8> selectedFlagsSpan(arenaSelectedFlags, filteredIndices.size());
 
         const keel::StringRef highlightQueryStr = ctx.AllocString(activeQuery);
-        ctx.SetOpenPopupVisualHash(detail::HashArgs(
+        ctx.SetOpenPopupVisualHash(keel::hash_args(
             currentPopupRect.x,
             currentPopupRect.y,
             currentPopupRect.w,
@@ -1208,7 +1208,7 @@ Response detail::Select::RunMulti(
             sbHovered,
             sbActive,
             popupItemsSpan.size(),
-            detail::HashStringView(highlightQueryStr)
+            keel::hash_args(highlightQueryStr)
         ));
 
         SelectOptions popupOpts = optsCopy;
@@ -1266,7 +1266,7 @@ Response detail::Select::RunMulti(
     data->totalSelectedCount = chipLayout.totalValidCount;
     data->chipCount = keel::min(chipLayout.visibleChips.size(), SelectData::kMaxChips);
 
-    keel::u64 chipsHash = detail::HashArgs(data->totalSelectedCount, data->chipCount);
+    keel::u64 chipsHash = keel::hash_args(data->totalSelectedCount, data->chipCount);
     for (keel::usize i = 0; i < data->chipCount; ++i) {
         const MultiChipBox& cb = chipLayout.visibleChips[i];
         const SelectItem& it = items[cb.itemIdx];
@@ -1276,12 +1276,12 @@ Response detail::Select::RunMulti(
             .itemIndex = cb.itemIdx,
             .removeHovered = (keel::as<keel::i32>(i) == hoveredChipRemove)
         };
-        chipsHash = detail::HashArgs(chipsHash, cb.itemIdx, data->chips[i].removeHovered);
+        keel::hash_append(chipsHash, cb.itemIdx, data->chips[i].removeHovered);
     }
 
     node->text = optsCopy.placeholder.text;
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(optsCopy.align),
         optsCopy.width,
         optsCopy.height,

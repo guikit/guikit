@@ -965,7 +965,7 @@ MarkdownResponse detail::Markdown::Run(
     payload->lastCanvas = ctx.GetCanvas();
     node->SetPayload(payload);
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         doc->sourceHash,
         state.zoom,
         keel::as<keel::u8>(optsCopy.align),

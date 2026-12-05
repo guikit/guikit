@@ -87,7 +87,7 @@ Response detail::CanvasWidget::Run(
     if (optsCopy.alwaysDirty) {
         ctx.RequestRepaint(2);
     }
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         optsCopy.width,
         optsCopy.height,
         optsCopy.intrinsicSize.x,

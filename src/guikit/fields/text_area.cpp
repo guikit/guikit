@@ -460,12 +460,12 @@ TextAreaResponse RunTextAreaCore(
     keel::u64 docCacheKey = 0u;
     bool docChangedForCache = false;
     if (isDocMode) {
-        docCacheKey = detail::HashArgs(reinterpret_cast<keel::usize>(docPtr), docPtr->Revision());
+        docCacheKey = keel::hash_args(reinterpret_cast<keel::usize>(docPtr), docPtr->Revision());
         docChangedForCache = (docPtr->Revision() != state.lastDocRevision);
         docMutatedByExternal = docChangedForCache;
     } else {
-        const keel::u64 docHash = detail::HashArgs(valStr);
-        docCacheKey = detail::HashArgs(docHash, valStr.size());
+        const keel::u64 docHash = keel::hash_args(valStr);
+        docCacheKey = keel::hash_args(docHash, valStr.size());
         docChangedForCache = (logicalLines.empty() || state.cachedDocSize != valStr.size() || state.cachedDocHash != docHash);
         if (docChangedForCache) {
             SplitLogicalLines(valStr, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
@@ -538,7 +538,7 @@ TextAreaResponse RunTextAreaCore(
             state.foldedLines.clear();
         }
         state.lastDocRevision = docPtr->Revision();
-        docCacheKey = detail::HashArgs(reinterpret_cast<keel::usize>(docPtr), docPtr->Revision());
+        docCacheKey = keel::hash_args(reinterpret_cast<keel::usize>(docPtr), docPtr->Revision());
     };
 
     if (docMutatedByExternal) {
@@ -618,7 +618,7 @@ TextAreaResponse RunTextAreaCore(
     resolveDebugAndDiagnosticMarkers(source);
 
     const keel::u64 foldSyntaxHash = opts.syntax.has_value()
-        ? detail::HashArgs(
+        ? keel::hash_args(
             opts.syntax->lineComment,
             opts.syntax->foldOpenKeywords.size(),
             opts.syntax->foldCloseKeywords.size(),
@@ -804,7 +804,7 @@ TextAreaResponse RunTextAreaCore(
             for (keel::u8& b : state.cachedSearchRulerBuckets) b = 0u;
             return;
         }
-        const keel::u64 searchKey = detail::HashArgs(
+        const keel::u64 searchKey = keel::hash_args(
             docCacheKey, state.searchQuery.as_ref(), state.matchCase, state.wholeWord);
         if (state.cachedSearchKey != searchKey) {
             FindAllSearchMatches(
@@ -977,9 +977,9 @@ TextAreaResponse RunTextAreaCore(
                 ctx.ApplyTextEditChange(id, newDoc, newCur, newAnc);
                 valStr = ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly);
                 SplitLogicalLines(valStr, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
-                state.cachedDocHash = detail::HashArgs(valStr);
+                state.cachedDocHash = keel::hash_args(valStr);
                 state.cachedDocSize = valStr.size();
-                docCacheKey = detail::HashArgs(state.cachedDocHash, valStr.size());
+                docCacheKey = keel::hash_args(state.cachedDocHash, valStr.size());
                 source = makeSourceView();
                 modifiedByIdeCommand = true;
                 layoutDirty = true;
@@ -1028,9 +1028,9 @@ TextAreaResponse RunTextAreaCore(
             ctx.ApplyTextEditChange(id, newDoc, newCur, newCur);
             valStr = ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly);
             SplitLogicalLines(valStr, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
-            state.cachedDocHash = detail::HashArgs(valStr);
+            state.cachedDocHash = keel::hash_args(valStr);
             state.cachedDocSize = valStr.size();
-            docCacheKey = detail::HashArgs(state.cachedDocHash, valStr.size());
+            docCacheKey = keel::hash_args(state.cachedDocHash, valStr.size());
             source = makeSourceView();
         }
         ensureSearchCache();
@@ -1075,9 +1075,9 @@ TextAreaResponse RunTextAreaCore(
             ctx.ApplyTextEditChange(id, newDoc, newCur, newCur);
             valStr = ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly);
             SplitLogicalLines(valStr, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
-            state.cachedDocHash = detail::HashArgs(valStr);
+            state.cachedDocHash = keel::hash_args(valStr);
             state.cachedDocSize = valStr.size();
-            docCacheKey = detail::HashArgs(state.cachedDocHash, valStr.size());
+            docCacheKey = keel::hash_args(state.cachedDocHash, valStr.size());
             source = makeSourceView();
         }
         ensureSearchCache();
@@ -1792,9 +1792,9 @@ TextAreaResponse RunTextAreaCore(
                     state.prevDocumentText.assign(displayText);
                 }
                 state.prevLineCount = newLineCount;
-                state.cachedDocHash = detail::HashArgs(displayText);
+                state.cachedDocHash = keel::hash_args(displayText);
                 state.cachedDocSize = displayText.size();
-                docCacheKey = detail::HashArgs(state.cachedDocHash, displayText.size());
+                docCacheKey = keel::hash_args(state.cachedDocHash, displayText.size());
                 source = makeSourceView();
                 resolveDebugAndDiagnosticMarkers(source);
                 refreshFoldRegions(true);
@@ -2045,15 +2045,15 @@ TextAreaResponse RunTextAreaCore(
     }
     node->SetPayload(data);
 
-    keel::u64 markersHash = detail::HashArgs(optsCopy.diagnostics.size(), optsCopy.inlineValues.size(), bpView.size());
+    keel::u64 markersHash = keel::hash_args(optsCopy.diagnostics.size(), optsCopy.inlineValues.size(), bpView.size());
     for (const CodeInlineValue& iv : optsCopy.inlineValues) {
-        markersHash = detail::HashArgs(markersHash, iv.line, iv.text, keel::as<keel::u8>(iv.variant));
+        keel::hash_append(markersHash, iv.line, iv.text, keel::as<keel::u8>(iv.variant));
     }
     for (const CodeDiagnostic& d : optsCopy.diagnostics) {
-        markersHash = detail::HashArgs(markersHash, d.line, d.startCol, d.endCol, keel::as<keel::u8>(d.severity), d.message);
+        keel::hash_append(markersHash, d.line, d.startCol, d.endCol, keel::as<keel::u8>(d.severity), d.message);
     }
     for (keel::usize bp : bpView) {
-        markersHash = detail::HashArgs(markersHash, bp);
+        keel::hash_append(markersHash, bp);
     }
 
     const keel::u64 foldedLinesHash = HashFoldedLines(state.foldedLines);
@@ -2063,7 +2063,7 @@ TextAreaResponse RunTextAreaCore(
         : ((optsCopy.syntax.has_value() && optsCopy.syntax->palette.has_value()) ? *optsCopy.syntax->palette : theme.syntax);
 
     // O(1) visual hash using docCacheKey (TextDocument::Revision() or already-computed cachedDocHash)!
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         docCacheKey,
         optsCopy.placeholder,
         keel::as<keel::u8>(optsCopy.style),

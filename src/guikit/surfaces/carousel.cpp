@@ -49,7 +49,7 @@ ContainerScope detail::Carousel::Open(
     node->SetPayload(cData);
 
     BeginScrollInteraction(ctx, node, cData, opts.scrollWheel, activeDisabled);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         cData->leftArrowHovered,
         cData->leftArrowPressed,
         cData->rightArrowHovered,

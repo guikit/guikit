@@ -766,8 +766,7 @@ Response detail::Breadcrumb::Run(
         if (!arenaItems[i].icon.GetPath().empty()) {
             arenaItems[i].icon = Icon::File(ctx.AllocString(arenaItems[i].icon.GetPath()));
         }
-        itemsHash = detail::HashArgs(
-            itemsHash,
+        keel::hash_append(itemsHash,
             arenaItems[i].text,
             arenaItems[i].icon,
             arenaItems[i].badge
@@ -788,7 +787,7 @@ Response detail::Breadcrumb::Run(
             popupItems[r] = arenaItems[origIdx];
         }
 
-        ctx.SetOpenPopupVisualHash(detail::HashArgs(
+        ctx.SetOpenPopupVisualHash(keel::hash_args(
             currentPopupRect.x,
             currentPopupRect.y,
             currentPopupRect.w,
@@ -826,7 +825,7 @@ Response detail::Breadcrumb::Run(
     data->pressedToken = pressedToken;
 
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         itemsHash,
         currIndex,
         isOpen,

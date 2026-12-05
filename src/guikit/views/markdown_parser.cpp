@@ -67,7 +67,7 @@ auto& GetMarkdownParseCache() {
 
 keel::Arc<const ParsedMarkdownDoc> GetOrParseMarkdown(keel::StringRef source) {
     auto& cache = GetMarkdownParseCache();
-    const keel::u64 h = detail::HashArgs(source, source.size());
+    const keel::u64 h = keel::hash_args(source, source.size());
     if (const auto* found = cache.find(h)) {
         return *found;
     }
@@ -356,7 +356,7 @@ keel::u64 ComputeMarkdownLayoutKey(
 ) noexcept {
     const keel::i32 qWidth = keel::round_i32(outerWidth * 2.0f);
     const keel::i32 qZoom = keel::round_i32(effZoom * 1000.0f);
-    return detail::HashArgs(
+    return keel::hash_args(
         docSourceHash,
         qWidth,
         qZoom,

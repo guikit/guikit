@@ -104,7 +104,7 @@ Response detail::Radio::Run(
     const ControlSpec ctrl = EffectiveRadioControl(activeSize, ctx.GetTheme());
     Node* node = ctx.CreateNode(NodeType::Radio, id);
     node->SetPayload(ctx.AllocPayload<RadioOptions>(optsCopy));
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(optsCopy.variant),
         optsCopy.color,
         currentSelected

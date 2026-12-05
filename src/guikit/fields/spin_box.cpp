@@ -748,7 +748,7 @@ Response detail::SpinBox::Run(
     data->stepMinusDisabled = stepMinusDisabled;
     data->stepPlusDisabled = stepPlusDisabled;
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(optsCopy.stepStyle),
         keel::as<keel::u8>(optsCopy.style),
         keel::as<keel::u8>(optsCopy.status),

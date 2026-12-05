@@ -355,7 +355,7 @@ void EmitWindowControlButton(
     btn->SetPayload(payload);
     btn->measureFn = &MeasureWinCtrlButton;
     btn->renderFn = &RenderWinCtrlButton;
-    btn->visualHash = detail::HashArgs(
+    btn->visualHash = keel::hash_args(
         keel::as<keel::u8>(kind),
         maximized,
         focused,
@@ -409,7 +409,7 @@ void EmitControlsGroup(
     }
 
     // Wrap right-edge controls in a Fixed-width Row so window controls never shrink when title overflows
-    const Id grpId(detail::HashArgs(minBtnId.value, keel::u64(0x48425F475250ull)));
+    const Id grpId(keel::hash_args(minBtnId.value, keel::u64(0x48425F475250ull)));
     Node* grp = ctx.CreateNode(NodeType::Row, grpId, opts.disabled);
     grp->direction = FlexDirection::Row;
     grp->widthMode = SizeMode::Fixed;
@@ -424,7 +424,7 @@ void EmitControlsGroup(
     EmitWindowControlButton(ctx, minBtnId, WindowControlKind::Minimize, WindowHitRegion::MinimizeButton, opts.bindToWindow, maximized, focused, false, opts.disabled, minHovered, minPressed, btnW, btnH);
     EmitWindowControlButton(ctx, maxBtnId, WindowControlKind::Maximize, WindowHitRegion::MaximizeButton, opts.bindToWindow, maximized, focused, false, opts.disabled, maxHovered, maxPressed, btnW, btnH);
     if (cm.closeExtraGap > 0.0f) {
-        const Id gapId(detail::HashArgs(clsBtnId.value, keel::u64(0x48425F474150ull)));
+        const Id gapId(keel::hash_args(clsBtnId.value, keel::u64(0x48425F474150ull)));
         Node* gapNode = ctx.CreateNode(NodeType::Spacer, gapId);
         gapNode->widthMode = SizeMode::Fixed;
         gapNode->heightMode = SizeMode::Fixed;
@@ -579,10 +579,10 @@ HeaderBarScope detail::HeaderBar::Open(
     keel::SourceLocation loc
 ) {
     const Id id = ctx.MakeChildId(loc);
-    const Id minBtnId(detail::HashArgs(id.value, keel::u64(0x48425F4D494Eull)));
-    const Id maxBtnId(detail::HashArgs(id.value, keel::u64(0x48425F4D4158ull)));
-    const Id clsBtnId(detail::HashArgs(id.value, keel::u64(0x48425F434C53ull)));
-    const Id titleNodeId(detail::HashArgs(id.value, keel::u64(0x48425F54544Cull)));
+    const Id minBtnId(keel::hash_args(id.value, keel::u64(0x48425F4D494Eull)));
+    const Id maxBtnId(keel::hash_args(id.value, keel::u64(0x48425F4D4158ull)));
+    const Id clsBtnId(keel::hash_args(id.value, keel::u64(0x48425F434C53ull)));
+    const Id titleNodeId(keel::hash_args(id.value, keel::u64(0x48425F54544Cull)));
 
     Node* node = ctx.CreateNode(NodeType::HeaderBar, id, opts.disabled);
     const UiTheme& theme = node->GetTheme(ctx.GetTheme());
@@ -715,7 +715,7 @@ HeaderBarScope detail::HeaderBar::Open(
     });
     node->SetPayload(renderPayload);
     node->renderFn = &RenderHeaderBarBackground;
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         barH,
         resolvedBg.ToUint32(),
         explicitBg,
@@ -767,7 +767,7 @@ HeaderBarScope detail::HeaderBar::Open(
         titleNode->SetPayload(tp);
         titleNode->measureFn = &MeasureHeaderTitleBlock;
         titleNode->renderFn = &RenderHeaderTitleBlock;
-        titleNode->visualHash = detail::HashArgs(
+        titleNode->visualHash = keel::hash_args(
             allocTitle.text,
             allocSub.text,
             focused,

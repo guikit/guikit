@@ -614,10 +614,9 @@ Response RunTagInputImpl(
     data->persistState = &st;
     node->SetPayload(data);
 
-    keel::u64 chipsHash = detail::HashArgs(chipCount);
+    keel::u64 chipsHash = keel::hash_args(chipCount);
     for (keel::usize i = 0; i < chipCount; ++i) {
-        chipsHash = detail::HashArgs(
-            chipsHash,
+        keel::hash_append(chipsHash,
             chipSpan[i].text,
             keel::as<keel::u8>(chipSpan[i].variant),
             keel::as<keel::u16>(chipSpan[i].icon.GetId()),
@@ -625,7 +624,7 @@ Response RunTagInputImpl(
         );
     }
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         chipsHash,
         keel::as<keel::u8>(optsCopy.tagVariant),
         optsCopy.maxTags,

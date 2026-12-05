@@ -476,7 +476,7 @@ TagResponse detail::Tag::Run(
     };
     node->renderFn = &detail::Tag::Render;
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         data->text,
         opts.icon,
         opts.variant,

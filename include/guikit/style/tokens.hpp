@@ -552,6 +552,21 @@ struct StateColor {
     }
 
     [[nodiscard]] constexpr bool operator==(const StateColor& other) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const StateColor& sc) noexcept {
+        h.add(
+            sc.normal,
+            sc.hover,
+            sc.active,
+            sc.disabled,
+            sc.token,
+            sc.surfaceTint,
+            sc.alphaScale,
+            sc.gradientAngleDeg,
+            sc.gradientFlags
+        );
+    }
 };
 
 /// Unified border and corner radius specification for Elements, Headings, and Controls.
@@ -591,6 +606,11 @@ struct Border {
     }
 
     [[nodiscard]] constexpr bool operator==(const Border& other) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const Border& b) noexcept {
+        h.add(b.width, b.radius, b.color);
+    }
 };
 
 /// Section divider specification for `Heading`.
@@ -629,6 +649,11 @@ struct HeadingDivider {
     [[nodiscard]] constexpr bool operator==(HeadingSeparator sep) const noexcept {
         return placement == sep;
     }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const HeadingDivider& d) noexcept {
+        h.add(d.placement, d.color, d.width);
+    }
 };
 
 /// Unified font size specification for UiText.
@@ -664,6 +689,11 @@ struct TextSize {
     }
 
     [[nodiscard]] constexpr bool operator==(const TextSize& other) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const TextSize& s) noexcept {
+        h.add(s.px, s.preset, s.role);
+    }
 };
 
 /// Text wrapping, line count constraints, and vertical space reservation policy for UiText.
@@ -717,6 +747,11 @@ struct TextWrap {
     }
 
     [[nodiscard]] constexpr bool operator==(const TextWrap& other) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const TextWrap& w) noexcept {
+        h.add(w.minLines, w.maxLines, w.rich);
+    }
 };
 
 using TextLines = TextWrap;
@@ -921,6 +956,11 @@ struct GUIKIT_LIFETIME_POINTER UiText {
     [[nodiscard]] constexpr bool operator==(const S& s) const noexcept {
         return text == keel::StringRef(s);
     }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const UiText& t) noexcept {
+        h.add(t.text, t.size, t.color, t.wrap, t.variants);
+    }
 };
 static_assert(sizeof(UiText) <= 80, "UiText must remain compact (<= 80 bytes)");
 
@@ -1044,6 +1084,11 @@ struct GUIKIT_LIFETIME_POINTER UiAffix {
     }
     [[nodiscard]] constexpr bool operator==(const Icon& ic) const noexcept {
         return text.empty() && icon == ic;
+    }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const UiAffix& a) noexcept {
+        h.add(a.text, a.icon, a.iconPlacement);
     }
 };
 

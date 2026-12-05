@@ -722,11 +722,11 @@ void TreeItemScope::Finalize() noexcept {
 
     if (p->rowNode) {
         const bool isBranchNow = !p->isLeaf && (p->hasChildItems || p->opts.forceBranch || p->explicitBranch || !p->opts.defaultOpen);
-        keel::u64 h = detail::HashArgs(p->rowNode->visualHash, isBranchNow);
+        keel::u64 h = keel::hash_args(p->rowNode->visualHash, isBranchNow);
         for (const Node* ch = p->rowNode->firstChild; ch != nullptr; ch = ch->nextSibling) {
-            h = detail::HashArgs(h, ch->id.value, ch->visualHash, ch->hovered, ch->pressed, ch->checked);
+            keel::hash_append(h, ch->id.value, ch->visualHash, ch->hovered, ch->pressed, ch->checked);
             for (const Node* gc = ch->firstChild; gc != nullptr; gc = gc->nextSibling) {
-                h = detail::HashArgs(h, gc->id.value, gc->visualHash, gc->hovered, gc->pressed, gc->checked);
+                keel::hash_append(h, gc->id.value, gc->visualHash, gc->hovered, gc->pressed, gc->checked);
             }
         }
         p->rowNode->visualHash = h;
@@ -787,7 +787,7 @@ TreeViewScope detail::TreeView::Open(
     keel::SourceLocation loc
 ) {
     const Id idTree = ctx.MakeChildId(loc);
-    const Id idScroll = Id{detail::HashArgs(idTree, 0x72EE'5C80'0001ULL)};
+    const Id idScroll = Id{keel::hash_args(idTree, 0x72EE'5C80'0001ULL)};
 
     const UiSize activeSize = !opts.size.IsNone() ? opts.size : UiSize::Md;
     Node* outerNode = ctx.CreateNode(NodeType::TreeView, idTree, opts.disabled);
@@ -1277,7 +1277,7 @@ TreeViewScope detail::TreeView::Open(
     }
 
     if (colCount > 0 && opts.stickyHeader) {
-        const Id idHeader = Id{detail::HashArgs(idTree, 0x72EE'4EAD'0001ULL)};
+        const Id idHeader = Id{keel::hash_args(idTree, 0x72EE'4EAD'0001ULL)};
         Node* headerNode = ctx.CreateNode(NodeType::Box, idHeader);
         headerNode->widthMode = SizeMode::Stretch;
         headerNode->heightMode = SizeMode::Fixed;
@@ -1286,7 +1286,7 @@ TreeViewScope detail::TreeView::Open(
         headerNode->disabled = activeDisabled;
         headerNode->SetPayload(payload);
         headerNode->renderFn = &detail::TreeView::RenderHeader;
-        keel::u64 hHash = detail::HashArgs(
+        keel::u64 hHash = keel::hash_args(
             colCount,
             st.resizingCol,
             payload->hoveredDividerCol,
@@ -1297,7 +1297,7 @@ TreeViewScope detail::TreeView::Open(
             activeDisabled
         );
         for (keel::usize i = 0; i < colCount; ++i) {
-            hHash = detail::HashArgs(hHash, payload->columns[i].title, st.userColWidths[i], st.hasUserColWidth[i]);
+            keel::hash_append(hHash, payload->columns[i].title, st.userColWidths[i], st.hasUserColWidth[i]);
         }
         headerNode->visualHash = hHash;
         payload->headerNode = headerNode;
@@ -1398,7 +1398,7 @@ TreeItemScope detail::TreeView::OpenItem(
         : currContainer;
     const Id parentId = parentPayload ? parentPayload->idOuter : (targetParent ? targetParent->id : Id::Null());
     const Id idOuter = ctx.MakeChildIdForParent(parentId, loc);
-    const Id idRow = Id{detail::HashArgs(idOuter, 0x72EE'17E0'0001ULL)};
+    const Id idRow = Id{keel::hash_args(idOuter, 0x72EE'17E0'0001ULL)};
 
     const UiSize activeSize = !opts.size.IsNone()
         ? opts.size
@@ -1860,7 +1860,7 @@ TreeItemScope detail::TreeView::OpenItem(
     rowNode->text = payload->opts.text.text;
 
     const bool chkVal = (opts.checked != nullptr) ? *opts.checked : false;
-    rowNode->visualHash = detail::HashArgs(
+    rowNode->visualHash = keel::hash_args(
         payload->opts.text,
         payload->opts.description,
         payload->opts.detail,

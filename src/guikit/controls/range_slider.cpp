@@ -360,7 +360,7 @@ Response detail::RangeSlider::Run(
 
     const keel::u64 lowBits = keel::bit_cast<keel::u64>(curLow);
     const keel::u64 highBits = keel::bit_cast<keel::u64>(curHigh);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         lowBits,
         highBits,
         state.activeThumb,

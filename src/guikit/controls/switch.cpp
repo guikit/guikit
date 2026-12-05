@@ -137,7 +137,7 @@ Response detail::Switch::Run(
     Node* node = ctx.CreateNode(NodeType::Switch, id);
     node->text = !optsCopy.textRight.empty() ? optsCopy.textRight.text : optsCopy.textLeft.text;
     node->SetPayload(ctx.AllocPayload<SwitchOptions>(optsCopy));
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(optsCopy.variant),
         optsCopy.color,
         optsCopy.symmetric,

@@ -301,7 +301,7 @@ SplitPrepared RunSplitButtonShell(
     node->SetPayload(payload);
 
     const ControlSpec ctrl = EffectiveSplitControl(payload->btn, activeSize, ctx.GetTheme());
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(payload->btn.style),
         keel::as<keel::u8>(payload->btn.variant),
         payload->btn.iconPlacement,

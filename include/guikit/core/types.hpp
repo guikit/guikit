@@ -129,6 +129,11 @@ struct Vec2 {
     [[nodiscard]] keel::f32 Length() const noexcept {
         return keel::sqrt(x * x + y * y);
     }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const Vec2& v) noexcept {
+        h.add(v.x, v.y);
+    }
 };
 
 /// 2D rectangle defined by top-left position and dimensions.
@@ -205,6 +210,11 @@ struct Rect {
     [[nodiscard]] constexpr bool operator!=(const Rect& other) const noexcept {
         return !(*this == other);
     }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const Rect& r) noexcept {
+        h.add(r.x, r.y, r.w, r.h);
+    }
 };
 
 /// Uniform scale followed by a translation: `p -> p * scale + offset`. Maps a local coordinate space into its
@@ -244,6 +254,11 @@ struct Transform2D {
     /// The transform that maps this transform's target space back into its source space.
     [[nodiscard]] constexpr Transform2D Inverse() const noexcept {
         return Transform2D{1.0f / scale, Vec2{-offset.x / scale, -offset.y / scale}};
+    }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const Transform2D& xf) noexcept {
+        h.add(xf.scale, xf.offset);
     }
 };
 
@@ -462,6 +477,11 @@ struct Color {
     [[nodiscard]] constexpr Color Darken(keel::f32 amount) const noexcept {
         return ShiftLightness(-keel::clamp(amount, 0.0f, 1.0f));
     }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, Color c) noexcept {
+        h.add(c.ToUint32());
+    }
 };
 
 /// Logical key codes for keyboard navigation, shortcuts, and text editing.
@@ -547,6 +567,11 @@ struct KeyModifiers {
     }
     [[nodiscard]] constexpr bool operator!=(const KeyModifiers& other) const noexcept {
         return !(*this == other);
+    }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, KeyModifiers m) noexcept {
+        h.add(m.ctrl, m.shift, m.alt, m.super);
     }
 };
 
@@ -692,6 +717,11 @@ struct KeyChord {
     }
     [[nodiscard]] constexpr bool operator!=(const KeyChord& other) const noexcept {
         return !(*this == other);
+    }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, KeyChord c) noexcept {
+        h.add(c.key, c.mods);
     }
 };
 
@@ -880,6 +910,11 @@ struct CursorConfig {
     CursorBlinkMode mode{CursorBlinkMode::Blinking};
     keel::f32 blinkPeriod{1.06f};   ///< Full cycle duration in seconds (530ms on, 530ms off)
     keel::f32 width{1.5f};          ///< Caret line width in pixels
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const CursorConfig& c) noexcept {
+        h.add(c.mode, c.blinkPeriod, c.width);
+    }
 };
 
 /// Universal 1D/2D orientation for layout and components (ScrollArea, Splitter, Slider, Separator).
@@ -904,6 +939,11 @@ struct Dp {
 
     [[nodiscard]] constexpr keel::f32 ToPixels(keel::f32 scaleFactor) const noexcept {
         return keel::round(value * scaleFactor);
+    }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, Dp d) noexcept {
+        h.add(d.value);
     }
 };
 
@@ -939,6 +979,11 @@ public:
 
     [[nodiscard]] constexpr bool operator==(const TextVariants& other) const noexcept {
         return m_span == other.m_span;
+    }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, TextVariants tv) noexcept {
+        h.add(tv.m_span);
     }
 
 private:
@@ -1197,6 +1242,11 @@ public:
     [[nodiscard]] static constexpr UiSize FromEncoded(keel::i32 raw) noexcept { return UiSize(raw); }
 
     [[nodiscard]] constexpr bool operator==(const UiSize& other) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, UiSize s) noexcept {
+        h.add(s.m_encoded);
+    }
 };
 
 inline constexpr UiSize UiSize::None{keel::as<keel::i32>(UiSize::Preset::None)};
@@ -1298,6 +1348,11 @@ public:
         if (mode == SizeMode::Stretch) return m_kind == Kind::Stretch;
         if (mode == SizeMode::Fit) return m_kind == Kind::Fit;
         return m_kind == Kind::Fixed;
+    }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, AxisSize s) noexcept {
+        h.add(s.m_kind, s.Dp(), s.StretchWeight());
     }
 };
 static_assert(sizeof(AxisSize) == 8, "AxisSize must remain compact (8 bytes)");
@@ -1444,6 +1499,15 @@ struct Padding {
             return IsToken() == other.IsToken() && GetToken() == other.GetToken();
         }
         return left == other.left && top == other.top && right == other.right && bottom == other.bottom;
+    }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const Padding& p) noexcept {
+        if (p.IsToken()) {
+            h.add(true, p.GetToken());
+        } else {
+            h.add(false, p.left, p.top, p.right, p.bottom);
+        }
     }
 };
 
@@ -1648,6 +1712,11 @@ enum class GradientKind : keel::u8 {
 struct GradientStop {
     keel::f32 offset{0.0f};
     Color     color{0, 0, 0, 0};
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const GradientStop& s) noexcept {
+        h.add(s.offset, s.color);
+    }
 };
 
 /// Zero-heap POD gradient specification (Linear or Radial, up to 4 stops, normalized `[0..1]` rect coordinates).
@@ -1814,6 +1883,15 @@ struct Gradient {
             out.stops[i].color = c;
         }
         return out;
+    }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const Gradient& g) noexcept {
+        const keel::u8 n = (g.stopCount > 4u) ? 4u : g.stopCount;
+        h.add(g.kind, g.start, g.end, n);
+        for (keel::u8 i = 0u; i < n; ++i) {
+            h.add(g.stops[i]);
+        }
     }
 };
 

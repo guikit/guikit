@@ -526,7 +526,7 @@ Response detail::ColorPicker::Run(
         const keel::f32 curS = state.s;
         const keel::f32 curV = state.v;
         const keel::i32 hovSwatch = state.hoveredSwatch;
-        ctx.SetOpenPopupVisualHash(detail::HashArgs(
+        ctx.SetOpenPopupVisualHash(keel::hash_args(
             popRect.x,
             popRect.y,
             popRect.w,
@@ -560,7 +560,7 @@ Response detail::ColorPicker::Run(
 
     node->text = hexView;
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         value,
         state.h,
         state.s,

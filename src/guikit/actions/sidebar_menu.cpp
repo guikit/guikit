@@ -227,7 +227,7 @@ Response detail::SidebarMenu::Item(
         node->fixedWidth = ctx.GetTheme().GetMetrics(activeSize).defaultHeight;
     }
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(menuOpts.style),
         menuOpts.collapsed,
         menuOpts.border,

@@ -83,7 +83,7 @@ Response detail::ProgressBar::Run(
     const keel::f64 peakVal = data->opts.peakHoldValue.value_or(-1e9);
     const keel::u64 peakBits = keel::bit_cast<keel::u64>(peakVal);
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         valBits,
         peakBits,
         keel::as<keel::u8>(data->opts.orientation),

@@ -10,19 +10,16 @@ namespace guikit {
 namespace detail {
 
 struct StateKey {
-    Id id;
-    keel::TypeId type;
+    Id id{};
+    keel::TypeId type{};
 
     constexpr bool operator==(const StateKey& other) const noexcept {
         return id == other.id && type == other.type;
     }
-};
 
-struct StateKeyHash {
-    keel::u64 operator()(const StateKey& k) const noexcept {
-        const keel::u64 h1 = keel::Hash<Id>{}(k.id);
-        const keel::u64 h2 = keel::Hash<keel::TypeId>{}(k.type);
-        return keel::hash_u64(h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2)));
+    template <typename H>
+    friend void keel_hash(H& h, const StateKey& k) noexcept {
+        h.add(k.id, k.type);
     }
 };
 
@@ -171,7 +168,7 @@ public:
     );
 
 private:
-    keel::HashMap<StateKey, StoredState, StateKeyHash> m_states;
+    keel::HashMap<StateKey, StoredState> m_states;
     keel::f64 m_lastCacheTrimSweepSec{0.0};
     keel::f64 m_lastTransientPruneSec{0.0};
     bool m_hasUntrimmedInactive{false};

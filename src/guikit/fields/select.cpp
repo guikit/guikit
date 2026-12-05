@@ -1116,7 +1116,7 @@ Response detail::Select::Run(
         const keel::ArrayRef<SelectItem> popupItemsSpan(arenaPopupItems, filteredIndices.size());
 
         const keel::StringRef highlightQueryStr = ctx.AllocString(activeQuery);
-        ctx.SetOpenPopupVisualHash(detail::HashArgs(
+        ctx.SetOpenPopupVisualHash(keel::hash_args(
             currentPopupRect.x,
             currentPopupRect.y,
             currentPopupRect.w,
@@ -1127,7 +1127,7 @@ Response detail::Select::Run(
             sbHovered,
             sbActive,
             popupItemsSpan.size(),
-            detail::HashStringView(highlightQueryStr)
+            keel::hash_args(highlightQueryStr)
         ));
 
         SelectOptions popupOpts = optsCopy;
@@ -1190,7 +1190,7 @@ Response detail::Select::Run(
 
     node->text = data->displayText.empty() ? optsCopy.placeholder.text : data->displayText.text;
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         keel::as<keel::u8>(optsCopy.align),
         optsCopy.width,
         optsCopy.height,

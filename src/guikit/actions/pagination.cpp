@@ -472,7 +472,7 @@ Response detail::Pagination::Run(
     data->pageOfFormat = ctx.AllocString(effPageFmt);
 
     node->SetPayload(data);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         curr,
         safeTotal,
         hoveredToken,

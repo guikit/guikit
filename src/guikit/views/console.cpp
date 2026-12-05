@@ -909,7 +909,7 @@ void RebuildFilteredLines(
         return 0.0f;
     }
     const keel::u64 fontBits = keel::as<keel::u64>(keel::round_i32(fontSize * 64.0f));
-    const keel::u64 key = detail::HashArgs(
+    const keel::u64 key = keel::hash_args(
         buffer.Revision(),
         st.lastFilterMask,
         fontBits,
@@ -941,7 +941,7 @@ void RebuildSearchMatches(
     bool showPrompt,
     keel::StringRef livePrompt
 ) {
-    const keel::u64 key = detail::HashArgs(
+    const keel::u64 key = keel::hash_args(
         buffer.Revision(),
         buffer.InputRevision(),
         st.lastFilterMask,
@@ -1108,7 +1108,7 @@ void EnsureWrappedLayout(
     const keel::usize totalVis = st.filteredIndices.size() + (showPrompt ? 1u : 0u);
     const keel::i32 widthQuarterDp = keel::round_i32(keel::max(48.0f, wrapAvailW) * 4.0f);
     const keel::i32 fontBits = keel::round_i32(fontSize * 64.0f);
-    const keel::u64 key = detail::HashArgs(
+    const keel::u64 key = keel::hash_args(
         buffer.Revision(),
         buffer.InputRevision(),
         st.lastFilterMask,
@@ -3293,7 +3293,7 @@ ConsoleResponse RunConsoleImpl(
             }
             const keel::ArrayRef<keel::StringRef> itemsRef(arenaItems, cands.size());
 
-            ctx.SetOpenPopupVisualHash(detail::HashArgs(
+            ctx.SetOpenPopupVisualHash(keel::hash_args(
                 popupRect.x,
                 popupRect.y,
                 popupRect.w,
@@ -3407,9 +3407,9 @@ ConsoleResponse RunConsoleImpl(
 
     const bool cursorBlink = res.focused && ctx.IsCursorVisible();
     const keel::u64 selHash = HasConsoleSelection(st)
-        ? detail::HashArgs(st.selAnchor.line, st.selAnchor.col, st.selActive.line, st.selActive.col)
+        ? keel::hash_args(st.selAnchor.line, st.selAnchor.col, st.selActive.line, st.selActive.col)
         : keel::u64(0u);
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         buffer.Revision(),
         st.filteredIndices.size(),
         buffer.InputRevision(),

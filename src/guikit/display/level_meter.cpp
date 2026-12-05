@@ -694,8 +694,7 @@ Response RunLevelMeterImpl(
     keel::u64 chHash = 0;
     for (keel::usize ch = 0; ch < numCh; ++ch) {
         const auto& cd = data->channels[ch];
-        chHash = detail::HashArgs(
-            chHash,
+        keel::hash_append(chHash,
             cd.ratio,
             cd.peakRatio,
             cd.clipped,
@@ -704,7 +703,7 @@ Response RunLevelMeterImpl(
         );
     }
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         chHash,
         data->min,
         data->max,
