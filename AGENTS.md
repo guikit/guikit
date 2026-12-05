@@ -106,7 +106,7 @@ if (auto zone = ui.Zone({
 - Use `ui.Format(fmt, args...)` and `ui.String(text)` for zero-heap per-frame strings allocated in the frame `keel::Arena`.
 - **Internationalization (`guikit/core/i18n.hpp`)**:
   - Set application-wide locale & catalog on `MainWindowConfig` (`.locale = Locale::FromOs()`, `.catalog = &appCatalog`) or `ui.SetLocale(...)` / `ui.SetCatalog(...)`, and scope regional/language subtrees locally via `ui.Zone({.builtinLocale = ..., .numberFormat = ..., .dateTimeFormat = ..., .catalog = ...})` or `ui.Zone(localeObj)` / `ui.Zone({.locale = lvalueLocale})` (note: like `.theme`, `ZoneOptions::locale` is `Optional<const Locale&>` and binds to lvalues; use `.builtinLocale` or `ui.Zone(Locale::Russian(&cat))` for temporaries).
-  - Translate application UI strings via `ui.Tr(key, args...)`, `ui.TrOr(key, fallback, args...)` (supports `{0}`, `{1}` positional reordering), `ui.TrPlural(key, count, args...)` (CLDR cardinal rules), and `ui.TrCtx(context, key, args...)` (homonym disambiguation) backed by zero-heap `constexpr` `TranslationEntry` / `PluralEntry` tables or runtime UTF-8 JSON (`I18nCatalog::LoadJson`).
+  - Translate application UI strings via `ui.Tr(key, args...)`, `ui.TrOr(key, fallback, args...)` (supports `{0}`, `{1}` positional reordering), `ui.TrPlural(key, count, args...)` (CLDR cardinal rules), and `ui.TrCtx(context, key, args...)` (homonym disambiguation) backed by zero-heap `constexpr` `TranslationEntry` / `PluralEntry` tables (isolated in dedicated locale modules like `src/guikit/core/locales/` and checked at compile time via `static_assert` with `ValidateCatalogSchema` / `ValidateCatalogParity` / `ValidatePluralCatalogSchema` / `ValidatePluralCatalogParity`) or runtime UTF-8 JSON (`I18nCatalog::LoadJson`).
   - Format numbers and dates regionally via `ui.FormatNumber(val, decimals)` (`NumberFormat`: `decimalSeparator`, `groupSeparator`) and `ui.FormatDate(y, m, d)` / `ui.FormatDateTime(...)` / `ui.FormatTime(...)` (`DateTimeFormat`: `DateOrder`, `dateSeparator`, `use24Hour`, `firstDayMonday`). `SpinBox`, `Readout`, `DatePicker`, `Slider`, `Knob`, `Pagination`, `Select`, and `TagInput` inherit active `Locale` formats & `UiStrings` automatically (with optional per-widget `.numberFormat` / `.dateTimeFormat` overrides).
 
 ```cpp
@@ -123,6 +123,8 @@ static constexpr guikit::PluralEntry kAppPluralsRu[] = {
         .other = "Выбрано {0} файла"
     }}
 };
+static_assert(guikit::ValidateCatalogSchema(kAppRu));
+static_assert(guikit::ValidatePluralCatalogSchema(kAppPluralsRu));
 static const guikit::I18nCatalog kCatalogRu(kAppRu, kAppPluralsRu);
 
 if (auto zone = ui.Zone({.builtinLocale = guikit::BuiltinLocale::Russian, .catalog = &kCatalogRu})) {

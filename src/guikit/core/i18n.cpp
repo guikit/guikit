@@ -24,30 +24,6 @@ DateTime DateTime::Today() noexcept {
 
 namespace {
 
-[[nodiscard]] keel::u64 HashContextAndKey(keel::StringRef context, keel::StringRef key) noexcept {
-    static constexpr keel::u64 kSepSeed = 0x9E3779B97F4A7C15ULL;
-    const keel::u64 hCtx = keel::hash_bytes(context.data(), context.size(), 0u);
-    return keel::hash_bytes(key.data(), key.size(), hCtx ^ kSepSeed);
-}
-
-[[nodiscard]] constexpr char ToAsciiLower(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') ? keel::as<char>(c + ('a' - 'A')) : c;
-}
-
-[[nodiscard]] bool StartsWithLangCode(keel::StringRef tag, char c0, char c1) noexcept {
-    if (tag.size() < 2u) {
-        return false;
-    }
-    if (ToAsciiLower(tag[0]) != c0 || ToAsciiLower(tag[1]) != c1) {
-        return false;
-    }
-    if (tag.size() == 2u) {
-        return true;
-    }
-    const char sep = tag[2];
-    return sep == '-' || sep == '_' || sep == '.';
-}
-
 void SplitInlineContextKey(
     keel::StringRef rawKey,
     keel::StringRef& outContext,
@@ -142,539 +118,7 @@ void PopulateCatalogFromJsonObject(
     }
 }
 
-[[nodiscard]] keel::u64 HashUiStrings(const UiStrings& s, keel::u64 h) noexcept {
-    return keel::hash_append(
-        h,
-        s.selectPlaceholder,
-        s.noMatchingItems,
-        s.tagInputPlaceholder,
-        s.treeFilterPlaceholder,
-        s.expandAll,
-        s.expandAllTooltip,
-        s.collapseAll,
-        s.collapseAllTooltip,
-        s.commandPalettePlaceholder,
-        s.noMatchingCommands,
-        s.commandNavigate,
-        s.commandExecute,
-        s.commandClose,
-        s.today,
-        s.now,
-        s.done,
-        s.am,
-        s.pm,
-        s.timeUnitsShort,
-        s.months,
-        s.weekdaysShort,
-        s.cut,
-        s.copy,
-        s.copied,
-        s.paste,
-        s.selectAll,
-        s.undo,
-        s.redo,
-        s.clear,
-        s.ok,
-        s.cancel,
-        s.findPlaceholder,
-        s.findInDocumentPlaceholder,
-        s.replacePlaceholder,
-        s.replaceAll,
-        s.goToLineFormat,
-        s.pageOfFormat,
-        s.fit,
-        s.reset,
-        s.flipHorizontal,
-        s.flipVertical
-    );
-}
-
-// ============================================================================
-// Built-in Static Widget Catalogs ("guikit.*")
-// ============================================================================
-
-static constexpr TranslationEntry kBuiltinEn[] = {
-    {"guikit.shell.nav",                     "Nav"},
-    {"guikit.shell.nav_sidebar",             "Navigation Sidebar"},
-    {"guikit.shell.inspector",               "Inspector"},
-    {"guikit.shell.inspector_sidebar",       "Inspector Sidebar"},
-    {"guikit.shell.sidebar_expanded_cycle",  "{0}: Expanded (Click for Compact Icons, Right-click to Collapse)"},
-    {"guikit.shell.sidebar_compact_cycle",   "{0}: Compact Icons (Click to Collapse, Right-click to Expand)"},
-    {"guikit.shell.sidebar_collapsed_cycle", "{0}: Collapsed (Click to Expand)"},
-    {"guikit.shell.sidebar_expanded_toggle", "{0}: Expanded (Click to Collapse)"},
-    {"guikit.shell.sidebar_collapsed_toggle","{0}: Collapsed (Click to Expand)"},
-    {"guikit.shell.bounds",                  "Bounds"},
-    {"guikit.shell.bounds_tooltip",          "Show Layout Bounding Boxes (Ctrl+B)"},
-    {"guikit.shell.inspect",                 "Inspect"},
-    {"guikit.shell.inspect_tooltip",         "Interactive Widget Inspector (Ctrl+I)"},
-    {"guikit.shell.engine",                  "Engine"},
-    {"guikit.shell.engine_tooltip",          "Engine & Render Pipeline Settings"},
-    {"guikit.shell.engine_pipeline",         "Engine Pipeline"},
-    {"guikit.shell.command_palette",         "Command Palette"},
-    {"guikit.shell.command_palette_tooltip", "Open Global Command Palette (Ctrl+K)"},
-    {"guikit.shell.docked",                  "Docked"},
-    {"guikit.shell.floating",                "Floating"},
-    {"guikit.shell.shell_frame_tooltip",     "Application Shell Frame (Docked vs Floating)"},
-    {"guikit.shell.gpu_active",              "GPU Shaders: Active"},
-    {"guikit.shell.gpu_ready",               "GPU Shaders: Ready"},
-    {"guikit.shell.gpu_paused",              "GPU Shaders: Paused"},
-    {"guikit.shell.gpu_cpu_fallback",        "GPU Shaders: CPU Fallback"},
-    {"guikit.shell.gpu_shaders",             "GPU Shaders"},
-    {"guikit.shell.gpu_shaders_desc",        "Hardware shader underlays"},
-    {"guikit.shell.vsync",                   "VSync"},
-    {"guikit.shell.vsync_desc",              "Synchronize swap interval"},
-    {"guikit.shell.reactive_sleep",          "Reactive Loop"},
-    {"guikit.shell.reactive_sleep_desc",     "Idle sleep at 0% CPU"},
-    {"guikit.shell.dirty_rects",             "Dirty-Rect Raster"},
-    {"guikit.shell.dirty_rects_desc_on",     "Disjoint partial redraws"},
-    {"guikit.shell.dirty_rects_desc_off",    "CPU framebuffer only (GPU swapchain)"},
-    {"guikit.shell.live_resize",             "Live Window Resize"},
-    {"guikit.shell.live_resize_desc",        "Reflow while dragging edge"},
-    {"guikit.shell.custom_title_bar",        "Custom HeaderBar"},
-    {"guikit.shell.csd_unavailable",         "Unavailable on this platform"},
-    {"guikit.shell.csd_required",            "Required by compositor (CSD-only)"},
-    {"guikit.shell.csd_desc",                "Client-Side Decorations (CSD)"},
-    {"guikit.shell.idle_heartbeat",          "Idle Heartbeat"},
-    {"guikit.shell.typography",              "Text Rendering"},
-    {"guikit.shell.font_smoothing",          "Smoothing"},
-    {"guikit.shell.font_hinting",            "Hinting"},
-    {"guikit.shell.gamma_blending",          "Gamma Blending"},
-    {"guikit.shell.gamma_blending_desc",     "Linear sRGB text compositing"},
-    {"guikit.shell.contrast",                "Contrast"},
-    {"guikit.shell.stem_darkening",          "Stem Darkening"},
-
-    {"guikit.image_view.histogram_wl",       "Histogram & Window/Level"},
-    {"guikit.image_view.hist_tooltip",       "Drag left/right markers for black/white points, center band for level, double-click to reset"},
-    {"guikit.image_view.view_mode",          "View Mode"},
-    {"guikit.image_view.ch_rgb",             "Full RGB Composite"},
-    {"guikit.image_view.ch_red",             "Isolate Red Channel"},
-    {"guikit.image_view.ch_green",           "Isolate Green Channel"},
-    {"guikit.image_view.ch_blue",            "Isolate Blue Channel"},
-    {"guikit.image_view.ch_lum",             "Isolate Luminance"},
-    {"guikit.image_view.window_w",           "W (Window)"},
-    {"guikit.image_view.level_l",            "L (Level)"},
-    {"guikit.image_view.gamma",              "Gamma"},
-    {"guikit.image_view.invert",             "Invert"},
-    {"guikit.image_view.reset_wl",           "Reset W/L"},
-    {"guikit.image_view.colormap",           "Colormap"},
-    {"guikit.image_view.colormap_hint",      "Select an isolated channel to apply Colormap"},
-    {"guikit.image_view.auto_window",        "Auto Window"},
-    {"guikit.image_view.black",              "Black"},
-    {"guikit.image_view.white",              "White"},
-    {"guikit.image_view.all",                "All"},
-    {"guikit.image_view.off",                "Off"},
-    {"guikit.image_view.medium",             "Medium"},
-    {"guikit.image_view.strong",             "Strong"},
-    {"guikit.image_view.auto_wb",            "Auto White Balance (Per-Channel R/G/B)"},
-    {"guikit.image_view.transform_view",     "Transform & View"},
-    {"guikit.image_view.rotate",             "Rotate"},
-    {"guikit.console.zoom_in",               "Zoom In"},
-    {"guikit.console.zoom_out",              "Zoom Out"},
-    {"guikit.console.new_output",            "New output"}
-};
-
-static constexpr TranslationEntry kBuiltinRu[] = {
-    {"guikit.shell.nav",                     "Нав"},
-    {"guikit.shell.nav_sidebar",             "Панель навигации"},
-    {"guikit.shell.inspector",               "Инспектор"},
-    {"guikit.shell.inspector_sidebar",       "Панель инспектора"},
-    {"guikit.shell.sidebar_expanded_cycle",  "{0}: Развёрнута (ЛКМ — иконки, ПКМ — скрыть)"},
-    {"guikit.shell.sidebar_compact_cycle",   "{0}: Иконки (ЛКМ — скрыть, ПКМ — развернуть)"},
-    {"guikit.shell.sidebar_collapsed_cycle", "{0}: Скрыта (ЛКМ — развернуть)"},
-    {"guikit.shell.sidebar_expanded_toggle", "{0}: Развёрнута (ЛКМ — скрыть)"},
-    {"guikit.shell.sidebar_collapsed_toggle","{0}: Скрыта (ЛКМ — развернуть)"},
-    {"guikit.shell.bounds",                  "Границы"},
-    {"guikit.shell.bounds_tooltip",          "Показать границы вёрстки (Ctrl+B)"},
-    {"guikit.shell.inspect",                 "Инспект"},
-    {"guikit.shell.inspect_tooltip",         "Интерактивный инспектор виджетов (Ctrl+I)"},
-    {"guikit.shell.engine",                  "Движок"},
-    {"guikit.shell.engine_tooltip",          "Настройки рендеринга и конвейера кадров"},
-    {"guikit.shell.engine_pipeline",         "Конвейер движка"},
-    {"guikit.shell.command_palette",         "Палитра команд"},
-    {"guikit.shell.command_palette_tooltip", "Открыть палитру команд (Ctrl+K)"},
-    {"guikit.shell.docked",                  "Стыковка"},
-    {"guikit.shell.floating",                "Плавающий"},
-    {"guikit.shell.shell_frame_tooltip",     "Каркас оболочки (Стыковка / Плавающий)"},
-    {"guikit.shell.gpu_active",              "GPU-шейдеры: Активны"},
-    {"guikit.shell.gpu_ready",               "GPU-шейдеры: Готовы"},
-    {"guikit.shell.gpu_paused",              "GPU-шейдеры: Пауза"},
-    {"guikit.shell.gpu_cpu_fallback",        "GPU-шейдеры: CPU-режим"},
-    {"guikit.shell.gpu_shaders",             "GPU-шейдеры"},
-    {"guikit.shell.gpu_shaders_desc",        "Аппаратные шейдерные подложки"},
-    {"guikit.shell.vsync",                   "VSync"},
-    {"guikit.shell.vsync_desc",              "Синхронизация кадровой развёртки"},
-    {"guikit.shell.reactive_sleep",          "Реактивный цикл"},
-    {"guikit.shell.reactive_sleep_desc",     "Сон при простое (0% CPU)"},
-    {"guikit.shell.dirty_rects",             "Dirty-Rect растр"},
-    {"guikit.shell.dirty_rects_desc_on",     "Частичная перерисовка изменённых зон"},
-    {"guikit.shell.dirty_rects_desc_off",    "Только для CPU-кадрового буфера"},
-    {"guikit.shell.live_resize",             "Живой ресайз окна"},
-    {"guikit.shell.live_resize_desc",        "Перерисовка при перетаскивании края"},
-    {"guikit.shell.custom_title_bar",        "Свой заголовок (CSD)"},
-    {"guikit.shell.csd_unavailable",         "Недоступно на этой платформе"},
-    {"guikit.shell.csd_required",            "Обязательно в композиторе (CSD)"},
-    {"guikit.shell.csd_desc",                "Клиентские декорации окна (CSD)"},
-    {"guikit.shell.idle_heartbeat",          "Пульс в простое"},
-    {"guikit.shell.typography",              "Рендеринг текста"},
-    {"guikit.shell.font_smoothing",          "Сглаживание"},
-    {"guikit.shell.font_hinting",            "Хинтинг"},
-    {"guikit.shell.gamma_blending",          "Гамма-смешивание"},
-    {"guikit.shell.gamma_blending_desc",     "Линейное sRGB-композитирование текста"},
-    {"guikit.shell.contrast",                "Контраст"},
-    {"guikit.shell.stem_darkening",          "Усиление штрихов"},
-
-    {"guikit.image_view.histogram_wl",       "Гистограмма и окно/уровень"},
-    {"guikit.image_view.hist_tooltip",       "Потяните левый/правый маркер для точки чёрного/белого, центр — уровень, двойной клик — сброс"},
-    {"guikit.image_view.view_mode",          "Режим канала"},
-    {"guikit.image_view.ch_rgb",             "Полный композит RGB"},
-    {"guikit.image_view.ch_red",             "Только красный канал"},
-    {"guikit.image_view.ch_green",           "Только зелёный канал"},
-    {"guikit.image_view.ch_blue",            "Только синий канал"},
-    {"guikit.image_view.ch_lum",             "Только яркость (Luminance)"},
-    {"guikit.image_view.window_w",           "W (Ширина окна)"},
-    {"guikit.image_view.level_l",            "L (Уровень)"},
-    {"guikit.image_view.gamma",              "Гамма"},
-    {"guikit.image_view.invert",             "Инверсия"},
-    {"guikit.image_view.reset_wl",           "Сброс W/L"},
-    {"guikit.image_view.colormap",           "Палитра"},
-    {"guikit.image_view.colormap_hint",      "Выберите отдельный канал для палитры"},
-    {"guikit.image_view.auto_window",        "Автоокно"},
-    {"guikit.image_view.black",              "Чёрный"},
-    {"guikit.image_view.white",              "Белый"},
-    {"guikit.image_view.all",                "Все"},
-    {"guikit.image_view.off",                "Выкл"},
-    {"guikit.image_view.medium",             "Средне"},
-    {"guikit.image_view.strong",             "Сильно"},
-    {"guikit.image_view.auto_wb",            "Автобаланс белого (по каналам R/G/B)"},
-    {"guikit.image_view.transform_view",     "Трансформация и вид"},
-    {"guikit.image_view.rotate",             "Поворот"},
-    {"guikit.console.zoom_in",               "Увеличить масштаб"},
-    {"guikit.console.zoom_out",              "Уменьшить масштаб"},
-    {"guikit.console.new_output",            "Новый вывод"}
-};
-
-static constexpr TranslationEntry kBuiltinDe[] = {
-    {"guikit.shell.nav",                     "Nav"},
-    {"guikit.shell.nav_sidebar",             "Navigationsleiste"},
-    {"guikit.shell.inspector",               "Inspektor"},
-    {"guikit.shell.inspector_sidebar",       "Inspektor-Leiste"},
-    {"guikit.shell.sidebar_expanded_cycle",  "{0}: Erweitert (Klick für Icons, Rechtsklick zum Einklappen)"},
-    {"guikit.shell.sidebar_compact_cycle",   "{0}: Kompakt-Icons (Klick zum Einklappen, Rechtsklick zum Erweitern)"},
-    {"guikit.shell.sidebar_collapsed_cycle", "{0}: Eingeklappt (Klick zum Erweitern)"},
-    {"guikit.shell.sidebar_expanded_toggle", "{0}: Erweitert (Klick zum Einklappen)"},
-    {"guikit.shell.sidebar_collapsed_toggle","{0}: Eingeklappt (Klick zum Erweitern)"},
-    {"guikit.shell.bounds",                  "Grenzen"},
-    {"guikit.shell.bounds_tooltip",          "Layout-Begrenzungsrahmen anzeigen (Ctrl+B)"},
-    {"guikit.shell.inspect",                 "Prüfen"},
-    {"guikit.shell.inspect_tooltip",         "Interaktiver Widget-Inspektor (Ctrl+I)"},
-    {"guikit.shell.engine",                  "Engine"},
-    {"guikit.shell.engine_tooltip",          "Engine- & Render-Pipeline-Einstellungen"},
-    {"guikit.shell.engine_pipeline",         "Engine-Pipeline"},
-    {"guikit.shell.command_palette",         "Befehlspalette"},
-    {"guikit.shell.command_palette_tooltip", "Befehlspalette öffnen (Ctrl+K)"},
-    {"guikit.shell.docked",                  "Angedockt"},
-    {"guikit.shell.floating",                "Schwebend"},
-    {"guikit.shell.shell_frame_tooltip",     "Anwendungsrahmen (Angedockt vs. Schwebend)"},
-    {"guikit.shell.gpu_active",              "GPU-Shader: Aktiv"},
-    {"guikit.shell.gpu_ready",               "GPU-Shader: Bereit"},
-    {"guikit.shell.gpu_paused",              "GPU-Shader: Pausiert"},
-    {"guikit.shell.gpu_cpu_fallback",        "GPU-Shader: CPU-Fallback"},
-    {"guikit.shell.gpu_shaders",             "GPU-Shader"},
-    {"guikit.shell.gpu_shaders_desc",        "Hardware-Shader-Unterlagen"},
-    {"guikit.shell.vsync",                   "VSync"},
-    {"guikit.shell.vsync_desc",              "Swap-Intervall synchronisieren"},
-    {"guikit.shell.reactive_sleep",          "Reaktiver Loop"},
-    {"guikit.shell.reactive_sleep_desc",     "Ruhezustand bei 0% CPU"},
-    {"guikit.shell.dirty_rects",             "Dirty-Rect-Raster"},
-    {"guikit.shell.dirty_rects_desc_on",     "Partielle Neuzeichnung"},
-    {"guikit.shell.dirty_rects_desc_off",    "Nur CPU-Framebuffer (GPU-Swapchain)"},
-    {"guikit.shell.live_resize",             "Live-Fenstergröße"},
-    {"guikit.shell.live_resize_desc",        "Reflow beim Ziehen der Kante"},
-    {"guikit.shell.custom_title_bar",        "Eigene Kopfleiste (CSD)"},
-    {"guikit.shell.csd_unavailable",         "Auf dieser Plattform nicht verfügbar"},
-    {"guikit.shell.csd_required",            "Vom Compositor erzwungen (nur CSD)"},
-    {"guikit.shell.csd_desc",                "Clientseitige Fensterdekoration (CSD)"},
-    {"guikit.shell.idle_heartbeat",          "Ruhe-Heartbeat"},
-    {"guikit.shell.typography",              "Text-Rendering"},
-    {"guikit.shell.font_smoothing",          "Glättung"},
-    {"guikit.shell.font_hinting",            "Hinting"},
-    {"guikit.shell.gamma_blending",          "Gamma-Blending"},
-    {"guikit.shell.gamma_blending_desc",     "Lineares sRGB-Text-Compositing"},
-    {"guikit.shell.contrast",                "Kontrast"},
-    {"guikit.shell.stem_darkening",          "Stammverdunkelung"},
-
-    {"guikit.image_view.histogram_wl",       "Histogramm & Fenster/Pegel"},
-    {"guikit.image_view.hist_tooltip",       "Marker links/rechts für Schwarz-/Weißpunkt ziehen, Mitte für Pegel, Doppelklick zum Zurücksetzen"},
-    {"guikit.image_view.view_mode",          "Ansichtsmodus"},
-    {"guikit.image_view.ch_rgb",             "Vollständiges RGB-Komposit"},
-    {"guikit.image_view.ch_red",             "Rotkanal isolieren"},
-    {"guikit.image_view.ch_green",           "Grünkanal isolieren"},
-    {"guikit.image_view.ch_blue",            "Blaukanal isolieren"},
-    {"guikit.image_view.ch_lum",             "Luminanz isolieren"},
-    {"guikit.image_view.window_w",           "W (Fenster)"},
-    {"guikit.image_view.level_l",            "L (Pegel)"},
-    {"guikit.image_view.gamma",              "Gamma"},
-    {"guikit.image_view.invert",             "Invertieren"},
-    {"guikit.image_view.reset_wl",           "W/L zurücksetzen"},
-    {"guikit.image_view.colormap",           "Farbskala"},
-    {"guikit.image_view.colormap_hint",      "Einzelkanal wählen, um Farbskala anzuwenden"},
-    {"guikit.image_view.auto_window",        "Auto-Fenster"},
-    {"guikit.image_view.black",              "Schwarz"},
-    {"guikit.image_view.white",              "Weiß"},
-    {"guikit.image_view.all",                "Alle"},
-    {"guikit.image_view.off",                "Aus"},
-    {"guikit.image_view.medium",             "Mittel"},
-    {"guikit.image_view.strong",             "Stark"},
-    {"guikit.image_view.auto_wb",            "Auto-Weißabgleich (pro R/G/B-Kanal)"},
-    {"guikit.image_view.transform_view",     "Transformation & Ansicht"},
-    {"guikit.image_view.rotate",             "Drehen"},
-    {"guikit.console.zoom_in",               "Vergrößern"},
-    {"guikit.console.zoom_out",              "Verkleinern"},
-    {"guikit.console.new_output",            "Neue Ausgabe"}
-};
-
-static constexpr TranslationEntry kBuiltinFr[] = {
-    {"guikit.shell.nav",                     "Nav"},
-    {"guikit.shell.nav_sidebar",             "Barre de navigation"},
-    {"guikit.shell.inspector",               "Inspecteur"},
-    {"guikit.shell.inspector_sidebar",       "Panneau inspecteur"},
-    {"guikit.shell.sidebar_expanded_cycle",  "{0} : Déployé (Clic : icônes, Clic droit : masquer)"},
-    {"guikit.shell.sidebar_compact_cycle",   "{0} : Icônes (Clic : masquer, Clic droit : déployer)"},
-    {"guikit.shell.sidebar_collapsed_cycle", "{0} : Masqué (Clic : déployer)"},
-    {"guikit.shell.sidebar_expanded_toggle", "{0} : Déployé (Clic : masquer)"},
-    {"guikit.shell.sidebar_collapsed_toggle","{0} : Masqué (Clic : déployer)"},
-    {"guikit.shell.bounds",                  "Contours"},
-    {"guikit.shell.bounds_tooltip",          "Afficher les cadres de mise en page (Ctrl+B)"},
-    {"guikit.shell.inspect",                 "Inspecter"},
-    {"guikit.shell.inspect_tooltip",         "Inspecteur de widgets interactif (Ctrl+I)"},
-    {"guikit.shell.engine",                  "Moteur"},
-    {"guikit.shell.engine_tooltip",          "Paramètres du moteur et du pipeline"},
-    {"guikit.shell.engine_pipeline",         "Pipeline du moteur"},
-    {"guikit.shell.command_palette",         "Palette de commandes"},
-    {"guikit.shell.command_palette_tooltip", "Ouvrir la palette de commandes (Ctrl+K)"},
-    {"guikit.shell.docked",                  "Ancré"},
-    {"guikit.shell.floating",                "Flottant"},
-    {"guikit.shell.shell_frame_tooltip",     "Cadre d'application (Ancré ou Flottant)"},
-    {"guikit.shell.gpu_active",              "Shaders GPU : Actifs"},
-    {"guikit.shell.gpu_ready",               "Shaders GPU : Prêts"},
-    {"guikit.shell.gpu_paused",              "Shaders GPU : Pause"},
-    {"guikit.shell.gpu_cpu_fallback",        "Shaders GPU : Repli CPU"},
-    {"guikit.shell.gpu_shaders",             "Shaders GPU"},
-    {"guikit.shell.gpu_shaders_desc",        "Sous-couches shaders matérielles"},
-    {"guikit.shell.vsync",                   "VSync"},
-    {"guikit.shell.vsync_desc",              "Synchroniser l'intervalle d'affichage"},
-    {"guikit.shell.reactive_sleep",          "Boucle réactive"},
-    {"guikit.shell.reactive_sleep_desc",     "Veille à 0 % CPU au repos"},
-    {"guikit.shell.dirty_rects",             "Rendu Dirty-Rect"},
-    {"guikit.shell.dirty_rects_desc_on",     "Redessin partiel disjoint"},
-    {"guikit.shell.dirty_rects_desc_off",    "Tampon CPU uniquement (swapchain GPU)"},
-    {"guikit.shell.live_resize",             "Redimensionnement direct"},
-    {"guikit.shell.live_resize_desc",        "Mise en page continue pendant le tirage"},
-    {"guikit.shell.custom_title_bar",        "Barre d'en-tête CSD"},
-    {"guikit.shell.csd_unavailable",         "Indisponible sur cette plateforme"},
-    {"guikit.shell.csd_required",            "Imposé par le compositeur (CSD)"},
-    {"guikit.shell.csd_desc",                "Décorations côté client (CSD)"},
-    {"guikit.shell.idle_heartbeat",          "Battement au repos"},
-    {"guikit.shell.typography",              "Rendu du texte"},
-    {"guikit.shell.font_smoothing",          "Lissage"},
-    {"guikit.shell.font_hinting",            "Hinting"},
-    {"guikit.shell.gamma_blending",          "Fusion gamma"},
-    {"guikit.shell.gamma_blending_desc",     "Composition linéaire sRGB du texte"},
-    {"guikit.shell.contrast",                "Contraste"},
-    {"guikit.shell.stem_darkening",          "Épaississement des fûts"},
-
-    {"guikit.image_view.histogram_wl",       "Histogramme & Fenêtre/Niveau"},
-    {"guikit.image_view.hist_tooltip",       "Faites glisser les repères noir/blanc, le centre pour le niveau, double-cliquez pour réinitialiser"},
-    {"guikit.image_view.view_mode",          "Mode d'affichage"},
-    {"guikit.image_view.ch_rgb",             "Composite RVB complet"},
-    {"guikit.image_view.ch_red",             "Isoler le canal rouge"},
-    {"guikit.image_view.ch_green",           "Isoler le canal vert"},
-    {"guikit.image_view.ch_blue",            "Isoler le canal bleu"},
-    {"guikit.image_view.ch_lum",             "Isoler la luminance"},
-    {"guikit.image_view.window_w",           "F (Fenêtre)"},
-    {"guikit.image_view.level_l",            "N (Niveau)"},
-    {"guikit.image_view.gamma",              "Gamma"},
-    {"guikit.image_view.invert",             "Inverser"},
-    {"guikit.image_view.reset_wl",           "Réinit. F/N"},
-    {"guikit.image_view.colormap",           "Palette"},
-    {"guikit.image_view.colormap_hint",      "Sélectionnez un canal isolé pour la palette"},
-    {"guikit.image_view.auto_window",        "Fenêtre auto"},
-    {"guikit.image_view.black",              "Noir"},
-    {"guikit.image_view.white",              "Blanc"},
-    {"guikit.image_view.all",                "Tout"},
-    {"guikit.image_view.off",                "Arrêt"},
-    {"guikit.image_view.medium",             "Moyen"},
-    {"guikit.image_view.strong",             "Fort"},
-    {"guikit.image_view.auto_wb",            "Balance des blancs auto (par canal R/V/B)"},
-    {"guikit.image_view.transform_view",     "Transformation & Vue"},
-    {"guikit.image_view.rotate",             "Rotation"},
-    {"guikit.console.zoom_in",               "Zoom avant"},
-    {"guikit.console.zoom_out",              "Zoom arrière"},
-    {"guikit.console.new_output",            "Nouvelle sortie"}
-};
-
 } // namespace
-
-// ============================================================================
-// UiStrings Built-in Presets
-// ============================================================================
-
-UiStrings UiStrings::Russian() noexcept {
-    UiStrings s{};
-    s.selectPlaceholder        = "Выберите...";
-    s.noMatchingItems          = "Ничего не найдено";
-    s.tagInputPlaceholder      = "Добавить тег...";
-
-    s.treeFilterPlaceholder    = "Фильтр дерева...";
-    s.expandAll                = "Развернуть";
-    s.expandAllTooltip         = "Развернуть все узлы дерева";
-    s.collapseAll              = "Свернуть";
-    s.collapseAllTooltip       = "Свернуть все узлы дерева";
-
-    s.commandPalettePlaceholder = "Введите команду или поиск...";
-    s.noMatchingCommands       = "Команды не найдены";
-    s.commandNavigate          = "Навигация";
-    s.commandExecute           = "Выполнить";
-    s.commandClose             = "Закрыть";
-
-    s.today                    = "Сегодня";
-    s.now                      = "Сейчас";
-    s.done                     = "Готово";
-    s.timeUnitsShort           = {{"ч", "м", "с"}};
-    s.months = {{
-        "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
-        "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
-    }};
-    s.weekdaysShort = {{"Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"}};
-
-    s.cut                      = "Вырезать";
-    s.copy                     = "Копировать";
-    s.copied                   = "Скопировано";
-    s.paste                    = "Вставить";
-    s.selectAll                = "Выделить всё";
-    s.undo                     = "Отменить";
-    s.redo                     = "Повторить";
-    s.clear                    = "Очистить";
-    s.ok                       = "ОК";
-    s.cancel                   = "Отмена";
-    s.findPlaceholder          = "Найти...";
-    s.findInDocumentPlaceholder = "Поиск по документу...";
-    s.replacePlaceholder       = "Заменить...";
-    s.replaceAll               = "Все";
-    s.goToLineFormat           = "Перейти к строке (1..{})...";
-
-    s.pageOfFormat             = "Стр. {} из {}";
-
-    s.fit                      = "Вписать";
-    s.reset                    = "Сброс";
-    s.flipHorizontal           = "Отраз. Г";
-    s.flipVertical             = "Отраз. В";
-    return s;
-}
-
-UiStrings UiStrings::German() noexcept {
-    UiStrings s{};
-    s.selectPlaceholder        = "Auswählen...";
-    s.noMatchingItems          = "Keine Treffer";
-    s.tagInputPlaceholder      = "Tag hinzufügen...";
-
-    s.treeFilterPlaceholder    = "Baum filtern...";
-    s.expandAll                = "Ausklappen";
-    s.expandAllTooltip         = "Alle Zweige ausklappen";
-    s.collapseAll              = "Einklappen";
-    s.collapseAllTooltip       = "Alle Zweige einklappen";
-
-    s.commandPalettePlaceholder = "Befehl eingeben oder suchen...";
-    s.noMatchingCommands       = "Keine passenden Befehle";
-    s.commandNavigate          = "Navigieren";
-    s.commandExecute           = "Ausführen";
-    s.commandClose             = "Schließen";
-
-    s.today                    = "Heute";
-    s.now                      = "Jetzt";
-    s.done                     = "Fertig";
-    s.months = {{
-        "Januar", "Februar", "März", "April", "Mai", "Juni",
-        "Juli", "August", "September", "Oktober", "November", "Dezember"
-    }};
-    s.weekdaysShort = {{"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"}};
-
-    s.cut                      = "Ausschneiden";
-    s.copy                     = "Kopieren";
-    s.copied                   = "Kopiert";
-    s.paste                    = "Einfügen";
-    s.selectAll                = "Alles auswählen";
-    s.undo                     = "Rückgängig";
-    s.redo                     = "Wiederholen";
-    s.clear                    = "Löschen";
-    s.ok                       = "OK";
-    s.cancel                   = "Abbrechen";
-    s.findPlaceholder          = "Suchen...";
-    s.findInDocumentPlaceholder = "Im Dokument suchen...";
-    s.replacePlaceholder       = "Ersetzen...";
-    s.replaceAll               = "Alle";
-    s.goToLineFormat           = "Gehe zu Zeile (1..{})...";
-
-    s.pageOfFormat             = "Seite {} von {}";
-
-    s.fit                      = "Einpassen";
-    s.reset                    = "Zurücksetzen";
-    s.flipHorizontal           = "Spiegeln H";
-    s.flipVertical             = "Spiegeln V";
-    return s;
-}
-
-UiStrings UiStrings::French() noexcept {
-    UiStrings s{};
-    s.selectPlaceholder        = "Sélectionner...";
-    s.noMatchingItems          = "Aucun élément correspondant";
-    s.tagInputPlaceholder      = "Ajouter un tag...";
-
-    s.treeFilterPlaceholder    = "Filtrer l'arborescence...";
-    s.expandAll                = "Développer";
-    s.expandAllTooltip         = "Développer toutes les branches";
-    s.collapseAll              = "Réduire";
-    s.collapseAllTooltip       = "Réduire toutes les branches";
-
-    s.commandPalettePlaceholder = "Saisir une commande ou rechercher...";
-    s.noMatchingCommands       = "Aucune commande correspondante";
-    s.commandNavigate          = "Naviguer";
-    s.commandExecute           = "Exécuter";
-    s.commandClose             = "Fermer";
-
-    s.today                    = "Aujourd'hui";
-    s.now                      = "Maintenant";
-    s.done                     = "Terminé";
-    s.months = {{
-        "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
-        "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"
-    }};
-    s.weekdaysShort = {{"Di", "Lu", "Ma", "Me", "Je", "Ve", "Sa"}};
-
-    s.cut                      = "Couper";
-    s.copy                     = "Copier";
-    s.copied                   = "Copié";
-    s.paste                    = "Coller";
-    s.selectAll                = "Tout sélectionner";
-    s.undo                     = "Annuler";
-    s.redo                     = "Rétablir";
-    s.clear                    = "Effacer";
-    s.ok                       = "OK";
-    s.cancel                   = "Annuler";
-    s.findPlaceholder          = "Rechercher...";
-    s.findInDocumentPlaceholder = "Rechercher dans le document...";
-    s.replacePlaceholder       = "Remplacer...";
-    s.replaceAll               = "Tout";
-    s.goToLineFormat           = "Aller à la ligne (1..{})...";
-
-    s.pageOfFormat             = "Page {} sur {}";
-
-    s.fit                      = "Ajuster";
-    s.reset                    = "Réinitialiser";
-    s.flipHorizontal           = "Miroir H";
-    s.flipVertical             = "Miroir V";
-    return s;
-}
 
 // ============================================================================
 // I18nCatalog
@@ -693,21 +137,24 @@ void I18nCatalog::SetStaticEntries(
     keel::ArrayRef<TranslationEntry> entries,
     keel::ArrayRef<PluralEntry> plurals
 ) {
-    m_staticEntries = entries;
     m_staticPlurals = plurals;
     m_staticMap.clear();
     m_staticPluralMap.clear();
 
     if (!entries.empty()) {
         m_staticMap.reserve(entries.size());
-        for (keel::usize i = 0u; i < entries.size(); ++i) {
-            m_staticMap.put(HashContextAndKey(entries[i].context, entries[i].key), i);
+        for (const TranslationEntry& entry : entries) {
+            if (!entry.key.empty()) {
+                m_staticMap.put(CatalogKeyRef{entry.context, entry.key}, entry.value);
+            }
         }
     }
     if (!plurals.empty()) {
         m_staticPluralMap.reserve(plurals.size());
         for (keel::usize i = 0u; i < plurals.size(); ++i) {
-            m_staticPluralMap.put(HashContextAndKey(plurals[i].context, plurals[i].key), i);
+            if (!plurals[i].key.empty()) {
+                m_staticPluralMap.put(CatalogKeyRef{plurals[i].context, plurals[i].key}, i);
+            }
         }
     }
     ++m_revision;
@@ -717,29 +164,15 @@ void I18nCatalog::Set(keel::StringRef key, keel::StringRef value, keel::StringRe
     if (key.empty()) {
         return;
     }
-    const keel::u64 h = HashContextAndKey(context, key);
-    if (const keel::usize* existingIdx = m_ownedMap.get(h)) {
-        OwnedSingular& entry = m_ownedEntries[*existingIdx];
-        if (entry.key.as_ref() == key && entry.context.as_ref() == context) {
-            entry.value = keel::String::from(value);
-            ++m_revision;
-            return;
-        }
+    if (keel::String* existing = m_ownedMap.get(CatalogKeyRef{context, key})) {
+        *existing = keel::String::from(value);
+        ++m_revision;
+        return;
     }
-    for (keel::usize i = 0u; i < m_ownedEntries.size(); ++i) {
-        if (m_ownedEntries[i].key.as_ref() == key && m_ownedEntries[i].context.as_ref() == context) {
-            m_ownedEntries[i].value = keel::String::from(value);
-            ++m_revision;
-            return;
-        }
-    }
-    const keel::usize newIdx = m_ownedEntries.size();
-    m_ownedEntries.push_back(OwnedSingular{
-        .key     = keel::String::from(key),
-        .context = keel::String::from(context),
-        .value   = keel::String::from(value)
-    });
-    m_ownedMap.put(h, newIdx);
+    m_ownedMap.put(
+        OwnedCatalogKey{.context = keel::String::from(context), .key = keel::String::from(key)},
+        keel::String::from(value)
+    );
     ++m_revision;
 }
 
@@ -747,8 +180,7 @@ void I18nCatalog::SetPlural(keel::StringRef key, const PluralForms& forms, keel:
     if (key.empty() || forms.Empty()) {
         return;
     }
-    const keel::u64 h = HashContextAndKey(context, key);
-    auto assignForms = [&](OwnedPlural& dst) {
+    auto assignForms = [&](OwnedPluralForms& dst) {
         dst.zero  = keel::String::from(forms.zero);
         dst.one   = keel::String::from(forms.one);
         dst.two   = keel::String::from(forms.two);
@@ -757,28 +189,17 @@ void I18nCatalog::SetPlural(keel::StringRef key, const PluralForms& forms, keel:
         dst.other = keel::String::from(forms.other);
     };
 
-    if (const keel::usize* existingIdx = m_ownedPluralMap.get(h)) {
-        OwnedPlural& entry = m_ownedPlurals[*existingIdx];
-        if (entry.key.as_ref() == key && entry.context.as_ref() == context) {
-            assignForms(entry);
-            ++m_revision;
-            return;
-        }
+    if (OwnedPluralForms* existing = m_ownedPluralMap.get(CatalogKeyRef{context, key})) {
+        assignForms(*existing);
+        ++m_revision;
+        return;
     }
-    for (keel::usize i = 0u; i < m_ownedPlurals.size(); ++i) {
-        if (m_ownedPlurals[i].key.as_ref() == key && m_ownedPlurals[i].context.as_ref() == context) {
-            assignForms(m_ownedPlurals[i]);
-            ++m_revision;
-            return;
-        }
-    }
-    OwnedPlural created{};
-    created.key = keel::String::from(key);
-    created.context = keel::String::from(context);
+    OwnedPluralForms created{};
     assignForms(created);
-    const keel::usize newIdx = m_ownedPlurals.size();
-    m_ownedPlurals.push_back(keel::move(created));
-    m_ownedPluralMap.put(h, newIdx);
+    m_ownedPluralMap.put(
+        OwnedCatalogKey{.context = keel::String::from(context), .key = keel::String::from(key)},
+        keel::move(created)
+    );
     ++m_revision;
 }
 
@@ -805,8 +226,6 @@ bool I18nCatalog::LoadJson(keel::StringRef jsonText) {
 }
 
 void I18nCatalog::Clear() noexcept {
-    m_ownedEntries.clear();
-    m_ownedPlurals.clear();
     m_ownedMap.clear();
     m_ownedPluralMap.clear();
     ++m_revision;
@@ -823,7 +242,7 @@ keel::u64 I18nCatalog::GetRevision() const noexcept {
     keel::u64 rev = m_revision;
     const I18nCatalog* fb = m_fallback;
     for (keel::u32 depth = 0u; fb != nullptr && depth < 8u; ++depth) {
-        rev = keel::hash_bytes(&fb->m_revision, sizeof(fb->m_revision), rev);
+        keel::hash_append(rev, fb->m_revision);
         fb = fb->m_fallback;
     }
     return rev;
@@ -844,32 +263,14 @@ keel::Optional<keel::StringRef> I18nCatalog::FindDepth(
     if (key.empty() || depth > 8u) {
         return keel::kNullOpt;
     }
-    const keel::u64 h = HashContextAndKey(context, key);
+    const CatalogKeyRef lookup{context, key};
 
-    if (const keel::usize* ownedIdx = m_ownedMap.get(h)) {
-        const OwnedSingular& e = m_ownedEntries[*ownedIdx];
-        if (e.key.as_ref() == key && e.context.as_ref() == context) {
-            return e.value.as_ref();
-        }
-        for (const OwnedSingular& item : m_ownedEntries) {
-            if (item.key.as_ref() == key && item.context.as_ref() == context) {
-                return item.value.as_ref();
-            }
-        }
+    if (const keel::String* ownedVal = m_ownedMap.get(lookup)) {
+        return ownedVal->as_ref();
     }
-
-    if (const keel::usize* staticIdx = m_staticMap.get(h)) {
-        const TranslationEntry& e = m_staticEntries[*staticIdx];
-        if (e.key == key && e.context == context) {
-            return e.value;
-        }
-        for (const TranslationEntry& item : m_staticEntries) {
-            if (item.key == key && item.context == context) {
-                return item.value;
-            }
-        }
+    if (const keel::StringRef* staticVal = m_staticMap.get(lookup)) {
+        return *staticVal;
     }
-
     if (m_fallback != nullptr && m_fallback != this) {
         return m_fallback->FindDepth(key, context, depth + 1u);
     }
@@ -896,43 +297,18 @@ keel::Optional<keel::StringRef> I18nCatalog::FindPluralDepth(
         return keel::kNullOpt;
     }
     const PluralCategory cat = (rule != nullptr) ? rule(count) : PluralRules::English(count);
-    const keel::u64 h = HashContextAndKey(context, key);
+    const CatalogKeyRef lookup{context, key};
 
-    if (const keel::usize* ownedIdx = m_ownedPluralMap.get(h)) {
-        const OwnedPlural& e = m_ownedPlurals[*ownedIdx];
-        if (e.key.as_ref() == key && e.context.as_ref() == context) {
-            const keel::StringRef resolved = e.AsForms().Resolve(cat);
-            if (!resolved.empty()) {
-                return resolved;
-            }
-        } else {
-            for (const OwnedPlural& item : m_ownedPlurals) {
-                if (item.key.as_ref() == key && item.context.as_ref() == context) {
-                    const keel::StringRef resolved = item.AsForms().Resolve(cat);
-                    if (!resolved.empty()) {
-                        return resolved;
-                    }
-                }
-            }
+    if (const OwnedPluralForms* ownedForms = m_ownedPluralMap.get(lookup)) {
+        const keel::StringRef resolved = ownedForms->AsForms().Resolve(cat);
+        if (!resolved.empty()) {
+            return resolved;
         }
     }
-
-    if (const keel::usize* staticIdx = m_staticPluralMap.get(h)) {
-        const PluralEntry& e = m_staticPlurals[*staticIdx];
-        if (e.key == key && e.context == context) {
-            const keel::StringRef resolved = e.forms.Resolve(cat);
-            if (!resolved.empty()) {
-                return resolved;
-            }
-        } else {
-            for (const PluralEntry& item : m_staticPlurals) {
-                if (item.key == key && item.context == context) {
-                    const keel::StringRef resolved = item.forms.Resolve(cat);
-                    if (!resolved.empty()) {
-                        return resolved;
-                    }
-                }
-            }
+    if (const keel::usize* staticIdx = m_staticPluralMap.get(lookup)) {
+        const keel::StringRef resolved = m_staticPlurals[*staticIdx].forms.Resolve(cat);
+        if (!resolved.empty()) {
+            return resolved;
         }
     }
 
@@ -945,107 +321,41 @@ keel::Optional<keel::StringRef> I18nCatalog::FindPluralDepth(
     return keel::kNullOpt;
 }
 
-const I18nCatalog& GetBuiltinCatalog(BuiltinLocale locale) noexcept {
-    static const I18nCatalog s_en(kBuiltinEn);
-    static const I18nCatalog s_ru(kBuiltinRu, {}, &s_en);
-    static const I18nCatalog s_de(kBuiltinDe, {}, &s_en);
-    static const I18nCatalog s_fr(kBuiltinFr, {}, &s_en);
-
-    switch (locale) {
-        case BuiltinLocale::Russian: return s_ru;
-        case BuiltinLocale::German:  return s_de;
-        case BuiltinLocale::French:  return s_fr;
-        case BuiltinLocale::English:
-        case BuiltinLocale::Count:
-        default:                     return s_en;
+keel::usize I18nCatalog::SingularCount() const noexcept {
+    if (m_ownedMap.empty()) {
+        return m_staticMap.size();
     }
+    if (m_staticMap.empty()) {
+        return m_ownedMap.size();
+    }
+    keel::usize total = m_staticMap.size();
+    for (const OwnedCatalogKey& k : m_ownedMap.keys()) {
+        if (!m_staticMap.contains(CatalogKeyRef{k.context.as_ref(), k.key.as_ref()})) {
+            ++total;
+        }
+    }
+    return total;
+}
+
+keel::usize I18nCatalog::PluralCount() const noexcept {
+    if (m_ownedPluralMap.empty()) {
+        return m_staticPluralMap.size();
+    }
+    if (m_staticPluralMap.empty()) {
+        return m_ownedPluralMap.size();
+    }
+    keel::usize total = m_staticPluralMap.size();
+    for (const OwnedCatalogKey& k : m_ownedPluralMap.keys()) {
+        if (!m_staticPluralMap.contains(CatalogKeyRef{k.context.as_ref(), k.key.as_ref()})) {
+            ++total;
+        }
+    }
+    return total;
 }
 
 // ============================================================================
 // Locale
 // ============================================================================
-
-Locale Locale::English(const I18nCatalog* appCatalog) noexcept {
-    Locale loc{};
-    loc.tag = "en-US";
-    loc.displayName = "English";
-    loc.direction = TextDirection::Ltr;
-    loc.number = {.decimalSeparator = '.', .groupSeparator = ','};
-    loc.dateTime = {.dateOrder = DateOrder::MDY, .dateSeparator = '/', .firstDayMonday = false, .use24Hour = true};
-    loc.pluralRule = &PluralRules::English;
-    loc.strings = UiStrings::English();
-    loc.catalog = appCatalog;
-    loc.builtinCatalog = &GetBuiltinCatalog(BuiltinLocale::English);
-    return loc;
-}
-
-Locale Locale::Russian(const I18nCatalog* appCatalog) noexcept {
-    Locale loc{};
-    loc.tag = "ru-RU";
-    loc.displayName = "Русский";
-    loc.direction = TextDirection::Ltr;
-    loc.number = {.decimalSeparator = ',', .groupSeparator = ' '};
-    loc.dateTime = {.dateOrder = DateOrder::DMY, .dateSeparator = '.', .firstDayMonday = true, .use24Hour = true};
-    loc.pluralRule = &PluralRules::EastSlavic;
-    loc.strings = UiStrings::Russian();
-    loc.catalog = appCatalog;
-    loc.builtinCatalog = &GetBuiltinCatalog(BuiltinLocale::Russian);
-    return loc;
-}
-
-Locale Locale::German(const I18nCatalog* appCatalog) noexcept {
-    Locale loc{};
-    loc.tag = "de-DE";
-    loc.displayName = "Deutsch";
-    loc.direction = TextDirection::Ltr;
-    loc.number = {.decimalSeparator = ',', .groupSeparator = '.'};
-    loc.dateTime = {.dateOrder = DateOrder::DMY, .dateSeparator = '.', .firstDayMonday = true, .use24Hour = true};
-    loc.pluralRule = &PluralRules::English;
-    loc.strings = UiStrings::German();
-    loc.catalog = appCatalog;
-    loc.builtinCatalog = &GetBuiltinCatalog(BuiltinLocale::German);
-    return loc;
-}
-
-Locale Locale::French(const I18nCatalog* appCatalog) noexcept {
-    Locale loc{};
-    loc.tag = "fr-FR";
-    loc.displayName = "Français";
-    loc.direction = TextDirection::Ltr;
-    loc.number = {.decimalSeparator = ',', .groupSeparator = ' '};
-    loc.dateTime = {.dateOrder = DateOrder::DMY, .dateSeparator = '/', .firstDayMonday = true, .use24Hour = true};
-    loc.pluralRule = &PluralRules::French;
-    loc.strings = UiStrings::French();
-    loc.catalog = appCatalog;
-    loc.builtinCatalog = &GetBuiltinCatalog(BuiltinLocale::French);
-    return loc;
-}
-
-Locale Locale::FromBuiltin(BuiltinLocale id, const I18nCatalog* appCatalog) noexcept {
-    switch (id) {
-        case BuiltinLocale::Russian: return Russian(appCatalog);
-        case BuiltinLocale::German:  return German(appCatalog);
-        case BuiltinLocale::French:  return French(appCatalog);
-        case BuiltinLocale::English:
-        case BuiltinLocale::Count:
-        default:                     return English(appCatalog);
-    }
-}
-
-Locale Locale::FromTag(keel::StringRef localeTag, const I18nCatalog* appCatalog) noexcept {
-    if (StartsWithLangCode(localeTag, 'r', 'u') ||
-        StartsWithLangCode(localeTag, 'u', 'k') ||
-        StartsWithLangCode(localeTag, 'b', 'e')) {
-        return Russian(appCatalog);
-    }
-    if (StartsWithLangCode(localeTag, 'd', 'e')) {
-        return German(appCatalog);
-    }
-    if (StartsWithLangCode(localeTag, 'f', 'r')) {
-        return French(appCatalog);
-    }
-    return English(appCatalog);
-}
 
 keel::u64 Locale::Fingerprint() const noexcept {
     keel::u64 h = keel::hash_args(
@@ -1054,9 +364,9 @@ keel::u64 Locale::Fingerprint() const noexcept {
         direction,
         number,
         dateTime,
-        reinterpret_cast<keel::usize>(pluralRule)
+        reinterpret_cast<keel::usize>(pluralRule),
+        strings
     );
-    h = HashUiStrings(strings, h);
     if (catalog != nullptr) {
         keel::hash_append(h, catalog, catalog->GetRevision());
     }

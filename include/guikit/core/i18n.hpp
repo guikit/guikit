@@ -1,7 +1,7 @@
 #pragma once
 
-#include "keel/array.h"
 #include "keel/core.h"
+#include "keel/hash.h"
 #include "keel/hash_map.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
@@ -221,6 +221,53 @@ struct UiStrings {
     [[nodiscard]] static UiStrings French() noexcept;
 
     [[nodiscard]] constexpr bool operator==(const UiStrings&) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const UiStrings& s) noexcept {
+        h.add(
+            s.selectPlaceholder,
+            s.noMatchingItems,
+            s.tagInputPlaceholder,
+            s.treeFilterPlaceholder,
+            s.expandAll,
+            s.expandAllTooltip,
+            s.collapseAll,
+            s.collapseAllTooltip,
+            s.commandPalettePlaceholder,
+            s.noMatchingCommands,
+            s.commandNavigate,
+            s.commandExecute,
+            s.commandClose,
+            s.today,
+            s.now,
+            s.done,
+            s.am,
+            s.pm,
+            s.timeUnitsShort,
+            s.months,
+            s.weekdaysShort,
+            s.cut,
+            s.copy,
+            s.copied,
+            s.paste,
+            s.selectAll,
+            s.undo,
+            s.redo,
+            s.clear,
+            s.ok,
+            s.cancel,
+            s.findPlaceholder,
+            s.findInDocumentPlaceholder,
+            s.replacePlaceholder,
+            s.replaceAll,
+            s.goToLineFormat,
+            s.pageOfFormat,
+            s.fit,
+            s.reset,
+            s.flipHorizontal,
+            s.flipVertical
+        );
+    }
 };
 
 /// Static compile-time singular translation record (`key` + optional disambiguation `context` -> `value`).
@@ -228,6 +275,13 @@ struct TranslationEntry {
     keel::StringRef key{};
     keel::StringRef value{};
     keel::StringRef context{};
+
+    [[nodiscard]] constexpr bool operator==(const TranslationEntry&) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const TranslationEntry& e) noexcept {
+        h.add(e.key, e.value, e.context);
+    }
 };
 
 /// CLDR plural form strings for a single pluralized message key (`other` serves as universal fallback).
@@ -260,6 +314,13 @@ struct PluralForms {
     [[nodiscard]] constexpr bool Empty() const noexcept {
         return zero.empty() && one.empty() && two.empty() && few.empty() && many.empty() && other.empty();
     }
+
+    [[nodiscard]] constexpr bool operator==(const PluralForms&) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const PluralForms& f) noexcept {
+        h.add(f.zero, f.one, f.two, f.few, f.many, f.other);
+    }
 };
 
 /// Static compile-time pluralized translation record.
@@ -267,7 +328,211 @@ struct PluralEntry {
     keel::StringRef key{};
     PluralForms forms{};
     keel::StringRef context{};
+
+    [[nodiscard]] constexpr bool operator==(const PluralEntry&) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const PluralEntry& e) noexcept {
+        h.add(e.key, e.forms, e.context);
+    }
 };
+
+namespace detail {
+
+struct FormatPlaceholderInfo {
+    bool valid{true};
+    keel::u64 positionalMask{0u};
+    keel::u32 autoCount{0u};
+};
+
+[[nodiscard]] constexpr FormatPlaceholderInfo AnalyzeFormatPlaceholders(keel::StringRef str) noexcept {
+    FormatPlaceholderInfo info{};
+    keel::usize i = 0u;
+    while (i < str.size()) {
+        const char c = str[i];
+        if (c == '{') {
+            if (i + 1u < str.size() && str[i + 1u] == '{') {
+                i += 2u;
+                continue;
+            }
+            const keel::usize start = i + 1u;
+            keel::usize close = start;
+            while (close < str.size() && str[close] != '}') {
+                if (str[close] == '{') {
+                    info.valid = false;
+                    return info;
+                }
+                ++close;
+            }
+            if (close >= str.size()) {
+                info.valid = false;
+                return info;
+            }
+            const keel::StringRef inner = str.substr(start, close - start);
+            if (inner.empty() || inner[0] == ':') {
+                ++info.autoCount;
+            } else if (inner[0] >= '0' && inner[0] <= '9') {
+                keel::u32 idx = 0u;
+                keel::usize p = 0u;
+                while (p < inner.size() && inner[p] >= '0' && inner[p] <= '9') {
+                    idx = idx * 10u + keel::as<keel::u32>(inner[p] - '0');
+                    if (idx >= 64u) {
+                        info.valid = false;
+                        return info;
+                    }
+                    ++p;
+                }
+                if (p == inner.size() || inner[p] == ':') {
+                    info.positionalMask |= (keel::u64{1u} << idx);
+                } else {
+                    info.valid = false;
+                    return info;
+                }
+            }
+            i = close + 1u;
+        } else if (c == '}') {
+            if (i + 1u < str.size() && str[i + 1u] == '}') {
+                i += 2u;
+                continue;
+            }
+            info.valid = false;
+            return info;
+        } else {
+            ++i;
+        }
+    }
+    if (info.autoCount > 0u && info.positionalMask != 0u) {
+        info.valid = false;
+    }
+    return info;
+}
+
+struct PluralPlaceholderSummary {
+    bool valid{true};
+    keel::u64 positionalMask{0u};
+    keel::u32 maxAutoCount{0u};
+};
+
+[[nodiscard]] constexpr PluralPlaceholderSummary AnalyzePluralFormsPlaceholders(const PluralForms& forms) noexcept {
+    PluralPlaceholderSummary sum{};
+    const keel::StringRef all[6] = {forms.zero, forms.one, forms.two, forms.few, forms.many, forms.other};
+    for (const keel::StringRef s : all) {
+        if (s.empty()) {
+            continue;
+        }
+        const FormatPlaceholderInfo fi = AnalyzeFormatPlaceholders(s);
+        if (!fi.valid) {
+            sum.valid = false;
+            return sum;
+        }
+        if ((fi.autoCount > 0u && sum.positionalMask != 0u) ||
+            (fi.positionalMask != 0u && sum.maxAutoCount > 0u)) {
+            sum.valid = false;
+            return sum;
+        }
+        sum.positionalMask |= fi.positionalMask;
+        if (fi.autoCount > sum.maxAutoCount) {
+            sum.maxAutoCount = fi.autoCount;
+        }
+    }
+    return sum;
+}
+
+} // namespace detail
+
+/// Compile-time validator checking that a static singular catalog has non-empty keys/values,
+/// syntactically balanced format placeholders, and zero duplicate `(context, key)` entries.
+[[nodiscard]] constexpr bool ValidateCatalogSchema(keel::ArrayRef<TranslationEntry> entries) noexcept {
+    for (keel::usize i = 0u; i < entries.size(); ++i) {
+        if (entries[i].key.empty() || entries[i].value.empty()) {
+            return false;
+        }
+        if (!detail::AnalyzeFormatPlaceholders(entries[i].value).valid) {
+            return false;
+        }
+        for (keel::usize j = i + 1u; j < entries.size(); ++j) {
+            if (entries[i].key == entries[j].key && entries[i].context == entries[j].context) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/// Compile-time validator checking that `target` matches `reference` in length, ordering, `(context, key)` pairs,
+/// and format placeholder arity (`{0}`, `{1}`, `{}`), with non-empty translated values.
+[[nodiscard]] constexpr bool ValidateCatalogParity(
+    keel::ArrayRef<TranslationEntry> reference,
+    keel::ArrayRef<TranslationEntry> target
+) noexcept {
+    if (reference.size() != target.size()) {
+        return false;
+    }
+    for (keel::usize i = 0u; i < reference.size(); ++i) {
+        if (reference[i].key != target[i].key ||
+            reference[i].context != target[i].context ||
+            target[i].value.empty()) {
+            return false;
+        }
+        const detail::FormatPlaceholderInfo refFmt = detail::AnalyzeFormatPlaceholders(reference[i].value);
+        const detail::FormatPlaceholderInfo tgtFmt = detail::AnalyzeFormatPlaceholders(target[i].value);
+        if (!refFmt.valid || !tgtFmt.valid ||
+            tgtFmt.positionalMask != refFmt.positionalMask ||
+            tgtFmt.autoCount != refFmt.autoCount) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Compile-time validator checking that a static plural catalog has non-empty keys/forms,
+/// syntactically balanced format placeholders, and zero duplicate `(context, key)` entries.
+[[nodiscard]] constexpr bool ValidatePluralCatalogSchema(keel::ArrayRef<PluralEntry> entries) noexcept {
+    for (keel::usize i = 0u; i < entries.size(); ++i) {
+        if (entries[i].key.empty() || entries[i].forms.Empty()) {
+            return false;
+        }
+        if (!detail::AnalyzePluralFormsPlaceholders(entries[i].forms).valid) {
+            return false;
+        }
+        for (keel::usize j = i + 1u; j < entries.size(); ++j) {
+            if (entries[i].key == entries[j].key && entries[i].context == entries[j].context) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/// Compile-time validator checking that `target` plural catalog matches `reference` in length, ordering, `(context, key)`,
+/// and compatible format placeholder bounds across all CLDR plural forms.
+[[nodiscard]] constexpr bool ValidatePluralCatalogParity(
+    keel::ArrayRef<PluralEntry> reference,
+    keel::ArrayRef<PluralEntry> target
+) noexcept {
+    if (reference.size() != target.size()) {
+        return false;
+    }
+    for (keel::usize i = 0u; i < reference.size(); ++i) {
+        if (reference[i].key != target[i].key ||
+            reference[i].context != target[i].context ||
+            target[i].forms.Empty()) {
+            return false;
+        }
+        const detail::PluralPlaceholderSummary refSum = detail::AnalyzePluralFormsPlaceholders(reference[i].forms);
+        const detail::PluralPlaceholderSummary tgtSum = detail::AnalyzePluralFormsPlaceholders(target[i].forms);
+        if (!refSum.valid || !tgtSum.valid ||
+            (tgtSum.positionalMask & ~refSum.positionalMask) != 0u ||
+            tgtSum.maxAutoCount > refSum.maxAutoCount) {
+            return false;
+        }
+        if ((refSum.positionalMask != 0u && tgtSum.maxAutoCount > 0u) ||
+            (refSum.maxAutoCount > 0u && tgtSum.positionalMask != 0u)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 /// O(1) translation catalog supporting zero-allocation `constexpr` tables, runtime owned entries,
 /// nested/flat UTF-8 JSON loading (including plural objects and `"ctx|key"` contexts), and fallback chains.
@@ -323,19 +588,50 @@ public:
         keel::StringRef context = {}
     ) const noexcept;
 
-    [[nodiscard]] keel::usize SingularCount() const noexcept { return m_staticMap.size() + m_ownedMap.size(); }
-    [[nodiscard]] keel::usize PluralCount() const noexcept { return m_staticPluralMap.size() + m_ownedPluralMap.size(); }
+    [[nodiscard]] keel::usize SingularCount() const noexcept;
+    [[nodiscard]] keel::usize PluralCount() const noexcept;
 
 private:
-    struct OwnedSingular {
-        keel::String key;
-        keel::String context;
-        keel::String value;
+    struct CatalogKeyRef {
+        keel::StringRef context{};
+        keel::StringRef key{};
+
+        [[nodiscard]] constexpr bool operator==(const CatalogKeyRef&) const noexcept = default;
+
+        template <typename H>
+        constexpr void keel_hash(H& h) const noexcept {
+            h.add(context, key);
+        }
     };
 
-    struct OwnedPlural {
-        keel::String key;
+    struct OwnedCatalogKey {
         keel::String context;
+        keel::String key;
+
+        [[nodiscard]] bool operator==(const OwnedCatalogKey& other) const noexcept {
+            return context.as_ref() == other.context.as_ref() && key.as_ref() == other.key.as_ref();
+        }
+    };
+
+    struct OwnedKeyHash {
+        [[nodiscard]] keel::u64 operator()(const OwnedCatalogKey& k) const noexcept {
+            return keel::hash_args(k.context.as_ref(), k.key.as_ref());
+        }
+        [[nodiscard]] keel::u64 operator()(CatalogKeyRef k) const noexcept {
+            return keel::hash_args(k.context, k.key);
+        }
+    };
+
+    struct OwnedKeyEqual {
+        [[nodiscard]] bool operator()(const OwnedCatalogKey& a, const OwnedCatalogKey& b) const noexcept {
+            return a == b;
+        }
+        [[nodiscard]] bool operator()(const OwnedCatalogKey& a, CatalogKeyRef b) const noexcept {
+            return a.context.as_ref() == b.context && a.key.as_ref() == b.key;
+        }
+    };
+
+    struct OwnedPluralForms {
         keel::String zero;
         keel::String one;
         keel::String two;
@@ -369,15 +665,12 @@ private:
         keel::u32 depth
     ) const noexcept;
 
-    keel::ArrayRef<TranslationEntry> m_staticEntries{};
     keel::ArrayRef<PluralEntry> m_staticPlurals{};
-    keel::HashMap<keel::u64, keel::usize> m_staticMap;
-    keel::HashMap<keel::u64, keel::usize> m_staticPluralMap;
+    keel::HashMap<CatalogKeyRef, keel::StringRef> m_staticMap;
+    keel::HashMap<CatalogKeyRef, keel::usize> m_staticPluralMap;
 
-    keel::Array<OwnedSingular> m_ownedEntries;
-    keel::Array<OwnedPlural> m_ownedPlurals;
-    keel::HashMap<keel::u64, keel::usize> m_ownedMap;
-    keel::HashMap<keel::u64, keel::usize> m_ownedPluralMap;
+    keel::HashMap<OwnedCatalogKey, keel::String, OwnedKeyHash, OwnedKeyEqual> m_ownedMap;
+    keel::HashMap<OwnedCatalogKey, OwnedPluralForms, OwnedKeyHash, OwnedKeyEqual> m_ownedPluralMap;
 
     const I18nCatalog* m_fallback{nullptr};
     keel::u64 m_revision{1u};

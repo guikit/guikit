@@ -25747,6 +25747,115 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         CHECK(udrv.GetContext().HasDirtyDamage());
     }
 
+    // 13. Compile-time & runtime i18n catalog schema/parity validators + `UiStrings` hashability
+    {
+        static_assert(keel::Hashable<UiStrings>);
+        static_assert(keel::Hashable<TranslationEntry>);
+        static_assert(keel::Hashable<PluralForms>);
+        static_assert(keel::Hashable<PluralEntry>);
+
+        static constexpr TranslationEntry kRefCat[] = {
+            {"app.open", "Open", "menu"},
+            {"app.open", "Active", "status"},
+            {"app.copy", "Copied {0} into {1}"},
+            {"app.close", "Close"}
+        };
+        static constexpr TranslationEntry kValidTarget[] = {
+            {"app.open", "Открыть", "menu"},
+            {"app.open", "Активен", "status"},
+            {"app.copy", "В «{1}» скопирован «{0}»"},
+            {"app.close", "Закрыть"}
+        };
+        static constexpr TranslationEntry kDupKeyCat[] = {
+            {"app.open", "Open", "menu"},
+            {"app.open", "Open Duplicate", "menu"}
+        };
+        static constexpr TranslationEntry kUnclosedBraceCat[] = {
+            {"app.open", "{0: Broken", "menu"}
+        };
+        static constexpr TranslationEntry kMixedIndexCat[] = {
+            {"app.copy", "Mixed {} and {0}"}
+        };
+        static constexpr TranslationEntry kMismatchCtx[] = {
+            {"app.open", "Открыть", "wrong_ctx"},
+            {"app.open", "Активен", "status"},
+            {"app.copy", "В «{1}» скопирован «{0}»"},
+            {"app.close", "Закрыть"}
+        };
+        static constexpr TranslationEntry kWrongPlaceholderArity[] = {
+            {"app.open", "Открыть", "menu"},
+            {"app.open", "Активен", "status"},
+            {"app.copy", "В «{2}» скопирован «{0}»"},
+            {"app.close", "Закрыть"}
+        };
+        static constexpr TranslationEntry kMissingPlaceholder[] = {
+            {"app.open", "Открыть", "menu"},
+            {"app.open", "Активен", "status"},
+            {"app.copy", "Скопировано без аргументов"},
+            {"app.close", "Закрыть"}
+        };
+        static constexpr TranslationEntry kShortTarget[] = {
+            {"app.open", "Открыть", "menu"},
+            {"app.open", "Активен", "status"}
+        };
+        static constexpr TranslationEntry kEmptyValueTarget[] = {
+            {"app.open", "", "menu"},
+            {"app.open", "Активен", "status"},
+            {"app.copy", "В «{1}» скопирован «{0}»"},
+            {"app.close", "Закрыть"}
+        };
+
+        static_assert(ValidateCatalogSchema(kRefCat));
+        static_assert(!ValidateCatalogSchema(kDupKeyCat));
+        static_assert(!ValidateCatalogSchema(kUnclosedBraceCat));
+        static_assert(!ValidateCatalogSchema(kMixedIndexCat));
+        static_assert(ValidateCatalogParity(kRefCat, kValidTarget));
+        static_assert(!ValidateCatalogParity(kRefCat, kMismatchCtx));
+        static_assert(!ValidateCatalogParity(kRefCat, kWrongPlaceholderArity));
+        static_assert(!ValidateCatalogParity(kRefCat, kMissingPlaceholder));
+        static_assert(!ValidateCatalogParity(kRefCat, kShortTarget));
+        static_assert(!ValidateCatalogParity(kRefCat, kEmptyValueTarget));
+
+        static constexpr PluralEntry kRefPlurals[] = {
+            {"items.count", {.zero = "No items", .one = "{0} item", .other = "{0} items"}}
+        };
+        static constexpr PluralEntry kValidPluralsRu[] = {
+            {"items.count", {.one = "{0} элемент", .few = "{0} элемента", .many = "{0} элементов", .other = "{0} элемента"}}
+        };
+        static constexpr PluralEntry kOutOfBoundsPlurals[] = {
+            {"items.count", {.one = "{1} элемент", .other = "{0} элемента"}}
+        };
+        static constexpr PluralEntry kEmptyPlurals[] = {
+            {"items.count", {}}
+        };
+        static_assert(ValidatePluralCatalogSchema(kRefPlurals));
+        static_assert(!ValidatePluralCatalogSchema(kEmptyPlurals));
+        static_assert(ValidatePluralCatalogParity(kRefPlurals, kValidPluralsRu));
+        static_assert(!ValidatePluralCatalogParity(kRefPlurals, kOutOfBoundsPlurals));
+        static_assert(!ValidatePluralCatalogParity(kRefPlurals, kEmptyPlurals));
+
+        // Verify exact deduplicated counts when runtime `Set` / `SetPlural` overrides static keys
+        I18nCatalog hybridCat(kRefCat, kRefPlurals);
+        CHECK(hybridCat.SingularCount() == 4u);
+        CHECK(hybridCat.PluralCount() == 1u);
+        hybridCat.Set("app.open", "Overridden Open", "menu");
+        CHECK(hybridCat.SingularCount() == 4u);
+        CHECK(*hybridCat.Find("app.open", "menu") == "Overridden Open");
+        hybridCat.Set("app.extra", "Runtime Extra");
+        CHECK(hybridCat.SingularCount() == 5u);
+        hybridCat.SetPlural("items.count", {.one = "1 thing", .other = "{0} things"});
+        CHECK(hybridCat.PluralCount() == 1u);
+        hybridCat.SetPlural("items.extra", {.one = "1 bonus", .other = "{0} bonuses"});
+        CHECK(hybridCat.PluralCount() == 2u);
+
+        const keel::usize enCount = GetBuiltinCatalog(BuiltinLocale::English).SingularCount();
+        CHECK(enCount >= 70u);
+        CHECK(GetBuiltinCatalog(BuiltinLocale::Russian).SingularCount() == enCount);
+        CHECK(GetBuiltinCatalog(BuiltinLocale::German).SingularCount() == enCount);
+        CHECK(GetBuiltinCatalog(BuiltinLocale::French).SingularCount() == enCount);
+        CHECK(keel::hash_args(UiStrings::English()) != keel::hash_args(UiStrings::Russian()));
+    }
+
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");
 }
 

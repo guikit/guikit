@@ -116,6 +116,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/core/frame_metrics.cpp
     src/guikit/core/hit_test_tree.cpp
     src/guikit/core/i18n.cpp
+    src/guikit/core/i18n_locales.cpp
     src/guikit/core/image_cache.cpp
     src/guikit/core/main_window.cpp
     src/guikit/core/overlay_manager.cpp
