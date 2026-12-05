@@ -4,7 +4,7 @@
 
 👉 **[Live Interactive Demo (WebAssembly): https://guikit.github.io/demo/](https://guikit.github.io/demo/)**
 
-> Looking for the full interactive showcase (`guikit_demo_native` / `guikit_demo`) combining all widgets and domain modules (GIS, Signal/Radar, Cockpit, BPMN)? See **[`guikit/bundle`](https://github.com/guikit/bundle)**.
+> Looking for the full interactive showcase (**[`guikit/showroom`](https://github.com/guikit/showroom)** — `guikit_showroom` / `guikit_showroom_sdl`) combining all widgets and domain modules (GIS, Signal/Radar, Cockpit, BPMN)? See **[`guikit/bundle`](https://github.com/guikit/bundle)**.
 
 ## SAST Tools
 
@@ -141,7 +141,7 @@ ctest --test-dir build -C Release --output-on-failure
 ./build/guikit_headless
 ```
 
-For the full 40-screen interactive showcase (`guikit_demo_native` / `guikit_demo`), native & optional SDL3/ThorVG/FreeType backends, and WebAssembly build/publish pipeline, clone [`guikit/bundle`](https://github.com/guikit/bundle).
+For the full 40-screen **GuiKit Showroom** interactive showcase (`guikit_showroom` / `guikit_showroom_sdl`), native & optional SDL3/ThorVG/FreeType backends, and WebAssembly build/publish pipeline, clone [`guikit/bundle`](https://github.com/guikit/bundle).
 
 ---
 
