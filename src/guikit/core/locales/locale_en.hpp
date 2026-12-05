@@ -81,7 +81,11 @@ inline constexpr TranslationEntry kBuiltinEn[] = {
     {"guikit.image_view.rotate",             "Rotate"},
     {"guikit.console.zoom_in",               "Zoom In"},
     {"guikit.console.zoom_out",              "Zoom Out"},
-    {"guikit.console.new_output",            "New output"}
+    {"guikit.console.new_output",            "New output"},
+    {"guikit.editor.go_to_line",             "Go to Line..."},
+    {"guikit.editor.toggle_comment",         "Toggle Comment"},
+    {"guikit.editor.fold_block",             "Fold Block"},
+    {"guikit.editor.unfold_block",           "Unfold Block"}
 };
 
 [[nodiscard]] inline Locale MakeLocaleEn(

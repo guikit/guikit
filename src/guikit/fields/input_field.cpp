@@ -1,6 +1,7 @@
 #include "guikit/fields/input_field.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
+#include "guikit/overlays/context_menu.hpp"
 #include "guikit/style/field_frame.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/core/internal_aliases.hpp"
@@ -54,6 +55,12 @@ Vec2 MeasureInputBox(
     const InputFieldMetrics& m = theme.GetInputField(size);
     const ControlSpec ctrl = EffectiveInputControl(opts, size, theme);
     const bool hasVariants = !opts.valueFormat.variants.empty();
+    const keel::f32 padL = opts.padding.has_value() ? opts.padding->left : m.paddingX;
+    const keel::f32 padR = opts.padding.has_value() ? opts.padding->right : m.paddingX;
+    const keel::f32 inputFont = theme.ResolveFontSize(opts.valueFormat, TextRole::LabelMedium, size);
+    const keel::f32 boxH = ctrl.height.IsFixed()
+        ? ctrl.height.Dp()
+        : (opts.padding.has_value() ? keel::max(16.0f, keel::round(inputFont + opts.padding->Vertical())) : m.defaultHeight);
 
     const SizeMode effWMode = opts.width.ResolveMode(SizeMode::Stretch);
     const bool hasExplicitDpW = ctrl.width.IsFixed();
@@ -61,7 +68,6 @@ Vec2 MeasureInputBox(
     if (hasExplicitDpW) {
         boxW = ctrl.width.Dp();
     } else if (effWMode != SizeMode::Stretch && hasVariants) {
-            const keel::f32 inputFont = theme.ResolveFontSize(opts.valueFormat, TextRole::LabelMedium, size);
             keel::f32 contentW = 0.0f;
             for (keel::StringRef v : opts.valueFormat.variants) {
                 if (!v.empty()) {
@@ -69,7 +75,7 @@ Vec2 MeasureInputBox(
                 }
             }
 
-            keel::f32 totalW = m.paddingX * 2.0f + contentW + 4.0f;
+            keel::f32 totalW = padL + padR + contentW + 4.0f;
             if (opts.prefix.HasContentOrReserve()) {
                 const keel::f32 pFont = theme.ResolveFontSize(opts.prefix.text, TextRole::LabelMedium, size);
                 const keel::f32 pW = TextUtil::MeasureAffixWidth(opts.prefix, pFont, m.iconSize, 4.0f, canvas);
@@ -93,11 +99,11 @@ Vec2 MeasureInputBox(
     if (ctrl.minWidth.has_value()) {
         boxW = keel::max(*ctrl.minWidth, boxW);
     } else if (hasExplicitDpW || (hasVariants && effWMode != SizeMode::Stretch)) {
-        boxW = keel::max(m.defaultHeight, boxW);
+        boxW = keel::max(boxH, boxW);
     } else {
         boxW = keel::max(m.minWidth, boxW);
     }
-    return {boxW, m.defaultHeight};
+    return {boxW, boxH};
 }
 
 struct InputFieldState {
@@ -111,6 +117,8 @@ struct InputFieldState {
     bool passwordRevealed{false};
     bool actionBtnDown{false};
     bool prevFocused{false};
+    keel::usize savedCursor{0};
+    keel::usize savedAnchor{0};
 };
 
 struct InputBoxRects {
@@ -131,8 +139,10 @@ InputBoxRects ResolveInputBoxRects(
 ) noexcept {
     const InputFieldMetrics& m = theme.GetInputField(size);
     const Rect boxRect = bounds;
+    const keel::f32 padL = opts.padding.has_value() ? opts.padding->left : m.paddingX;
+    const keel::f32 padR = opts.padding.has_value() ? opts.padding->right : m.paddingX;
 
-    keel::f32 leftX = boxRect.x + m.paddingX;
+    keel::f32 leftX = boxRect.x + padL;
     if (opts.prefix.HasContentOrReserve()) {
         const keel::f32 pFont = theme.ResolveFontSize(opts.prefix.text, TextRole::LabelMedium, size);
         const keel::f32 pW = TextUtil::MeasureAffixWidth(opts.prefix, pFont, m.iconSize, 4.0f, canvas);
@@ -140,7 +150,7 @@ InputBoxRects ResolveInputBoxRects(
         leftX += pW + pGap;
     }
 
-    keel::f32 rightX = boxRect.x + boxRect.w - m.paddingX;
+    keel::f32 rightX = boxRect.x + boxRect.w - padR;
 
     if (opts.suffix.HasContentOrReserve()) {
         const keel::f32 sFont = theme.ResolveFontSize(opts.suffix.text, TextRole::LabelMedium, size);
@@ -298,11 +308,13 @@ Response detail::InputField::Run(
     }
 
     const bool mouseJustPressed = res.hovered && ctx.IsMouseClicked() && !effectiveDisabled;
-    if ((mouseJustPressed || res.clicked) && !effectiveDisabled) {
+    const bool mouseRightPressed = res.rightClicked && !effectiveDisabled &&
+                                   (opts.enableContextMenu || static_cast<bool>(opts.contextMenu));
+    if ((mouseJustPressed || mouseRightPressed || res.clicked) && !effectiveDisabled) {
         ctx.RequestFocus(id);
     }
 
-    const bool isFocused = ctx.IsFocused(id) && !effectiveDisabled;
+    bool isFocused = ctx.IsFocused(id) && !effectiveDisabled;
     res.focused = isFocused;
 
     if (res.hovered && !opts.tooltip.empty()) {
@@ -310,6 +322,7 @@ Response detail::InputField::Run(
     }
 
     InputFieldOptions optsCopy = opts;
+    optsCopy.contextMenu = nullptr;
     if (optsCopy.width.IsAuto()) {
         optsCopy.width = Control::ResolveWidthMode(ctx, opts.width, SizeMode::Stretch);
     }
@@ -392,6 +405,18 @@ Response detail::InputField::Run(
                 ? CodepointOffsetToByteIndex(currentEditText, idx)
                 : SnapToUtf8CodepointBoundary(currentEditText, idx);
         };
+
+        if (mouseRightPressed && !state.actionBtnDown) {
+            const keel::f32 localX = (mousePos.x - textRect.x) + state.scrollX;
+            const keel::usize rawHitIdx = TextUtil::HitTestIndex(hitTestText, localX, inputFont, canvas);
+            const keel::usize hitIdx = mapHitToByte(rawHitIdx);
+            keel::usize curSelStart = 0;
+            keel::usize curSelEnd = 0;
+            const bool hasExistingSel = wasFocused && ctx.GetTextEditSelection(id, curSelStart, curSelEnd);
+            if (!hasExistingSel || hitIdx < curSelStart || hitIdx > curSelEnd) {
+                ctx.SetTextEditCursor(id, hitIdx, hitIdx);
+            }
+        }
 
         if ((mouseJustPressed || res.pressed) && !state.actionBtnDown &&
             !(opts.selectAllOnFocus && justGainedFocus && mouseJustPressed)) {
@@ -504,38 +529,181 @@ Response detail::InputField::Run(
         showClearBtn = opts.clearable && !displayText.empty() && !effectiveDisabled && !opts.readOnly;
         rects = ResolveInputBoxRects(refBounds, optsCopy, activeSize, canvas, theme, showClearBtn, showRevealBtn);
         clearHovered = showClearBtn && res.hovered && rects.clearRect.Contains(mousePos);
-
-        if (rects.textRect.w > 0.0f && isFocused) {
-            const bool maskAfterEdit = opts.password && !state.passwordRevealed;
-            const keel::StringRef measureText = (maskAfterEdit && !displayText.empty())
-                ? AllocPasswordMask(ctx, displayText)
-                : displayText;
-            const keel::usize mappedCursor = maskAfterEdit
-                ? ByteIndexToCodepointOffset(displayText, cursor)
-                : cursor;
-            const keel::usize safeCursor = keel::min(mappedCursor, measureText.size());
-            const keel::f32 cursorX = TextUtil::MeasureWidth(measureText.substr(0, safeCursor), inputFont, canvas);
-            const keel::f32 fullTextW = TextUtil::MeasureWidth(measureText, inputFont, canvas);
-            const keel::f32 visibleW = keel::max(0.0f, rects.textRect.w - 2.0f);
-
-            if (cursorX < state.scrollX) {
-                state.scrollX = cursorX;
-            } else if (cursorX > state.scrollX + visibleW) {
-                state.scrollX = cursorX - visibleW;
-            }
-            const keel::f32 maxScroll = keel::max(0.0f, fullTextW - visibleW);
-            state.scrollX = keel::clamp(state.scrollX, 0.0f, maxScroll);
-
-            if (!opts.readOnly) {
-                const keel::f32 caretX = rects.textRect.x - state.scrollX + cursorX;
-                const keel::f32 caretH = inputFont * 1.15f;
-                const keel::f32 caretY = rects.boxRect.y + (rects.boxRect.h - caretH) * 0.5f;
-                ctx.SetImeTargetRect(Rect(caretX, caretY, 2.0f, caretH));
-            }
-        } else if (!isFocused) {
-            state.scrollX = 0.0f;
-        }
+        state.savedCursor = cursor;
+        state.savedAnchor = selAnchor;
     } else {
+        state.scrollX = 0.0f;
+    }
+
+    if (!effectiveDisabled && (opts.enableContextMenu || opts.contextMenu)) {
+        if (auto menu = guikit::ContextMenuOnRightClick(ctx, res, {.size = UiSize::Sm})) {
+            if (!isFocused && !ctx.HasActiveTextEdit(id)) {
+                cursor = keel::min(state.savedCursor, displayText.size());
+                selAnchor = keel::min(state.savedAnchor, displayText.size());
+            }
+            const UiStrings& uiStr = ctx.GetStrings();
+            const keel::usize curSelS = keel::min(cursor, selAnchor);
+            const keel::usize curSelE = keel::max(cursor, selAnchor);
+            const bool hasSel = (curSelE > curSelS) && (curSelE <= displayText.size());
+            const bool maskNow = opts.password && !state.passwordRevealed;
+
+            auto commitMenuEdit = [&](keel::StringRef nextRaw, keel::usize nextCur, keel::usize nextAnc) {
+                keel::StringRef sanitized = nextRaw;
+                if (effFilter != InputFilter::Any || opts.maxLength > 0) {
+                    sanitized = SanitizeInputText(ctx, nextRaw, effFilter, opts.maxLength);
+                }
+                nextCur = keel::min(nextCur, sanitized.size());
+                nextAnc = keel::min(nextAnc, sanitized.size());
+                ctx.EnsureTextEdit(id, displayText, /*multiline=*/false, opts.readOnly);
+                ctx.ApplyTextEditChange(id, sanitized, nextCur, nextAnc);
+                displayText = sanitized;
+                cursor = nextCur;
+                selAnchor = nextAnc;
+                if (stringValue.has_value()) {
+                    const keel::StringRef prevVal = ctx.AllocString(valStr);
+                    stringValue->assign(displayText);
+                    const keel::StringRef stored = stringValue->as_ref();
+                    if (stored != displayText) {
+                        cursor = keel::min(cursor, stored.size());
+                        selAnchor = keel::min(selAnchor, stored.size());
+                        ctx.SetTextEditBuffer(id, stored);
+                        ctx.SetTextEditCursor(id, cursor, selAnchor);
+                        displayText = stored;
+                    }
+                    res.changed = res.changed || (displayText != prevVal);
+                } else {
+                    res.changed = true;
+                }
+                state.savedCursor = cursor;
+                state.savedAnchor = selAnchor;
+                ctx.RequestFocus(id, FocusReason::Pointer);
+                ctx.RequestRepaint(2);
+            };
+
+            if (opts.enableContextMenu) {
+                if (!opts.readOnly) {
+                    if (menu.Item(uiStr.undo, {.shortcut = "Ctrl+Z", .disabled = !ctx.CanUndoTextEdit(id)})) {
+                        ctx.EnsureTextEdit(id, displayText, /*multiline=*/false, false);
+                        if (ctx.UndoTextEdit(id)) {
+                            bool dummyChg = false;
+                            bool dummySub = false;
+                            displayText = ctx.GetOrStartTextEdit(id, displayText, cursor, selAnchor, dummyChg, dummySub, false, false);
+                            if (stringValue.has_value()) {
+                                stringValue->assign(displayText);
+                                displayText = stringValue->as_ref();
+                            }
+                            state.savedCursor = cursor;
+                            state.savedAnchor = selAnchor;
+                            res.changed = true;
+                            ctx.RequestFocus(id, FocusReason::Pointer);
+                            ctx.RequestRepaint(2);
+                        }
+                    }
+                    if (menu.Item(uiStr.redo, {.shortcut = "Ctrl+Y", .disabled = !ctx.CanRedoTextEdit(id)})) {
+                        ctx.EnsureTextEdit(id, displayText, /*multiline=*/false, false);
+                        if (ctx.RedoTextEdit(id)) {
+                            bool dummyChg = false;
+                            bool dummySub = false;
+                            displayText = ctx.GetOrStartTextEdit(id, displayText, cursor, selAnchor, dummyChg, dummySub, false, false);
+                            if (stringValue.has_value()) {
+                                stringValue->assign(displayText);
+                                displayText = stringValue->as_ref();
+                            }
+                            state.savedCursor = cursor;
+                            state.savedAnchor = selAnchor;
+                            res.changed = true;
+                            ctx.RequestFocus(id, FocusReason::Pointer);
+                            ctx.RequestRepaint(2);
+                        }
+                    }
+                    menu.Separator();
+                    if (menu.Item(uiStr.cut, {.shortcut = "Ctrl+X", .disabled = !hasSel || maskNow})) {
+                        ctx.SetClipboardText(displayText.substr(curSelS, curSelE - curSelS));
+                        keel::String next = keel::String::from(displayText.substr(0, curSelS));
+                        next.append(displayText.substr(curSelE));
+                        commitMenuEdit(ctx.AllocString(next.as_ref()), curSelS, curSelS);
+                    }
+                }
+                if (menu.Item(uiStr.copy, {.shortcut = "Ctrl+C", .icon = Icon::Copy(), .disabled = !hasSel || maskNow})) {
+                    ctx.SetClipboardText(displayText.substr(curSelS, curSelE - curSelS));
+                }
+                if (!opts.readOnly) {
+                    if (menu.Item(uiStr.paste, {.shortcut = "Ctrl+V"})) {
+                        const keel::String clip = ctx.GetClipboardText();
+                        keel::String singleLine;
+                        singleLine.reserve(clip.size());
+                        for (char ch : clip.as_ref()) {
+                            if (ch == '\r') continue;
+                            if (ch == '\n') {
+                                singleLine.push_back(' ');
+                            } else {
+                                singleLine.push_back(ch);
+                            }
+                        }
+                        const keel::usize repS = hasSel ? curSelS : keel::min(cursor, displayText.size());
+                        const keel::usize repE = hasSel ? curSelE : repS;
+                        keel::String next = keel::String::from(displayText.substr(0, repS));
+                        next.append(singleLine.as_ref());
+                        const keel::usize newCur = next.size();
+                        next.append(displayText.substr(repE));
+                        commitMenuEdit(ctx.AllocString(next.as_ref()), newCur, newCur);
+                    }
+                }
+                if (menu.Item(uiStr.selectAll, {.shortcut = "Ctrl+A", .disabled = displayText.empty()})) {
+                    ctx.EnsureTextEdit(id, displayText, /*multiline=*/false, opts.readOnly);
+                    cursor = displayText.size();
+                    selAnchor = 0;
+                    state.savedCursor = cursor;
+                    state.savedAnchor = selAnchor;
+                    ctx.SetTextEditCursor(id, cursor, selAnchor);
+                    ctx.RequestFocus(id, FocusReason::Pointer);
+                    ctx.RequestRepaint(2);
+                }
+            }
+            if (opts.contextMenu) {
+                if (opts.enableContextMenu) {
+                    menu.Separator();
+                }
+                opts.contextMenu(menu);
+            }
+        }
+
+        isFocused = ctx.IsFocused(id);
+        res.focused = isFocused;
+        showClearBtn = opts.clearable && !displayText.empty() && !opts.readOnly;
+        rects = ResolveInputBoxRects(refBounds, optsCopy, activeSize, canvas, theme, showClearBtn, showRevealBtn);
+        clearHovered = showClearBtn && res.hovered && rects.clearRect.Contains(mousePos);
+    }
+
+    if (rects.textRect.w > 0.0f && isFocused) {
+        const keel::f32 inputFont = theme.ResolveFontSize(optsCopy.valueFormat, TextRole::LabelMedium, activeSize);
+        const bool maskAfterEdit = opts.password && !state.passwordRevealed;
+        const keel::StringRef measureText = (maskAfterEdit && !displayText.empty())
+            ? AllocPasswordMask(ctx, displayText)
+            : displayText;
+        const keel::usize mappedCursor = maskAfterEdit
+            ? ByteIndexToCodepointOffset(displayText, cursor)
+            : cursor;
+        const keel::usize safeCursor = keel::min(mappedCursor, measureText.size());
+        const keel::f32 cursorX = TextUtil::MeasureWidth(measureText.substr(0, safeCursor), inputFont, canvas);
+        const keel::f32 fullTextW = TextUtil::MeasureWidth(measureText, inputFont, canvas);
+        const keel::f32 visibleW = keel::max(0.0f, rects.textRect.w - 2.0f);
+
+        if (cursorX < state.scrollX) {
+            state.scrollX = cursorX;
+        } else if (cursorX > state.scrollX + visibleW) {
+            state.scrollX = cursorX - visibleW;
+        }
+        const keel::f32 maxScroll = keel::max(0.0f, fullTextW - visibleW);
+        state.scrollX = keel::clamp(state.scrollX, 0.0f, maxScroll);
+
+        if (!opts.readOnly) {
+            const keel::f32 caretX = rects.textRect.x - state.scrollX + cursorX;
+            const keel::f32 caretH = inputFont * 1.15f;
+            const keel::f32 caretY = rects.boxRect.y + (rects.boxRect.h - caretH) * 0.5f;
+            ctx.SetImeTargetRect(Rect(caretX, caretY, 2.0f, caretH));
+        }
+    } else if (!isFocused) {
         state.scrollX = 0.0f;
     }
     state.prevFocused = isFocused;
@@ -602,7 +770,12 @@ Response detail::InputField::Run(
         optsCopy.prefix,
         optsCopy.suffix,
         optsCopy.placeholder,
-        optsCopy.valueFormat
+        optsCopy.valueFormat,
+        optsCopy.padding.has_value(),
+        optsCopy.padding.value_or(Padding{}).left,
+        optsCopy.padding.value_or(Padding{}).top,
+        optsCopy.padding.value_or(Padding{}).right,
+        optsCopy.padding.value_or(Padding{}).bottom
     );
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         const auto* d = n->As<InputFieldData>();
@@ -728,8 +901,10 @@ void detail::InputField::Render(
     });
 
     const keel::f32 inputFont = theme.ResolveFontSize(opts.valueFormat, TextRole::LabelMedium, size);
+    const keel::f32 padL = opts.padding.has_value() ? opts.padding->left : m.paddingX;
+    const keel::f32 padR = opts.padding.has_value() ? opts.padding->right : m.paddingX;
 
-    keel::f32 leftX = boxRect.x + m.paddingX;
+    keel::f32 leftX = boxRect.x + padL;
     if (opts.prefix.HasContentOrReserve()) {
         const keel::f32 pFont = theme.ResolveFontSize(opts.prefix.text, TextRole::LabelMedium, size);
         const Color pTextCol = theme.ResolveTextColor(opts.prefix.text, UiVariant::Secondary, disabled, hovered, focused);
@@ -740,7 +915,7 @@ void detail::InputField::Render(
         leftX += pW + pGap;
     }
 
-    keel::f32 rightX = boxRect.x + boxRect.w - m.paddingX;
+    keel::f32 rightX = boxRect.x + boxRect.w - padR;
 
     if (opts.suffix.HasContentOrReserve()) {
         const keel::f32 sFont = theme.ResolveFontSize(opts.suffix.text, TextRole::LabelMedium, size);

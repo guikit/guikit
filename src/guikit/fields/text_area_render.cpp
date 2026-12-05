@@ -63,7 +63,16 @@ Vec2 detail::TextArea::Measure(
     );
 }
 
-void detail::TextArea::Render(
+bool detail::TextArea::HasActiveCaches(const Context& ctx, Id id) noexcept {
+    const auto* st = ctx.FindState<detail::TextAreaState>(id);
+    return st != nullptr &&
+           (st->cachedLogicalLines.capacity() > 0u ||
+            st->scratchVisualLines.capacity() > 0u ||
+            st->cachedFoldRegions.capacity() > 0u ||
+            st->lexerCheckpoints.capacity() > 0u);
+}
+
+void detail::ta_impl::RenderTextArea(
     ICanvas& canvas,
     Rect bounds,
     keel::StringRef text,
@@ -639,7 +648,7 @@ void detail::TextArea::Render(
                     if (useCallbackSyntax) {
                         opts.syntaxHighlighter(fullLineStr, vl.logicalLine, syntaxSpans, theme);
                     } else if (useConfigSyntax) {
-                        HighlightLine(
+                        guikit::HighlightSyntaxLine(
                             fullLineStr,
                             vl.logicalLine,
                             *opts.syntax,

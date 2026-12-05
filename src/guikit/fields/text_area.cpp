@@ -231,7 +231,437 @@ keel::usize ResolveTrackedCodeLine(
 
 using namespace detail::ta_impl;
 
+// =============================================================================
+// TextAreaController Implementation
+// =============================================================================
+
+TextAreaController::TextAreaController(TextAreaController&& other) noexcept
+    : m_hasSnapshot(other.m_hasSnapshot),
+      m_cursor(other.m_cursor),
+      m_anchor(other.m_anchor),
+      m_cursorLine(other.m_cursorLine),
+      m_cursorColumn(other.m_cursorColumn),
+      m_scrollX(other.m_scrollX),
+      m_scrollY(other.m_scrollY),
+      m_maxScrollY(other.m_maxScrollY),
+      m_zoom(other.m_zoom),
+      m_hasExplicitZoom(other.m_hasExplicitZoom),
+      m_searchOpen(other.m_searchOpen),
+      m_foldedLines(keel::move(other.m_foldedLines)),
+      m_navEpoch(other.m_navEpoch),
+      m_navKind(other.m_navKind),
+      m_navLine1(other.m_navLine1),
+      m_navCol1(other.m_navCol1),
+      m_navAnchorByte(other.m_navAnchorByte),
+      m_navCursorByte(other.m_navCursorByte),
+      m_revealEpoch(other.m_revealEpoch),
+      m_revealLine1(other.m_revealLine1),
+      m_revealCenter(other.m_revealCenter),
+      m_scrollEpoch(other.m_scrollEpoch),
+      m_reqScrollX(other.m_reqScrollX),
+      m_reqScrollY(other.m_reqScrollY),
+      m_scrollBottom(other.m_scrollBottom),
+      m_focusEpoch(other.m_focusEpoch),
+      m_zoomEpoch(other.m_zoomEpoch),
+      m_foldEpoch(other.m_foldEpoch),
+      m_overlayEpoch(other.m_overlayEpoch),
+      m_overlayCmd(other.m_overlayCmd),
+      m_overlayQuery(keel::move(other.m_overlayQuery)),
+      m_overlayReplace(keel::move(other.m_overlayReplace)),
+      m_savedNavEpoch(other.m_savedNavEpoch),
+      m_savedRevealEpoch(other.m_savedRevealEpoch),
+      m_savedScrollEpoch(other.m_savedScrollEpoch),
+      m_savedFocusEpoch(other.m_savedFocusEpoch),
+      m_savedZoomEpoch(other.m_savedZoomEpoch),
+      m_savedFoldEpoch(other.m_savedFoldEpoch),
+      m_savedOverlayEpoch(other.m_savedOverlayEpoch),
+      m_ownedCompletions(keel::move(other.m_ownedCompletions)),
+      m_compReplaceStart(other.m_compReplaceStart),
+      m_compReplaceEnd(other.m_compReplaceEnd),
+      m_compRevision(other.m_compRevision) {
+    other.m_completions.clear();
+    RebuildCompletionViews();
+}
+
+TextAreaController& TextAreaController::operator=(TextAreaController&& other) noexcept {
+    if (this != &other) {
+        m_hasSnapshot = other.m_hasSnapshot;
+        m_cursor = other.m_cursor;
+        m_anchor = other.m_anchor;
+        m_cursorLine = other.m_cursorLine;
+        m_cursorColumn = other.m_cursorColumn;
+        m_scrollX = other.m_scrollX;
+        m_scrollY = other.m_scrollY;
+        m_maxScrollY = other.m_maxScrollY;
+        m_zoom = other.m_zoom;
+        m_hasExplicitZoom = other.m_hasExplicitZoom;
+        m_searchOpen = other.m_searchOpen;
+        m_foldedLines = keel::move(other.m_foldedLines);
+        m_navEpoch = other.m_navEpoch;
+        m_navKind = other.m_navKind;
+        m_navLine1 = other.m_navLine1;
+        m_navCol1 = other.m_navCol1;
+        m_navAnchorByte = other.m_navAnchorByte;
+        m_navCursorByte = other.m_navCursorByte;
+        m_revealEpoch = other.m_revealEpoch;
+        m_revealLine1 = other.m_revealLine1;
+        m_revealCenter = other.m_revealCenter;
+        m_scrollEpoch = other.m_scrollEpoch;
+        m_reqScrollX = other.m_reqScrollX;
+        m_reqScrollY = other.m_reqScrollY;
+        m_scrollBottom = other.m_scrollBottom;
+        m_focusEpoch = other.m_focusEpoch;
+        m_zoomEpoch = other.m_zoomEpoch;
+        m_foldEpoch = other.m_foldEpoch;
+        m_overlayEpoch = other.m_overlayEpoch;
+        m_overlayCmd = other.m_overlayCmd;
+        m_overlayQuery = keel::move(other.m_overlayQuery);
+        m_overlayReplace = keel::move(other.m_overlayReplace);
+        m_savedNavEpoch = other.m_savedNavEpoch;
+        m_savedRevealEpoch = other.m_savedRevealEpoch;
+        m_savedScrollEpoch = other.m_savedScrollEpoch;
+        m_savedFocusEpoch = other.m_savedFocusEpoch;
+        m_savedZoomEpoch = other.m_savedZoomEpoch;
+        m_savedFoldEpoch = other.m_savedFoldEpoch;
+        m_savedOverlayEpoch = other.m_savedOverlayEpoch;
+        m_ownedCompletions = keel::move(other.m_ownedCompletions);
+        m_compReplaceStart = other.m_compReplaceStart;
+        m_compReplaceEnd = other.m_compReplaceEnd;
+        m_compRevision = other.m_compRevision;
+        other.m_completions.clear();
+        RebuildCompletionViews();
+    }
+    return *this;
+}
+
+void TextAreaController::RebuildCompletionViews() {
+    m_completions.clear();
+    m_completions.reserve(m_ownedCompletions.size());
+    for (const OwnedCompletion& oc : m_ownedCompletions) {
+        m_completions.push_back(CodeCompletionItem{
+            .label = oc.label.as_ref(),
+            .insertText = oc.insertText.as_ref(),
+            .detail = oc.detail.as_ref(),
+            .kind = oc.kind
+        });
+    }
+}
+
+void TextAreaController::NavigateTo(keel::usize line1Based, keel::usize column1Based) noexcept {
+    m_navLine1 = keel::max<keel::usize>(1u, line1Based);
+    m_navCol1 = keel::max<keel::usize>(1u, column1Based);
+    m_navKind = NavKind::LineCol;
+    ++m_navEpoch;
+}
+
+void TextAreaController::SelectRange(keel::usize anchorByte, keel::usize cursorByte) noexcept {
+    m_navAnchorByte = anchorByte;
+    m_navCursorByte = cursorByte;
+    m_navKind = NavKind::ByteRange;
+    ++m_navEpoch;
+}
+
+void TextAreaController::RevealLine(keel::usize line1Based, bool centerInViewport) noexcept {
+    m_revealLine1 = keel::max<keel::usize>(1u, line1Based);
+    m_revealCenter = centerInViewport;
+    ++m_revealEpoch;
+}
+
+void TextAreaController::SetScroll(keel::f64 scrollX, keel::f64 scrollY) noexcept {
+    m_reqScrollX = keel::max(0.0, scrollX);
+    m_reqScrollY = keel::max(0.0, scrollY);
+    m_scrollBottom = false;
+    m_scrollX = m_reqScrollX;
+    m_scrollY = m_reqScrollY;
+    ++m_scrollEpoch;
+}
+
+void TextAreaController::ScrollToBottom() noexcept {
+    m_scrollBottom = true;
+    ++m_scrollEpoch;
+}
+
+void TextAreaController::SetZoom(keel::f32 zoomFactor) noexcept {
+    m_zoom = keel::clamp(zoomFactor, kMinZoom, kMaxZoom);
+    m_hasExplicitZoom = true;
+    ++m_zoomEpoch;
+}
+
+void TextAreaController::OpenFind(keel::StringRef query) {
+    m_overlayCmd = OverlayCmd::OpenFind;
+    m_overlayQuery.assign(query);
+    ++m_overlayEpoch;
+}
+
+void TextAreaController::OpenReplace(keel::StringRef findQuery, keel::StringRef replaceWith) {
+    m_overlayCmd = OverlayCmd::OpenReplace;
+    m_overlayQuery.assign(findQuery);
+    m_overlayReplace.assign(replaceWith);
+    ++m_overlayEpoch;
+}
+
+void TextAreaController::OpenGoToLine() {
+    m_overlayCmd = OverlayCmd::OpenGoToLine;
+    ++m_overlayEpoch;
+}
+
+void TextAreaController::CloseOverlays() noexcept {
+    m_overlayCmd = OverlayCmd::CloseAll;
+    ++m_overlayEpoch;
+}
+
+void TextAreaController::FoldLine(keel::usize line1Based) {
+    const keel::usize line0 = (line1Based > 0u) ? (line1Based - 1u) : 0u;
+    if (!ContainsSizeT(m_foldedLines.as_ref(), line0)) {
+        m_foldedLines.push_back(line0);
+    }
+    ++m_foldEpoch;
+}
+
+void TextAreaController::UnfoldLine(keel::usize line1Based) noexcept {
+    const keel::usize line0 = (line1Based > 0u) ? (line1Based - 1u) : 0u;
+    for (keel::usize i = 0u; i < m_foldedLines.size(); ++i) {
+        if (m_foldedLines[i] == line0) {
+            m_foldedLines.remove_at(i);
+            break;
+        }
+    }
+    ++m_foldEpoch;
+}
+
+void TextAreaController::UnfoldAll() noexcept {
+    m_foldedLines.clear();
+    ++m_foldEpoch;
+}
+
+void TextAreaController::SetCompletions(
+    keel::ArrayRef<CodeCompletionItem> items,
+    keel::usize replaceStartByte,
+    keel::usize replaceEndByte
+) {
+    m_ownedCompletions.clear();
+    m_ownedCompletions.reserve(items.size());
+    for (const CodeCompletionItem& it : items) {
+        if (it.label.empty() && it.insertText.empty()) continue;
+        OwnedCompletion copy{};
+        copy.label.assign(it.label.empty() ? it.insertText : it.label);
+        copy.insertText.assign(it.insertText);
+        copy.detail.assign(it.detail);
+        copy.kind = it.kind;
+        m_ownedCompletions.push_back(keel::move(copy));
+    }
+    RebuildCompletionViews();
+    m_compReplaceStart = replaceStartByte;
+    m_compReplaceEnd = keel::max(replaceStartByte, replaceEndByte);
+    ++m_compRevision;
+    if (!m_completions.empty()) {
+        ++m_focusEpoch;
+    }
+}
+
+void TextAreaController::SetCompletions(
+    keel::ArrayRef<keel::StringRef> candidates,
+    keel::usize replaceStartByte,
+    keel::usize replaceEndByte
+) {
+    m_ownedCompletions.clear();
+    m_ownedCompletions.reserve(candidates.size());
+    for (keel::StringRef c : candidates) {
+        if (c.empty()) continue;
+        OwnedCompletion item{};
+        item.label.assign(c);
+        m_ownedCompletions.push_back(keel::move(item));
+    }
+    RebuildCompletionViews();
+    m_compReplaceStart = replaceStartByte;
+    m_compReplaceEnd = keel::max(replaceStartByte, replaceEndByte);
+    ++m_compRevision;
+    if (!m_completions.empty()) {
+        ++m_focusEpoch;
+    }
+}
+
+void TextAreaController::SetCompletions(
+    keel::ArrayRef<keel::String> candidates,
+    keel::usize replaceStartByte,
+    keel::usize replaceEndByte
+) {
+    m_ownedCompletions.clear();
+    m_ownedCompletions.reserve(candidates.size());
+    for (const keel::String& c : candidates) {
+        if (c.empty()) continue;
+        OwnedCompletion item{};
+        item.label.assign(c.as_ref());
+        m_ownedCompletions.push_back(keel::move(item));
+    }
+    RebuildCompletionViews();
+    m_compReplaceStart = replaceStartByte;
+    m_compReplaceEnd = keel::max(replaceStartByte, replaceEndByte);
+    ++m_compRevision;
+    if (!m_completions.empty()) {
+        ++m_focusEpoch;
+    }
+}
+
+void TextAreaController::ClearCompletions() noexcept {
+    if (!m_completions.empty() || !m_ownedCompletions.empty()) {
+        m_ownedCompletions.clear();
+        m_completions.clear();
+        ++m_compRevision;
+    }
+}
+
 namespace {
+
+inline constexpr keel::usize kMaxVisibleEditorCompletions = 8u;
+
+[[nodiscard]] keel::StringRef CompletionKindTag(CodeCompletionKind kind) noexcept {
+    switch (kind) {
+        case CodeCompletionKind::Keyword:  return "kw";
+        case CodeCompletionKind::Function: return "fn";
+        case CodeCompletionKind::Type:     return "ty";
+        case CodeCompletionKind::Variable: return "var";
+        case CodeCompletionKind::Constant: return "cst";
+        case CodeCompletionKind::Property: return "prp";
+        case CodeCompletionKind::Snippet:  return "snp";
+        case CodeCompletionKind::Text:     break;
+    }
+    return "id";
+}
+
+[[nodiscard]] Color CompletionKindColor(CodeCompletionKind kind, const SyntaxPalette& sp) noexcept {
+    switch (kind) {
+        case CodeCompletionKind::Keyword:  return sp.keyword;
+        case CodeCompletionKind::Function: return sp.function;
+        case CodeCompletionKind::Type:     return sp.type;
+        case CodeCompletionKind::Variable: return sp.identifier;
+        case CodeCompletionKind::Constant: return sp.number;
+        case CodeCompletionKind::Property: return sp.type;
+        case CodeCompletionKind::Snippet:  return sp.preprocessor;
+        case CodeCompletionKind::Text:     break;
+    }
+    return sp.identifier;
+}
+
+struct ArenaCompletionRow {
+    keel::StringRef label{};
+    keel::StringRef detail{};
+    CodeCompletionKind kind{CodeCompletionKind::Text};
+};
+
+[[nodiscard]] keel::u64 ComputeTextAreaVisualHash(
+    const TextAreaData& d,
+    keel::u64 docCacheKey,
+    UiSize activeSize,
+    const UiTheme& theme,
+    bool hovered,
+    bool pressed,
+    bool focused,
+    bool effectiveDisabled
+) noexcept {
+    const TextAreaOptions& o = d.opts;
+    keel::u64 markersHash = keel::hash_args(o.diagnostics.size(), o.inlineValues.size(), d.breakpoints.size());
+    for (const CodeInlineValue& iv : o.inlineValues) {
+        keel::hash_append(markersHash, iv.line, iv.text, keel::as<keel::u8>(iv.variant));
+    }
+    for (const CodeDiagnostic& diag : o.diagnostics) {
+        keel::hash_append(markersHash, diag.line, diag.startCol, diag.endCol, keel::as<keel::u8>(diag.severity), diag.message);
+    }
+    for (keel::usize bp : d.breakpoints) {
+        keel::hash_append(markersHash, bp);
+    }
+
+    const keel::u64 foldedLinesHash = HashFoldedLines(d.foldedLines);
+    const SyntaxPalette& effSynPal = o.syntaxPalette.has_value()
+        ? *o.syntaxPalette
+        : ((o.syntax.has_value() && o.syntax->palette.has_value()) ? *o.syntax->palette : theme.syntax);
+    const Padding padVal = o.padding.value_or(Padding{});
+
+    return keel::hash_args(
+        docCacheKey,
+        o.placeholder,
+        keel::as<keel::u8>(o.style),
+        keel::as<keel::u8>(o.status),
+        o.width,
+        o.height,
+        o.minWidth.value_or(0.0f),
+        o.maxWidth.value_or(0.0f),
+        o.minHeight.value_or(0.0f),
+        o.maxHeight.value_or(0.0f),
+        o.padding.has_value(),
+        padVal.left,
+        padVal.top,
+        padVal.right,
+        padVal.bottom,
+        o.readOnly,
+        o.showLineNumbers,
+        o.showCopyButton,
+        o.monospace,
+        o.wordWrap,
+        o.tabSize,
+        o.insertSpaces,
+        o.autoHeight,
+        o.rows.value_or(0u),
+        o.background,
+        o.border,
+        o.syntax.has_value() ? o.syntax->enabled : false,
+        o.syntax.has_value() ? o.syntax->languageName : keel::StringRef{},
+        effSynPal.editorBg.ToUint32(),
+        effSynPal.keyword.ToUint32(),
+        effSynPal.string.ToUint32(),
+        effSynPal.comment.ToUint32(),
+        o.showMinimap,
+        o.showStatusBar,
+        o.showIndentGuides,
+        o.codeFolding,
+        o.executionLine,
+        o.showDebugToolbar,
+        keel::as<keel::u8>(o.debugToolbarAlign),
+        keel::as<keel::u8>(o.breakpointPlacement),
+        d.debugToolbarRatio,
+        d.debugToolbarDragging,
+        o.toolbarSize.value_or(activeSize),
+        markersHash,
+        foldedLinesHash,
+        d.searchOpen,
+        d.replaceOpen,
+        d.gotoOpen,
+        d.overlayFocus,
+        d.searchQuery,
+        d.replaceQuery,
+        d.gotoQuery,
+        d.matchCase,
+        d.wholeWord,
+        d.activeMatchIdx,
+        d.searchMatchCount,
+        d.hoveredOverlayBtn,
+        d.hoveredDebugBtn,
+        d.hoveredGutterLine,
+        d.hoveredFoldLine,
+        d.hoveredWord,
+        d.cursor,
+        d.selectionStart,
+        d.selectionEnd,
+        d.cursorVisible,
+        d.cursorWidth,
+        d.scrollX,
+        d.scrollY,
+        d.zoom,
+        d.copyHovered,
+        d.copyFeedbackActive,
+        d.zoomBadgeHovered,
+        d.vThumbHovered,
+        d.vThumbDragging,
+        d.hThumbHovered,
+        d.hThumbDragging,
+        d.minimapHovered,
+        d.minimapDragging,
+        hovered,
+        pressed,
+        focused,
+        effectiveDisabled
+    );
+}
 
 TextAreaResponse RunTextAreaCore(
     Context& ctx,
@@ -262,12 +692,15 @@ TextAreaResponse RunTextAreaCore(
         res.focused = false;
     }
 
+    const bool hadLayoutBounds = (res.rect.w > 1.0f && res.rect.h > 1.0f);
     const bool mouseJustPressed = res.hovered && ctx.IsMouseClicked() && !effectiveDisabled;
-    if ((mouseJustPressed || res.clicked) && !effectiveDisabled) {
+    const bool mouseRightPressed = res.rightClicked && !effectiveDisabled &&
+                                   (opts.enableContextMenu || static_cast<bool>(opts.contextMenu));
+    if ((mouseJustPressed || mouseRightPressed || res.clicked) && !effectiveDisabled) {
         ctx.RequestFocus(id);
     }
 
-    const bool isFocused = ctx.IsFocused(id) && !effectiveDisabled;
+    bool isFocused = ctx.IsFocused(id) && !effectiveDisabled;
     res.focused = isFocused;
 
     if (res.hovered && !opts.tooltip.empty()) {
@@ -275,6 +708,7 @@ TextAreaResponse RunTextAreaCore(
     }
 
     TextAreaOptions optsCopy = opts;
+    optsCopy.contextMenu = nullptr;
     optsCopy.readOnly = effectiveReadOnly;
     if (optsCopy.width.IsAuto()) {
         optsCopy.width = Control::ResolveWidthMode(ctx, opts.width, SizeMode::Stretch);
@@ -320,6 +754,36 @@ TextAreaResponse RunTextAreaCore(
         : "//";
 
     auto& state = ctx.GetOrCreatePersistentState<TextAreaState>(id);
+    TextAreaController* ctrl = opts.controller;
+    if (state.lastControllerPtr != ctrl) {
+        state.lastControllerPtr = ctrl;
+        if (ctrl != nullptr) {
+            if (TextAreaControllerAccess::HasSnapshot(*ctrl)) {
+                TextAreaControllerAccess::RestoreSnapshot(*ctrl, state);
+            } else {
+                state.seenNavEpoch = 0u;
+                state.seenRevealEpoch = 0u;
+                state.seenScrollEpoch = 0u;
+                state.seenFocusEpoch = 0u;
+                state.seenZoomEpoch = 0u;
+                state.seenFoldEpoch = 0u;
+                state.seenOverlayEpoch = 0u;
+                state.seenCompRev = 0u;
+            }
+        }
+    }
+
+    if (ctrl != nullptr && !effectiveDisabled) {
+        const keel::u64 focEp = TextAreaControllerAccess::FocusEpoch(*ctrl);
+        if (focEp != state.seenFocusEpoch) {
+            state.seenFocusEpoch = focEp;
+            ctx.RequestFocus(id);
+            ctx.ResetCursorBlink();
+            isFocused = ctx.IsFocused(id);
+            res.focused = isFocused;
+        }
+    }
+
     if (!isFocused) {
         state.overlayFocus = 0;
         ctx.SetSuspendDirectEditInput(false);
@@ -394,6 +858,13 @@ TextAreaResponse RunTextAreaCore(
     if (keel::abs(state.lastOptsZoom - reqZoom) > 0.001f) {
         state.zoom = reqZoom;
         state.lastOptsZoom = reqZoom;
+    }
+    if (ctrl != nullptr) {
+        const keel::u64 zEp = TextAreaControllerAccess::ZoomEpoch(*ctrl);
+        if (zEp != state.seenZoomEpoch) {
+            state.seenZoomEpoch = zEp;
+            state.zoom = ctrl->Zoom();
+        }
     }
     state.zoom = keel::clamp(state.zoom, 0.5f, 3.0f);
 
@@ -687,6 +1158,26 @@ TextAreaResponse RunTextAreaCore(
     };
     refreshFoldRegions(docChangedForCache);
 
+    if (ctrl != nullptr) {
+        const keel::u64 fEp = TextAreaControllerAccess::FoldEpoch(*ctrl);
+        if (fEp != state.seenFoldEpoch) {
+            state.seenFoldEpoch = fEp;
+            state.foldedLines.clear();
+            state.preservedFoldedRegions.clear();
+            if (opts.codeFolding) {
+                for (keel::usize fl : TextAreaControllerAccess::ReqFoldedLines(*ctrl)) {
+                    if (fl < source.LineCount()) {
+                        refreshFoldRegions(false, fl);
+                        if (const FoldRegion* fr = FindFoldRegionStartingAt(foldRegions, fl)) {
+                            state.foldedLines.push_back(fl);
+                            state.preservedFoldedRegions.push_back(*fr);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     auto toggleBreakpointAtLine = [&](keel::usize line1Based) {
         if (line1Based == 0u || line1Based > source.LineCount()) return;
         const keel::ArrayRef<keel::usize> bpView = activeBreakpoints.as_ref();
@@ -822,6 +1313,289 @@ TextAreaResponse RunTextAreaCore(
 
     // --- Handle IDE & Debugger Keyboard Shortcuts when focused ---
     bool modifiedByIdeCommand = false;
+    auto toggleCommentSelection = [&]() {
+        if (effectiveReadOnly || lineCmtPrefix.empty()) return;
+        const keel::StringRef cmtPrefix = lineCmtPrefix;
+        keel::usize selS = state.selectionStart;
+        keel::usize selE = state.selectionEnd;
+        if (selE > selS && selE <= source.ByteLength() && source.ByteAt(selE - 1u) == '\n') {
+            --selE;
+        }
+        const keel::usize firstLine = source.OffsetToLineCol(selS).line;
+        const keel::usize lastLine = source.OffsetToLineCol(selE).line;
+
+        bool allCommented = true;
+        bool hasNonBlankLine = false;
+        keel::String lineScratch;
+        for (keel::usize li = firstLine; li <= lastLine; ++li) {
+            const TextLineRange lr = source.LineByteRange(li);
+            const keel::StringRef ls = source.ReadSliceRef(lr.startByte, keel::min<keel::usize>(lr.contentBytes, 256u), lineScratch);
+            keel::usize p = 0u;
+            while (p < ls.size() && (ls[p] == ' ' || ls[p] == '\t')) ++p;
+            if (p >= ls.size()) continue;
+            hasNonBlankLine = true;
+            if (!ls.substr(p).starts_with(cmtPrefix)) {
+                allCommented = false;
+                break;
+            }
+        }
+        if (!hasNonBlankLine) {
+            allCommented = false;
+        }
+
+        if (mutDoc) {
+            const keel::usize origCur = state.cursor;
+            const keel::usize origAnc = state.anchor;
+            keel::usize newCur = origCur;
+            keel::usize newAnc = origAnc;
+            TextDocument::EditGroupScope grp(*mutDoc);
+            for (keel::usize li = lastLine + 1u; li > firstLine; --li) {
+                const keel::usize lineIdx = li - 1u;
+                const TextLineRange lr = mutDoc->LineByteRange(lineIdx);
+                mutDoc->ReadSlice(lr.startByte, keel::min<keel::usize>(lr.contentBytes, 256u), lineScratch);
+                const keel::StringRef ls = lineScratch.as_ref();
+                keel::usize p = 0u;
+                while (p < ls.size() && (ls[p] == ' ' || ls[p] == '\t')) ++p;
+                if (p >= ls.size() && firstLine != lastLine) continue;
+
+                const keel::usize editPos = lr.startByte + p;
+                if (allCommented && ls.substr(p).starts_with(cmtPrefix)) {
+                    keel::usize remLen = cmtPrefix.size();
+                    if (p + remLen < ls.size() && ls[p + remLen] == ' ') ++remLen;
+                    mutDoc->ReplaceRange(editPos, remLen, keel::StringRef{}, origCur, origAnc, newCur, newAnc, true, false);
+                    if (newCur > editPos) newCur = (newCur >= editPos + remLen) ? (newCur - remLen) : editPos;
+                    if (newAnc > editPos) newAnc = (newAnc >= editPos + remLen) ? (newAnc - remLen) : editPos;
+                } else if (!allCommented) {
+                    keel::SmallString<32> ins;
+                    ins.append(cmtPrefix);
+                    ins.push_back(' ');
+                    mutDoc->ReplaceRange(editPos, 0u, ins.as_ref(), origCur, origAnc, newCur, newAnc, true, false);
+                    if (newCur >= editPos) newCur += ins.size();
+                    if (newAnc >= editPos) newAnc += ins.size();
+                }
+            }
+            source = makeSourceView();
+            syncDocumentDeltas();
+            setCursorAndAnchor(newCur, newAnc);
+            modifiedByIdeCommand = true;
+            layoutDirty = true;
+        } else if (!isDocMode) {
+            keel::String newDoc = keel::String::from(valStr);
+            keel::usize newCur = state.cursor;
+            keel::usize newAnc = (state.cursor == state.selectionStart) ? state.selectionEnd : state.selectionStart;
+            keel::isize cumulativeShift = 0;
+
+            for (keel::usize li = firstLine; li <= lastLine; ++li) {
+                const keel::usize lineStart = keel::as<keel::usize>(keel::as<keel::isize>(logicalLines[li].startOffset) + cumulativeShift);
+                const keel::usize lineLen = logicalLines[li].length;
+                const keel::StringRef ls = newDoc.as_ref().substr(lineStart, lineLen);
+                keel::usize p = 0u;
+                while (p < ls.size() && (ls[p] == ' ' || ls[p] == '\t')) ++p;
+                if (p >= ls.size() && firstLine != lastLine) continue;
+
+                const keel::usize editPos = lineStart + p;
+                if (allCommented && ls.substr(p).starts_with(cmtPrefix)) {
+                    keel::usize remLen = cmtPrefix.size();
+                    if (p + remLen < ls.size() && ls[p + remLen] == ' ') ++remLen;
+                    StringEraseSpan(newDoc, editPos, remLen);
+                    if (newCur > editPos) newCur = (newCur >= editPos + remLen) ? (newCur - remLen) : editPos;
+                    if (newAnc > editPos) newAnc = (newAnc >= editPos + remLen) ? (newAnc - remLen) : editPos;
+                    cumulativeShift -= keel::as<keel::isize>(remLen);
+                } else if (!allCommented) {
+                    keel::SmallString<32> ins;
+                    ins.append(cmtPrefix);
+                    ins.push_back(' ');
+                    StringInsertSpan(newDoc, editPos, ins);
+                    if (newCur >= editPos) newCur += ins.size();
+                    if (newAnc >= editPos) newAnc += ins.size();
+                    cumulativeShift += keel::as<keel::isize>(ins.size());
+                }
+            }
+
+            ctx.EnsureTextEdit(id, valStr, true, effectiveReadOnly);
+            ctx.ApplyTextEditChange(id, newDoc, newCur, newAnc);
+            valStr = ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly);
+            SplitLogicalLines(valStr, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
+            state.cachedDocHash = keel::hash_args(valStr);
+            state.cachedDocSize = valStr.size();
+            docCacheKey = keel::hash_args(state.cachedDocHash, valStr.size());
+            source = makeSourceView();
+            setCursorAndAnchor(newCur, newAnc);
+            modifiedByIdeCommand = true;
+            layoutDirty = true;
+        }
+    };
+
+    auto applyCompletionCandidate = [&](const CodeCompletionItem& item, keel::usize rawStart, keel::usize rawEnd) {
+        if (effectiveReadOnly) return;
+        const keel::String insOwned = keel::String::from(item.insertText.empty() ? item.label : item.insertText);
+        const keel::StringRef ins = insOwned.as_ref();
+        const keel::usize maxOff = source.ByteLength();
+        const keel::usize repStart = source.SnapToUtf8Boundary(keel::min(rawStart, maxOff));
+        const keel::usize repEnd = source.SnapToUtf8Boundary(keel::clamp(rawEnd, repStart, maxOff));
+        const keel::usize newCur = repStart + ins.size();
+        if (mutDoc) {
+            mutDoc->ReplaceRange(repStart, repEnd - repStart, ins, state.cursor, state.anchor, newCur, newCur, true, false);
+            source = makeSourceView();
+            syncDocumentDeltas();
+            setCursorAndAnchor(newCur, newCur);
+            modifiedByIdeCommand = true;
+            layoutDirty = true;
+        } else if (!isDocMode) {
+            keel::String newDoc;
+            newDoc.reserve(valStr.size() - (repEnd - repStart) + ins.size());
+            newDoc.append(valStr.substr(0u, repStart));
+            newDoc.append(ins);
+            newDoc.append(valStr.substr(repEnd));
+            ctx.EnsureTextEdit(id, valStr, true, effectiveReadOnly);
+            ctx.ApplyTextEditChange(id, newDoc, newCur, newCur);
+            valStr = ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly);
+            SplitLogicalLines(valStr, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
+            state.cachedDocHash = keel::hash_args(valStr);
+            state.cachedDocSize = valStr.size();
+            docCacheKey = keel::hash_args(state.cachedDocHash, valStr.size());
+            source = makeSourceView();
+            setCursorAndAnchor(newCur, newCur);
+            modifiedByIdeCommand = true;
+            layoutDirty = true;
+        }
+        if (ctrl != nullptr) {
+            ctrl->ClearCompletions();
+            state.seenCompRev = TextAreaControllerAccess::CompRevision(*ctrl);
+        }
+        ctx.ResetCursorBlink();
+        ctx.RequestRepaint(2);
+    };
+
+    if (ctrl != nullptr) {
+        const keel::u64 ovEp = TextAreaControllerAccess::OverlayEpoch(*ctrl);
+        if (ovEp != state.seenOverlayEpoch) {
+            state.seenOverlayEpoch = ovEp;
+            switch (TextAreaControllerAccess::GetOverlayCmd(*ctrl)) {
+                case TextAreaControllerAccess::OverlayCmd::OpenFind:
+                    if (opts.enableSearch) {
+                        state.searchOpen = true;
+                        state.gotoOpen = false;
+                        state.overlayFocus = 1;
+                        if (!TextAreaControllerAccess::OverlayQuery(*ctrl).empty()) {
+                            state.searchQuery.assign(TextAreaControllerAccess::OverlayQuery(*ctrl));
+                        }
+                        layoutDirty = true;
+                    }
+                    break;
+                case TextAreaControllerAccess::OverlayCmd::OpenReplace:
+                    if (opts.enableSearch && !effectiveReadOnly) {
+                        state.searchOpen = true;
+                        state.replaceOpen = true;
+                        state.gotoOpen = false;
+                        if (!TextAreaControllerAccess::OverlayQuery(*ctrl).empty()) {
+                            state.searchQuery.assign(TextAreaControllerAccess::OverlayQuery(*ctrl));
+                        }
+                        if (!TextAreaControllerAccess::OverlayReplace(*ctrl).empty()) {
+                            state.replaceQuery.assign(TextAreaControllerAccess::OverlayReplace(*ctrl));
+                        }
+                        state.overlayFocus = state.searchQuery.empty() ? 1 : 2;
+                        layoutDirty = true;
+                    }
+                    break;
+                case TextAreaControllerAccess::OverlayCmd::OpenGoToLine:
+                    if (opts.enableSearch) {
+                        state.gotoOpen = true;
+                        state.searchOpen = false;
+                        state.overlayFocus = 3;
+                        state.gotoQuery.clear();
+                        layoutDirty = true;
+                    }
+                    break;
+                case TextAreaControllerAccess::OverlayCmd::CloseAll:
+                    state.searchOpen = false;
+                    state.replaceOpen = false;
+                    state.gotoOpen = false;
+                    state.overlayFocus = 0;
+                    layoutDirty = true;
+                    break;
+                case TextAreaControllerAccess::OverlayCmd::None:
+                    break;
+            }
+        }
+
+        const keel::u64 navEp = TextAreaControllerAccess::NavEpoch(*ctrl);
+        if (navEp != state.seenNavEpoch) {
+            state.seenNavEpoch = navEp;
+            const auto navKind = TextAreaControllerAccess::GetNavKind(*ctrl);
+            if (navKind == TextAreaControllerAccess::NavKind::LineCol) {
+                const keel::usize line0 = keel::min(TextAreaControllerAccess::NavLine1(*ctrl) - 1u, source.LineCount() - 1u);
+                if (opts.codeFolding && source.LineCount() > kWindowedFoldThresholdLines) {
+                    refreshFoldRegions(false, line0);
+                }
+                const keel::usize col0 = TextAreaControllerAccess::NavCol1(*ctrl) - 1u;
+                const keel::usize dest = source.SnapToUtf8Boundary(source.LineColToOffset(line0, col0));
+                setCursorAndAnchor(dest, dest);
+                state.prevCursor = dest;
+                scrollLogicalLineIntoView(line0);
+                ctx.ResetCursorBlink();
+            } else if (navKind == TextAreaControllerAccess::NavKind::ByteRange) {
+                const keel::usize maxOff = source.ByteLength();
+                const keel::usize anc = source.SnapToUtf8Boundary(keel::min(TextAreaControllerAccess::NavAnchorByte(*ctrl), maxOff));
+                const keel::usize cur = source.SnapToUtf8Boundary(keel::min(TextAreaControllerAccess::NavCursorByte(*ctrl), maxOff));
+                const keel::usize line0 = source.OffsetToLineCol(cur).line;
+                if (opts.codeFolding && source.LineCount() > kWindowedFoldThresholdLines) {
+                    refreshFoldRegions(false, line0);
+                }
+                setCursorAndAnchor(cur, anc);
+                state.prevCursor = cur;
+                scrollLogicalLineIntoView(line0);
+                ctx.ResetCursorBlink();
+            }
+        }
+
+        const keel::u64 revEp = TextAreaControllerAccess::RevealEpoch(*ctrl);
+        if (revEp != state.seenRevealEpoch) {
+            state.seenRevealEpoch = revEp;
+            const keel::usize line0 = keel::min(TextAreaControllerAccess::RevealLine1(*ctrl) - 1u, source.LineCount() - 1u);
+            if (opts.codeFolding && source.LineCount() > kWindowedFoldThresholdLines) {
+                refreshFoldRegions(false, line0);
+            }
+            if (ensureLineUnfolded(line0)) {
+                L = computeLayout();
+            }
+            const keel::usize targetVis = proj.LogicalLineToVisualRow(line0);
+            const keel::f64 lineTop = keel::as<keel::f64>(targetVis) * keel::as<keel::f64>(L.lineHeight);
+            const keel::f64 vpH = keel::as<keel::f64>(L.textViewport.h);
+            if (TextAreaControllerAccess::RevealCenter(*ctrl)) {
+                state.scrollY = keel::clamp(lineTop - vpH * 0.35, 0.0, L.maxScrollY);
+            } else {
+                scrollLogicalLineIntoView(line0);
+            }
+        }
+
+        const keel::u64 scrEp = TextAreaControllerAccess::ScrollEpoch(*ctrl);
+        if (scrEp != state.seenScrollEpoch) {
+            state.seenScrollEpoch = scrEp;
+            if (TextAreaControllerAccess::ReqScrollBottom(*ctrl)) {
+                state.scrollY = L.maxScrollY;
+            } else {
+                state.scrollX = keel::clamp(TextAreaControllerAccess::ReqScrollX(*ctrl), 0.0, L.maxScrollX);
+                state.scrollY = keel::clamp(TextAreaControllerAccess::ReqScrollY(*ctrl), 0.0, L.maxScrollY);
+            }
+        }
+
+        const keel::u64 compRev = TextAreaControllerAccess::CompRevision(*ctrl);
+        if (compRev != state.seenCompRev) {
+            state.seenCompRev = compRev;
+            state.compSelectedIdx = 0u;
+            state.compHoveredIdx = -1;
+            state.compScrollY = 0.0f;
+            if (!effectiveDisabled && !effectiveReadOnly && opts.enableCompletions && ctrl->Completions().size() == 1u) {
+                applyCompletionCandidate(
+                    ctrl->Completions()[0u],
+                    TextAreaControllerAccess::CompReplaceStart(*ctrl),
+                    TextAreaControllerAccess::CompReplaceEnd(*ctrl)
+                );
+            }
+        }
+    }
+
     if (isFocused) {
         // KeyAction::Find (Ctrl+F)
         if (opts.enableSearch && ctx.ConsumeAction(KeyAction::Find)) {
@@ -882,108 +1656,7 @@ TextAreaResponse RunTextAreaCore(
         }
         // KeyAction::ToggleComment (Ctrl+/)
         if (!effectiveReadOnly && ctx.ConsumeAction(KeyAction::ToggleComment)) {
-            const keel::StringRef cmtPrefix = lineCmtPrefix;
-            keel::usize selS = state.selectionStart;
-            keel::usize selE = state.selectionEnd;
-            if (selE > selS && selE <= source.ByteLength() && source.ByteAt(selE - 1u) == '\n') {
-                --selE;
-            }
-            const keel::usize firstLine = source.OffsetToLineCol(selS).line;
-            const keel::usize lastLine = source.OffsetToLineCol(selE).line;
-
-            bool allCommented = true;
-            keel::String lineScratch;
-            for (keel::usize li = firstLine; li <= lastLine; ++li) {
-                const TextLineRange lr = source.LineByteRange(li);
-                const keel::StringRef ls = source.ReadSliceRef(lr.startByte, keel::min<keel::usize>(lr.contentBytes, 256u), lineScratch);
-                keel::usize p = 0u;
-                while (p < ls.size() && (ls[p] == ' ' || ls[p] == '\t')) ++p;
-                if (p >= ls.size()) continue;
-                if (!ls.substr(p).starts_with(cmtPrefix)) {
-                    allCommented = false;
-                    break;
-                }
-            }
-
-            if (mutDoc) {
-                const keel::usize origCur = state.cursor;
-                const keel::usize origAnc = state.anchor;
-                keel::usize newCur = origCur;
-                keel::usize newAnc = origAnc;
-                TextDocument::EditGroupScope grp(*mutDoc);
-                for (keel::usize li = lastLine + 1u; li > firstLine; --li) {
-                    const keel::usize lineIdx = li - 1u;
-                    const TextLineRange lr = mutDoc->LineByteRange(lineIdx);
-                    mutDoc->ReadSlice(lr.startByte, keel::min<keel::usize>(lr.contentBytes, 256u), lineScratch);
-                    const keel::StringRef ls = lineScratch.as_ref();
-                    keel::usize p = 0u;
-                    while (p < ls.size() && (ls[p] == ' ' || ls[p] == '\t')) ++p;
-                    if (p >= ls.size() && firstLine != lastLine) continue;
-
-                    const keel::usize editPos = lr.startByte + p;
-                    if (allCommented && ls.substr(p).starts_with(cmtPrefix)) {
-                        keel::usize remLen = cmtPrefix.size();
-                        if (p + remLen < ls.size() && ls[p + remLen] == ' ') ++remLen;
-                        mutDoc->ReplaceRange(editPos, remLen, keel::StringRef{}, origCur, origAnc, newCur, newAnc, true, false);
-                        if (newCur > editPos) newCur = (newCur >= editPos + remLen) ? (newCur - remLen) : editPos;
-                        if (newAnc > editPos) newAnc = (newAnc >= editPos + remLen) ? (newAnc - remLen) : editPos;
-                    } else if (!allCommented) {
-                        keel::SmallString<32> ins;
-                        ins.append(cmtPrefix);
-                        ins.push_back(' ');
-                        mutDoc->ReplaceRange(editPos, 0u, ins.as_ref(), origCur, origAnc, newCur, newAnc, true, false);
-                        if (newCur >= editPos) newCur += ins.size();
-                        if (newAnc >= editPos) newAnc += ins.size();
-                    }
-                }
-                source = makeSourceView();
-                syncDocumentDeltas();
-                setCursorAndAnchor(newCur, newAnc);
-                modifiedByIdeCommand = true;
-                layoutDirty = true;
-            } else if (!isDocMode) {
-                keel::String newDoc = keel::String::from(valStr);
-                keel::usize newCur = state.cursor;
-                keel::usize newAnc = (state.cursor == state.selectionStart) ? state.selectionEnd : state.selectionStart;
-                keel::isize cumulativeShift = 0;
-
-                for (keel::usize li = firstLine; li <= lastLine; ++li) {
-                    const keel::usize lineStart = keel::as<keel::usize>(keel::as<keel::isize>(logicalLines[li].startOffset) + cumulativeShift);
-                    const keel::usize lineLen = logicalLines[li].length;
-                    const keel::StringRef ls = newDoc.as_ref().substr(lineStart, lineLen);
-                    keel::usize p = 0u;
-                    while (p < ls.size() && (ls[p] == ' ' || ls[p] == '\t')) ++p;
-                    if (p >= ls.size() && firstLine != lastLine) continue;
-
-                    const keel::usize editPos = lineStart + p;
-                    if (allCommented && ls.substr(p).starts_with(cmtPrefix)) {
-                        keel::usize remLen = cmtPrefix.size();
-                        if (p + remLen < ls.size() && ls[p + remLen] == ' ') ++remLen;
-                        StringEraseSpan(newDoc, editPos, remLen);
-                        if (newCur > editPos) newCur = (newCur >= editPos + remLen) ? (newCur - remLen) : editPos;
-                        if (newAnc > editPos) newAnc = (newAnc >= editPos + remLen) ? (newAnc - remLen) : editPos;
-                        cumulativeShift -= keel::as<keel::isize>(remLen);
-                    } else if (!allCommented) {
-                        keel::SmallString<32> ins;
-                        ins.append(cmtPrefix);
-                        ins.push_back(' ');
-                        StringInsertSpan(newDoc, editPos, ins);
-                        if (newCur >= editPos) newCur += ins.size();
-                        if (newAnc >= editPos) newAnc += ins.size();
-                        cumulativeShift += keel::as<keel::isize>(ins.size());
-                    }
-                }
-
-                ctx.ApplyTextEditChange(id, newDoc, newCur, newAnc);
-                valStr = ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly);
-                SplitLogicalLines(valStr, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
-                state.cachedDocHash = keel::hash_args(valStr);
-                state.cachedDocSize = valStr.size();
-                docCacheKey = keel::hash_args(state.cachedDocHash, valStr.size());
-                source = makeSourceView();
-                modifiedByIdeCommand = true;
-                layoutDirty = true;
-            }
+            toggleCommentSelection();
         }
 
         // Debugger actions (F9, F5, Shift+F5, F10, F11, Shift+F11)
@@ -1277,8 +1950,55 @@ TextAreaResponse RunTextAreaCore(
         }
     }
 
+    // Caret Autocomplete Popup mouse hover, wheel, and click handling
+    bool consumedByCompPopup = false;
+    bool acceptedCompletionNow = false;
+    if (!effectiveDisabled && !effectiveReadOnly && opts.enableCompletions &&
+        ctrl != nullptr && ctrl->Completions().size() > 1u &&
+        state.wasCompPopupOpen && state.lastCompPopupRect.w > 0.0f) {
+        const Vec2 mp = ctx.GetMousePos();
+        state.compHoveredIdx = -1;
+        if (state.lastCompContentRect.Contains(mp) && state.lastCompRowH > 1.0f) {
+            const keel::f32 relY = (mp.y - state.lastCompContentRect.y) + state.compScrollY;
+            const keel::i32 idx = keel::as<keel::i32>(keel::floor(relY / state.lastCompRowH));
+            if (idx >= 0 && keel::as<keel::usize>(idx) < ctrl->Completions().size()) {
+                state.compHoveredIdx = idx;
+            }
+        }
+        if (state.lastCompPopupRect.Contains(mp)) {
+            const Vec2 wh = ctx.GetMouseWheel();
+            if (keel::abs(wh.y) > 0.001f) {
+                state.compScrollY = keel::clamp(
+                    state.compScrollY - wh.y * state.lastCompRowH * 2.5f,
+                    0.0f,
+                    state.lastMaxCompScroll
+                );
+                ctx.ConsumeMouseWheel();
+                ctx.RequestRepaint(2);
+            }
+            if (ctx.IsMouseClicked()) {
+                if (state.compHoveredIdx >= 0 && keel::as<keel::usize>(state.compHoveredIdx) < ctrl->Completions().size()) {
+                    const CodeCompletionItem chosen = ctrl->Completions()[keel::as<keel::usize>(state.compHoveredIdx)];
+                    applyCompletionCandidate(
+                        chosen,
+                        TextAreaControllerAccess::CompReplaceStart(*ctrl),
+                        TextAreaControllerAccess::CompReplaceEnd(*ctrl)
+                    );
+                    acceptedCompletionNow = true;
+                }
+                ctx.RequestFocus(id);
+                isFocused = ctx.IsFocused(id);
+                res.focused = isFocused;
+                consumedByCompPopup = true;
+            }
+        } else if (ctx.IsMouseClicked()) {
+            ctrl->ClearCompletions();
+            state.seenCompRev = TextAreaControllerAccess::CompRevision(*ctrl);
+        }
+    }
+
     // Handle mouse wheel (f64 precision)
-    if (res.hovered && !effectiveDisabled) {
+    if (res.hovered && !effectiveDisabled && !consumedByCompPopup) {
         const Vec2 wheel = ctx.GetMouseWheel();
         if (keel::abs(wheel.y) > 0.001f || keel::abs(wheel.x) > 0.001f) {
             if (opts.allowZoom && ctx.GetKeyModifiers().ctrl && keel::abs(wheel.y) > 0.001f) {
@@ -1300,7 +2020,7 @@ TextAreaResponse RunTextAreaCore(
     }
 
     // Handle LMB press on overlay buttons, debug toolbar, gutter, minimap, scrollbars, or text viewport
-    bool consumedByChrome = false;
+    bool consumedByChrome = consumedByCompPopup;
     bool toggledFoldThisFrame = false;
     auto toggleFoldAtStartLine = [&](keel::usize fl) {
         keel::usize foundIdx = state.foldedLines.size();
@@ -1540,6 +2260,124 @@ TextAreaResponse RunTextAreaCore(
 
     const bool activeInputSession = isDocMode ? isFocused : (isFocused || ctx.HasActiveTextEdit(id));
     if (activeInputSession) {
+        if (!consumedByChrome && mouseRightPressed && L.textViewport.Contains(mousePos)) {
+            const keel::f64 relY = keel::as<keel::f64>(mousePos.y - L.textViewport.y) + state.scrollY;
+            const keel::f64 relX = keel::as<keel::f64>(mousePos.x - L.textViewport.x) + state.scrollX;
+            const keel::f64 rawVisF = keel::floor(relY / keel::max(1.0, keel::as<keel::f64>(L.lineHeight)));
+            const keel::usize visIdx = (rawVisF <= 0.0)
+                ? 0u
+                : keel::min(keel::as<keel::usize>(rawVisF), L.totalVisualRows - 1u);
+            const VisualLine vl = proj.VisualRowAt(visIdx);
+            const keel::usize colInSub = HitTestVisualRowX(source, vl, relX, L.metrics, textStyle, canvas, opts.tabSize, hitScratch);
+            const keel::usize hitIdx = vl.startOffset + colInSub;
+            const bool hasSelNow = (state.selectionEnd > state.selectionStart);
+            if (!hasSelNow || hitIdx < state.selectionStart || hitIdx > state.selectionEnd) {
+                setCursorAndAnchor(hitIdx, hitIdx);
+                cursor = state.cursor;
+                selAnchor = state.anchor;
+            }
+        }
+
+        // Caret Autocomplete keyboard handling (`Ctrl+Space` trigger + popup navigation/accept)
+        if (isFocused && !effectiveReadOnly && opts.enableCompletions && state.overlayFocus == 0) {
+            ctx.ProcessPendingKeys([&](Key key, KeyModifiers mods) -> bool {
+                const bool ctrlMod = mods.ctrl || mods.super;
+                if (key == Key::Space && ctrlMod && !mods.alt && !mods.shift) {
+                    const keel::usize safeOff = keel::min(state.cursor, source.ByteLength());
+                    const TextLineCol lc = source.OffsetToLineCol(safeOff);
+                    const TextLineRange lr = source.LineByteRange(lc.line);
+                    keel::String prefScratch;
+                    const keel::usize scanLen = keel::min<keel::usize>(lc.colBytes, 128u);
+                    const keel::usize scanStart = lr.startByte + (lc.colBytes - scanLen);
+                    const keel::StringRef tail = source.ReadSliceRef(scanStart, scanLen, prefScratch);
+                    keel::usize p = tail.size();
+                    while (p > 0u && IsIdentChar(tail[p - 1u])) {
+                        --p;
+                    }
+                    res.completionRequested = true;
+                    res.completionCursor = safeOff;
+                    res.completionPrefix = ctx.AllocString(tail.substr(p));
+                    ctx.RequestRepaint(2);
+                    return true;
+                }
+
+                if (ctrl != nullptr && ctrl->Completions().size() > 1u) {
+                    const keel::usize candCnt = ctrl->Completions().size();
+                    if (state.compSelectedIdx >= candCnt) {
+                        state.compSelectedIdx = 0u;
+                    }
+                    auto ensureCompRowVisible = [&]() {
+                        if (state.lastCompRowH <= 1.0f || state.lastCompContentRect.h <= 1.0f) return;
+                        const keel::f32 top = keel::as<keel::f32>(state.compSelectedIdx) * state.lastCompRowH;
+                        const keel::f32 bot = top + state.lastCompRowH;
+                        if (top < state.compScrollY) {
+                            state.compScrollY = top;
+                        } else if (bot > state.compScrollY + state.lastCompContentRect.h) {
+                            state.compScrollY = bot - state.lastCompContentRect.h;
+                        }
+                        state.compScrollY = keel::clamp(state.compScrollY, 0.0f, state.lastMaxCompScroll);
+                    };
+
+                    if (!ctrlMod && !mods.alt) {
+                        if (key == Key::Down) {
+                            state.compSelectedIdx = (state.compSelectedIdx + 1u) % candCnt;
+                            ensureCompRowVisible();
+                            ctx.RequestRepaint(2);
+                            return true;
+                        }
+                        if (key == Key::Up) {
+                            state.compSelectedIdx = (state.compSelectedIdx + candCnt - 1u) % candCnt;
+                            ensureCompRowVisible();
+                            ctx.RequestRepaint(2);
+                            return true;
+                        }
+                        if (key == Key::PageDown) {
+                            state.compSelectedIdx = keel::min(candCnt - 1u, state.compSelectedIdx + kMaxVisibleEditorCompletions);
+                            ensureCompRowVisible();
+                            ctx.RequestRepaint(2);
+                            return true;
+                        }
+                        if (key == Key::PageUp) {
+                            state.compSelectedIdx = (state.compSelectedIdx > kMaxVisibleEditorCompletions)
+                                ? (state.compSelectedIdx - kMaxVisibleEditorCompletions) : 0u;
+                            ensureCompRowVisible();
+                            ctx.RequestRepaint(2);
+                            return true;
+                        }
+                        if (key == Key::Home) {
+                            state.compSelectedIdx = 0u;
+                            ensureCompRowVisible();
+                            ctx.RequestRepaint(2);
+                            return true;
+                        }
+                        if (key == Key::End) {
+                            state.compSelectedIdx = candCnt - 1u;
+                            ensureCompRowVisible();
+                            ctx.RequestRepaint(2);
+                            return true;
+                        }
+                        if (!mods.shift && (key == Key::Enter || key == Key::NumpadEnter || key == Key::Tab)) {
+                            const CodeCompletionItem chosen = ctrl->Completions()[state.compSelectedIdx];
+                            applyCompletionCandidate(
+                                chosen,
+                                TextAreaControllerAccess::CompReplaceStart(*ctrl),
+                                TextAreaControllerAccess::CompReplaceEnd(*ctrl)
+                            );
+                            acceptedCompletionNow = true;
+                            return true;
+                        }
+                        if (key == Key::Escape) {
+                            ctrl->ClearCompletions();
+                            state.seenCompRev = TextAreaControllerAccess::CompRevision(*ctrl);
+                            ctx.RequestRepaint(2);
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
+        }
+
         // 2D Mouse hit-testing for cursor & selection (f64 + O(visibleCols) on huge lines!)
         if (!consumedByChrome && (mouseJustPressed || (state.draggingText && ctx.IsMouseDown()))) {
             const keel::f64 relY = keel::as<keel::f64>(mousePos.y - L.textViewport.y) + state.scrollY;
@@ -1685,6 +2523,10 @@ TextAreaResponse RunTextAreaCore(
             }
             if (docChangedThisFrame) {
                 res.changed = true;
+                if (ctrl != nullptr && ctrl->HasCompletions() && !acceptedCompletionNow && !res.completionRequested) {
+                    ctrl->ClearCompletions();
+                    state.seenCompRev = TextAreaControllerAccess::CompRevision(*ctrl);
+                }
                 source = makeSourceView();
                 syncDocumentDeltas();
                 resolveDebugAndDiagnosticMarkers(source);
@@ -1702,6 +2544,10 @@ TextAreaResponse RunTextAreaCore(
             changed = changed || modifiedByIdeCommand || (state.baselineInitialized && displayText != state.prevDocumentText);
 
             if (changed && !effectiveReadOnly) {
+                if (ctrl != nullptr && ctrl->HasCompletions() && !acceptedCompletionNow && !res.completionRequested) {
+                    ctrl->ClearCompletions();
+                    state.seenCompRev = TextAreaControllerAccess::CompRevision(*ctrl);
+                }
                 if (stringValue.has_value()) {
                     const keel::StringRef prevCallerVal = ctx.AllocString(stringValue->as_ref());
                     stringValue->assign(displayText);
@@ -1860,7 +2706,300 @@ TextAreaResponse RunTextAreaCore(
             const keel::f32 caretY = L.textViewport.y + keel::as<keel::f32>(keel::as<keel::f64>(curVisRow) * keel::as<keel::f64>(L.lineHeight) - state.scrollY);
             ctx.SetImeTargetRect(Rect(caretX, caretY, 2.0f, L.lineHeight));
         }
-    } else {
+    }
+
+    // Built-in Localized Right-Click Context Menu + Custom Extension Hook
+    // (evaluated BEFORE collapsing selection so active selection survives while the menu is open!)
+    bool ctxMenuOpen = false;
+    if (!effectiveDisabled && (opts.enableContextMenu || opts.contextMenu)) {
+        if (auto menu = guikit::ContextMenuOnRightClick(ctx, res, {.size = UiSize::Sm})) {
+            ctxMenuOpen = true;
+            const UiStrings& uiStr = ctx.GetStrings();
+            const bool hasSel = (state.selectionEnd > state.selectionStart) && (state.selectionEnd <= source.ByteLength());
+            bool menuLayoutDirty = false;
+            bool menuDocMutated = false;
+
+            auto copyActiveSelection = [&]() {
+                if (!hasSel) return;
+                keel::String selScratch;
+                const keel::StringRef slice = source.ReadSliceRef(
+                    state.selectionStart,
+                    state.selectionEnd - state.selectionStart,
+                    selScratch
+                );
+                ctx.SetClipboardText(slice);
+            };
+
+            auto replaceActiveRangeFromMenu = [&](keel::usize repS, keel::usize repE, keel::StringRef ins) {
+                if (effectiveReadOnly) return;
+                repS = keel::min(repS, source.ByteLength());
+                repE = keel::clamp(repE, repS, source.ByteLength());
+                const keel::usize newCur = repS + ins.size();
+                if (mutDoc) {
+                    mutDoc->ReplaceRange(repS, repE - repS, ins, state.cursor, state.anchor, newCur, newCur, true, false);
+                    source = makeSourceView();
+                    syncDocumentDeltas();
+                    setCursorAndAnchor(newCur, newCur);
+                    menuDocMutated = true;
+                } else if (!isDocMode) {
+                    keel::String newDoc;
+                    newDoc.reserve(displayText.size() - (repE - repS) + ins.size());
+                    newDoc.append(displayText.substr(0u, repS));
+                    newDoc.append(ins);
+                    newDoc.append(displayText.substr(repE));
+                    ctx.EnsureTextEdit(id, displayText, true, effectiveReadOnly);
+                    ctx.ApplyTextEditChange(id, newDoc, newCur, newCur);
+                    displayText = ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly);
+                    if (stringValue.has_value()) {
+                        stringValue->assign(displayText);
+                        displayText = stringValue->as_ref();
+                    }
+                    valStr = displayText;
+                    SplitLogicalLines(displayText, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
+                    state.cachedDocHash = keel::hash_args(displayText);
+                    state.cachedDocSize = displayText.size();
+                    docCacheKey = keel::hash_args(state.cachedDocHash, displayText.size());
+                    source = makeSourceView();
+                    setCursorAndAnchor(newCur, newCur);
+                    menuDocMutated = true;
+                }
+            };
+
+            if (opts.enableContextMenu) {
+                if (!effectiveReadOnly) {
+                    const bool canUndo = isDocMode ? (mutDoc && mutDoc->CanUndo()) : ctx.CanUndoTextEdit(id);
+                    const bool canRedo = isDocMode ? (mutDoc && mutDoc->CanRedo()) : ctx.CanRedoTextEdit(id);
+                    if (menu.Item(uiStr.undo, {.shortcut = "Ctrl+Z", .disabled = !canUndo})) {
+                        if (mutDoc) {
+                            const TextUndoResult ur = mutDoc->Undo();
+                            if (ur.changed) {
+                                source = makeSourceView();
+                                syncDocumentDeltas();
+                                setCursorAndAnchor(ur.cursor, ur.selectionAnchor);
+                                menuDocMutated = true;
+                            }
+                        } else {
+                            ctx.EnsureTextEdit(id, displayText, true, false);
+                            if (ctx.UndoTextEdit(id)) {
+                                bool dChg = false;
+                                bool dSub = false;
+                                displayText = ctx.GetOrStartTextEdit(id, displayText, cursor, selAnchor, dChg, dSub, true, false);
+                                if (stringValue.has_value()) {
+                                    stringValue->assign(displayText);
+                                    displayText = stringValue->as_ref();
+                                }
+                                valStr = displayText;
+                                SplitLogicalLines(displayText, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
+                                state.cachedDocHash = keel::hash_args(displayText);
+                                state.cachedDocSize = displayText.size();
+                                docCacheKey = keel::hash_args(state.cachedDocHash, displayText.size());
+                                source = makeSourceView();
+                                setCursorAndAnchor(cursor, selAnchor);
+                                menuDocMutated = true;
+                            }
+                        }
+                    }
+                    if (menu.Item(uiStr.redo, {.shortcut = "Ctrl+Y", .disabled = !canRedo})) {
+                        if (mutDoc) {
+                            const TextUndoResult rr = mutDoc->Redo();
+                            if (rr.changed) {
+                                source = makeSourceView();
+                                syncDocumentDeltas();
+                                setCursorAndAnchor(rr.cursor, rr.selectionAnchor);
+                                menuDocMutated = true;
+                            }
+                        } else {
+                            ctx.EnsureTextEdit(id, displayText, true, false);
+                            if (ctx.RedoTextEdit(id)) {
+                                bool dChg = false;
+                                bool dSub = false;
+                                displayText = ctx.GetOrStartTextEdit(id, displayText, cursor, selAnchor, dChg, dSub, true, false);
+                                if (stringValue.has_value()) {
+                                    stringValue->assign(displayText);
+                                    displayText = stringValue->as_ref();
+                                }
+                                valStr = displayText;
+                                SplitLogicalLines(displayText, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
+                                state.cachedDocHash = keel::hash_args(displayText);
+                                state.cachedDocSize = displayText.size();
+                                docCacheKey = keel::hash_args(state.cachedDocHash, displayText.size());
+                                source = makeSourceView();
+                                setCursorAndAnchor(cursor, selAnchor);
+                                menuDocMutated = true;
+                            }
+                        }
+                    }
+                    menu.Separator();
+                    if (menu.Item(uiStr.cut, {.shortcut = "Ctrl+X", .disabled = !hasSel})) {
+                        copyActiveSelection();
+                        replaceActiveRangeFromMenu(state.selectionStart, state.selectionEnd, {});
+                    }
+                }
+
+                if (menu.Item(uiStr.copy, {.shortcut = "Ctrl+C", .icon = Icon::Copy(), .disabled = !hasSel})) {
+                    copyActiveSelection();
+                }
+
+                if (!effectiveReadOnly) {
+                    if (menu.Item(uiStr.paste, {.shortcut = "Ctrl+V"})) {
+                        const keel::String clip = ctx.GetClipboardText();
+                        keel::String normClip;
+                        normClip.reserve(clip.size());
+                        for (keel::usize i = 0u; i < clip.size(); ++i) {
+                            if (clip[i] == '\r') {
+                                if (i + 1u < clip.size() && clip[i + 1u] == '\n') continue;
+                                normClip.push_back('\n');
+                            } else {
+                                normClip.push_back(clip[i]);
+                            }
+                        }
+                        const keel::usize repS = hasSel ? state.selectionStart : keel::min(state.cursor, source.ByteLength());
+                        const keel::usize repE = hasSel ? state.selectionEnd : repS;
+                        replaceActiveRangeFromMenu(repS, repE, normClip.as_ref());
+                    }
+                }
+
+                if (menu.Item(uiStr.selectAll, {.shortcut = "Ctrl+A", .disabled = source.Empty()})) {
+                    if (!isDocMode) {
+                        ctx.EnsureTextEdit(id, displayText, true, effectiveReadOnly);
+                    }
+                    setCursorAndAnchor(source.ByteLength(), 0u);
+                    ctx.RequestFocus(id, FocusReason::Pointer);
+                    ctx.RequestRepaint(2);
+                }
+
+                const bool canToggleComment = !effectiveReadOnly && opts.syntax.has_value() && opts.syntax->enabled && !lineCmtPrefix.empty();
+                keel::Optional<keel::usize> foldHeaderForLine{};
+                bool curLineFolded = false;
+                if (opts.codeFolding && !foldRegions.empty()) {
+                    const keel::usize curL0 = source.OffsetToLineCol(keel::min(state.cursor, source.ByteLength())).line;
+                    if (FindFoldRegionStartingAt(foldRegions, curL0) != nullptr) {
+                        foldHeaderForLine = curL0;
+                    } else {
+                        for (const FoldRegion& fr : foldRegions) {
+                            if (curL0 >= fr.startLine && curL0 <= fr.endLine) {
+                                if (!foldHeaderForLine.has_value() || fr.startLine > *foldHeaderForLine) {
+                                    foldHeaderForLine = fr.startLine;
+                                }
+                            }
+                        }
+                    }
+                    if (foldHeaderForLine.has_value()) {
+                        curLineFolded = IsLineFoldedStart(state.foldedLines, *foldHeaderForLine);
+                    }
+                }
+
+                if (canToggleComment || foldHeaderForLine.has_value()) {
+                    menu.Separator();
+                    if (canToggleComment) {
+                        if (menu.Item(ctx.Tr("guikit.editor.toggle_comment", "Toggle Comment"), {.shortcut = "Ctrl+/"})) {
+                            toggleCommentSelection();
+                            if (!isDocMode && stringValue.has_value()) {
+                                stringValue->assign(valStr);
+                                valStr = stringValue->as_ref();
+                            }
+                            displayText = valStr;
+                            menuDocMutated = true;
+                        }
+                    }
+                    if (foldHeaderForLine.has_value()) {
+                        const keel::StringRef foldLabel = curLineFolded
+                            ? ctx.Tr("guikit.editor.unfold_block", "Unfold Block")
+                            : ctx.Tr("guikit.editor.fold_block", "Fold Block");
+                        if (menu.Item(foldLabel)) {
+                            toggleFoldAtStartLine(*foldHeaderForLine);
+                            menuLayoutDirty = true;
+                            ctx.RequestRepaint(2);
+                        }
+                    }
+                }
+
+                if (opts.enableSearch) {
+                    menu.Separator();
+                    if (menu.Item(uiStr.findPlaceholder, {.shortcut = "Ctrl+F", .icon = Icon::Search()})) {
+                        state.searchOpen = true;
+                        state.gotoOpen = false;
+                        state.overlayFocus = 1;
+                        menuLayoutDirty = true;
+                        ctx.RequestFocus(id, FocusReason::Pointer);
+                        ctx.RequestRepaint(2);
+                    }
+                    if (!effectiveReadOnly) {
+                        if (menu.Item(uiStr.replacePlaceholder, {.shortcut = "Ctrl+H", .icon = Icon::Replace()})) {
+                            state.searchOpen = true;
+                            state.replaceOpen = true;
+                            state.gotoOpen = false;
+                            state.overlayFocus = state.searchQuery.empty() ? 1 : 2;
+                            menuLayoutDirty = true;
+                            ctx.RequestFocus(id, FocusReason::Pointer);
+                            ctx.RequestRepaint(2);
+                        }
+                    }
+                    if (menu.Item(ctx.Tr("guikit.editor.go_to_line", "Go to Line..."), {.shortcut = "Ctrl+G"})) {
+                        state.gotoOpen = true;
+                        state.searchOpen = false;
+                        state.overlayFocus = 3;
+                        state.gotoQuery.clear();
+                        menuLayoutDirty = true;
+                        ctx.RequestFocus(id, FocusReason::Pointer);
+                        ctx.RequestRepaint(2);
+                    }
+                }
+
+                if (opts.allowZoom) {
+                    menu.Separator();
+                    if (menu.Item(ctx.Tr("guikit.console.zoom_in", "Zoom In"), {.shortcut = "Ctrl+=", .disabled = state.zoom >= 2.995f})) {
+                        applyZoomAnchor(state.zoom + 0.10f);
+                        menuLayoutDirty = true;
+                        ctx.RequestRepaint(2);
+                    }
+                    if (menu.Item(ctx.Tr("guikit.console.zoom_out", "Zoom Out"), {.shortcut = "Ctrl+-", .disabled = state.zoom <= 0.505f})) {
+                        applyZoomAnchor(state.zoom - 0.10f);
+                        menuLayoutDirty = true;
+                        ctx.RequestRepaint(2);
+                    }
+                    if (menu.Item(uiStr.reset, {.shortcut = "Ctrl+0", .disabled = keel::abs(state.zoom - 1.0f) <= 0.005f})) {
+                        applyZoomAnchor(1.0f);
+                        menuLayoutDirty = true;
+                        ctx.RequestRepaint(2);
+                    }
+                }
+            }
+
+            if (opts.contextMenu) {
+                if (opts.enableContextMenu) {
+                    menu.Separator();
+                }
+                opts.contextMenu(menu);
+            }
+
+            if (menuDocMutated) {
+                res.changed = true;
+                if (!isDocMode && state.baselineInitialized) {
+                    state.prevDocumentText.assign(displayText);
+                    state.prevLineCount = logicalLines.size();
+                }
+                resolveDebugAndDiagnosticMarkers(source);
+                refreshFoldRegions(true);
+                ensureSearchCache();
+                menuLayoutDirty = true;
+                ctx.RequestFocus(id, FocusReason::Pointer);
+                ctx.ResetCursorBlink();
+                ctx.RequestRepaint(2);
+            }
+            if (menuLayoutDirty) {
+                L = computeLayout();
+                state.scrollY = keel::clamp(state.scrollY, 0.0, L.maxScrollY);
+                state.scrollX = keel::clamp(state.scrollX, 0.0, L.maxScrollX);
+            }
+            cursor = state.cursor;
+            selAnchor = state.anchor;
+            isFocused = ctx.IsFocused(id);
+            res.focused = isFocused;
+        }
+    }
+
+    if (!activeInputSession && !ctxMenuOpen && !isFocused) {
         state.anchor = state.cursor;
         state.selectionStart = state.cursor;
         state.selectionEnd = state.cursor;
@@ -1933,8 +3072,22 @@ TextAreaResponse RunTextAreaCore(
     res.cursorLine = curLc.line + 1u;
     res.cursorColumn = curLc.colBytes + 1u;
     res.totalLines = source.LineCount();
+    res.cursorOffset = safeCur;
+    res.selectionStart = keel::min(state.selectionStart, source.ByteLength());
+    res.selectionEnd = keel::min(state.selectionEnd, source.ByteLength());
     res.searchMatchCount = state.searchMatchCount;
     res.activeSearchMatch = (state.searchMatchCount > 0u) ? (state.activeMatchIdx + 1u) : 0u;
+    res.searchOpen = state.searchOpen;
+    res.scrollX = state.scrollX;
+    res.scrollY = state.scrollY;
+    res.maxScrollY = L.maxScrollY;
+    res.zoom = state.zoom;
+    if (acceptedCompletionNow || modifiedByIdeCommand) {
+        res.changed = true;
+    }
+    if (ctrl != nullptr) {
+        TextAreaControllerAccess::SaveSnapshot(*ctrl, state, res.cursorLine, res.cursorColumn, L.maxScrollY);
+    }
     const keel::StringRef arenaHoveredWord = ctx.AllocString(hoveredWord);
     res.hoveredWord = arenaHoveredWord;
 
@@ -1983,11 +3136,17 @@ TextAreaResponse RunTextAreaCore(
     auto* data = ctx.AllocPayload<TextAreaData>();
     if (data) {
         data->opts = optsCopy;
+        data->mutDocument = mutDoc;
         data->document = docPtr; // ZERO-COPY when backed by TextDocument!
+        data->state = &state;
+        data->ctx = &ctx;
+        data->id = id;
+        data->effectiveDisabled = effectiveDisabled;
+        data->hadLayoutBounds = hadLayoutBounds;
         data->text = isDocMode ? keel::StringRef{} : ctx.AllocString(displayText);
-        data->cursor = cursor;
-        data->selectionStart = state.selectionStart;
-        data->selectionEnd = state.selectionEnd;
+        data->cursor = safeCur;
+        data->selectionStart = res.selectionStart;
+        data->selectionEnd = res.selectionEnd;
         data->cursorVisible = cursorVisible;
         data->cursorWidth = cursorWidth;
         data->scrollX = state.scrollX;
@@ -2045,103 +3204,11 @@ TextAreaResponse RunTextAreaCore(
     }
     node->SetPayload(data);
 
-    keel::u64 markersHash = keel::hash_args(optsCopy.diagnostics.size(), optsCopy.inlineValues.size(), bpView.size());
-    for (const CodeInlineValue& iv : optsCopy.inlineValues) {
-        keel::hash_append(markersHash, iv.line, iv.text, keel::as<keel::u8>(iv.variant));
+    if (data) {
+        node->visualHash = ComputeTextAreaVisualHash(
+            *data, docCacheKey, activeSize, theme, res.hovered, res.pressed, isFocused, effectiveDisabled
+        );
     }
-    for (const CodeDiagnostic& d : optsCopy.diagnostics) {
-        keel::hash_append(markersHash, d.line, d.startCol, d.endCol, keel::as<keel::u8>(d.severity), d.message);
-    }
-    for (keel::usize bp : bpView) {
-        keel::hash_append(markersHash, bp);
-    }
-
-    const keel::u64 foldedLinesHash = HashFoldedLines(state.foldedLines);
-
-    const SyntaxPalette& effSynPal = optsCopy.syntaxPalette.has_value()
-        ? *optsCopy.syntaxPalette
-        : ((optsCopy.syntax.has_value() && optsCopy.syntax->palette.has_value()) ? *optsCopy.syntax->palette : theme.syntax);
-
-    // O(1) visual hash using docCacheKey (TextDocument::Revision() or already-computed cachedDocHash)!
-    node->visualHash = keel::hash_args(
-        docCacheKey,
-        optsCopy.placeholder,
-        keel::as<keel::u8>(optsCopy.style),
-        keel::as<keel::u8>(optsCopy.status),
-        optsCopy.width,
-        optsCopy.height,
-        optsCopy.minWidth.value_or(0.0f),
-        optsCopy.maxWidth.value_or(0.0f),
-        optsCopy.minHeight.value_or(0.0f),
-        optsCopy.maxHeight.value_or(0.0f),
-        optsCopy.readOnly,
-        optsCopy.showLineNumbers,
-        optsCopy.showCopyButton,
-        optsCopy.monospace,
-        optsCopy.wordWrap,
-        optsCopy.tabSize,
-        optsCopy.insertSpaces,
-        optsCopy.autoHeight,
-        optsCopy.rows.value_or(0u),
-        optsCopy.background,
-        optsCopy.border,
-        optsCopy.syntax.has_value() ? optsCopy.syntax->enabled : false,
-        optsCopy.syntax.has_value() ? optsCopy.syntax->languageName : keel::StringRef{},
-        effSynPal.editorBg.ToUint32(),
-        effSynPal.keyword.ToUint32(),
-        effSynPal.string.ToUint32(),
-        effSynPal.comment.ToUint32(),
-        optsCopy.showMinimap,
-        optsCopy.showStatusBar,
-        optsCopy.showIndentGuides,
-        optsCopy.codeFolding,
-        optsCopy.executionLine,
-        optsCopy.showDebugToolbar,
-        keel::as<keel::u8>(optsCopy.debugToolbarAlign),
-        keel::as<keel::u8>(optsCopy.breakpointPlacement),
-        state.debugToolbarRatio,
-        state.draggingDebugToolbar,
-        optsCopy.toolbarSize.value_or(activeSize),
-        markersHash,
-        foldedLinesHash,
-        state.searchOpen,
-        state.replaceOpen,
-        state.gotoOpen,
-        state.overlayFocus,
-        data ? data->searchQuery : keel::StringRef{},
-        data ? data->replaceQuery : keel::StringRef{},
-        data ? data->gotoQuery : keel::StringRef{},
-        state.matchCase,
-        state.wholeWord,
-        state.activeMatchIdx,
-        state.searchMatchCount,
-        hoveredOverlayBtn,
-        hoveredDebugBtn,
-        hoveredGutterLine,
-        hoveredFoldLine,
-        data ? data->hoveredWord : keel::StringRef{},
-        cursor,
-        state.selectionStart,
-        state.selectionEnd,
-        cursorVisible,
-        cursorWidth,
-        state.scrollX,
-        state.scrollY,
-        state.zoom,
-        copyHovered,
-        copyFeedbackActive,
-        zoomHovered,
-        vThumbHovered,
-        state.draggingVThumb,
-        hThumbHovered,
-        state.draggingHThumb,
-        minimapHovered,
-        state.draggingMinimap,
-        res.hovered,
-        res.pressed,
-        isFocused,
-        effectiveDisabled
-    );
 
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* c, const UiTheme& t) -> Vec2 {
         const auto* d = n->As<TextAreaData>();
@@ -2164,7 +3231,7 @@ TextAreaResponse RunTextAreaCore(
     node->renderFn = [](const Node* n, ICanvas& c, const UiTheme& t) {
         const auto* d = n->As<TextAreaData>();
         if (d) {
-            detail::TextArea::Render(
+            detail::ta_impl::RenderTextArea(
                 c,
                 n->computedRect,
                 d->text,
@@ -2198,6 +3265,629 @@ TextAreaResponse RunTextAreaCore(
         node->heightMode == SizeMode::Stretch) {
         node->heightMode = SizeMode::Fit;
     }
+
+    // Reconcile post-`CodeEditor(...)` immediate-mode mutations (`doc.SetText` / `doc.Clear` / `doc.Undo`,
+    // `ctrl.NavigateTo` / `ctrl.RevealLine` / `ctrl.SetScroll` / `ctrl.RequestFocus` / `ctrl.SetCompletions`),
+    // first-frame solved layout bounds, and Caret Autocomplete Popup placement with zero frame lag!
+    ctx.OnAfterLayout([node, data, &ctx, id, activeSize]() {
+        if (!node || !data || !data->state) return;
+        TextAreaState& s = *data->state;
+        const TextDocument* doc = data->document;
+        TextDocument* mDoc = data->mutDocument;
+        TextAreaController* cPtr = data->opts.controller;
+        const bool isDoc = (doc != nullptr);
+
+        const bool docChanged = isDoc && (doc->Revision() != s.lastDocRevision);
+        const bool focusPending = (cPtr != nullptr) && (TextAreaControllerAccess::FocusEpoch(*cPtr) != s.seenFocusEpoch);
+        const bool zoomPending  = (cPtr != nullptr) && (TextAreaControllerAccess::ZoomEpoch(*cPtr) != s.seenZoomEpoch);
+        const bool foldPending  = (cPtr != nullptr) && (TextAreaControllerAccess::FoldEpoch(*cPtr) != s.seenFoldEpoch);
+        const bool ovPending    = (cPtr != nullptr) && (TextAreaControllerAccess::OverlayEpoch(*cPtr) != s.seenOverlayEpoch);
+        const bool navPending   = (cPtr != nullptr) && (TextAreaControllerAccess::NavEpoch(*cPtr) != s.seenNavEpoch);
+        const bool revPending   = (cPtr != nullptr) && (TextAreaControllerAccess::RevealEpoch(*cPtr) != s.seenRevealEpoch);
+        const bool scrPending   = (cPtr != nullptr) && (TextAreaControllerAccess::ScrollEpoch(*cPtr) != s.seenScrollEpoch);
+        const bool compPending  = (cPtr != nullptr) && (TextAreaControllerAccess::CompRevision(*cPtr) != s.seenCompRev);
+        const bool wantCompPopup = !data->effectiveDisabled && !data->opts.readOnly && data->opts.enableCompletions &&
+                                   (cPtr != nullptr) && (cPtr->Completions().size() > 1u);
+        const bool needCloseComp = !wantCompPopup && s.wasCompPopupOpen;
+        const bool firstBoundsSolved = !data->hadLayoutBounds && (node->computedRect.w > 1.0f && node->computedRect.h > 1.0f);
+
+        if (!docChanged && !focusPending && !zoomPending && !foldPending && !ovPending &&
+            !navPending && !revPending && !scrPending && !compPending && !firstBoundsSolved &&
+            !wantCompPopup && !needCloseComp) {
+            return;
+        }
+
+        const UiTheme& th = ctx.GetTheme();
+        ICanvas* canv = ctx.GetCanvas();
+        const FontStyle tStyle = data->opts.monospace ? FontStyle::Monospace : FontStyle::Regular;
+        bool stateMutated = docChanged || focusPending || zoomPending || foldPending || ovPending ||
+                            navPending || revPending || scrPending || compPending;
+
+        if (focusPending && !data->effectiveDisabled) {
+            s.seenFocusEpoch = TextAreaControllerAccess::FocusEpoch(*cPtr);
+            ctx.RequestFocus(id);
+            ctx.ResetCursorBlink();
+            node->focused = ctx.IsFocused(id);
+        }
+
+        if (zoomPending) {
+            s.seenZoomEpoch = TextAreaControllerAccess::ZoomEpoch(*cPtr);
+            const keel::f32 nextZ = keel::clamp(cPtr->Zoom(), 0.5f, 3.0f);
+            if (s.prevAppliedZoom > 0.001f && keel::abs(nextZ - s.prevAppliedZoom) > 0.0001f) {
+                const keel::f64 ratio = keel::as<keel::f64>(nextZ) / keel::as<keel::f64>(s.prevAppliedZoom);
+                s.scrollY *= ratio;
+                s.scrollX *= ratio;
+            }
+            s.zoom = nextZ;
+            s.prevAppliedZoom = nextZ;
+        }
+
+        TextSourceView postSrc = isDoc
+            ? TextSourceView::FromDocument(*doc)
+            : TextSourceView::FromFlat(data->text, s.cachedLogicalLines, s.cachedMaxLineBytes, s.cachedPureAsciiNoTabs);
+
+        // Apply post-widget single-candidate completion before recomputing document caches!
+        if (compPending) {
+            s.seenCompRev = TextAreaControllerAccess::CompRevision(*cPtr);
+            s.compSelectedIdx = 0u;
+            s.compHoveredIdx = -1;
+            s.compScrollY = 0.0f;
+            if (!data->effectiveDisabled && !data->opts.readOnly && data->opts.enableCompletions && cPtr->Completions().size() == 1u) {
+                const CodeCompletionItem& single = cPtr->Completions()[0u];
+                const keel::String insOwned = keel::String::from(single.insertText.empty() ? single.label : single.insertText);
+                const keel::StringRef ins = insOwned.as_ref();
+                const keel::usize maxOff = postSrc.ByteLength();
+                const keel::usize repS = postSrc.SnapToUtf8Boundary(keel::min(TextAreaControllerAccess::CompReplaceStart(*cPtr), maxOff));
+                const keel::usize repE = postSrc.SnapToUtf8Boundary(keel::clamp(TextAreaControllerAccess::CompReplaceEnd(*cPtr), repS, maxOff));
+                const keel::usize newCur = repS + ins.size();
+                if (mDoc) {
+                    mDoc->ReplaceRange(repS, repE - repS, ins, s.cursor, s.anchor, newCur, newCur, true, false);
+                    postSrc = TextSourceView::FromDocument(*doc);
+                    s.cursor = newCur;
+                    s.anchor = newCur;
+                    s.selectionStart = newCur;
+                    s.selectionEnd = newCur;
+                } else if (!isDoc) {
+                    keel::String newDoc;
+                    newDoc.reserve(data->text.size() - (repE - repS) + ins.size());
+                    newDoc.append(data->text.substr(0u, repS));
+                    newDoc.append(ins);
+                    newDoc.append(data->text.substr(repE));
+                    ctx.EnsureTextEdit(id, data->text, true, false);
+                    ctx.ApplyTextEditChange(id, newDoc, newCur, newCur);
+                    const keel::StringRef updated = ctx.EnsureTextEdit(id, newDoc, true, false);
+                    data->text = ctx.AllocString(updated);
+                    SplitLogicalLines(data->text, s.cachedLogicalLines, &s.cachedMaxLineBytes, &s.cachedPureAsciiNoTabs);
+                    s.cachedDocHash = keel::hash_args(data->text);
+                    s.cachedDocSize = data->text.size();
+                    data->precomputedLogicalLines = s.cachedLogicalLines;
+                    postSrc = TextSourceView::FromFlat(data->text, s.cachedLogicalLines, s.cachedMaxLineBytes, s.cachedPureAsciiNoTabs);
+                    s.cursor = newCur;
+                    s.anchor = newCur;
+                    s.selectionStart = newCur;
+                    s.selectionEnd = newCur;
+                    ctx.SetTextEditCursor(id, newCur, newCur);
+                }
+                cPtr->ClearCompletions();
+                s.seenCompRev = TextAreaControllerAccess::CompRevision(*cPtr);
+                ctx.ResetCursorBlink();
+            }
+        }
+
+        if (isDoc && doc->Revision() != s.lastDocRevision) {
+            keel::Array<TextEditDelta> deltas;
+            const bool contiguous = doc->GetDeltasSince(s.lastDocRevision, deltas);
+            const keel::usize newLineCount = keel::max<keel::usize>(1u, doc->LineCount());
+            if (contiguous && !deltas.empty()) {
+                for (const TextEditDelta& d : deltas) {
+                    InvalidateLexerCheckpointsFromLine(s, d.startLine);
+                    s.cursor = MapOffsetThroughEdit(s.cursor, d, TextOffsetBias::Right);
+                    s.anchor = MapOffsetThroughEdit(s.anchor, d, TextOffsetBias::Left);
+                    if (d.lineDelta != 0) {
+                        for (keel::usize& fl : s.foldedLines) {
+                            fl = keel::min(MapLineThroughEdit(fl, d), newLineCount - 1u);
+                        }
+                        for (FoldRegion& pr : s.preservedFoldedRegions) {
+                            pr.startLine = keel::min(MapLineThroughEdit(pr.startLine, d), newLineCount - 1u);
+                            pr.endLine = keel::min(MapLineThroughEdit(pr.endLine, d), newLineCount - 1u);
+                        }
+                    }
+                }
+            } else if (!contiguous) {
+                s.lexerValidCheckpoints = s.lexerCheckpoints.empty() ? 0u : 1u;
+                s.preservedFoldedRegions.clear();
+                s.foldedLines.clear();
+                s.cachedExactWrapKey = 0u;
+                s.cachedAnalyticWrapKey = 0u;
+                s.cachedMaxLineWKey = 0u;
+                s.cachedSearchKey = 0u;
+            }
+            const keel::usize maxBytes = doc->ByteLength();
+            s.cursor = doc->SnapToUtf8Boundary(keel::min(s.cursor, maxBytes));
+            s.anchor = doc->SnapToUtf8Boundary(keel::min(s.anchor, maxBytes));
+            s.selectionStart = keel::min(s.cursor, s.anchor);
+            s.selectionEnd = keel::max(s.cursor, s.anchor);
+            s.prevCursor = s.cursor;
+            s.prevTextSize = maxBytes;
+            s.prevLineCount = newLineCount;
+            s.lastDocRevision = doc->Revision();
+        }
+
+        const keel::u64 postDocKey = isDoc
+            ? keel::hash_args(reinterpret_cast<keel::usize>(doc), doc->Revision())
+            : keel::hash_args(s.cachedDocHash, data->text.size());
+
+        auto rebuildPostFolds = [&](bool force, keel::Optional<keel::usize> centerLine = {}) {
+            if (!data->opts.codeFolding) {
+                s.cachedFoldRegions.clear();
+                s.foldedLines.clear();
+                return;
+            }
+            const keel::usize totL = postSrc.LineCount();
+            if (totL <= kWindowedFoldThresholdLines) {
+                if (force || !s.cachedFoldEnabled) {
+                    ComputeFoldRegions(postSrc, data->opts.syntax.has_value() ? &*data->opts.syntax : nullptr, s.cachedFoldRegions);
+                    s.cachedFoldEnabled = true;
+                    s.cachedFoldWindowBucket = keel::as<keel::usize>(-1);
+                }
+            } else {
+                const keel::usize center = centerLine.value_or(0u);
+                const keel::usize bucket = center / kWindowedFoldBucketLines;
+                if (force || s.cachedFoldWindowBucket != bucket) {
+                    const keel::usize wS = (center > kWindowedFoldRadiusLines) ? (center - kWindowedFoldRadiusLines) : 0u;
+                    const keel::usize wE = keel::min(totL, center + kWindowedFoldRadiusLines);
+                    ComputeFoldRegions(postSrc, data->opts.syntax.has_value() ? &*data->opts.syntax : nullptr,
+                                       s.cachedFoldRegions, wS, wE, s.preservedFoldedRegions);
+                    s.cachedFoldEnabled = true;
+                    s.cachedFoldWindowBucket = bucket;
+                }
+            }
+            keel::usize wIdx = 0u;
+            for (keel::usize fl : s.foldedLines) {
+                if (FindFoldRegionStartingAt(s.cachedFoldRegions, fl) != nullptr) {
+                    s.foldedLines[wIdx++] = fl;
+                }
+            }
+            s.foldedLines.resize(wIdx);
+        };
+
+        if (docChanged) {
+            rebuildPostFolds(true);
+        }
+
+        if (foldPending) {
+            s.seenFoldEpoch = TextAreaControllerAccess::FoldEpoch(*cPtr);
+            s.foldedLines.clear();
+            s.preservedFoldedRegions.clear();
+            if (data->opts.codeFolding) {
+                for (keel::usize fl : TextAreaControllerAccess::ReqFoldedLines(*cPtr)) {
+                    if (fl < postSrc.LineCount()) {
+                        rebuildPostFolds(false, fl);
+                        if (const FoldRegion* fr = FindFoldRegionStartingAt(s.cachedFoldRegions, fl)) {
+                            s.foldedLines.push_back(fl);
+                            s.preservedFoldedRegions.push_back(*fr);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (ovPending) {
+            s.seenOverlayEpoch = TextAreaControllerAccess::OverlayEpoch(*cPtr);
+            switch (TextAreaControllerAccess::GetOverlayCmd(*cPtr)) {
+                case TextAreaControllerAccess::OverlayCmd::OpenFind:
+                    if (data->opts.enableSearch) {
+                        s.searchOpen = true;
+                        s.gotoOpen = false;
+                        s.overlayFocus = 1;
+                        if (!TextAreaControllerAccess::OverlayQuery(*cPtr).empty()) {
+                            s.searchQuery.assign(TextAreaControllerAccess::OverlayQuery(*cPtr));
+                        }
+                    }
+                    break;
+                case TextAreaControllerAccess::OverlayCmd::OpenReplace:
+                    if (data->opts.enableSearch && !data->opts.readOnly) {
+                        s.searchOpen = true;
+                        s.replaceOpen = true;
+                        s.gotoOpen = false;
+                        if (!TextAreaControllerAccess::OverlayQuery(*cPtr).empty()) {
+                            s.searchQuery.assign(TextAreaControllerAccess::OverlayQuery(*cPtr));
+                        }
+                        if (!TextAreaControllerAccess::OverlayReplace(*cPtr).empty()) {
+                            s.replaceQuery.assign(TextAreaControllerAccess::OverlayReplace(*cPtr));
+                        }
+                        s.overlayFocus = s.searchQuery.empty() ? 1 : 2;
+                    }
+                    break;
+                case TextAreaControllerAccess::OverlayCmd::OpenGoToLine:
+                    if (data->opts.enableSearch) {
+                        s.gotoOpen = true;
+                        s.searchOpen = false;
+                        s.overlayFocus = 3;
+                        s.gotoQuery.clear();
+                    }
+                    break;
+                case TextAreaControllerAccess::OverlayCmd::CloseAll:
+                    s.searchOpen = false;
+                    s.replaceOpen = false;
+                    s.gotoOpen = false;
+                    s.overlayFocus = 0;
+                    break;
+                case TextAreaControllerAccess::OverlayCmd::None:
+                    break;
+            }
+        }
+
+        auto unfoldLinePost = [&](keel::usize line0) -> bool {
+            if (s.foldedLines.empty()) return false;
+            keel::usize wIdx = 0u;
+            bool changedAny = false;
+            for (keel::usize fl : s.foldedLines) {
+                bool unfold = false;
+                if (const FoldRegion* r = FindFoldRegionStartingAt(s.cachedFoldRegions, fl)) {
+                    unfold = (line0 > r->startLine && line0 <= r->endLine);
+                }
+                if (!unfold) {
+                    s.foldedLines[wIdx++] = fl;
+                } else {
+                    changedAny = true;
+                }
+            }
+            s.foldedLines.resize(wIdx);
+            return changedAny;
+        };
+
+        const Rect bounds = (node->computedRect.w > 1.0f && node->computedRect.h > 1.0f)
+            ? node->computedRect
+            : Rect({0.0f, 0.0f}, MeasureEditorBoxFromStats(
+                postSrc.LineCount(), postSrc.MaxLineByteLength(), data->opts, activeSize, canv, th, s.zoom));
+
+        TextViewProjection postProj{};
+        keel::Array<VisualLine> fbEx;
+        keel::Array<keel::usize> fbSm;
+        keel::Array<keel::usize> fbCh;
+        auto computePostLayout = [&]() -> EditorLayoutRects {
+            return ComputeEditorLayout(
+                bounds, postSrc, data->opts, activeSize, canv, th,
+                s.zoom, s.scrollX, s.scrollY, data->copyFeedbackActive,
+                s.searchOpen, s.replaceOpen, s.gotoOpen,
+                s.cachedFoldRegions, s.foldedLines, postDocKey, &s, nullptr,
+                postProj, fbEx, fbSm, fbCh,
+                s.debugToolbarRatio, &data->strings
+            );
+        };
+
+        EditorLayoutRects postL = computePostLayout();
+
+        auto revealPostLine = [&](keel::usize line0, bool center) {
+            if (data->opts.codeFolding && postSrc.LineCount() > kWindowedFoldThresholdLines) {
+                rebuildPostFolds(false, line0);
+            }
+            if (unfoldLinePost(line0)) {
+                postL = computePostLayout();
+            }
+            const keel::usize visRow = postProj.LogicalLineToVisualRow(line0);
+            const keel::f64 top = keel::as<keel::f64>(visRow) * keel::as<keel::f64>(postL.lineHeight);
+            const keel::f64 bot = top + keel::as<keel::f64>(postL.lineHeight);
+            const keel::f64 vpH = keel::as<keel::f64>(postL.textViewport.h);
+            if (center || top < s.scrollY || bot > s.scrollY + vpH) {
+                s.scrollY = keel::clamp(top - vpH * 0.35, 0.0, postL.maxScrollY);
+            }
+        };
+
+        if (navPending) {
+            s.seenNavEpoch = TextAreaControllerAccess::NavEpoch(*cPtr);
+            const auto nk = TextAreaControllerAccess::GetNavKind(*cPtr);
+            if (nk == TextAreaControllerAccess::NavKind::LineCol) {
+                const keel::usize line0 = keel::min(TextAreaControllerAccess::NavLine1(*cPtr) - 1u, postSrc.LineCount() - 1u);
+                const keel::usize col0 = TextAreaControllerAccess::NavCol1(*cPtr) - 1u;
+                const keel::usize dest = postSrc.SnapToUtf8Boundary(postSrc.LineColToOffset(line0, col0));
+                s.cursor = dest;
+                s.anchor = dest;
+                s.selectionStart = dest;
+                s.selectionEnd = dest;
+                s.prevCursor = dest;
+                if (!isDoc) ctx.SetTextEditCursor(id, dest, dest);
+                revealPostLine(line0, true);
+                ctx.ResetCursorBlink();
+            } else if (nk == TextAreaControllerAccess::NavKind::ByteRange) {
+                const keel::usize maxOff = postSrc.ByteLength();
+                const keel::usize anc = postSrc.SnapToUtf8Boundary(keel::min(TextAreaControllerAccess::NavAnchorByte(*cPtr), maxOff));
+                const keel::usize cur = postSrc.SnapToUtf8Boundary(keel::min(TextAreaControllerAccess::NavCursorByte(*cPtr), maxOff));
+                s.cursor = cur;
+                s.anchor = anc;
+                s.selectionStart = keel::min(cur, anc);
+                s.selectionEnd = keel::max(cur, anc);
+                s.prevCursor = cur;
+                if (!isDoc) ctx.SetTextEditCursor(id, cur, anc);
+                revealPostLine(postSrc.OffsetToLineCol(cur).line, true);
+                ctx.ResetCursorBlink();
+            }
+        }
+
+        if (revPending) {
+            s.seenRevealEpoch = TextAreaControllerAccess::RevealEpoch(*cPtr);
+            const keel::usize line0 = keel::min(TextAreaControllerAccess::RevealLine1(*cPtr) - 1u, postSrc.LineCount() - 1u);
+            revealPostLine(line0, TextAreaControllerAccess::RevealCenter(*cPtr));
+        }
+
+        if (scrPending) {
+            s.seenScrollEpoch = TextAreaControllerAccess::ScrollEpoch(*cPtr);
+            if (TextAreaControllerAccess::ReqScrollBottom(*cPtr)) {
+                s.scrollY = postL.maxScrollY;
+            } else {
+                s.scrollX = keel::clamp(TextAreaControllerAccess::ReqScrollX(*cPtr), 0.0, postL.maxScrollX);
+                s.scrollY = keel::clamp(TextAreaControllerAccess::ReqScrollY(*cPtr), 0.0, postL.maxScrollY);
+            }
+        }
+
+        s.scrollY = keel::clamp(s.scrollY, 0.0, postL.maxScrollY);
+        s.scrollX = keel::clamp(s.scrollX, 0.0, postL.maxScrollX);
+        postL = computePostLayout();
+
+        if (s.searchOpen && !s.searchQuery.empty()) {
+            const keel::u64 sk = keel::hash_args(postDocKey, s.searchQuery.as_ref(), s.matchCase, s.wholeWord);
+            if (s.cachedSearchKey != sk) {
+                FindAllSearchMatches(
+                    postSrc, s.searchQuery.as_ref(), s.matchCase, s.wholeWord,
+                    s.cachedSearchMatches, s.cachedSearchRulerBuckets.as_mut_ref(),
+                    s.searchMatchesCapped, kMaxStoredSearchMatches
+                );
+                s.cachedSearchKey = sk;
+            }
+            s.searchMatchCount = s.cachedSearchMatches.size();
+            if (s.activeMatchIdx >= s.cachedSearchMatches.size()) s.activeMatchIdx = 0u;
+        } else {
+            s.cachedSearchMatches.clear();
+            s.searchMatchCount = 0u;
+            s.activeMatchIdx = 0u;
+            s.cachedSearchKey = 0u;
+        }
+
+        // Update frame-arena render payload
+        const keel::usize safePostCur = keel::min(s.cursor, postSrc.ByteLength());
+        data->cursor = safePostCur;
+        data->selectionStart = keel::min(s.selectionStart, postSrc.ByteLength());
+        data->selectionEnd = keel::min(s.selectionEnd, postSrc.ByteLength());
+        data->scrollX = s.scrollX;
+        data->scrollY = s.scrollY;
+        data->zoom = s.zoom;
+        data->cursorVisible = node->focused && ctx.IsCursorVisible(data->opts.cursorMode);
+        data->searchOpen = s.searchOpen;
+        data->replaceOpen = s.replaceOpen;
+        data->gotoOpen = s.gotoOpen;
+        data->overlayFocus = s.overlayFocus;
+        data->searchQuery = ctx.AllocString(s.searchQuery);
+        data->replaceQuery = ctx.AllocString(s.replaceQuery);
+        data->gotoQuery = ctx.AllocString(s.gotoQuery);
+        data->activeMatchIdx = s.activeMatchIdx;
+        data->searchMatchCount = s.searchMatchCount;
+        data->searchMatchesCapped = s.searchMatchesCapped;
+        if (!s.foldedLines.empty()) {
+            keel::MutArrayRef<keel::usize> af = ctx.GetArena().create_slice<keel::usize>(s.foldedLines.size());
+            for (keel::usize i = 0u; i < s.foldedLines.size(); ++i) af[i] = s.foldedLines[i];
+            data->foldedLines = af;
+        } else {
+            data->foldedLines = {};
+        }
+        data->precomputedFoldRegions = s.cachedFoldRegions;
+        data->precomputedVisualLines = (postProj.mode == TextViewProjection::Mode::ExactWrap) ? postProj.exactVisualLines : keel::ArrayRef<VisualLine>{};
+        data->precomputedSearchMatches = s.cachedSearchMatches;
+        data->searchRulerBuckets = s.cachedSearchRulerBuckets.as_ref();
+        data->precomputedWrapSmallLinePrefix = (postProj.mode == TextViewProjection::Mode::AnalyticSmallWrap) ? postProj.smallLinePrefix : keel::ArrayRef<keel::usize>{};
+        data->precomputedWrapChunkPrefix = (postProj.mode == TextViewProjection::Mode::AnalyticChunkWrap) ? postProj.chunkPrefix : keel::ArrayRef<keel::usize>{};
+        data->precomputedWrapCols = postProj.wrapCols;
+        data->precomputedTotalVisualRows = postProj.totalVisualRows;
+        data->cachedMaxLineBytes = postSrc.MaxLineByteLength();
+        data->cachedPureAsciiNoTabs = postSrc.IsPureAsciiNoTabs();
+        data->precomputedMaxLineW = postL.maxLineW;
+        data->hasPrecomputedMaxLineW = !data->opts.wordWrap;
+
+        if (!data->effectiveDisabled && data->opts.syntaxHighlighter == nullptr &&
+            data->opts.syntax.has_value() && data->opts.syntax->enabled &&
+            !data->opts.syntax->blockCommentStart.empty() && !data->opts.syntax->blockCommentEnd.empty() &&
+            postL.totalVisualRows > 0u) {
+            const keel::f64 lineHD = keel::max(1.0, keel::as<keel::f64>(postL.lineHeight));
+            const keel::usize fvr = keel::min(
+                postL.totalVisualRows - 1u,
+                keel::as<keel::usize>(keel::max(0.0, keel::floor(s.scrollY / lineHD)))
+            );
+            const keel::usize fvl = postProj.VisualRowAt(fvr).logicalLine;
+            data->initialBlockCommentLine = fvl;
+            data->initialInBlockComment = ResolveBlockCommentStateAtLine(
+                postSrc, *data->opts.syntax, fvl, postDocKey, &s);
+            data->hasInitialBlockComment = true;
+        } else {
+            data->hasInitialBlockComment = false;
+        }
+
+        if (cPtr != nullptr) {
+            const TextLineCol lc = postSrc.OffsetToLineCol(safePostCur);
+            TextAreaControllerAccess::SaveSnapshot(*cPtr, s, lc.line + 1u, lc.colBytes + 1u, postL.maxScrollY);
+        }
+
+        // Materialize or close Caret Autocomplete Popup against solved `node->computedRect`
+        if (wantCompPopup && bounds.w > 1.0f && bounds.h > 1.0f && postL.textViewport.w > 0.0f) {
+            const keel::ArrayRef<CodeCompletionItem> cands = cPtr->Completions();
+            const ComponentMetrics ccm = th.GetMetrics(UiSize::Sm);
+            const keel::f32 relScale = keel::clamp(postL.fontSize / 13.0f, 0.80f, 1.50f);
+            const keel::f32 compFont = keel::max(11.0f, keel::round(ccm.fontSize * relScale * 2.0f) * 0.5f);
+            const keel::f32 detailFont = keel::max(10.0f, keel::round((compFont - 1.0f) * 2.0f) * 0.5f);
+            const keel::f32 compRowH = keel::max(22.0f, keel::round(compFont + 8.0f * relScale));
+            const keel::f32 badgeW = 30.0f * relScale;
+
+            keel::f32 maxRowW = 160.0f * relScale;
+            for (const CodeCompletionItem& it : cands) {
+                const keel::f32 lw = canv
+                    ? canv->MeasureTextStyled(it.label, compFont, FontStyle::Monospace).x
+                    : (keel::as<keel::f32>(it.label.size()) * postL.metrics.monoCharAdvance);
+                const keel::f32 dw = it.detail.empty()
+                    ? 0.0f
+                    : ((canv ? canv->MeasureText(it.detail, detailFont).x : keel::as<keel::f32>(it.detail.size()) * 6.5f) + 16.0f * relScale);
+                maxRowW = keel::max(maxRowW, badgeW + lw + dw + 24.0f * relScale);
+            }
+            const keel::f32 popW = keel::clamp(keel::ceil(maxRowW), 180.0f * relScale, 440.0f * relScale);
+            const keel::usize visRows = keel::min<keel::usize>(kMaxVisibleEditorCompletions, cands.size());
+            const keel::f32 popH = keel::as<keel::f32>(visRows) * compRowH + 8.0f * relScale;
+
+            const keel::usize repStart = keel::min(TextAreaControllerAccess::CompReplaceStart(*cPtr), postSrc.ByteLength());
+            const keel::usize anchorVisRow = postProj.OffsetToVisualRow(repStart);
+            const VisualLine avl = postProj.VisualRowAt(anchorVisRow);
+            const keel::usize colOff = (repStart >= avl.startOffset) ? keel::min(repStart - avl.startOffset, avl.length) : 0u;
+            keel::String mScratch;
+            const keel::f64 colX = MeasureColumnXInVisualRow(
+                postSrc, avl, colOff, postL.metrics, tStyle, canv, data->opts.tabSize, mScratch
+            );
+            const keel::f32 localX = postL.textViewport.x + keel::as<keel::f32>(colX - s.scrollX);
+            const keel::f32 localY = postL.textViewport.y + keel::as<keel::f32>(keel::as<keel::f64>(anchorVisRow) * keel::as<keel::f64>(postL.lineHeight) - s.scrollY);
+
+            const Transform2D localToParent = detail::NodeLocalTransform(node);
+            const Rect anchorScreen = localToParent.Apply(Rect(localX, localY, 4.0f, postL.lineHeight));
+            const Rect vp = ctx.GetPopupViewportRect();
+            keel::f32 px = anchorScreen.x;
+            keel::f32 py = anchorScreen.Bottom() + 3.0f * relScale;
+            if (vp.w > 0.0f) {
+                px = keel::clamp(px, vp.x + 6.0f, keel::max(vp.x + 6.0f, vp.Right() - popW - 6.0f));
+            }
+            if (vp.h > 0.0f && py + popH > vp.Bottom() - 6.0f && anchorScreen.y - popH - 3.0f * relScale >= vp.y + 6.0f) {
+                py = anchorScreen.y - popH - 3.0f * relScale;
+            }
+            const Rect popupRect(keel::round(px), keel::round(py), popW, popH);
+            const Rect contentR(popupRect.x + 4.0f, popupRect.y + 4.0f, popupRect.w - 8.0f, popupRect.h - 8.0f);
+            const keel::f32 maxCompScroll = keel::max(0.0f, keel::as<keel::f32>(cands.size()) * compRowH - contentR.h);
+            if (s.compSelectedIdx >= cands.size()) {
+                s.compSelectedIdx = 0u;
+            }
+            s.compScrollY = keel::clamp(s.compScrollY, 0.0f, maxCompScroll);
+
+            s.lastCompPopupRect = popupRect;
+            s.lastCompContentRect = contentR;
+            s.lastCompRowH = compRowH;
+            s.lastMaxCompScroll = maxCompScroll;
+            s.wasCompPopupOpen = true;
+
+            ctx.OpenPopup(id, popupRect, anchorScreen);
+            ctx.RegisterOverlayHitRegion(id, popupRect, OverlayLayer::Popup);
+
+            ArenaCompletionRow* arenaRows = ctx.GetArena().create_array<ArenaCompletionRow>(cands.size());
+            for (keel::usize i = 0u; i < cands.size(); ++i) {
+                arenaRows[i].label = ctx.AllocString(cands[i].label);
+                arenaRows[i].detail = ctx.AllocString(cands[i].detail);
+                arenaRows[i].kind = cands[i].kind;
+            }
+            const keel::ArrayRef<ArenaCompletionRow> rowsRef(arenaRows, cands.size());
+            const keel::usize selIdx = s.compSelectedIdx;
+            const keel::i32 hovIdx = s.compHoveredIdx;
+            const keel::f32 scrollSnap = s.compScrollY;
+            const keel::f32 popRadius = (ccm.cornerRadius + 2.0f) * relScale;
+            const SyntaxPalette synPal = data->opts.syntaxPalette.has_value()
+                ? *data->opts.syntaxPalette
+                : ((data->opts.syntax.has_value() && data->opts.syntax->palette.has_value()) ? *data->opts.syntax->palette : th.syntax);
+
+            ctx.SetOpenPopupVisualHash(keel::hash_args(
+                popupRect.x, popupRect.y, popupRect.w, popupRect.h,
+                selIdx, hovIdx, scrollSnap, rowsRef.size(),
+                TextAreaControllerAccess::CompRevision(*cPtr)
+            ));
+
+            ctx.RegisterOverlay([rowsRef, popupRect, contentR, compRowH, compFont, detailFont, badgeW, selIdx, hovIdx, scrollSnap, popRadius, th, synPal](ICanvas& oc) {
+                const ThemePalette& pal = th.palette;
+                th.Painter().DrawSurfaceBg(oc, th, SurfacePaintParams{
+                    .rect = popupRect,
+                    .role = SurfaceRole::Raised,
+                    .radius = popRadius,
+                    .explicitRadius = true,
+                    .bg = pal.surfaceElevated,
+                    .border = pal.border,
+                    .borderWidth = 1.0f,
+                    .explicitBorder = true,
+                    .elevation = Elevation::Md
+                });
+                th.Painter().DrawSurfaceFrame(oc, th, SurfacePaintParams{
+                    .rect = popupRect,
+                    .role = SurfaceRole::Raised,
+                    .radius = popRadius,
+                    .explicitRadius = true,
+                    .bg = pal.surfaceElevated,
+                    .border = pal.border,
+                    .borderWidth = 1.0f,
+                    .explicitBorder = true
+                });
+
+                oc.PushClip(contentR);
+                for (keel::usize i = 0u; i < rowsRef.size(); ++i) {
+                    const keel::f32 ry = contentR.y + keel::as<keel::f32>(i) * compRowH - scrollSnap;
+                    if (ry + compRowH < contentR.y || ry > contentR.Bottom()) continue;
+                    const Rect rowR(contentR.x, ry, contentR.w, compRowH);
+                    const bool isSel = (i == selIdx);
+                    const bool isHov = (keel::as<keel::i32>(i) == hovIdx);
+                    const bool solidHl = (isSel || isHov) && th.Painter().DrawSelectionHighlight(oc, th, SelectionPaintParams{
+                        .rect = rowR,
+                        .radius = keel::max(0.0f, popRadius - 2.0f),
+                        .hovered = isHov,
+                        .selected = isSel,
+                        .hostBg = pal.surfaceElevated
+                    });
+                    const Color fg = solidHl
+                        ? pal.accentText
+                        : th.EnsureReadableInk(pal.textPrimary, pal.surfaceElevated);
+                    const Color mutedFg = solidHl
+                        ? pal.accentText.WithAlpha(210u)
+                        : th.EnsureReadableInk(pal.textSecondary, pal.surfaceElevated);
+                    const Color badgeFg = solidHl
+                        ? pal.accentText
+                        : th.EnsureReadableInk(CompletionKindColor(rowsRef[i].kind, synPal), pal.surfaceElevated);
+
+                    oc.DrawTextBoxStyled(
+                        CompletionKindTag(rowsRef[i].kind),
+                        Rect(rowR.x + 6.0f, rowR.y, badgeW - 6.0f, rowR.h),
+                        detailFont,
+                        badgeFg,
+                        FontStyle::Monospace,
+                        0.0f,
+                        0.5f
+                    );
+                    const keel::f32 labelX = rowR.x + badgeW + 4.0f;
+                    const keel::f32 availLabelW = keel::max(16.0f, rowR.Right() - labelX - 8.0f);
+                    oc.DrawTextBoxStyled(
+                        rowsRef[i].label,
+                        Rect(labelX, rowR.y, availLabelW, rowR.h),
+                        compFont,
+                        fg,
+                        FontStyle::Monospace,
+                        0.0f,
+                        0.5f
+                    );
+                    if (!rowsRef[i].detail.empty() && availLabelW > 90.0f) {
+                        oc.DrawTextBox(
+                            rowsRef[i].detail,
+                            Rect(labelX + availLabelW * 0.45f, rowR.y, availLabelW * 0.55f, rowR.h),
+                            detailFont,
+                            mutedFg,
+                            1.0f,
+                            0.5f
+                        );
+                    }
+                }
+                oc.PopClip();
+            });
+        } else if (needCloseComp) {
+            s.wasCompPopupOpen = false;
+            s.lastCompPopupRect = {};
+            s.lastCompContentRect = {};
+            if (ctx.IsPopupOpen(id)) {
+                ctx.ClosePopup();
+            }
+        }
+
+        node->visualHash = ComputeTextAreaVisualHash(
+            *data, postDocKey, activeSize, th, node->hovered, node->pressed, node->focused, data->effectiveDisabled
+        );
+        if (stateMutated) {
+            ctx.RequestRepaint(2);
+        }
+    });
+
     return res;
 }
 

@@ -5826,7 +5826,7 @@ void TestTextAreaWidgetWorkflow() {
     keel::Array<TextSpan> spans;
     const auto theme = UiTheme::Dark();
     const keel::StringRef cppLine = "const int count = Compute(42, \"ok\"); // comment";
-    detail::TextArea::HighlightLine(cppLine, 0, SyntaxConfig::Cpp(), spans, theme);
+    guikit::HighlightSyntaxLine(cppLine, 0, SyntaxConfig::Cpp(), spans, theme);
     CHECK(!spans.empty());
     // Verify spans cover the entire line contiguously with no gaps or overlaps
     keel::usize expectedCol = 0;
@@ -5864,7 +5864,7 @@ void TestTextAreaWidgetWorkflow() {
         .types = customTy,
         .lineComment = "#"
     };
-    detail::TextArea::HighlightLine("rule Sensor # note", 0, customCfg, spans, theme);
+    guikit::HighlightSyntaxLine("rule Sensor # note", 0, customCfg, spans, theme);
     CHECK(spans.size() >= 3);
     CHECK(spans.front().color == theme.syntax.keyword);
     CHECK(spans.back().color == theme.syntax.comment);
@@ -9206,39 +9206,62 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     breakpoints.assign(1, 3);
     execLine = 3;
 
+    struct IdeMarkerCanvasSpy final : public NullCanvas {
+        bool seenInlineBadge{false};
+        keel::f32 inlineBadgeY{-1.0f};
+        void Reset() noexcept {
+            seenInlineBadge = false;
+            inlineBadgeY = -1.0f;
+        }
+        void DrawTextStyled(keel::StringRef text, Vec2 pos, keel::f32 fontSize, Color color, FontStyle style, keel::f32 angleDeg = 0.0f) override {
+            if (text.find("w = 64x1 double") != keel::StringRef::npos) {
+                seenInlineBadge = true;
+                inlineBadgeY = pos.y;
+            }
+            NullCanvas::DrawTextStyled(text, pos, fontSize, color, style, angleDeg);
+        }
+        void DrawTextBoxStyled(keel::StringRef text, Rect rect, keel::f32 fontSize, Color color, FontStyle style, keel::f32 alignX = 0.0f, keel::f32 alignY = 0.5f) override {
+            if (text.find("w = 64x1 double") != keel::StringRef::npos) {
+                seenInlineBadge = true;
+                inlineBadgeY = rect.y;
+            }
+            NullCanvas::DrawTextBoxStyled(text, rect, fontSize, color, style, alignX, alignY);
+        }
+    };
+    IdeMarkerCanvasSpy markerSpy{};
+
     // 4b. Test automatic line-shift tracking for breakpoints, executionLine, inlineValues, and diagnostics
     ui.OnKeyDown(Key::Home, {.ctrl = true});
+    markerSpy.Reset();
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIde();
-    ui.EndFrame(canvas);
+    ui.EndFrame(markerSpy);
+    CHECK(markerSpy.seenInlineBadge);
+    const keel::f32 line3BadgeY = markerSpy.inlineBadgeY;
 
     // Press Enter at start of line 1 -> shifts line 3 down to line 4
     ui.OnKeyDown(Key::Enter, {});
+    markerSpy.Reset();
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIde();
-    ui.EndFrame(canvas);
+    ui.EndFrame(markerSpy);
     CHECK(lastResp.lineDelta == 1);
     CHECK(execLine == 4);
     CHECK(!breakpoints.empty() && breakpoints[0] == 4);
-    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
-        CHECK(st->resolvedInlineValues.size() == 1);
-        CHECK(st->resolvedInlineValues[0].line == 4);
-        CHECK(st->resolvedDiagnostics.size() == 1);
-        CHECK(st->resolvedDiagnostics[0].line == 4);
-    }
+    CHECK(markerSpy.seenInlineBadge);
+    CHECK(markerSpy.inlineBadgeY > line3BadgeY + 8.0f);
 
     // Undo Enter -> shifts line 4 back to line 3
     ui.OnKeyDown(Key::Z, {.ctrl = true});
+    markerSpy.Reset();
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIde();
-    ui.EndFrame(canvas);
+    ui.EndFrame(markerSpy);
     CHECK(lastResp.lineDelta == -1);
     CHECK(execLine == 3);
     CHECK(!breakpoints.empty() && breakpoints[0] == 3);
-    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
-        CHECK(st->resolvedInlineValues.size() == 1);
-        CHECK(st->resolvedInlineValues[0].line == 3);
-    }
+    CHECK(markerSpy.seenInlineBadge);
+    CHECK(keel::abs(markerSpy.inlineBadgeY - line3BadgeY) <= 1.0f);
 
     // Move to line 3 (Down twice from line 1) and toggle comment (Ctrl+/) -> inline value badge must hide on comment line
     ui.OnKeyDown(Key::Down, {});
@@ -9249,22 +9272,20 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     CHECK(lastResp.cursorLine == 3);
 
     ui.OnKeyDown(Key::Slash, {.ctrl = true});
+    markerSpy.Reset();
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIde();
-    ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
-        CHECK(st->resolvedInlineValues.empty());
-    }
+    ui.EndFrame(markerSpy);
+    CHECK(!markerSpy.seenInlineBadge);
 
     // Uncomment line 3 (Ctrl+/) -> inline value badge reappears on line 3
     ui.OnKeyDown(Key::Slash, {.ctrl = true});
+    markerSpy.Reset();
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIde();
-    ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
-        CHECK(st->resolvedInlineValues.size() == 1);
-        CHECK(st->resolvedInlineValues[0].line == 3);
-    }
+    ui.EndFrame(markerSpy);
+    CHECK(markerSpy.seenInlineBadge);
+    CHECK(keel::abs(markerSpy.inlineBadgeY - line3BadgeY) <= 1.0f);
 
     // 5. Test Debugger Keyboard Shortcuts (F10 StepOver, F5 Continue, Shift+F5 Stop)
     ui.OnKeyDown(Key::F10, {});
@@ -9330,19 +9351,41 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
         });
     };
 
+    struct DebugBarSpy final : public NullCanvas {
+        keel::f32 barX{-1.0f};
+        Color expectedElevated{};
+        void Reset() noexcept { barX = -1.0f; }
+        void DrawRoundRect(Rect rect, keel::f32 radius, Color fill, Color stroke, keel::f32 strokeWidth) override {
+            if (rect.w >= 110.0f && rect.w <= 300.0f && rect.h >= 20.0f && rect.h <= 48.0f && fill == expectedElevated) {
+                barX = rect.x;
+            }
+            NullCanvas::DrawRoundRect(rect, radius, fill, stroke, strokeWidth);
+        }
+        void DrawRect(Rect rect, Color color) override {
+            if (rect.w >= 110.0f && rect.w <= 300.0f && rect.h >= 20.0f && rect.h <= 48.0f && color == expectedElevated) {
+                barX = rect.x;
+            }
+            NullCanvas::DrawRect(rect, color);
+        }
+    };
+    DebugBarSpy barSpy{};
+    barSpy.expectedElevated = ui.GetTheme().palette.surfaceElevated;
+
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
-    ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
-        CHECK(st->lastDebugToolbarAlign == Align::Start);
-        CHECK(st->debugToolbarRatio < 0.0f);
-    }
+    barSpy.Reset();
+    ui.EndFrame(barSpy);
+    const keel::f32 startBarX = barSpy.barX;
+    CHECK(startBarX > 0.0f);
 
     // Switch alignment to Center and grab the 6-dot grip handle on the left of the centered debug toolbar
     dbgAlign = Align::Center;
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
-    ui.EndFrame(canvas);
+    barSpy.Reset();
+    ui.EndFrame(barSpy);
+    const keel::f32 centerBarX = barSpy.barX;
+    CHECK(centerBarX > startBarX + 40.0f);
 
     // The centered debug toolbar's left grip is near the horizontal center minus half the toolbar width (~71 dp)
     const keel::f32 gripX = lastResp.rect.x + lastResp.rect.w * 0.5f - 66.0f;
@@ -9352,38 +9395,30 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
     ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
-        CHECK(st->draggingDebugToolbar);
-    }
 
     // Drag the toolbar grip 120px to the right
     ui.OnMouseMove({gripX + 120.0f, gripY});
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
-    ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
-        CHECK(st->draggingDebugToolbar);
-        CHECK(st->debugToolbarRatio > 0.5f);
-    }
+    barSpy.Reset();
+    ui.EndFrame(barSpy);
+    const keel::f32 draggedBarX = barSpy.barX;
+    CHECK(draggedBarX > centerBarX + 40.0f);
 
     ui.OnMouseUp(guikit::MouseButton::Left);
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
-    ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
-        CHECK(!st->draggingDebugToolbar);
-        CHECK(st->debugToolbarRatio > 0.5f);
-    }
+    barSpy.Reset();
+    ui.EndFrame(barSpy);
+    CHECK(keel::abs(barSpy.barX - draggedBarX) <= 1.5f);
 
     // Changing debugToolbarAlign to Align::End resets custom ratio back to preset
     dbgAlign = Align::End;
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
-    ui.EndFrame(canvas);
-    if (const auto* st = ui.FindState<detail::TextAreaState>(lastResp.id)) {
-        CHECK(st->lastDebugToolbarAlign == Align::End);
-        CHECK(st->debugToolbarRatio < 0.0f);
-    }
+    barSpy.Reset();
+    ui.EndFrame(barSpy);
+    CHECK(barSpy.barX > centerBarX + 80.0f);
 
     // 10. Floating Debug Toolbar & Search Overlay obey active chrome radius/surface (sharp 3D bevel in Win98, sharp hard shadow in Brutalist, rounded + shadow in Modern)
     {
@@ -9424,17 +9459,19 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
             spy.expectedElevated = theme.palette.surfaceElevated;
             spy.Begin(800, 480, 1.0f);
             keel::String sampleCode("int x = 1;\nint y = 2;\n");
+            CodeEditorController overlayCtrl;
             Response taResp{};
             auto frame = [&]() {
                 oUi.BeginFrame({800.0f, 480.0f});
                 taResp = guikit::TextArea(oUi, sampleCode, {
                     .height = 420.0f,
-                    .showDebugToolbar = true
+                    .showDebugToolbar = true,
+                    .controller = &overlayCtrl
                 });
                 oUi.EndFrame(spy);
             };
             frame();
-            oUi.GetOrCreateState<detail::TextAreaState>(taResp.id).searchOpen = true;
+            overlayCtrl.OpenFind();
             spy.roundedPanelCalls = 0;
             spy.sharpElevatedRects = 0;
             spy.shadowCalls = 0;
@@ -16021,14 +16058,7 @@ void TestBoundedCachesAndInactiveStateTrimming() {
 
         CHECK(editorId.IsValid());
         CHECK(initialMdHeight > 20.0f);
-        {
-            const auto* edSt = ui.FindState<detail::TextAreaState>(editorId);
-            CHECK(edSt != nullptr);
-            if (edSt) {
-                CHECK(!edSt->cachedLogicalLines.empty());
-                CHECK(edSt->cachedLogicalLines.capacity() > 0u);
-            }
-        }
+        CHECK(detail::TextArea::HasActiveCaches(ui, editorId));
 
         // Navigate away from CodeEditor + Markdown and let repaint counter settle (3 frames, tiny dt):
         // caches are NOT trimmed yet, and GetRecommendedSleepTimeoutMs() wakes deep-sleep at 500 ms.
@@ -16049,14 +16079,7 @@ void TestBoundedCachesAndInactiveStateTrimming() {
             guikit::Heading(ui, {.label = "Static Dashboard"});
             ui.EndFrame(canvas);
         }
-        {
-            const auto* edSt = ui.FindState<detail::TextAreaState>(editorId);
-            CHECK(edSt != nullptr);
-            if (edSt) {
-                CHECK(edSt->cachedLogicalLines.capacity() == 0u);
-                CHECK(edSt->scratchVisualLines.capacity() == 0u);
-            }
-        }
+        CHECK(!detail::TextArea::HasActiveCaches(ui, editorId));
         CHECK(ui.GetRecommendedSleepTimeoutMs() == 0);
 
         // Re-visiting Markdown + CodeEditor seamlessly rebuilds layout with identical geometry
@@ -16669,7 +16692,7 @@ void TestApiPolish() {
             guikit::CodeEditor(ui, "auto x = 1;", {
                 .rows = 2,
                 .readOnly = true,
-                .syntaxHighlighter = &detail::TextArea::CppHighlighter
+                .syntaxHighlighter = &guikit::CppSyntaxHighlighter
             });
         }
         ui.EndFrame(canvas);
@@ -25453,6 +25476,308 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
             wcdrv.StepFrame();
             wcdrv.GetContext().OnKeyUp(Key::Down);
             CHECK(wcdrv.GetContext().HasDirtyDamage());
+
+            // Post-`Console(...)` immediate-mode `buffer.Clear()` on `resp.submitted` ("clear" command)
+            // in single & dual shared-buffer views must cleanly clear on the same frame without stale-index crash!
+            ConsoleBuffer clearBuf;
+            clearBuf.SetMaxLines(30u);
+            for (keel::usize li = 0u; li < 12u; ++li) {
+                clearBuf.AppendOutput("Initial transcript line before clear");
+            }
+            clearBuf.AppendError("Error: Prior diagnostic block");
+            ConsoleResponse clrRes{};
+            TestDriver clrDrv({640.0f, 320.0f});
+            const ConsoleBuffer& constClearBuf = clearBuf;
+            clrDrv.Mount([&](Context& ui) {
+                if (auto row = Row(ui, {.gap = 6.0f, .width = SizeMode::Stretch, .height = SizeMode::Stretch, .equalWidths = true})) {
+                    clrRes = Console(ui, clearBuf, {
+                        .prompt = ">> ",
+                        .emptyPlaceholder = "EMPTY_AFTER_CLEAR",
+                        .size = UiSize::Sm
+                    });
+                    (void)Console(ui, constClearBuf, {
+                        .emptyPlaceholder = "MONITOR_EMPTY_AFTER_CLEAR",
+                        .wordWrap = true,
+                        .size = UiSize::Sm
+                    });
+                }
+                if (clrRes.submitted) {
+                    if (clrRes.submittedCommand == "clear") {
+                        clearBuf.Clear();
+                    } else if (clrRes.submittedCommand == "burst") {
+                        for (keel::usize bi = 0u; bi < 60u; ++bi) {
+                            clearBuf.AppendOutput("Burst line trimming ring buffer");
+                        }
+                    }
+                }
+            });
+            clrDrv.Settle(2u);
+            clrDrv.Click(clrRes.rect.Center());
+            clrDrv.PressChord(Key::F, {.ctrl = true});
+            clrDrv.Settle(2u);
+            clrDrv.TypeText("diagnostic");
+            clrDrv.Settle(2u);
+            CHECK(clrDrv.Exists("1/1"));
+            clrDrv.Click(clrRes.rect.Center());
+            clrDrv.TypeText("clear");
+            clrDrv.PressKey(Key::Enter);
+            clrDrv.Settle(2u);
+            CHECK(clearBuf.Empty());
+            CHECK(clrDrv.Exists("0/0"));
+            CHECK(clrDrv.Exists("MONITOR_EMPTY_AFTER_CLEAR"));
+
+            // Also verify post-`Console(...)` ring-buffer trim (`burst` > MaxLines) renders safely on same frame
+            clrDrv.TypeText("burst");
+            clrDrv.PressKey(Key::Enter);
+            clrDrv.Settle(2u);
+            CHECK(clearBuf.LineCount() == 30u);
+            CHECK(clrDrv.Exists("Burst line trimming ring buffer"));
+
+            // Zero-lag post-`Console(...)` Tab-completion popup, in-console candidate click acceptance,
+            // zero-ghost dismissal on post-`Console` `Reset()`, same-frame `"New output"` jump pill,
+            // and same-frame horizontal `scrollX` clamping on 1-candidate completion
+            ConsoleBuffer postBuf;
+            for (keel::usize li = 0u; li < 24u; ++li) {
+                postBuf.AppendOutput("Historical telemetry line for scroll testing");
+            }
+            ConsoleResponse postRes{};
+            bool triggerPostReset = false;
+            bool triggerPostNewOutput = false;
+            TestDriver postDrv({320.0f, 220.0f});
+            postDrv.Mount([&](Context& ui) {
+                postRes = Console(ui, postBuf, {
+                    .prompt = ">> ",
+                    .size = UiSize::Sm,
+                    .width = SizeMode::Stretch,
+                    .height = SizeMode::Stretch
+                });
+                if (postRes.completionRequested) {
+                    if (postRes.completionInput == "st") {
+                        keel::String cands[3] = {
+                            keel::String::from("status"),
+                            keel::String::from("stream"),
+                            keel::String::from("stop")
+                        };
+                        postBuf.SetCompletions(keel::ArrayRef<keel::String>(cands, 3u), 0u, postRes.completionCursor);
+                    } else if (postRes.completionInput == "lg") {
+                        keel::String one[1] = {
+                            keel::String::from("long_telemetry_channel_identifier_exceeding_narrow_console_viewport_012345")
+                        };
+                        postBuf.SetCompletions(keel::ArrayRef<keel::String>(one, 1u), 0u, postRes.completionCursor);
+                    }
+                }
+                if (triggerPostReset) {
+                    triggerPostReset = false;
+                    postBuf.Reset();
+                }
+                if (triggerPostNewOutput) {
+                    triggerPostNewOutput = false;
+                    postBuf.AppendOutput("Asynchronous background log line while scrolled up");
+                }
+            });
+            postDrv.Settle(2u);
+            postDrv.Click(postRes.rect.Center());
+            postDrv.TypeText("st");
+            postDrv.Settle(1u);
+
+            // Press Tab: popup must open & render on the EXACT SAME `StepFrame()` (0-frame lag)
+            postDrv.GetContext().OnKeyDown(Key::Tab);
+            postDrv.StepFrame();
+            postDrv.GetContext().OnKeyUp(Key::Tab);
+            CHECK(postDrv.GetContext().IsPopupOpen(postRes.id));
+            CHECK(postDrv.Exists("status"));
+            CHECK(postDrv.Exists("stream"));
+            CHECK(postDrv.Exists("stop"));
+
+            // Click 2nd candidate ("stream") inside popup (which overlaps Console interior): must accept & close cleanly
+            const Rect openPopRect = postDrv.GetContext().GetOpenPopupRect();
+            CHECK(openPopRect.w > 40.0f);
+            const keel::f32 rowH = (openPopRect.h - 8.0f) / 3.0f;
+            postDrv.Click({openPopRect.Center().x, openPopRect.y + 4.0f + rowH * 1.5f});
+            CHECK(postBuf.Input() == "stream");
+            CHECK(!postDrv.GetContext().IsPopupOpen(postRes.id));
+
+            // Re-open popup and trigger post-`Console` `Reset()`: popup must close on the EXACT SAME `StepFrame()` (0 ghost frame)
+            postBuf.SetInput("st", 2u);
+            postDrv.Settle(1u);
+            postDrv.GetContext().OnKeyDown(Key::Tab);
+            postDrv.StepFrame();
+            postDrv.GetContext().OnKeyUp(Key::Tab);
+            CHECK(postDrv.GetContext().IsPopupOpen(postRes.id));
+            triggerPostReset = true;
+            postDrv.StepFrame();
+            CHECK(!postDrv.GetContext().IsPopupOpen(postRes.id));
+            CHECK(!postDrv.Exists("status"));
+
+            // Refill lines, scroll up, and append output AFTER `Console(...)`: `"New output"` pill must render on SAME `StepFrame()`
+            for (keel::usize li = 0u; li < 24u; ++li) {
+                postBuf.AppendOutput("Refilled line for unread jump pill verification");
+            }
+            postDrv.Settle(2u);
+            postDrv.ScrollWheel(postRes.rect.Center(), 0.0f, 6.0f);
+            postDrv.Settle(1u);
+            CHECK(!postDrv.Exists("New output"));
+            triggerPostNewOutput = true;
+            postDrv.StepFrame();
+            CHECK(postDrv.Exists("New output"));
+
+            // 1-candidate post-`Console` `SetCompletions` on narrow viewport must clamp `scrollX` on SAME frame
+            postDrv.Click(postRes.rect.Center());
+            postBuf.ScrollToBottom();
+            postBuf.SetInput("lg", 2u);
+            postDrv.Settle(2u);
+            CHECK(postRes.scrollX == 0.0f);
+            postDrv.GetContext().OnKeyDown(Key::Tab);
+            postDrv.StepFrame();
+            postDrv.GetContext().OnKeyUp(Key::Tab);
+            postDrv.StepFrame();
+            CHECK(postRes.scrollX > 20.0f);
+
+            // O(1) circular ring-buffer wraparound, `Clear()` slot recycling, and `SetMaxLines()` shrink/grow
+            ConsoleBuffer ringBuf;
+            ringBuf.SetMaxLines(4u);
+            for (keel::u32 ri = 0u; ri < 11u; ++ri) {
+                char rbuf[16]{};
+                ringBuf.AppendOutput(keel::format_buf(rbuf, "R_{}", ri));
+            }
+            CHECK(ringBuf.LineCount() == 4u);
+            CHECK(ringBuf.BaseOrdinal() == 7u);
+            CHECK(ringBuf.Line(0u).text.as_ref() == "R_7");
+            CHECK(ringBuf.Line(3u).text.as_ref() == "R_10");
+            ringBuf.SetMaxLines(2u);
+            CHECK(ringBuf.LineCount() == 2u);
+            CHECK(ringBuf.BaseOrdinal() == 9u);
+            CHECK(ringBuf.Line(0u).text.as_ref() == "R_9");
+            CHECK(ringBuf.Line(1u).text.as_ref() == "R_10");
+            ringBuf.SetMaxLines(5u);
+            ringBuf.AppendOutput("R_11");
+            CHECK(ringBuf.LineCount() == 3u);
+            CHECK(ringBuf.Line(2u).text.as_ref() == "R_11");
+            ringBuf.Clear();
+            CHECK(ringBuf.Empty());
+            ringBuf.AppendOutput("R_AFTER_CLEAR");
+            CHECK(ringBuf.LineCount() == 1u);
+            CHECK(ringBuf.Line(0u).text.as_ref() == "R_AFTER_CLEAR");
+
+            // ANSI SGR (`AppendAnsi` + split-chunk `AppendStream`), `AppendStyled`, `showPrefixes`,
+            // `FieldStyle::Borderless`, `padding`, custom highlighters, `contextMenu` hook, and clickable `file:line[:col]`
+            ConsoleBuffer custBuf;
+            custBuf.AppendAnsi(
+                "\x1b[32mPASS\x1b[0m \x1b[38;2;240;90;200mTRUECOLOR\x1b[0m",
+                ConsoleEntryKind::Output,
+                "[12:00:01]"
+            );
+            CHECK(custBuf.Line(0u).text.as_ref() == "PASS TRUECOLOR");
+            CHECK(custBuf.Line(0u).spans.size() == 2u);
+            CHECK(custBuf.ExportPlainText(true).as_ref() == "[12:00:01] PASS TRUECOLOR");
+            CHECK(custBuf.ExportPlainText(false).as_ref() == "PASS TRUECOLOR");
+
+            // Split ANSI CSI sequence across two stream chunks
+            custBuf.AppendStream("Link: \x1b[9");
+            custBuf.AppendStream("2mONLINE\x1b[0m\n");
+            CHECK(custBuf.Line(1u).text.as_ref() == "Link: ONLINE");
+            CHECK(custBuf.Line(1u).spans.size() == 1u);
+
+            // Diagnostic lines with colon & MSVC-parenthesis source locations
+            custBuf.AppendError("Error: DMA fault at [hal/adc_dma.cpp:219:14]");
+            custBuf.AppendWarning("Warning: C:\\src\\engine.cpp(42,7): narrow conversion");
+            custBuf.AppendOutput("PLAIN_HOOK_TARGET");
+            custBuf.AppendCommand(">> ", "DSL_CMD");
+
+            bool showPfx = true;
+            bool customMenuFired = false;
+            keel::String clickedLocFile{};
+            keel::u32 clickedLocLine = 0u;
+            keel::u32 clickedLocCol = 0u;
+            ConsoleResponse custRes{};
+
+            const SyntaxHighlighter customCmdHl = +[](
+                keel::StringRef txt,
+                keel::usize /*ln*/,
+                keel::Array<TextSpan>& out,
+                const UiTheme& /*th*/
+            ) {
+                if (txt == "DSL_CMD") {
+                    out.push_back(TextSpan{.startCol = 0u, .length = 7u, .color = Color(250, 120, 40)});
+                }
+            };
+            const SyntaxHighlighter customOutHl = +[](
+                keel::StringRef txt,
+                keel::usize /*ln*/,
+                keel::Array<TextSpan>& out,
+                const UiTheme& /*th*/
+            ) {
+                if (txt == "PLAIN_HOOK_TARGET") {
+                    out.push_back(TextSpan{.startCol = 0u, .length = 17u, .color = Color(60, 210, 240)});
+                }
+            };
+
+            TestDriver custDrv({620.0f, 480.0f});
+            custDrv.Mount([&](Context& ui) {
+                auto menuExt = [&](MenuScope& m) {
+                    if (m.Item("Custom Export Action")) {
+                        customMenuFired = true;
+                    }
+                };
+                custRes = Console(ui, custBuf, {
+                    .prompt = ">> ",
+                    .syntaxHighlighter = customCmdHl,
+                    .outputHighlighter = customOutHl,
+                    .showPrefixes = showPfx,
+                    .clickableLocations = true,
+                    .contextMenu = menuExt,
+                    .size = UiSize::Sm,
+                    .width = SizeMode::Stretch,
+                    .height = SizeMode::Stretch,
+                    .style = FieldStyle::Borderless,
+                    .padding = Padding::Symmetric(14.0f, 10.0f)
+                });
+                if (custRes.locationClicked) {
+                    clickedLocFile = keel::String::from(custRes.clickedFile);
+                    clickedLocLine = custRes.clickedLine;
+                    clickedLocCol = custRes.clickedColumn;
+                }
+            });
+            custDrv.Settle(2u);
+
+            CHECK(custDrv.Exists("[12:00:01] "));
+            CHECK(custDrv.Exists("PASS"));
+            CHECK(custDrv.Exists("TRUECOLOR"));
+            CHECK(custDrv.Exists("ONLINE"));
+            CHECK(custDrv.Exists("PLAIN_HOOK_TARGET"));
+            CHECK(custDrv.Exists("DSL_CMD"));
+
+            // Toggling `showPrefixes = false` hides leading `[12:00:01] ` immediately
+            showPfx = false;
+            custDrv.Settle(2u);
+            CHECK(!custDrv.Exists("[12:00:01] "));
+
+            // Click `hal/adc_dma.cpp:219:14` inside line 2 -> reports file, line, column
+            const keel::Optional<Rect> dmaRow = custDrv.FindContainingText("hal/adc_dma.cpp:219:14");
+            CHECK(dmaRow.has_value());
+            if (dmaRow.has_value()) {
+                custDrv.Click({dmaRow->Right() - 28.0f, dmaRow->Center().y});
+                CHECK(clickedLocFile.as_ref() == "hal/adc_dma.cpp");
+                CHECK(clickedLocLine == 219u);
+                CHECK(clickedLocCol == 14u);
+            }
+
+            // Click `C:\src\engine.cpp(42,7)` inside line 3 -> reports Windows drive path + line + col
+            const keel::Optional<Rect> msvcRow = custDrv.FindContainingText("engine.cpp(42,7)");
+            CHECK(msvcRow.has_value());
+            if (msvcRow.has_value()) {
+                custDrv.Click({msvcRow->x + 110.0f, msvcRow->Center().y});
+                CHECK(clickedLocFile.as_ref() == "C:\\src\\engine.cpp");
+                CHECK(clickedLocLine == 42u);
+                CHECK(clickedLocCol == 7u);
+            }
+
+            // Right-click opens built-in context menu extended with `"Custom Export Action"`
+            custDrv.RightClick({custRes.rect.x + 60.0f, custRes.rect.y + 40.0f});
+            custDrv.Settle(2u);
+            CHECK(custDrv.Exists("Custom Export Action"));
+            CHECK(custDrv.Click("Custom Export Action"));
+            CHECK(customMenuFired);
         }
     }
 
@@ -25854,6 +26179,314 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         CHECK(GetBuiltinCatalog(BuiltinLocale::German).SingularCount() == enCount);
         CHECK(GetBuiltinCatalog(BuiltinLocale::French).SingularCount() == enCount);
         CHECK(keel::hash_args(UiStrings::English()) != keel::hash_args(UiStrings::Russian()));
+    }
+
+    // ------------------------------------------------------------------------
+    // 13. Nested proportional Zone inside a Monospace root theme (e.g. Commander
+    //     shell hosting a Pulse Dark preview window): DrawListRecorder::MeasureText
+    //     must honor the active zone's DefaultFontStyle instead of leaking the
+    //     root canvas's Monospace default font style and prematurely truncating.
+    // ------------------------------------------------------------------------
+    {
+        TestDriver drv({1120.0f, 640.0f});
+        drv.GetContext().SetTheme(UiTheme::Commander());
+        const UiTheme previewTheme = UiTheme::Pulse();
+
+        drv.Mount([&](Context& ui) {
+            if (auto z = ui.Zone({.theme = previewTheme})) {
+                if (auto col = Column(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                    if (auto hb = HeaderBar(ui, {
+                        .title = "Console — Interactive REPL, Tab-Completion & Streaming Log Viewer",
+                        .subtitle = "1080 x 580",
+                        .bindToWindow = false,
+                        .size = UiSize::Sm
+                    })) {
+                        (void)hb;
+                    }
+                    if (auto tb = Toolbar(ui, {.size = UiSize::Sm})) {
+                        if (auto mb = MenuButton(ui, {
+                            .text = "Filter",
+                            .icon = Icon::Search(),
+                            .size = UiSize::Sm
+                        })) {
+                            (void)mb;
+                        }
+                        (void)tb.Action({
+                            .text = "Stream",
+                            .icon = Icon::Play(),
+                            .variant = UiVariant::Success
+                        });
+                    }
+                    Spacer(ui);
+                    if (auto sb = StatusBar(ui, {.size = UiSize::Sm})) {
+                        Text(ui, "Lines: 528/4601   History: 5   Zoom: 110%", {.role = TextRole::BodySmall});
+                        sb.Spacer();
+                        (void)sb.Action({.text = "Bottom", .icon = Icon::ChevronDown()});
+                        (void)sb.Action({.text = "Focus Prompt", .icon = Icon::Edit()});
+                    }
+                }
+            }
+        });
+        drv.Settle(2u);
+
+        CHECK(drv.Exists("Console — Interactive REPL, Tab-Completion & Streaming Log Viewer"));
+        CHECK(drv.Exists("1080 x 580"));
+        CHECK(drv.Exists("Filter"));
+        CHECK(drv.Exists("Stream"));
+        CHECK(drv.Exists("Lines: 528/4601   History: 5   Zoom: 110%"));
+        CHECK(drv.Exists("Bottom"));
+        CHECK(drv.Exists("Focus Prompt"));
+    }
+
+    // 7. Symmetric CodeEditorController, OnAfterLayout Sync, Split/Tab Isolation, Completions & InputField/Editor Context Menus
+    {
+        // 7a. InputField right-click context menu (Select All, Copy, Paste, Custom hook) + Masked Password protection
+        {
+            TestDriver drv({640.0f, 480.0f});
+            keel::String plainVal = keel::String::from("alpha");
+            keel::String secretVal = keel::String::from("top_secret_pw");
+            bool customInputMenuClicked = false;
+            Rect plainRect{};
+            Rect secretRect{};
+
+            drv.Mount([&](Context& ui) {
+                if (auto col = Column(ui, {.gap = 10.0f, .padding = Padding::All(16.0f), .width = SizeMode::Stretch})) {
+                    plainRect = InputField(ui, plainVal, {
+                        .padding = Padding::Symmetric(12.0f, 8.0f),
+                        .contextMenu = [&](MenuScope& m) {
+                            if (m.Item("Normalize Token")) {
+                                customInputMenuClicked = true;
+                            }
+                        }
+                    }).rect;
+                    secretRect = InputField(ui, secretVal, {
+                        .password = true,
+                        .passwordReveal = false
+                    }).rect;
+                }
+            });
+            drv.Settle(2u);
+
+            // Right-click plain InputField -> Select All -> right-click -> Paste -> right-click -> Custom hook
+            drv.RightClick(plainRect.Center());
+            CHECK(drv.Exists("Paste"));
+            CHECK(drv.Exists("Select All"));
+            CHECK(drv.Exists("Normalize Token"));
+            drv.Click("Select All");
+
+            drv.Ui().SetClipboardText("beta_value");
+            drv.RightClick(plainRect.Center());
+            drv.Click("Paste");
+            CHECK(plainVal == "beta_value");
+
+            drv.RightClick(plainRect.Center());
+            drv.Click("Normalize Token");
+            CHECK(customInputMenuClicked);
+
+            // Masked password field MUST never leak password bytes via Copy/Cut!
+            drv.Ui().SetClipboardText("sentinel_clip");
+            drv.RightClick(secretRect.Center());
+            drv.Click("Select All");
+            drv.RightClick(secretRect.Center());
+            drv.Click("Copy"); // Disabled on masked password!
+            CHECK(drv.Ui().GetClipboardText() == "sentinel_clip");
+        }
+
+        // 7b. Post-`CodeEditor` Console `locationClicked` -> `CodeEditorController::NavigateTo` + `doc.Clear()` in OnAfterLayout
+        {
+            TestDriver drv({720.0f, 540.0f});
+            keel::String srcText;
+            for (keel::usize i = 1u; i <= 40u; ++i) {
+                char buf[64]{};
+                const keel::StringRef ln = (i == 20u)
+                    ? keel::StringRef("void AcquireFrame() {\n")
+                    : ((i == 24u)
+                        ? keel::StringRef("    int ringUnderrun = 42;\n")
+                        : ((i == 26u)
+                            ? keel::StringRef("}\n")
+                            : keel::format_buf(buf, "int line_{} = {};\n", i, i)));
+                srcText.append(ln);
+            }
+            TextDocument doc(srcText.as_ref());
+            CodeEditorController edCtrl;
+            ConsoleBuffer conBuf;
+            conBuf.AppendError("Error: Ring buffer underrun [hal/adc_dma.cpp:24:9]");
+            CodeEditorResponse edResp{};
+            ConsoleResponse conResp{};
+            bool resetDocAfterEditor = false;
+
+            drv.Mount([&](Context& ui) {
+                if (auto col = Column(ui, {.gap = 6.0f, .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                    edResp = CodeEditor(ui, doc, {
+                        .syntax = SyntaxConfig::Cpp(),
+                        .height = 240.0f,
+                        .codeFolding = true,
+                        .padding = Padding::Symmetric(10.0f, 6.0f),
+                        .controller = &edCtrl
+                    });
+                    conResp = Console(ui, conBuf, {
+                        .height = 180.0f
+                    });
+                    // Post-CodeEditor immediate-mode mutations in the SAME frame!
+                    if (conResp.locationClicked) {
+                        edCtrl.NavigateTo(conResp.clickedLine, keel::max<keel::u32>(1u, conResp.clickedColumn));
+                        edCtrl.RequestFocus();
+                    }
+                    if (resetDocAfterEditor) {
+                        doc.Clear();
+                        resetDocAfterEditor = false;
+                    }
+                }
+            });
+            drv.Settle(2u);
+
+            // Collapse function at line 20 so line 24 is hidden inside a fold
+            edCtrl.FoldLine(20u);
+            drv.StepFrame();
+            CHECK(edCtrl.FoldedLines().size() == 1u);
+
+            // Click `hal/adc_dma.cpp:24:9` inside Console -> OnAfterLayout unfolds line 20..26, moves caret to (24, 9), and focuses editor!
+            const keel::f32 locX = conResp.rect.x + 260.0f;
+            const keel::f32 locY = conResp.rect.y + 14.0f;
+            drv.Click(Vec2{locX, locY});
+            CHECK(edCtrl.CursorLine() == 24u);
+            CHECK(edCtrl.CursorColumn() == 9u);
+            CHECK(edCtrl.FoldedLines().empty());
+            drv.StepFrame();
+            CHECK(edResp.focused);
+            CHECK(edResp.cursorLine == 24u);
+            CHECK(edResp.cursorColumn == 9u);
+
+            // Mutate `doc.Clear()` AFTER `CodeEditor(...)` -> OnAfterLayout clamps cursor & projections cleanly with 0 crashes!
+            resetDocAfterEditor = true;
+            drv.StepFrame();
+            CHECK(doc.Empty());
+            CHECK(edCtrl.CursorLine() == 1u);
+            CHECK(edCtrl.CursorColumn() == 1u);
+        }
+
+        // 7c. Split-View Independence (1 TextDocument -> 2 CodeEditorControllers) & IDE Tab Switching State Preservation
+        {
+            TestDriver drv({800.0f, 520.0f});
+            keel::String manyLines;
+            for (keel::usize i = 1u; i <= 60u; ++i) {
+                char buf[48]{};
+                manyLines.append(keel::format_buf(buf, "float sample_{} = {}.0f;\n", i, i));
+            }
+            TextDocument sharedDoc(manyLines.as_ref());
+            CodeEditorController leftCtrl;
+            CodeEditorController rightCtrl;
+            CodeEditorResponse leftResp{};
+            CodeEditorResponse rightResp{};
+
+            TextDocument tabBDoc("int tab_b_first = 1;\nint tab_b_second = 2;\nint tab_b_third = 3;\n");
+            CodeEditorController tabBCtrl;
+            bool showTabB = false;
+
+            drv.Mount([&](Context& ui) {
+                if (auto row = Row(ui, {.gap = 8.0f, .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                    TextDocument& leftTargetDoc = showTabB ? tabBDoc : sharedDoc;
+                    CodeEditorController& leftTargetCtrl = showTabB ? tabBCtrl : leftCtrl;
+                    leftResp = CodeEditor(ui, leftTargetDoc, {
+                        .syntax = SyntaxConfig::Cpp(),
+                        .width = SizeMode::Stretch,
+                        .height = 220.0f,
+                        .controller = &leftTargetCtrl
+                    });
+                    rightResp = CodeEditor(ui, sharedDoc, {
+                        .syntax = SyntaxConfig::Cpp(),
+                        .width = SizeMode::Stretch,
+                        .height = 220.0f,
+                        .controller = &rightCtrl
+                    });
+                }
+            });
+            drv.Settle(2u);
+
+            // Jump left split pane to line 50 while right split pane jumps to line 5 -> independent cursors & scrolls!
+            leftCtrl.NavigateTo(50u, 7u);
+            rightCtrl.NavigateTo(5u, 3u);
+            drv.Settle(2u);
+            CHECK(leftResp.cursorLine == 50u);
+            CHECK(leftResp.cursorColumn == 7u);
+            CHECK(rightResp.cursorLine == 5u);
+            CHECK(rightResp.cursorColumn == 3u);
+            CHECK(leftResp.scrollY > rightResp.scrollY + 100.0);
+
+            // Switch left editor to Tab B (`tabBCtrl` at line 3), then back to Tab A (`leftCtrl` still at line 50!)
+            tabBCtrl.NavigateTo(3u, 5u);
+            showTabB = true;
+            drv.Settle(2u);
+            CHECK(leftResp.cursorLine == 3u);
+            CHECK(leftResp.cursorColumn == 5u);
+
+            showTabB = false;
+            drv.Settle(2u);
+            CHECK(leftResp.cursorLine == 50u);
+            CHECK(leftResp.cursorColumn == 7u);
+            CHECK(leftResp.scrollY > 100.0);
+        }
+
+        // 7d. CodeEditor Caret Autocomplete (`Ctrl+Space`, structured `CodeCompletionItem` popup, keyboard accept) & Context Menu
+        {
+            TestDriver drv({680.0f, 620.0f});
+            TextDocument doc("int main() {\n    Acq\n}\n");
+            CodeEditorController ctrl;
+            CodeEditorResponse resp{};
+            bool formatHookTriggered = false;
+
+            drv.Mount([&](Context& ui) {
+                resp = CodeEditor(ui, doc, {
+                    .syntax = SyntaxConfig::Cpp(),
+                    .height = 280.0f,
+                    .controller = &ctrl,
+                    .contextMenu = [&](MenuScope& m) {
+                        if (m.Item("Format Document")) {
+                            formatHookTriggered = true;
+                        }
+                    }
+                });
+                if (resp.completionRequested && resp.completionPrefix == "Acq") {
+                    const CodeCompletionItem items[] = {
+                        {.label = "AcquireBuffer", .insertText = "AcquireBuffer()", .detail = "() -> Span<f32>", .kind = CodeCompletionKind::Function},
+                        {.label = "AcquireFrame",  .insertText = "AcquireFrame(ch)", .detail = "(u32 ch) -> bool", .kind = CodeCompletionKind::Function}
+                    };
+                    const keel::usize repStart = resp.completionCursor - resp.completionPrefix.size();
+                    ctrl.SetCompletions(items, repStart, resp.completionCursor);
+                }
+            });
+            drv.Settle(2u);
+
+            // Navigate right after `Acq` on line 2, col 8 and press Ctrl+Space -> opens popup on THE SAME FRAME!
+            ctrl.NavigateTo(2u, 8u);
+            ctrl.RequestFocus();
+            drv.StepFrame();
+            CHECK(resp.cursorLine == 2u);
+            CHECK(resp.cursorColumn == 8u);
+
+            drv.PressKey(Key::Space, {.ctrl = true});
+            CHECK(ctrl.Completions().size() == 2u);
+            CHECK(drv.Exists("AcquireBuffer"));
+            CHECK(drv.Exists("AcquireFrame"));
+
+            // Press Down to select `AcquireFrame` and Enter to accept `AcquireFrame(ch)`!
+            drv.PressKey(Key::Down);
+            drv.PressKey(Key::Enter);
+            CHECK(!ctrl.HasCompletions());
+            CHECK(doc.ToString().as_ref().find("AcquireFrame(ch)") != keel::StringRef::npos);
+
+            // Right-click inside CodeEditor -> Toggle Comment & custom `Format Document` hook
+            drv.RightClick(resp.rect.Center());
+            CHECK(drv.Exists("Toggle Comment"));
+            CHECK(drv.Exists("Go to Line..."));
+            CHECK(drv.Exists("Format Document"));
+            drv.Click("Toggle Comment");
+            CHECK(doc.ToString().as_ref().find("// ") != keel::StringRef::npos);
+
+            drv.RightClick(resp.rect.Center());
+            drv.Click("Format Document");
+            CHECK(formatHookTriggered);
+        }
     }
 
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");

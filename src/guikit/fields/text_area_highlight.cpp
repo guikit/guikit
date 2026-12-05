@@ -478,32 +478,13 @@ using namespace detail::ta_impl;
 
 void SyntaxConfig::HighlightLine(
     keel::StringRef lineText,
-    keel::usize lineIndex,
+    keel::usize /*lineIndex*/,
     keel::Array<TextSpan>& outSpans,
     const UiTheme& theme,
     const SyntaxPalette* paletteOverride,
     bool* inOutBlockComment
 ) const {
-    detail::TextArea::HighlightLine(
-        lineText,
-        lineIndex,
-        *this,
-        outSpans,
-        theme,
-        paletteOverride,
-        inOutBlockComment
-    );
-}
-
-void detail::TextArea::HighlightLine(
-    keel::StringRef lineText,
-    keel::usize /*lineIndex*/,
-    const SyntaxConfig& config,
-    keel::Array<TextSpan>& outSpans,
-    const UiTheme& theme,
-    const SyntaxPalette* paletteOverride,
-    bool* inOutBlockComment
-) {
+    const SyntaxConfig& config = *this;
     outSpans.clear();
     if (lineText.empty()) return;
 
@@ -794,13 +775,13 @@ void detail::TextArea::HighlightLine(
     }
 }
 
-void detail::TextArea::CppHighlighter(
+void CppSyntaxHighlighter(
     keel::StringRef lineText,
     keel::usize lineIndex,
     keel::Array<TextSpan>& outSpans,
     const UiTheme& theme
 ) {
-    HighlightLine(lineText, lineIndex, SyntaxConfig::Cpp(), outSpans, theme, nullptr, nullptr);
+    SyntaxConfig::Cpp().HighlightLine(lineText, lineIndex, outSpans, theme, nullptr, nullptr);
 }
 
 } // namespace guikit

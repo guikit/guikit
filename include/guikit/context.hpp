@@ -316,12 +316,18 @@ public:
             : m_ctx(&ctx), m_prevDepth(ctx.m_zoneStack.size()) {
             if (zone != nullptr) {
                 ctx.m_zoneStack.push_back(zone);
+                if (ctx.m_lastCanvas != nullptr) {
+                    ctx.m_lastCanvas->SetDefaultFontStyle(ctx.GetTheme().DefaultFontStyle());
+                }
             }
         }
         ~ScopedResolvedZone() noexcept {
             if (m_ctx != nullptr) {
                 while (m_ctx->m_zoneStack.size() > m_prevDepth) {
                     m_ctx->m_zoneStack.pop_back();
+                }
+                if (m_ctx->m_lastCanvas != nullptr) {
+                    m_ctx->m_lastCanvas->SetDefaultFontStyle(m_ctx->GetTheme().DefaultFontStyle());
                 }
             }
         }
@@ -704,6 +710,11 @@ public:
     void ApplyTextEditChange(Id id, keel::StringRef newText, keel::usize newCursor, keel::usize newSelectionAnchor);
     bool UndoTextEdit(Id id);
     bool RedoTextEdit(Id id);
+    [[nodiscard]] bool CanUndoTextEdit(Id id) const noexcept;
+    [[nodiscard]] bool CanRedoTextEdit(Id id) const noexcept;
+    [[nodiscard]] keel::usize GetTextEditCursor(Id id) const noexcept {
+        return (m_editState.id == id && id.IsValid()) ? m_editState.cursor : 0;
+    }
     void SetSuspendDirectEditInput(bool suspend) noexcept { m_suspendDirectEditInput = suspend; }
     /// Registers a custom zero-copy text editor (e.g. TextDocument-backed TextArea or WYSIWYG MarkdownEditor)
     /// as the active text input owner for IME activation, blink scheduling, and Tab capture without cloning into TextBuffer.
@@ -733,7 +744,8 @@ public:
 
     /// Registers a per-frame callback invoked during `EndFrame` right after layout arrangement and
     /// post-layout widget updates (such as deferred `Scene` paint callbacks), before hit-tree commit and rendering.
-    /// Preserves the active `Zone` (`theme`, `locale`, `scale`, `density`) and `IdScope` at registration time.
+    /// Preserves the active container scope, coordinate `Transform2D` space, `Zone` (`theme`, `locale`, `scale`, `density`),
+    /// and `IdScope` at registration time.
     template <typename F>
         requires requires(keel::Decay<F>& f) { f(); }
     void OnAfterLayout(F&& fn) {
@@ -747,6 +759,7 @@ public:
         m_postLayoutCallbacks.push_back(PostLayoutCallback{
             .ctx = stored,
             .zone = GetZone(),
+            .container = m_containerStack.empty() ? nullptr : m_containerStack.back(),
             .idSeed = m_idStack.empty() ? 0u : m_idStack.back(),
             .hasIdSeed = !m_idStack.empty(),
             .invoke = +[](void* p) { (*static_cast<Decayed*>(p))(); },
@@ -1149,6 +1162,7 @@ private:
     struct PostLayoutCallback {
         void* ctx{nullptr};
         const guikit::Zone* zone{nullptr};
+        detail::Node* container{nullptr};
         keel::u64 idSeed{0};
         bool hasIdSeed{false};
         void (*invoke)(void*){nullptr};

@@ -745,13 +745,15 @@ void TestCodeEditorDocumentInteractionAndMassiveRender() {
         TextDocument doc(big.as_ref());
         Context ui;
         NullCanvas canvas;
+        TextAreaController ctrl;
         TextAreaResponse resp{};
         const TextAreaOptions opts{
             .syntax = SyntaxConfig::Cpp(),
             .height = 600.0f,
             .showMinimap = true,
             .showStatusBar = true,
-            .enableSearch = true
+            .enableSearch = true,
+            .controller = &ctrl
         };
 
         auto renderFrame = [&]() {
@@ -764,14 +766,13 @@ void TestCodeEditorDocumentInteractionAndMassiveRender() {
         CHECK(resp.totalLines == kLineCount);
 
         // Jump scrollY to line ~999,980 (f64 precision > 20,000,000 dp!) and benchmark 20 scroll+render frames!
-        auto& st = ui.GetOrCreatePersistentState<detail::TextAreaState>(resp.id);
-        st.scrollY = 999980.0 * 20.0;
+        ctrl.SetScroll(0.0, 999980.0 * 20.0);
         renderFrame();
-        CHECK(st.scrollY > 15000000.0); // Proves f64 scroll handles > 2^24 dp cleanly!
+        CHECK(resp.scrollY > 15000000.0); // Proves f64 scroll handles > 2^24 dp cleanly!
 
         const keel::u64 t0 = keel::monotonic_ns();
         for (keel::i32 f = 0; f < 20; ++f) {
-            st.scrollY -= 21.0;
+            ctrl.SetScroll(0.0, ctrl.ScrollY() - 21.0);
             renderFrame();
         }
         const keel::u64 elapsedNs = keel::monotonic_ns() - t0;
@@ -790,7 +791,7 @@ void TestCodeEditorDocumentInteractionAndMassiveRender() {
         }
         const keel::u64 tw0 = keel::monotonic_ns();
         for (keel::i32 f = 0; f < 10; ++f) {
-            st.scrollY -= 21.0;
+            ctrl.SetScroll(0.0, ctrl.ScrollY() - 21.0);
             ui.BeginFrame({1280.0f, 720.0f});
             resp = guikit::CodeEditor(ui, doc, wrapOpts);
             ui.EndFrame(canvas);
@@ -812,13 +813,15 @@ void TestCodeEditorDocumentInteractionAndMassiveRender() {
         TextDocument doc(hugeLine.as_ref());
         Context ui;
         NullCanvas canvas;
+        TextAreaController ctrl;
         TextAreaResponse resp{};
         const TextAreaOptions opts{
             .wordWrap = false,
             .syntax = SyntaxConfig::Json(),
             .height = 500.0f,
             .showMinimap = true,
-            .showStatusBar = true
+            .showStatusBar = true,
+            .controller = &ctrl
         };
 
         ui.BeginFrame({1280.0f, 720.0f});
@@ -826,28 +829,26 @@ void TestCodeEditorDocumentInteractionAndMassiveRender() {
         ui.EndFrame(canvas);
         CHECK(resp.totalLines == 1u);
 
-        auto& st = ui.GetOrCreatePersistentState<detail::TextAreaState>(resp.id);
-        st.scrollX = 5000000.0 * 7.8; // Scroll horizontally to column 5,000,000 (> 39,000,000 dp!)
+        ctrl.SetScroll(5000000.0 * 7.8, 0.0); // Scroll horizontally to column 5,000,000 (> 39,000,000 dp!)
         const keel::u64 t0 = keel::monotonic_ns();
         for (keel::i32 f = 0; f < 20; ++f) {
-            st.scrollX += 16.0;
+            ctrl.SetScroll(ctrl.ScrollX() + 16.0, 0.0);
             ui.BeginFrame({1280.0f, 720.0f});
             resp = guikit::CodeEditor(ui, doc, opts);
             ui.EndFrame(canvas);
         }
         const keel::f64 hMs = (keel::as<keel::f64>(keel::monotonic_ns() - t0) * 1e-6) / 20.0;
-        CHECK(st.scrollX > 30000000.0); // Proves f64 scrollX works past 2^24 dp!
+        CHECK(resp.scrollX > 30000000.0); // Proves f64 scrollX works past 2^24 dp!
         keel::println("[BENCH UI 10 MB single line @ col 5M (wordWrap=OFF)] {:.3f} ms/frame", hMs);
         CHECK(hMs < 15.0);
 
         // Switch to wordWrap = true on the 10 MB single line -> AnalyticSmallWrap (~80,000+ visual rows, 16 bytes RAM)!
         TextAreaOptions wrapOpts = opts;
         wrapOpts.wordWrap = true;
-        st.scrollX = 0.0;
-        st.scrollY = 50000.0 * 20.0;
+        ctrl.SetScroll(0.0, 50000.0 * 20.0);
         const keel::u64 tw0 = keel::monotonic_ns();
         for (keel::i32 f = 0; f < 20; ++f) {
-            st.scrollY += 21.0;
+            ctrl.SetScroll(0.0, ctrl.ScrollY() + 21.0);
             ui.BeginFrame({1280.0f, 720.0f});
             resp = guikit::CodeEditor(ui, doc, wrapOpts);
             ui.EndFrame(canvas);
@@ -914,10 +915,12 @@ void TestCheckpointedLexerAndWindowedFolding() {
     const UiTheme theme = UiTheme::Dark();
     ui.SetTheme(theme);
 
+    TextAreaController ctrl;
     const TextAreaOptions opts{
         .syntax = SyntaxConfig::Cpp(),
         .height = 500.0f,
-        .codeFolding = true
+        .codeFolding = true,
+        .controller = &ctrl
     };
     TextAreaResponse resp{};
 
@@ -934,8 +937,7 @@ void TestCheckpointedLexerAndWindowedFolding() {
     const keel::f32 lh = keel::max(theme.GetLineHeight(baseFs), spy.MeasureTextStyled("Mg", baseFs, FontStyle::Monospace).y * 1.14f);
 
     auto renderAtLine = [&](keel::usize line0, keel::StringRef probe) {
-        auto& st = ui.GetOrCreatePersistentState<detail::TextAreaState>(resp.id);
-        st.scrollY = keel::as<keel::f64>(line0 > 2u ? line0 - 2u : 0u) * keel::as<keel::f64>(lh);
+        ctrl.SetScroll(0.0, keel::as<keel::f64>(line0 > 2u ? line0 - 2u : 0u) * keel::as<keel::f64>(lh));
         spy.ResetProbe(probe);
         drawFrame();
     };
@@ -967,34 +969,18 @@ void TestCheckpointedLexerAndWindowedFolding() {
     renderAtLine(80000u, "HugeFileFunction");
     CHECK(spy.foundTarget);
     CHECK(spy.observedColor == theme.syntax.function);
-    auto* st = ui.FindState<detail::TextAreaState>(resp.id);
-    CHECK(st != nullptr);
-    bool foundFoldAt80000 = false;
-    if (st) {
-        for (const detail::TextAreaFoldRegion& fr : st->cachedFoldRegions) {
-            if (fr.startLine == 80000u && fr.endLine == 80005u) {
-                foundFoldAt80000 = true;
-                break;
-            }
-        }
-    }
-    CHECK(foundFoldAt80000);
 
-    // 6. Collapse fold at line 80,000 and scroll far away -> collapsed fold MUST remain preserved!
-    {
-        auto& mutSt = ui.GetOrCreatePersistentState<detail::TextAreaState>(resp.id);
-        mutSt.foldedLines.push_back(80000u);
-        mutSt.preservedFoldedRegions.push_back(detail::TextAreaFoldRegion{80000u, 80005u});
-    }
+    // 6. Collapse fold at line 80,000 (1-based 80,001) and scroll far away -> collapsed fold MUST remain preserved!
+    ctrl.FoldLine(80001u);
+    drawFrame();
+    CHECK(ctrl.FoldedLines().size() == 1u && ctrl.FoldedLines()[0] == 80000u);
+
     renderAtLine(1000u, "auto");
-    const auto* stAfter = ui.FindState<detail::TextAreaState>(resp.id);
     bool preservedStillActive = false;
-    if (stAfter) {
-        for (keel::usize fl : stAfter->foldedLines) {
-            if (fl == 80000u) {
-                preservedStillActive = true;
-                break;
-            }
+    for (keel::usize fl : ctrl.FoldedLines()) {
+        if (fl == 80000u) {
+            preservedStillActive = true;
+            break;
         }
     }
     CHECK(preservedStillActive);
@@ -1007,7 +993,7 @@ void TestBuiltInLanguagePresetsAndHighlighting() {
 
     auto findSpanColor = [&](keel::StringRef line, const SyntaxConfig& cfg, keel::StringRef needle, bool* inOutBlock = nullptr) -> Color {
         keel::Array<TextSpan> spans;
-        detail::TextArea::HighlightLine(line, 0u, cfg, spans, theme, nullptr, inOutBlock);
+        guikit::HighlightSyntaxLine(line, 0u, cfg, spans, theme, nullptr, inOutBlock);
         for (const TextSpan& sp : spans) {
             if (sp.startCol + sp.length <= line.size() && line.substr(sp.startCol, sp.length) == needle) {
                 return sp.color;
@@ -1191,7 +1177,7 @@ void TestBuiltInLanguagePresetsAndHighlighting() {
         CHECK(inPsBlk == true);
         keel::Array<TextSpan> psSpans;
         const keel::StringRef closePsLine = "still commented #> Write-Output $true";
-        detail::TextArea::HighlightLine(closePsLine, 0u, ps, psSpans, theme, nullptr, &inPsBlk);
+        guikit::HighlightSyntaxLine(closePsLine, 0u, ps, psSpans, theme, nullptr, &inPsBlk);
         CHECK(inPsBlk == false);
         auto findInPs = [&](keel::StringRef needle) -> Color {
             for (const TextSpan& sp : psSpans) {
@@ -1246,11 +1232,13 @@ void TestCodeFoldingWithCursorInsideBlock() {
     const UiTheme theme = UiTheme::Dark();
     ui.SetTheme(theme);
 
+    TextAreaController ctrl;
     const TextAreaOptions opts{
         .showLineNumbers = true,
         .syntax = SyntaxConfig::Cpp(),
         .height = 300.0f,
-        .codeFolding = true
+        .codeFolding = true,
+        .controller = &ctrl
     };
     TextAreaResponse resp{};
 
@@ -1264,17 +1252,9 @@ void TestCodeFoldingWithCursorInsideBlock() {
     drawFrame();
     drawFrame();
 
-    // Place focus and cursor INSIDE the foldable block (on line 2: "    int b = 2;")
-    const keel::usize insideOffset = doc.LineColToOffset(2u, 4u);
-    {
-        auto& st = ui.GetOrCreatePersistentState<detail::TextAreaState>(resp.id);
-        st.cursor = insideOffset;
-        st.anchor = insideOffset;
-        st.selectionStart = insideOffset;
-        st.selectionEnd = insideOffset;
-        st.prevCursor = insideOffset;
-    }
-    ui.RequestFocus(resp.id);
+    // Place focus and cursor INSIDE the foldable block (on line 3, col 5: "    int b = 2;")
+    ctrl.NavigateTo(3u, 5u);
+    ctrl.RequestFocus();
     drawFrame();
     CHECK(resp.focused);
     CHECK(resp.cursorLine == 3u); // 1-based line 3 == 0-based line 2
@@ -1301,27 +1281,25 @@ void TestCodeFoldingWithCursorInsideBlock() {
     ui.OnMouseUp(guikit::MouseButton::Left);
     drawFrame();
 
-    const auto* st = ui.FindState<detail::TextAreaState>(resp.id);
-    CHECK(st != nullptr);
-    CHECK(st != nullptr && st->foldedLines.size() == 1u && st->foldedLines[0] == 0u);
+    CHECK(ctrl.FoldedLines().size() == 1u && ctrl.FoldedLines()[0] == 0u);
     CHECK(resp.cursorLine == 1u); // Relocated cleanly to header line 1 (0-based line 0)
 
     // Render another idle frame while focused -> MUST STAY FOLDED!
     drawFrame();
-    CHECK(st != nullptr && st->foldedLines.size() == 1u && st->foldedLines[0] == 0u);
+    CHECK(ctrl.FoldedLines().size() == 1u && ctrl.FoldedLines()[0] == 0u);
 
     // Pressing Down arrow from folded line 0 MUST jump cleanly over hidden lines 1..4 to line 5 (1-based line 6)
     // WITHOUT unfolding the block!
     ui.OnKeyDown(Key::Down);
     drawFrame();
     CHECK(resp.cursorLine == 6u);
-    CHECK(st != nullptr && st->foldedLines.size() == 1u && st->foldedLines[0] == 0u);
+    CHECK(ctrl.FoldedLines().size() == 1u && ctrl.FoldedLines()[0] == 0u);
 
     // Pressing Up arrow from line 5 MUST jump cleanly back to line 0 (1-based line 1) WITHOUT unfolding!
     ui.OnKeyDown(Key::Up);
     drawFrame();
     CHECK(resp.cursorLine == 1u);
-    CHECK(st != nullptr && st->foldedLines.size() == 1u && st->foldedLines[0] == 0u);
+    CHECK(ctrl.FoldedLines().size() == 1u && ctrl.FoldedLines()[0] == 0u);
 
     // Click chevron again -> MUST unfold cleanly!
     ui.OnMouseMove(chevronPos);
@@ -1329,7 +1307,7 @@ void TestCodeFoldingWithCursorInsideBlock() {
     drawFrame();
     ui.OnMouseUp(guikit::MouseButton::Left);
     drawFrame();
-    CHECK(st != nullptr && st->foldedLines.empty());
+    CHECK(ctrl.FoldedLines().empty());
 }
 
 } // namespace

@@ -175,6 +175,9 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
         .inspectMode = keel::kNullOpt
     };
     m_zoneStack.push_back(&m_rootZone);
+    if (m_lastCanvas != nullptr) {
+        m_lastCanvas->SetDefaultFontStyle(m_theme.DefaultFontStyle());
+    }
 
     // Create root container spanning the entire logical viewport
     const Vec2 logicalSize = m_viewportSize / m_pixelsPerDp;
@@ -215,6 +218,9 @@ ZoneScope Context::Zone(const Locale& locale) {
 
 void Context::PushZone(const ZoneOptions& opts) {
     m_zoneStack.push_back(ResolveZone(GetZone(), opts, m_arena));
+    if (m_lastCanvas != nullptr) {
+        m_lastCanvas->SetDefaultFontStyle(GetTheme().DefaultFontStyle());
+    }
 }
 
 void Context::PopZone() noexcept {
@@ -578,13 +584,23 @@ Rect Context::GetPopupViewportRect() const noexcept {
 Rect Context::PopupViewportInFrame() const noexcept {
     const Vec2 logical = GetLogicalViewport();
     Rect vp(0.0f, 0.0f, logical.x, logical.y);
+    Transform2D space{};
     for (const Node* n : m_containerStack) {
-        if (!n || !n->id.IsValid()) continue;
+        if (!n) continue;
+        space = NodeSpace(n, space);
+        if (!n->id.IsValid()) continue;
         if (n->confinePopups) {
-            const Rect* found = m_hitTree.FindPrevBoundsPtr(n->id);
-            if (found != nullptr && found->w > 1.0f && found->h > 1.0f) {
-                Rect boxRect = *found;
-                const keel::f32 border = n->borderWidth * GetNodeSpace(n->id).scale;
+            Rect boxRect{};
+            keel::f32 spaceScale = space.scale;
+            if (n != m_root && n->computedRect.w > 1.0f && n->computedRect.h > 1.0f) {
+                boxRect = space.Apply(n->computedRect);
+            } else if (const Rect* found = m_hitTree.FindPrevBoundsPtr(n->id);
+                       found != nullptr && found->w > 1.0f && found->h > 1.0f) {
+                boxRect = *found;
+                spaceScale = GetNodeSpace(n->id).scale;
+            }
+            if (boxRect.w > 1.0f && boxRect.h > 1.0f) {
+                const keel::f32 border = n->borderWidth * spaceScale;
                 if (border > 0.0f && boxRect.w > border * 2.0f && boxRect.h > border * 2.0f) {
                     boxRect = boxRect.Inset(border);
                 }
@@ -1769,6 +1785,28 @@ bool Context::RedoTextEdit(Id id) {
     return false;
 }
 
+bool Context::CanUndoTextEdit(Id id) const noexcept {
+    if (!id.IsValid()) return false;
+    if (m_editState.id == id) {
+        return !m_editState.readOnly && !m_editState.undoOps.empty();
+    }
+    if (const detail::TextEditHistory* hist = m_editHistories.get(id)) {
+        return !hist->undoOps.empty();
+    }
+    return false;
+}
+
+bool Context::CanRedoTextEdit(Id id) const noexcept {
+    if (!id.IsValid()) return false;
+    if (m_editState.id == id) {
+        return !m_editState.readOnly && !m_editState.redoOps.empty();
+    }
+    if (const detail::TextEditHistory* hist = m_editHistories.get(id)) {
+        return !hist->redoOps.empty();
+    }
+    return false;
+}
+
 bool Context::GetTextEditSelection(Id id, keel::usize& outStart, keel::usize& outEnd) const noexcept {
     if (m_editState.id == id && id.IsValid()) {
         outStart = m_editState.SelectionStart();
@@ -1928,6 +1966,20 @@ void Context::EndFrame(ICanvas& canvas) {
         const PostLayoutCallback cb = m_postLayoutCallbacks[i];
         if (cb.invoke) {
             ScopedResolvedZone zoneGuard(*this, cb.zone != nullptr ? cb.zone : &m_rootZone);
+            const keel::usize prevContainerDepth = m_containerStack.size();
+            keel::SmallArray<Node*, 16> containerChain;
+            for (Node* p = cb.container; p != nullptr && p != m_root; p = p->parent) {
+                containerChain.push_back(p);
+            }
+            for (keel::usize ci = containerChain.size(); ci > 0u; --ci) {
+                m_containerStack.push_back(containerChain[ci - 1u]);
+            }
+            Transform2D liveSpace{};
+            for (const Node* anc : m_containerStack) {
+                liveSpace = NodeSpace(anc, liveSpace);
+            }
+            const Transform2D* prevSpaceOverride = m_spaceOverride;
+            m_spaceOverride = &liveSpace;
             const keel::usize prevIdDepth = m_idStack.size();
             if (cb.hasIdSeed) {
                 m_idStack.push_back(cb.idSeed);
@@ -1936,12 +1988,19 @@ void Context::EndFrame(ICanvas& canvas) {
             while (m_idStack.size() > prevIdDepth) {
                 m_idStack.pop_back();
             }
+            m_spaceOverride = prevSpaceOverride;
+            while (m_containerStack.size() > prevContainerDepth) {
+                m_containerStack.pop_back();
+            }
         }
     }
     ClearPostLayoutCallbacks();
 
     // Run registered end-of-frame overlay hooks (e.g. detached Toast host & Drag-and-Drop ghost preview)
     m_zoneStack.push_back(&m_rootZone);
+    if (m_lastCanvas != nullptr) {
+        m_lastCanvas->SetDefaultFontStyle(m_theme.DefaultFontStyle());
+    }
     m_overlays.RunEndFrameHooks(*this);
     m_dragDrop.FinalizeFrame(*this);
     m_zoneStack.clear();

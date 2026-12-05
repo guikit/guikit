@@ -93,10 +93,15 @@ void FieldFrame::Draw(
     }
     if (p.border.color.HasAny()) {
         boxBorder = theme.ResolveColor(p.border.color, p.hovered, isActive, p.disabled, boxBorder);
+        if (p.border.color.IsNone()) {
+            strokeW = 0.0f;
+        }
     }
 
     const keel::f32 radius = p.border.radius.has_value() ? *p.border.radius : p.defaultRadius;
-    const bool isBorderless = (p.style == FieldStyle::Borderless) && !p.border.color.HasAny() && (p.border.width <= 0.0f);
+    const bool isBorderless =
+        ((p.style == FieldStyle::Borderless) && !p.border.color.HasAny() && (p.border.width <= 0.0f)) ||
+        p.border.color.IsNone();
 
     theme.Painter().DrawFrame(canvas, theme, FrameKind::Input, FramePaintParams{
         .rect = p.rect,

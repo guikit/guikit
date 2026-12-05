@@ -4,16 +4,19 @@
 #include "guikit/core/control.hpp"
 #include "guikit/core/response.hpp"
 #include "guikit/core/types.hpp"
-#include "guikit/fields/text_area.hpp"
+#include "guikit/style/syntax.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
+#include "keel/function_ref.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
 #include "keel/string.h"
 
 namespace guikit {
+
+class MenuScope;
 
 /// Semantic classification of a console log/transcript entry.
 enum class ConsoleEntryKind : keel::u8 {
@@ -49,17 +52,19 @@ enum class ConsoleDiagnosticStyle : keel::u8 {
 struct ConsoleLine {
     keel::String text{};                                  ///< Line text (for `Command`, stores the command body)
     keel::String prompt{};                                ///< Prompt prefix for `Command` entries (e.g. `">> "`, `"K>> "`)
+    keel::String prefix{};                                ///< Optional leading gutter/timestamp prefix (e.g. `"12:04:01.240"`)
+    keel::Array<TextSpan> spans{};                        ///< Optional inline foreground color spans within `text` (ANSI SGR / custom)
     ConsoleEntryKind kind{ConsoleEntryKind::Output};      ///< Semantic category of this line
     UiVariant promptVariant{UiVariant::Primary};          ///< Semantic color variant for `prompt` when `kind == Command`
     keel::u32 groupId{0};                                 ///< Shared non-zero ID grouping multi-line diagnostic blocks
     bool openStream{false};                               ///< True when trailing stream line has not yet terminated with `\n`
 };
 
-/// Bounded, typed transcript + REPL prompt/history/completion model for `guikit::Console`.
+/// Bounded `O(1)` ring-buffered transcript + REPL prompt/history/completion model for `guikit::Console`.
 ///
 /// Decouples console data storage from immediate-mode UI rendering (analogous to `TextDocument` for `CodeEditor`).
-/// Supports both interactive REPL workflows (live prompt, history recall with prefix filtering, caret Tab-completion)
-/// and read-only streaming log/build output viewers.
+/// Supports interactive REPL workflows (live prompt, history recall with prefix filtering, caret Tab-completion),
+/// structured multi-span & ANSI SGR colored output, and read-only streaming log/build output viewers.
 class ConsoleBuffer {
 public:
     static constexpr keel::f32 kMinZoom = 0.50f;
@@ -79,35 +84,60 @@ public:
     void AppendError(keel::StringRef text)   { Append(text, ConsoleEntryKind::Error); }
     void AppendMuted(keel::StringRef text)   { Append(text, ConsoleEntryKind::Muted); }
 
+    /// Appends one or more `\n`-separated lines carrying a leading gutter/timestamp `prefix` (shown when `ConsoleOptions::showPrefixes` is true).
+    void AppendWithPrefix(
+        keel::StringRef prefix,
+        keel::StringRef text,
+        ConsoleEntryKind kind = ConsoleEntryKind::Output
+    );
+
+    /// Appends styled text with explicit per-token foreground `spans` (byte offsets into `text`; automatically sliced across `\n`).
+    void AppendStyled(
+        keel::StringRef text,
+        keel::ArrayRef<TextSpan> spans,
+        ConsoleEntryKind kind = ConsoleEntryKind::Output,
+        keel::StringRef prefix = {}
+    );
+
+    /// Appends text containing ANSI CSI SGR color escape sequences (`\x1b[...m`: 16-color, 256-color `38;5;N`, TrueColor `38;2;R;G;B`).
+    void AppendAnsi(
+        keel::StringRef ansiText,
+        ConsoleEntryKind defaultKind = ConsoleEntryKind::Output,
+        keel::StringRef prefix = {}
+    );
+
     /// Appends an echoed REPL command (`prompt` + `code`, supporting multi-line code blocks).
     void AppendCommand(
         keel::StringRef prompt,
         keel::StringRef code,
-        UiVariant promptVariant = UiVariant::Primary
+        UiVariant promptVariant = UiVariant::Primary,
+        keel::StringRef prefix = {}
     );
 
     /// Appends a raw streaming output chunk (supports partial lines without `\n`, `\r` in-place line overwrite,
-    /// and automatic promotion of `"Warning:"` lines when `defaultKind == ConsoleEntryKind::Output`).
+    /// ANSI CSI SGR color sequences split across chunks, and automatic `"Warning:"` promotion).
     void AppendStream(
         keel::StringRef chunk,
         ConsoleEntryKind defaultKind = ConsoleEntryKind::Output
     );
 
-    /// Clears all transcript lines (preserving command history and live input).
+    /// Clears all transcript lines in `O(1)` (preserving allocated ring capacity, command history, and live input).
     void Clear() noexcept;
 
     /// Resets transcript, history, completions, and live input.
     void Reset() noexcept;
 
-    // ── Capacity & Transcript Queries ───────────────────────────────────────
+    // ── Capacity & Transcript Queries (`O(1)` Ring Indexing) ────────────────
 
     void SetMaxLines(keel::usize maxLines);
     [[nodiscard]] keel::usize MaxLines() const noexcept { return m_maxLines; }
 
-    [[nodiscard]] keel::usize LineCount() const noexcept { return m_lines.size(); }
-    [[nodiscard]] bool Empty() const noexcept { return m_lines.empty(); }
-    [[nodiscard]] const ConsoleLine& Line(keel::usize index) const noexcept { return m_lines[index]; }
-    [[nodiscard]] keel::ArrayRef<ConsoleLine> Lines() const noexcept { return m_lines.as_ref(); }
+    [[nodiscard]] keel::usize LineCount() const noexcept { return m_count; }
+    [[nodiscard]] bool Empty() const noexcept { return m_count == 0u; }
+    [[nodiscard]] const ConsoleLine& Line(keel::usize index) const noexcept {
+        KEEL_BOUNDS_ASSERT(index < m_count);
+        return m_ring[(m_head + index) % m_ring.size()];
+    }
 
     /// Monotonically increasing content revision (incremented on every append, stream update, trim, or clear).
     [[nodiscard]] keel::u64 Revision() const noexcept { return m_revision; }
@@ -115,8 +145,8 @@ public:
     /// Cumulative number of trimmed leading lines (enables jitter-free selection & scroll adjustment on ring wrap).
     [[nodiscard]] keel::u64 BaseOrdinal() const noexcept { return m_baseOrdinal; }
 
-    /// Exports all stored lines as a `\n`-joined plain-text transcript (`prompt + text` for `Command` lines).
-    [[nodiscard]] keel::String ExportPlainText() const;
+    /// Exports all stored lines as a `\n`-joined plain-text transcript (`[prefix ] + [prompt] + text`).
+    [[nodiscard]] keel::String ExportPlainText(bool includePrefixes = false) const;
 
     // ── Live REPL Input, History & Tab-Completion ───────────────────────────
 
@@ -163,15 +193,28 @@ public:
     [[nodiscard]] keel::u64 FocusEpoch() const noexcept { return m_focusEpoch; }
 
 private:
-    void TrimIfNeeded();
+    ConsoleLine& PushSlot();
+    ConsoleLine& LineMut(keel::usize index) noexcept {
+        return m_ring[(m_head + index) % m_ring.size()];
+    }
+    void CloseOpenStreamTail() noexcept;
     void ApplyCompletionCandidate(keel::StringRef candidate);
     friend struct ConsoleInternalAccess;
 
-    keel::Array<ConsoleLine> m_lines{};
+    keel::Array<ConsoleLine> m_ring{};
+    keel::usize m_head{0u};
+    keel::usize m_count{0u};
     keel::usize m_maxLines{5000u};
     keel::u64 m_revision{1u};
     keel::u64 m_baseOrdinal{0u};
     keel::u32 m_nextGroupId{1u};
+
+    Color m_streamAnsiColor{};
+    bool m_streamAnsiHasColor{false};
+    bool m_streamAnsiBold{false};
+    bool m_streamAnsiDim{false};
+    keel::u8 m_streamEscLen{0u};
+    char m_streamEscBuf[32]{};
 
     keel::String m_input{};
     keel::usize m_cursor{0u};
@@ -192,17 +235,22 @@ private:
 
 /// Declarative options for `guikit::Console`.
 struct ConsoleOptions {
-    // 1. Prompt, Syntax & Semantic Behavior
+    // 1. Prompt, Syntax & Semantic Highlighting
     UiText prompt{">> "};                                                    ///< Live prompt prefix (`showPrompt && !readOnly`)
     UiText emptyPlaceholder{};                                               ///< Optional placeholder when buffer is empty & prompt hidden
     UiVariant promptVariant{UiVariant::Primary};                             ///< Semantic color variant for active prompt (`Primary` or `Warning` for debug)
-    SyntaxConfig syntax{SyntaxConfig::Plain()};                              ///< Syntax highlighting for live prompt & `Command` history entries
+    SyntaxConfig syntax{SyntaxConfig::Plain()};                              ///< Declarative syntax highlighting for live prompt & `Command` entries
+    keel::Optional<SyntaxPalette> syntaxPalette{keel::kNullOpt};             ///< Optional syntax color palette override (Monokai, Dracula, Solarized, etc.)
+    SyntaxHighlighter syntaxHighlighter{nullptr};                            ///< Optional custom command/DSL syntax highlighter callback (overrides `syntax`)
+    SyntaxHighlighter outputHighlighter{nullptr};                            ///< Optional zero-alloc visible-line highlighter for unspanned log/output lines
     ConsoleDiagnosticStyle diagnosticStyle{ConsoleDiagnosticStyle::Callout}; ///< Presentation of `Error` / `Warning` entries
     keel::u8 filterMask{kConsoleFilterAll};                                  ///< Bitmask of visible `ConsoleEntryKind` categories
 
-    // 2. Interactive Capabilities
+    // 2. Interactive Capabilities & Extension Hooks
     bool readOnly{false};                                                    ///< Read-only log/output mode (hides live prompt)
     bool showPrompt{true};                                                   ///< Show live editable prompt at the bottom of the console
+    bool showPrefixes{true};                                                 ///< Display `ConsoleLine::prefix` leading gutter/timestamps when present
+    bool clickableLocations{true};                                           ///< Detect & underline clickable `file.ext:line[:col]` / `file.ext(line)` references
     bool busy{false};                                                        ///< Emits `interruptRequested` on `Ctrl+C` when no text is selected
     bool wordWrap{false};                                                    ///< Wrap long lines to viewport width instead of horizontal scrolling
     bool autoScroll{true};                                                   ///< Auto-follow newly appended output when scrolled to bottom
@@ -211,9 +259,11 @@ struct ConsoleOptions {
     bool enableContextMenu{true};                                            ///< Enable built-in right-click context menu
     bool autoEchoCommand{true};                                              ///< Automatically `AppendCommand` to `ConsoleBuffer` on `Enter`
     bool submitEmpty{false};                                                 ///< Emit `submitted = true` when `Enter` is pressed on an empty/whitespace line
+    keel::Optional<CursorBlinkMode> cursorMode{keel::kNullOpt};              ///< Optional caret visibility/blink mode override
+    keel::FunctionRef<void(MenuScope&)> contextMenu{};                       ///< Optional callback appending custom entries to the built-in right-click menu
     bool disabled{false};                                                    ///< Disables interaction
 
-    // 3. Sizing, Typography & Surface Overrides
+    // 3. Sizing, Framing, Typography & Surface Overrides
     UiText text{};                                                           ///< Optional font size / color override (defaults to `CodeMedium` scaled by `size`)
     UiSize size{UiSize::Sm};                                                 ///< Control & typography size preset (`Xs..Xl`)
     AxisSize width{SizeMode::Stretch};                                       ///< Horizontal sizing mode
@@ -223,11 +273,11 @@ struct ConsoleOptions {
     keel::Optional<keel::f32> minHeight{keel::kNullOpt};
     keel::Optional<keel::f32> maxHeight{keel::kNullOpt};
     Vec2 intrinsicSize{360.0f, 180.0f};                                      ///< Fallback intrinsic dimensions when `Fit`-sized
+    FieldStyle style{FieldStyle::Default};                                   ///< Frame presentation (`Default`, `Filled`, `Borderless`) via `FieldFrame`
+    UiVariant status{UiVariant::Default};                                    ///< Semantic frame status accent (`Default`, `Success`, `Warning`, `Danger`, `Info`)
+    keel::Optional<Padding> padding{keel::kNullOpt};                         ///< Optional content padding override (defaults to size-proportional metrics)
     StateColor background{};                                                 ///< Optional surface background override (defaults to `syntax.editorBg`)
-    Border border{};                                                         ///< Optional frame border override
-    UiText label{};                                                          ///< Optional external `Element` label
-    UiText description{};                                                    ///< Optional external `Element` description
-    UiText error{};                                                          ///< Optional external `Element` error text
+    Border border{};                                                         ///< Optional frame border / radius override
     UiText tooltip{};                                                        ///< Optional hover tooltip
 };
 
@@ -241,7 +291,12 @@ struct ConsoleResponse : Response {
     bool interruptRequested{false};       ///< True when `Ctrl+C` was pressed with no selection while `opts.busy` is true
     bool cleared{false};                  ///< True when the user selected `Clear` from the context menu
     bool inputChanged{false};             ///< True when the live prompt buffer was modified this frame
+    bool locationClicked{false};          ///< True when the user clicked a `file:line[:col]` diagnostic location
+    keel::StringRef clickedFile{};        ///< Arena-allocated file path from the clicked location
+    keel::u32 clickedLine{0u};            ///< 1-based line number from the clicked location
+    keel::u32 clickedColumn{0u};          ///< 1-based column number from the clicked location (`0` if omitted)
     bool searchOpen{false};               ///< True when the inline `Ctrl+F` search bar is open
+    keel::usize searchMatchCount{0u};     ///< Number of active `Ctrl+F` matches (`0` when closed or unmatched)
     keel::f32 scrollX{0.0f};              ///< Current horizontal scroll offset (dp)
     keel::f32 scrollY{0.0f};              ///< Current vertical scroll offset (dp)
     keel::f32 maxScrollY{0.0f};           ///< Maximum vertical scroll offset (dp)

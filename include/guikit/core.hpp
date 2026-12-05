@@ -35,6 +35,7 @@
 // Design System
 #include "guikit/style/tokens.hpp"
 #include "guikit/style/theme.hpp"
+#include "guikit/style/syntax.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/style/field_frame.hpp"
 

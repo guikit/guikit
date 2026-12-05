@@ -1420,6 +1420,15 @@ GutterGeometry ComputeGutterGeometry(
     return g;
 }
 
+[[nodiscard]] Padding ResolveEditorPadding(const TextAreaOptions& opts, const ComponentMetrics& cm) noexcept {
+    if (opts.padding.has_value()) {
+        return *opts.padding;
+    }
+    const keel::f32 px = keel::max(10.0f, cm.paddingX);
+    const keel::f32 py = keel::max(8.0f, cm.paddingY);
+    return Padding::Symmetric(px, py);
+}
+
 Vec2 MeasureEditorBoxFromStats(
     keel::usize lineCount,
     keel::usize maxLineBytes,
@@ -1438,8 +1447,9 @@ Vec2 MeasureEditorBoxFromStats(
     const EditorFontMetrics fm = ResolveEditorFontMetrics(canvas, theme, baseFontSize, effZoom, textStyle, opts.tabSize);
     const keel::f32 fontSize = fm.fontSize;
     const keel::f32 lineHeight = fm.lineHeight;
-    const keel::f32 padY = keel::max(8.0f, cm.paddingY);
-    const keel::f32 padX = keel::max(10.0f, cm.paddingX);
+    const Padding pad = ResolveEditorPadding(opts, cm);
+    const keel::f32 padH = pad.Horizontal();
+    const keel::f32 padV = pad.Vertical();
     const keel::f32 statusH = opts.showStatusBar ? 22.0f : 0.0f;
 
     const keel::usize safeLines = keel::max<keel::usize>(1u, lineCount);
@@ -1448,13 +1458,13 @@ Vec2 MeasureEditorBoxFromStats(
         boxH = opts.height.Dp();
     } else if (opts.autoHeight) {
         // Clamp autoHeight on absurdly huge files to avoid float overflow in layout solver.
-        const keel::f64 rawH = keel::as<keel::f64>(safeLines) * keel::as<keel::f64>(lineHeight) + padY * 2.0 + statusH;
+        const keel::f64 rawH = keel::as<keel::f64>(safeLines) * keel::as<keel::f64>(lineHeight) + keel::as<keel::f64>(padV) + statusH;
         boxH = keel::as<keel::f32>(keel::min(rawH, 1000000.0));
     } else if (opts.rows.has_value()) {
         const keel::u32 r = keel::max(1u, *opts.rows);
-        boxH = keel::as<keel::f32>(r) * lineHeight + padY * 2.0f + statusH;
+        boxH = keel::as<keel::f32>(r) * lineHeight + padV + statusH;
     } else {
-        boxH = 4.0f * lineHeight + padY * 2.0f + statusH;
+        boxH = 4.0f * lineHeight + padV + statusH;
     }
 
     const GutterGeometry measureGutter = ComputeGutterGeometry(opts, fm, safeLines, effZoom);
@@ -1467,7 +1477,7 @@ Vec2 MeasureEditorBoxFromStats(
         boxW = availableWidth;
     } else {
         const keel::f32 charAdv = MeasureChunkNoTabs(canvas, "M", fontSize, textStyle);
-        const keel::f32 estimatedW = gutterWidth + padX * 2.0f + keel::as<keel::f32>(keel::min<keel::usize>(maxLineBytes, 80u)) * charAdv + 24.0f;
+        const keel::f32 estimatedW = gutterWidth + padH + keel::as<keel::f32>(keel::min<keel::usize>(maxLineBytes, 80u)) * charAdv + 24.0f;
         boxW = keel::max(boxW, estimatedW);
     }
 
@@ -1542,8 +1552,11 @@ EditorLayoutRects ComputeEditorLayout(
     L.lineHeight = L.metrics.lineHeight;
     L.editorBox = bounds;
 
-    const keel::f32 padY = keel::max(8.0f, cm.paddingY);
-    const keel::f32 padX = keel::max(10.0f, cm.paddingX);
+    const Padding edPad = ResolveEditorPadding(opts, cm);
+    const keel::f32 padL = edPad.left;
+    const keel::f32 padT = edPad.top;
+    const keel::f32 padH = edPad.Horizontal();
+    const keel::f32 padV = edPad.Vertical();
 
     const keel::usize logicalLineCount = source.LineCount();
     L.gutter = ComputeGutterGeometry(opts, L.metrics, logicalLineCount, effZoom);
@@ -1589,12 +1602,12 @@ EditorLayoutRects ComputeEditorLayout(
     L.hasMinimap = opts.showMinimap && (L.innerBounds.w > 280.0f) && (L.innerBounds.h > 60.0f);
     L.minimapWidth = L.hasMinimap ? 64.0f : 0.0f;
 
-    const keel::f64 availTextH = keel::as<keel::f64>(keel::max(0.0f, L.innerBounds.h - padY * 2.0f));
+    const keel::f64 availTextH = keel::as<keel::f64>(keel::max(0.0f, L.innerBounds.h - padV));
     // Predict guaranteed vertical scrollbar upfront in O(1) so wordWrap doesn't ping-pong wrapWidth across two passes!
     const bool guaranteedVScroll = !opts.autoHeight && sm.trackWidth > 0.0f && foldedLines.empty() &&
         (keel::as<keel::f64>(logicalLineCount) * keel::as<keel::f64>(L.lineHeight) > availTextH + 1.0);
     const keel::f32 initialVBarReserve = guaranteedVScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
-    keel::f32 prelimTextW = keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - padX * 2.0f - initialVBarReserve);
+    keel::f32 prelimTextW = keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - padH - initialVBarReserve);
 
     if (renderData != nullptr && state == nullptr) {
         AttachRenderProjection(
@@ -1616,7 +1629,7 @@ EditorLayoutRects ComputeEditorLayout(
 
     const keel::f32 vBarReserve = L.needVScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
     if (L.needVScroll && !guaranteedVScroll && opts.wordWrap) {
-        prelimTextW = keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - padX * 2.0f - vBarReserve);
+        prelimTextW = keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - padH - vBarReserve);
         if (renderData != nullptr && state == nullptr) {
             AttachRenderProjection(
                 source, opts, prelimTextW, L.metrics, textStyle, canvas,
@@ -1697,11 +1710,11 @@ EditorLayoutRects ComputeEditorLayout(
         }
     }
 
-    const keel::f64 availTextW = keel::as<keel::f64>(keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - padX * 2.0f - vBarReserve));
+    const keel::f64 availTextW = keel::as<keel::f64>(keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - padH - vBarReserve));
     L.needHScroll = !opts.wordWrap && (L.maxLineW > availTextW + 2.0) && sm.trackWidth > 0.0f;
     const keel::f32 hBarReserve = L.needHScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
 
-    const keel::f32 finalViewportH = keel::max(0.0f, L.innerBounds.h - padY * 2.0f - hBarReserve);
+    const keel::f32 finalViewportH = keel::max(0.0f, L.innerBounds.h - padV - hBarReserve);
     L.needVScroll = !opts.autoHeight && (L.totalContentH > keel::as<keel::f64>(finalViewportH) + 1.0) && sm.trackWidth > 0.0f;
     const keel::f32 finalVBarReserve = L.needVScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
 
@@ -1715,9 +1728,9 @@ EditorLayoutRects ComputeEditorLayout(
     }
 
     L.textViewport = Rect(
-        L.innerBounds.x + L.gutterWidth + padX,
-        L.innerBounds.y + padY,
-        keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - padX * 2.0f - finalVBarReserve),
+        L.innerBounds.x + L.gutterWidth + padL,
+        L.innerBounds.y + padT,
+        keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - padH - finalVBarReserve),
         finalViewportH
     );
 
@@ -1903,7 +1916,7 @@ EditorLayoutRects ComputeEditorLayout(
 
         const keel::f32 fixedVBarReserve = (!opts.autoHeight && sm.trackWidth > 0.0f) ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
         const keel::f32 fixedRightLimit = L.innerBounds.Right() - fixedVBarReserve - L.minimapWidth - overlayMargin - stableCopyReserve;
-        const keel::f32 minBarX = L.innerBounds.x + baseGutterW + padX;
+        const keel::f32 minBarX = L.innerBounds.x + baseGutterW + padL;
         const keel::f32 maxBarX = keel::max(minBarX, fixedRightLimit - barW);
         L.debugToolbar.minBarX = minBarX;
         L.debugToolbar.maxBarX = maxBarX;

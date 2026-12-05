@@ -654,10 +654,9 @@ keel::Arc<const MarkdownDocumentLayout> BuildMarkdownDocumentLayout(
                     const keel::StringRef lineStr = codeLines[ln];
                     syntaxSpans.clear();
                     if (opts.syntaxHighlight && !lineStr.empty()) {
-                        detail::TextArea::HighlightLine(
+                        synCfg.HighlightLine(
                             lineStr,
                             ln,
-                            synCfg,
                             syntaxSpans,
                             theme,
                             opts.codePalette.has_value() ? &(*opts.codePalette) : nullptr,

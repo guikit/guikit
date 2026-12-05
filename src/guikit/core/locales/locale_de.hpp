@@ -81,7 +81,11 @@ inline constexpr TranslationEntry kBuiltinDe[] = {
     {"guikit.image_view.rotate",             "Drehen"},
     {"guikit.console.zoom_in",               "Vergrößern"},
     {"guikit.console.zoom_out",              "Verkleinern"},
-    {"guikit.console.new_output",            "Neue Ausgabe"}
+    {"guikit.console.new_output",            "Neue Ausgabe"},
+    {"guikit.editor.go_to_line",             "Gehe zu Zeile..."},
+    {"guikit.editor.toggle_comment",         "Kommentar umschalten"},
+    {"guikit.editor.fold_block",             "Block einklappen"},
+    {"guikit.editor.unfold_block",           "Block ausklappen"}
 };
 
 [[nodiscard]] constexpr UiStrings MakeUiStringsDe() noexcept {

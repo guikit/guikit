@@ -81,7 +81,11 @@ inline constexpr TranslationEntry kBuiltinRu[] = {
     {"guikit.image_view.rotate",             "Поворот"},
     {"guikit.console.zoom_in",               "Увеличить масштаб"},
     {"guikit.console.zoom_out",              "Уменьшить масштаб"},
-    {"guikit.console.new_output",            "Новый вывод"}
+    {"guikit.console.new_output",            "Новый вывод"},
+    {"guikit.editor.go_to_line",             "Перейти к строке..."},
+    {"guikit.editor.toggle_comment",         "Переключить комментарий"},
+    {"guikit.editor.fold_block",             "Свернуть блок"},
+    {"guikit.editor.unfold_block",           "Развернуть блок"}
 };
 
 [[nodiscard]] constexpr UiStrings MakeUiStringsRu() noexcept {

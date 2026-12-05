@@ -7,6 +7,7 @@
 #include "guikit/core/types.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "keel/core.h"
+#include "keel/function_ref.h"
 #include "keel/optional.h"
 #include "keel/string.h"
 
@@ -14,6 +15,7 @@ namespace guikit {
 
 class Context;
 class ICanvas;
+class MenuScope;
 
 /// Character filter mode for single-line InputField editing.
 enum class InputFilter : keel::u8 {
@@ -51,6 +53,9 @@ struct InputFieldOptions {
     UiVariant status{UiVariant::Default};                      ///< Validation / semantic accent status (Default, Success, Warning, Danger, Info)
     StateColor background{};                                   ///< Optional background fill override (`{}` = theme default, `StateColor::None()` = transparent)
     Border border{};                                           ///< Optional border width, color, and radius override
+    keel::Optional<Padding> padding{keel::kNullOpt};           ///< Optional inner padding override
+    bool enableContextMenu{true};                              ///< Enable built-in localized right-click context menu
+    keel::FunctionRef<void(MenuScope&)> contextMenu{};         ///< Optional callback appending custom entries to the right-click menu
 };
 
 /// Autonomous text InputField widget logic (execution, measuring, and rendering).

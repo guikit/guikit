@@ -9,7 +9,6 @@
 #include "guikit/core/text_util.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/display/image.hpp"
-#include "guikit/fields/text_area.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
 #include "keel/format.h"

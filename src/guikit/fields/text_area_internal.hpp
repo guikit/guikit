@@ -10,6 +10,8 @@
 #include "guikit/core/text_util.hpp"
 #include "guikit/surfaces/toolbar.hpp"
 #include "guikit/actions/button.hpp"
+#include "guikit/graphics/icon.hpp"
+#include "guikit/overlays/context_menu.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
 #include "keel/format.h"
@@ -23,6 +25,359 @@
 #include "keel/utf8.h"
 
 namespace guikit {
+
+namespace detail {
+
+struct TextAreaLogicalLine {
+    keel::usize startOffset{0};
+    keel::usize length{0};
+};
+
+struct TextAreaVisualLine {
+    keel::usize logicalLine{0};
+    keel::usize startOffset{0}; ///< Global byte offset in text
+    keel::usize startCol{0};    ///< Column byte offset within logical line
+    keel::usize length{0};      ///< Byte length of this visual sub-line
+    bool isFirstSubLine{true};
+};
+
+struct TextAreaFoldRegion {
+    keel::usize startLine{0}; ///< 0-based start line index
+    keel::usize endLine{0};   ///< 0-based inclusive end line index
+};
+
+struct TextAreaSearchMatch {
+    keel::usize startOffset{0};
+    keel::usize endOffset{0};
+    keel::usize logicalLine{0};
+    keel::usize startCol{0};
+    keel::usize endCol{0};
+};
+
+/// Persistent interactive state for TextArea / CodeEditor.
+struct TextAreaState {
+    static constexpr keel::usize kSearchRulerBuckets = 512u;
+
+    keel::f64 scrollX{0.0};
+    keel::f64 scrollY{0.0};
+    keel::f32 zoom{1.0f};
+    keel::f32 lastOptsZoom{1.0f};
+    keel::f32 prevAppliedZoom{1.0f};
+    keel::usize cursor{0};
+    keel::usize anchor{0};
+    keel::usize selectionStart{0};
+    keel::usize selectionEnd{0};
+    keel::Optional<keel::usize> preferredColumn{keel::kNullOpt};
+    keel::usize prevCursor{0};
+    keel::usize prevTextSize{0};
+    keel::usize prevLineCount{0};
+    keel::u64 lastDocRevision{0};
+    const TextDocument* lastDocPtr{nullptr};
+    bool draggingText{false};
+    bool draggingWord{false};
+    keel::usize wordDragStart{0};
+    keel::usize wordDragEnd{0};
+    bool draggingVThumb{false};
+    bool draggingHThumb{false};
+    bool draggingMinimap{false};
+    bool draggingDebugToolbar{false};
+    keel::f32 dragGrabOffset{0.0f};
+    keel::f32 debugToolbarGrabOffset{0.0f};
+    keel::f32 debugToolbarRatio{-1.0f};
+    Align lastDebugToolbarAlign{Align::Center};
+    keel::f64 lastClickTime{-10.0};
+    Vec2 lastClickPos{-1000.0f, -1000.0f};
+    keel::i32 clickCount{0};
+    keel::f64 copyFeedbackUntil{-1.0};
+
+    // Find & Replace / Go to Line state
+    bool searchOpen{false};
+    bool replaceOpen{false};
+    bool gotoOpen{false};
+    keel::i32 overlayFocus{0}; ///< 0 = Code Editor, 1 = Find input, 2 = Replace input, 3 = GoToLine input
+    keel::String searchQuery{};
+    keel::String replaceQuery{};
+    keel::String gotoQuery{};
+    bool matchCase{false};
+    bool wholeWord{false};
+    keel::usize activeMatchIdx{0};
+    keel::usize searchMatchCount{0};
+    UiStrings strings{};
+    bool searchMatchesCapped{false};
+
+    // Code folding & debugger state
+    keel::Array<keel::usize> foldedLines{};         ///< 0-based start line indices of folded blocks
+    keel::Array<keel::usize> internalBreakpoints{}; ///< 1-based breakpoint lines when opts.breakpoints == nullptr
+    keel::usize prevExecutionLine{0};
+
+    // Controller binding & seen epochs
+    const TextAreaController* lastControllerPtr{nullptr};
+    keel::u64 seenNavEpoch{0u};
+    keel::u64 seenRevealEpoch{0u};
+    keel::u64 seenScrollEpoch{0u};
+    keel::u64 seenFocusEpoch{0u};
+    keel::u64 seenZoomEpoch{0u};
+    keel::u64 seenFoldEpoch{0u};
+    keel::u64 seenOverlayEpoch{0u};
+    keel::u64 seenCompRev{0u};
+
+    // Caret Autocomplete Popup state
+    keel::usize compSelectedIdx{0u};
+    keel::i32 compHoveredIdx{-1};
+    keel::f32 compScrollY{0.0f};
+    Rect lastCompPopupRect{};
+    Rect lastCompContentRect{};
+    keel::f32 lastCompRowH{24.0f};
+    keel::f32 lastMaxCompScroll{0.0f};
+    bool wasCompPopupOpen{false};
+
+    // Line-shift & statement-anchor tracking state (flat StringRef mode with markers)
+    bool baselineInitialized{false};
+    keel::String prevDocumentText{};
+    keel::Array<keel::usize> baselineToCurrentLine{};
+    keel::Array<keel::String> baselineSignatures{};
+    keel::Array<CodeInlineValue> resolvedInlineValues{};
+    keel::Array<CodeDiagnostic> resolvedDiagnostics{};
+
+    // Cached line / fold / visual layout / width / search / wrap buffers
+    keel::u64 cachedDocHash{0};
+    keel::usize cachedDocSize{keel::as<keel::usize>(-1)};
+    keel::usize cachedMaxLineBytes{0};
+    bool cachedPureAsciiNoTabs{true};
+    bool cachedFoldEnabled{false};
+    keel::u64 cachedFoldSyntaxHash{0};
+    keel::Array<TextAreaLogicalLine> cachedLogicalLines{};
+    keel::Array<TextAreaFoldRegion> cachedFoldRegions{};
+    keel::Array<TextAreaVisualLine> scratchVisualLines{};
+    keel::u64 cachedExactWrapKey{0};
+
+    // Cached max horizontal width
+    keel::u64 cachedMaxLineWKey{0};
+    keel::f64 cachedMaxLineW{0.0};
+
+    // Cached streaming search results & bucketed overview ruler
+    keel::u64 cachedSearchKey{0};
+    keel::Array<TextAreaSearchMatch> cachedSearchMatches{};
+    keel::StaticArray<keel::u8, kSearchRulerBuckets> cachedSearchRulerBuckets{};
+
+    // Cached analytic word-wrap prefix sums (for 1M+ lines & 10MB single lines)
+    keel::u64 cachedAnalyticWrapKey{0};
+    keel::usize cachedAnalyticWrapCols{0};
+    keel::usize cachedAnalyticTotalRows{0};
+    keel::Array<keel::usize> cachedWrapSmallLinePrefix{};
+    keel::Array<keel::usize> cachedWrapChunkPrefix{};
+
+    // Checkpointed multiline block-comment lexer state (1 byte per 256 lines)
+    keel::u64 cachedLexerConfigKey{0};
+    keel::u64 cachedLexerDocKey{0};
+    keel::Array<keel::u8> lexerCheckpoints{};
+    keel::usize lexerValidCheckpoints{0};
+
+    // Windowed code-folding cache for huge (>50k lines) files
+    keel::usize cachedFoldWindowBucket{keel::as<keel::usize>(-1)};
+    keel::Array<TextAreaFoldRegion> preservedFoldedRegions{};
+
+    void TrimInactiveCaches() noexcept {
+        baselineInitialized = false;
+        prevDocumentText = {};
+        baselineToCurrentLine = {};
+        baselineSignatures = {};
+        resolvedInlineValues = {};
+        resolvedDiagnostics = {};
+        cachedDocHash = 0;
+        cachedDocSize = keel::as<keel::usize>(-1);
+        cachedMaxLineBytes = 0;
+        cachedPureAsciiNoTabs = true;
+        cachedFoldSyntaxHash = 0;
+        cachedLogicalLines = {};
+        cachedFoldRegions = {};
+        scratchVisualLines = {};
+        cachedExactWrapKey = 0;
+        cachedMaxLineWKey = 0;
+        cachedMaxLineW = 0.0;
+        cachedSearchKey = 0;
+        cachedSearchMatches = {};
+        cachedSearchRulerBuckets = {};
+        cachedAnalyticWrapKey = 0;
+        cachedAnalyticWrapCols = 0;
+        cachedAnalyticTotalRows = 0;
+        cachedWrapSmallLinePrefix = {};
+        cachedWrapChunkPrefix = {};
+        cachedLexerConfigKey = 0;
+        cachedLexerDocKey = 0;
+        lexerCheckpoints = {};
+        lexerValidCheckpoints = 0;
+        cachedFoldWindowBucket = keel::as<keel::usize>(-1);
+        preservedFoldedRegions = {};
+    }
+};
+
+/// Internal runtime state allocated in frame arena for TextArea nodes.
+struct TextAreaData {
+    TextAreaOptions opts{};
+    TextDocument* mutDocument{nullptr};
+    const TextDocument* document{nullptr}; ///< Non-owning pointer when backed by TextDocument (zero-copy!)
+    TextAreaState* state{nullptr};
+    Context* ctx{nullptr};
+    Id id{Id::Null()};
+    bool effectiveDisabled{false};
+    bool hadLayoutBounds{false};
+    keel::StringRef text{};
+    keel::usize cursor{0};
+    keel::usize selectionStart{0};
+    keel::usize selectionEnd{0};
+    bool cursorVisible{true};
+    keel::f32 cursorWidth{1.8f};
+    keel::f64 scrollX{0.0};
+    keel::f64 scrollY{0.0};
+    keel::f32 zoom{1.0f};
+    bool copyHovered{false};
+    bool copyFeedbackActive{false};
+    bool searchBtnHovered{false};
+    bool zoomBadgeHovered{false};
+    bool vThumbHovered{false};
+    bool vThumbDragging{false};
+    bool hThumbHovered{false};
+    bool hThumbDragging{false};
+    bool minimapHovered{false};
+    bool minimapDragging{false};
+    bool debugToolbarDragging{false};
+    keel::f32 debugToolbarRatio{-1.0f};
+
+    // Search & Replace overlay snapshot
+    bool searchOpen{false};
+    bool replaceOpen{false};
+    bool gotoOpen{false};
+    keel::i32 overlayFocus{0};
+    keel::StringRef searchQuery{};
+    keel::StringRef replaceQuery{};
+    keel::StringRef gotoQuery{};
+    bool matchCase{false};
+    bool wholeWord{false};
+    keel::usize activeMatchIdx{0};
+    keel::usize searchMatchCount{0};
+    UiStrings strings{};
+    bool searchMatchesCapped{false};
+    keel::i32 hoveredOverlayBtn{-1};
+
+    // Precomputed layout / folding / search / debugger snapshots
+    keel::ArrayRef<keel::usize> foldedLines{};
+    keel::ArrayRef<keel::usize> breakpoints{};
+    keel::ArrayRef<TextAreaLogicalLine> precomputedLogicalLines{};
+    keel::ArrayRef<TextAreaFoldRegion> precomputedFoldRegions{};
+    keel::ArrayRef<TextAreaVisualLine> precomputedVisualLines{};
+    keel::ArrayRef<TextAreaSearchMatch> precomputedSearchMatches{};
+    keel::ArrayRef<keel::u8> searchRulerBuckets{};
+    keel::ArrayRef<keel::usize> precomputedWrapSmallLinePrefix{};
+    keel::ArrayRef<keel::usize> precomputedWrapChunkPrefix{};
+    keel::usize precomputedWrapCols{0};
+    keel::usize precomputedTotalVisualRows{0};
+    keel::usize cachedMaxLineBytes{0};
+    bool cachedPureAsciiNoTabs{true};
+    keel::f64 precomputedMaxLineW{0.0};
+    bool hasPrecomputedMaxLineW{false};
+    bool initialInBlockComment{false};
+    bool hasInitialBlockComment{false};
+    keel::usize initialBlockCommentLine{0};
+    keel::i32 hoveredGutterLine{-1};
+    keel::i32 hoveredFoldLine{-1};
+    keel::i32 hoveredDebugBtn{-1};
+    keel::StringRef hoveredWord{};
+    keel::usize hoveredWordLine{0};
+    keel::usize hoveredWordCol{0};
+};
+
+} // namespace detail
+
+struct TextAreaControllerAccess {
+    using NavKind = TextAreaController::NavKind;
+    using OverlayCmd = TextAreaController::OverlayCmd;
+
+    [[nodiscard]] static bool HasSnapshot(const TextAreaController& c) noexcept { return c.m_hasSnapshot; }
+    static void RestoreSnapshot(const TextAreaController& c, detail::TextAreaState& st) {
+        st.cursor = c.m_cursor;
+        st.anchor = c.m_anchor;
+        st.selectionStart = keel::min(c.m_cursor, c.m_anchor);
+        st.selectionEnd = keel::max(c.m_cursor, c.m_anchor);
+        st.prevCursor = c.m_cursor;
+        st.scrollX = c.m_scrollX;
+        st.scrollY = c.m_scrollY;
+        if (c.m_hasExplicitZoom) {
+            st.zoom = c.m_zoom;
+        }
+        st.foldedLines.clear();
+        for (keel::usize fl : c.m_foldedLines) {
+            st.foldedLines.push_back(fl);
+        }
+        st.seenNavEpoch = c.m_savedNavEpoch;
+        st.seenRevealEpoch = c.m_savedRevealEpoch;
+        st.seenScrollEpoch = c.m_savedScrollEpoch;
+        st.seenFocusEpoch = c.m_savedFocusEpoch;
+        st.seenZoomEpoch = c.m_savedZoomEpoch;
+        st.seenFoldEpoch = c.m_savedFoldEpoch;
+        st.seenOverlayEpoch = c.m_savedOverlayEpoch;
+    }
+    static void SaveSnapshot(
+        TextAreaController& c,
+        const detail::TextAreaState& st,
+        keel::usize cursorLine1,
+        keel::usize cursorCol1,
+        keel::f64 maxScrollY
+    ) {
+        c.m_hasSnapshot = true;
+        c.m_cursor = st.cursor;
+        c.m_anchor = st.anchor;
+        c.m_cursorLine = cursorLine1;
+        c.m_cursorColumn = cursorCol1;
+        c.m_scrollX = st.scrollX;
+        c.m_scrollY = st.scrollY;
+        c.m_maxScrollY = maxScrollY;
+        c.m_zoom = st.zoom;
+        c.m_searchOpen = st.searchOpen;
+        c.m_foldedLines.clear();
+        for (keel::usize fl : st.foldedLines) {
+            c.m_foldedLines.push_back(fl);
+        }
+        c.m_savedNavEpoch = st.seenNavEpoch;
+        c.m_savedRevealEpoch = st.seenRevealEpoch;
+        c.m_savedScrollEpoch = st.seenScrollEpoch;
+        c.m_savedFocusEpoch = st.seenFocusEpoch;
+        c.m_savedZoomEpoch = st.seenZoomEpoch;
+        c.m_savedFoldEpoch = st.seenFoldEpoch;
+        c.m_savedOverlayEpoch = st.seenOverlayEpoch;
+    }
+
+    [[nodiscard]] static keel::u64 NavEpoch(const TextAreaController& c) noexcept { return c.m_navEpoch; }
+    [[nodiscard]] static NavKind GetNavKind(const TextAreaController& c) noexcept { return c.m_navKind; }
+    [[nodiscard]] static keel::usize NavLine1(const TextAreaController& c) noexcept { return c.m_navLine1; }
+    [[nodiscard]] static keel::usize NavCol1(const TextAreaController& c) noexcept { return c.m_navCol1; }
+    [[nodiscard]] static keel::usize NavAnchorByte(const TextAreaController& c) noexcept { return c.m_navAnchorByte; }
+    [[nodiscard]] static keel::usize NavCursorByte(const TextAreaController& c) noexcept { return c.m_navCursorByte; }
+
+    [[nodiscard]] static keel::u64 RevealEpoch(const TextAreaController& c) noexcept { return c.m_revealEpoch; }
+    [[nodiscard]] static keel::usize RevealLine1(const TextAreaController& c) noexcept { return c.m_revealLine1; }
+    [[nodiscard]] static bool RevealCenter(const TextAreaController& c) noexcept { return c.m_revealCenter; }
+
+    [[nodiscard]] static keel::u64 ScrollEpoch(const TextAreaController& c) noexcept { return c.m_scrollEpoch; }
+    [[nodiscard]] static keel::f64 ReqScrollX(const TextAreaController& c) noexcept { return c.m_reqScrollX; }
+    [[nodiscard]] static keel::f64 ReqScrollY(const TextAreaController& c) noexcept { return c.m_reqScrollY; }
+    [[nodiscard]] static bool ReqScrollBottom(const TextAreaController& c) noexcept { return c.m_scrollBottom; }
+
+    [[nodiscard]] static keel::u64 FocusEpoch(const TextAreaController& c) noexcept { return c.m_focusEpoch; }
+    [[nodiscard]] static keel::u64 ZoomEpoch(const TextAreaController& c) noexcept { return c.m_zoomEpoch; }
+    [[nodiscard]] static keel::u64 FoldEpoch(const TextAreaController& c) noexcept { return c.m_foldEpoch; }
+    [[nodiscard]] static keel::ArrayRef<keel::usize> ReqFoldedLines(const TextAreaController& c) noexcept { return c.m_foldedLines.as_ref(); }
+
+    [[nodiscard]] static keel::u64 OverlayEpoch(const TextAreaController& c) noexcept { return c.m_overlayEpoch; }
+    [[nodiscard]] static OverlayCmd GetOverlayCmd(const TextAreaController& c) noexcept { return c.m_overlayCmd; }
+    [[nodiscard]] static keel::StringRef OverlayQuery(const TextAreaController& c) noexcept { return c.m_overlayQuery.as_ref(); }
+    [[nodiscard]] static keel::StringRef OverlayReplace(const TextAreaController& c) noexcept { return c.m_overlayReplace.as_ref(); }
+
+    [[nodiscard]] static keel::u64 CompRevision(const TextAreaController& c) noexcept { return c.m_compRevision; }
+    [[nodiscard]] static keel::usize CompReplaceStart(const TextAreaController& c) noexcept { return c.m_compReplaceStart; }
+    [[nodiscard]] static keel::usize CompReplaceEnd(const TextAreaController& c) noexcept { return c.m_compReplaceEnd; }
+};
+
 using detail::TextAreaLogicalLine;
 using detail::TextAreaVisualLine;
 using detail::TextAreaFoldRegion;
@@ -537,6 +892,22 @@ bool HandleTextDocumentInput(
     const TextAreaOptions& opts,
     const TextViewProjection& proj,
     bool& outLostFocus
+);
+
+void RenderTextArea(
+    ICanvas& canvas,
+    Rect bounds,
+    keel::StringRef text,
+    const TextAreaOptions& opts,
+    UiSize size,
+    bool hovered,
+    bool focused,
+    keel::usize cursor,
+    bool disabled,
+    bool cursorVisible,
+    keel::f32 scrollY,
+    const UiTheme& theme,
+    const TextAreaData* extData = nullptr
 );
 
 } // namespace guikit::detail::ta_impl

@@ -5,7 +5,7 @@
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
 #include "guikit/core/types.hpp"
-#include "guikit/fields/text_area.hpp"
+#include "guikit/style/syntax.hpp"
 #include "keel/core.h"
 #include "keel/function.h"
 #include "keel/optional.h"

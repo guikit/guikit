@@ -4,160 +4,22 @@
 #include "guikit/core/control.hpp"
 #include "guikit/core/response.hpp"
 #include "guikit/core/text_document.hpp"
+#include "guikit/core/types.hpp"
+#include "guikit/style/syntax.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
-#include "guikit/core/types.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
+#include "keel/function_ref.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
-#include "keel/static_array.h"
 #include "keel/string.h"
 
 namespace guikit {
 
 class Context;
 class ICanvas;
-
-/// Represents a styled span of characters within a single line for syntax highlighting.
-struct TextSpan {
-    keel::u32 startCol{0};   ///< Zero-based character offset within the line
-    keel::u32 length{0};     ///< Number of characters in this token/span
-    Color color{};          ///< Color for this span
-};
-
-/// Signature for syntax highlighter function: called only for currently visible lines.
-using SyntaxHighlighter = void (*)(
-    keel::StringRef lineText,
-    keel::usize lineIndex,
-    keel::Array<TextSpan>& outSpans,
-    const UiTheme& theme
-);
-
-/// Configurable syntax highlighting rules and token dictionary.
-/// Supports custom keywords, types, builtins, comments, strings, numbers, preprocessor directives,
-/// section headers, MATLAB transpose disambiguation, JSON keys, code folding, and color palette overrides.
-struct SyntaxConfig {
-    bool enabled{false};                                        ///< Whether rule-based syntax highlighting is active
-    keel::StringRef languageName{"Plain Text"};                 ///< Language display name in status bar
-    keel::ArrayRef<keel::StringRef> keywords{};                 ///< Control flow / language keywords
-    keel::ArrayRef<keel::StringRef> types{};                    ///< Built-in and library type identifiers
-    keel::ArrayRef<keel::StringRef> builtins{};                 ///< Built-in standard library functions / constants
-    keel::ArrayRef<keel::StringRef> foldOpenKeywords{};         ///< Block opening keywords (e.g. function, if, for in MATLAB)
-    keel::ArrayRef<keel::StringRef> foldCloseKeywords{};        ///< Block closing keywords (e.g. end in MATLAB)
-    keel::StringRef lineComment{"//"};                          ///< Single-line comment prefix (empty to disable)
-    keel::StringRef lineCommentKeyword{};                       ///< Optional word-delimited line comment keyword (e.g. "rem" in Batch)
-    keel::StringRef sectionPrefix{};                            ///< Section header prefix (e.g. "%%" in MATLAB)
-    keel::StringRef blockCommentStart{"/*"};                    ///< Block comment opening delimiter (e.g. "/*" or "%{")
-    keel::StringRef blockCommentEnd{"*/"};                      ///< Block comment closing delimiter (e.g. "*/" or "%}")
-    char preprocessorPrefix{'#'};                               ///< Preprocessor line prefix ('\0' to disable)
-    bool highlightStrings{true};                                ///< Highlight "..." and '...' literals
-    bool highlightNumbers{true};                                ///< Highlight numeric literals (42, 3.14f, 0xFF, 1e-6i)
-    bool highlightFunctions{true};                              ///< Highlight identifiers followed by '('
-    bool highlightPunctuation{true};                            ///< Highlight operators and punctuation
-    bool transposeApostrophe{false};                            ///< Disambiguate MATLAB transpose A' / VHDL clk'event from 'string' literal
-    bool highlightJsonKeys{false};                              ///< Distinguish JSON object keys ("key":) from string values
-    bool caseInsensitiveKeywords{false};                        ///< Case-insensitive keyword/type/builtin/fold matching (SQL, VHDL, CMake)
-    bool backtickStrings{false};                                ///< Highlight `...` template / raw string literals (JS/TS, Go, Shell)
-    bool singleQuoteStrings{true};                              ///< Highlight '...' literals (false for JSON, Verilog, Swift, CMake)
-    bool rustLifetimes{false};                                  ///< Disambiguate Rust lifetimes ('a, 'static) from char literals ('x')
-    bool allowHyphenInIdentifiers{false};                       ///< Allow '-' inside identifiers (CSS properties, XML attrs, YAML keys)
-    bool highlightUnquotedKeys{false};                          ///< Highlight unquoted identifier before ': ' as key/property (YAML, CSS)
-    bool highlightMarkupTags{false};                            ///< Highlight XML/HTML/SVG tags, attributes, CDATA, and entities (&amp;)
-    keel::Optional<SyntaxPalette> palette{keel::kNullOpt};      ///< Optional custom color palette override
-
-    /// Built-in C / C++20 syntax preset.
-    [[nodiscard]] static SyntaxConfig Cpp() noexcept;
-
-    /// Built-in MATLAB / Octave DSP & scientific computing syntax preset.
-    [[nodiscard]] static SyntaxConfig Matlab() noexcept;
-
-    /// Built-in JSON / JSONC configuration syntax preset.
-    [[nodiscard]] static SyntaxConfig Json() noexcept;
-
-    /// Built-in Python 3 syntax preset.
-    [[nodiscard]] static SyntaxConfig Python() noexcept;
-
-    /// Built-in Rust syntax preset (with lifetime disambiguation).
-    [[nodiscard]] static SyntaxConfig Rust() noexcept;
-
-    /// Built-in TypeScript / TSX syntax preset.
-    [[nodiscard]] static SyntaxConfig TypeScript() noexcept;
-
-    /// Built-in JavaScript / JSX syntax preset.
-    [[nodiscard]] static SyntaxConfig JavaScript() noexcept;
-
-    /// Built-in GLSL / WGSL shader syntax preset.
-    [[nodiscard]] static SyntaxConfig Glsl() noexcept;
-
-    /// Built-in Go syntax preset.
-    [[nodiscard]] static SyntaxConfig Go() noexcept;
-
-    /// Built-in C# syntax preset.
-    [[nodiscard]] static SyntaxConfig CSharp() noexcept;
-
-    /// Built-in Java syntax preset.
-    [[nodiscard]] static SyntaxConfig Java() noexcept;
-
-    /// Built-in Kotlin syntax preset.
-    [[nodiscard]] static SyntaxConfig Kotlin() noexcept;
-
-    /// Built-in Swift syntax preset.
-    [[nodiscard]] static SyntaxConfig Swift() noexcept;
-
-    /// Built-in Verilog / SystemVerilog HDL syntax preset.
-    [[nodiscard]] static SyntaxConfig Verilog() noexcept;
-
-    /// Built-in VHDL HDL syntax preset (case-insensitive, attribute apostrophe aware).
-    [[nodiscard]] static SyntaxConfig Vhdl() noexcept;
-
-    /// Built-in Lua syntax preset.
-    [[nodiscard]] static SyntaxConfig Lua() noexcept;
-
-    /// Built-in CMake script syntax preset (case-insensitive).
-    [[nodiscard]] static SyntaxConfig Cmake() noexcept;
-
-    /// Built-in Bash / POSIX Shell syntax preset.
-    [[nodiscard]] static SyntaxConfig Shell() noexcept;
-
-    /// Built-in PowerShell (.ps1 / .psm1 / .psd1) syntax preset (case-insensitive, <# ... #> block comments).
-    [[nodiscard]] static SyntaxConfig PowerShell() noexcept;
-
-    /// Built-in Windows Batch / CMD (.bat / .cmd) syntax preset (case-insensitive, :: and REM comments).
-    [[nodiscard]] static SyntaxConfig Batch() noexcept;
-
-    /// Built-in SQL syntax preset (case-insensitive).
-    [[nodiscard]] static SyntaxConfig Sql() noexcept;
-
-    /// Built-in YAML / TOML / INI configuration syntax preset.
-    [[nodiscard]] static SyntaxConfig Yaml() noexcept;
-
-    /// Built-in CSS / SCSS stylesheet syntax preset.
-    [[nodiscard]] static SyntaxConfig Css() noexcept;
-
-    /// Built-in XML / HTML / SVG / BPMN markup syntax preset.
-    [[nodiscard]] static SyntaxConfig Xml() noexcept;
-
-    /// Resolves a Markdown / language identifier tag (e.g. "cpp", "rs", "sv", "vhdl", "kt", "swift", "css", "xml") to a SyntaxConfig preset.
-    [[nodiscard]] static SyntaxConfig ForLanguage(keel::StringRef langTag) noexcept;
-
-    /// Resolves a filename or path (e.g. "alu.sv", "CMakeLists.txt", "styles.css", "process.bpmn") to a SyntaxConfig preset (Plain() if unknown).
-    [[nodiscard]] static SyntaxConfig ForFilename(keel::StringRef filenameOrPath) noexcept;
-
-    /// Plain text (no syntax highlighting).
-    [[nodiscard]] static constexpr SyntaxConfig Plain() noexcept { return SyntaxConfig{.enabled = false}; }
-
-    /// Tokenizes and highlights a single line according to this configuration, filling `outSpans`.
-    /// Optional `inOutBlockComment` tracks multi-line block comment state across consecutive lines.
-    void HighlightLine(
-        keel::StringRef lineText,
-        keel::usize lineIndex,
-        keel::Array<TextSpan>& outSpans,
-        const UiTheme& theme,
-        const SyntaxPalette* paletteOverride = nullptr,
-        bool* inOutBlockComment = nullptr
-    ) const;
-};
+class MenuScope;
 
 /// Severity level for inline code diagnostics (compiler/linter/runtime messages).
 enum class DiagnosticSeverity : keel::u8 {
@@ -168,9 +30,9 @@ enum class DiagnosticSeverity : keel::u8 {
 
 /// Represents an inline compiler, static analyzer, or runtime diagnostic marker (wavy underline + tooltip).
 struct CodeDiagnostic {
-    keel::usize line{1};                                             ///< 1-based line number
-    keel::u32 startCol{0};                                       ///< 0-based start column (0 = first non-whitespace char)
-    keel::u32 endCol{0};                                         ///< 0-based end column (0 = end of line)
+    keel::usize line{1};                                        ///< 1-based line number
+    keel::u32 startCol{0};                                      ///< 0-based start column (0 = first non-whitespace char)
+    keel::u32 endCol{0};                                        ///< 0-based end column (0 = end of line)
     DiagnosticSeverity severity{DiagnosticSeverity::Error};     ///< Diagnostic severity (Error, Warning, Info)
     keel::StringRef message{};                                  ///< Diagnostic message displayed in hover tooltip & status bar
     keel::StringRef code{};                                     ///< Optional diagnostic identifier (e.g. "C2065", "MLINT")
@@ -179,7 +41,7 @@ struct CodeDiagnostic {
 
 /// Represents an inline debugger variable value annotation rendered at the end of a source line.
 struct CodeInlineValue {
-    keel::usize line{1};                                             ///< 1-based line number
+    keel::usize line{1};                                        ///< 1-based line number
     keel::StringRef text{};                                     ///< Inline readout text (e.g. "N = 1024 | snr = +24.8 dB")
     UiVariant variant{UiVariant::Info};                         ///< Semantic accent variant for the inline readout
     keel::StringRef anchor{};                                   ///< Optional source code substring anchor for automatic line tracking
@@ -210,315 +72,302 @@ enum class BreakpointPlacement : keel::u8 {
     AfterLineNumbers       ///< MATLAB-style layout: `[Line#] [•/▶] [Fold]`
 };
 
-/// Extended response returned by TextArea with live cursor, search, and debugger telemetry.
-struct TextAreaResponse : Response {
-    keel::usize cursorLine{1};                                       ///< 1-based current cursor line number
-    keel::usize cursorColumn{1};                                     ///< 1-based current cursor column number
-    keel::usize totalLines{1};                                       ///< Total number of lines in document
-    keel::usize searchMatchCount{0};                                 ///< Total number of active Find matches
-    keel::usize activeSearchMatch{0};                                ///< 1-based index of active Find match (0 if none)
-    CodeDebugAction debugAction{CodeDebugAction::None};         ///< Debugger action triggered during this frame
-    keel::usize toggledBreakpointLine{0};                            ///< 1-based line number where breakpoint was toggled (0 if none)
-    keel::StringRef hoveredWord{};                              ///< Identifier token currently under the mouse cursor
-    keel::i32 lineDelta{0};                                           ///< Net number of lines inserted (+N) or deleted (-N) during this frame
-    keel::usize editLine{0};                                         ///< 1-based line number where line insertion/deletion occurred (0 if none)
+/// Semantic badge category for `CodeCompletionItem` in `CodeEditor` / `TextArea`.
+enum class CodeCompletionKind : keel::u8 {
+    Text = 0,     ///< Generic identifier / text token
+    Keyword,      ///< Language keyword (`kw`)
+    Function,     ///< Function / method (`fn`)
+    Type,         ///< Struct / class / enum / type (`type`)
+    Variable,     ///< Local variable / parameter / field (`var`)
+    Constant,     ///< Constant / enumerator / macro (`const`)
+    Property,     ///< Member property / attribute (`prop`)
+    Snippet       ///< Code template / snippet (`snip`)
 };
 
-/// Clean configuration options for TextArea / Code Editor widget.
+/// Structured completion candidate for `TextAreaController::SetCompletions`.
+struct CodeCompletionItem {
+    keel::StringRef label{};                           ///< Display name shown in the completion list
+    keel::StringRef insertText{};                      ///< Replacement text inserted on accept (empty = uses `label`)
+    keel::StringRef detail{};                          ///< Optional right-aligned type/signature hint
+    CodeCompletionKind kind{CodeCompletionKind::Text}; ///< Semantic badge category
+};
+
+/// Optional per-viewport controller for `TextArea` / `CodeEditor`.
+///
+/// Cleanly decouples UI viewport directives & state (navigation, selection, scroll, focus, zoom,
+/// overlays, code-folding state, and caret autocomplete) from the pure `TextDocument` data model.
+/// Supports:
+/// - **Split Views**: bind two `CodeEditor` widgets to the same `TextDocument&` with independent `CodeEditorController` instances.
+/// - **IDE Tab Switching**: store `{TextDocument doc; CodeEditorController view;}` per tab to preserve cursor, scroll, zoom, and folds automatically.
+/// - **All Overloads**: works identically with `TextDocument&`, `const TextDocument&`, `WritableString&`, and `StringRef`.
+/// - **Zero-Lag Post-Layout Directives**: calling `NavigateTo(...)`, `RequestFocus()`, or `SetCompletions(...)` *after* `CodeEditor(...)`
+///   in the same frame (e.g. on a `ConsoleResponse::locationClicked` event) reconciles during `OnAfterLayout` before rendering.
+class TextAreaController {
+public:
+    static constexpr keel::f32 kMinZoom = 0.50f;
+    static constexpr keel::f32 kMaxZoom = 3.00f;
+    static constexpr keel::f32 kZoomStep = 0.10f;
+
+    TextAreaController() = default;
+    TextAreaController(const TextAreaController&) = delete;
+    TextAreaController& operator=(const TextAreaController&) = delete;
+    TextAreaController(TextAreaController&& other) noexcept;
+    TextAreaController& operator=(TextAreaController&& other) noexcept;
+
+    // ── Navigation, Selection & Scroll Directives ───────────────────────────
+
+    /// Moves the caret to 1-based `(line, column)`, clears selection, unfolds any collapsed region hiding `line`, and scrolls it into view.
+    void NavigateTo(keel::usize line1Based, keel::usize column1Based = 1u) noexcept;
+
+    /// Selects the byte range `[anchorByte -> cursorByte]`, unfolds any collapsed region hiding `cursorByte`, and scrolls `cursorByte` into view.
+    void SelectRange(keel::usize anchorByte, keel::usize cursorByte) noexcept;
+
+    /// Scrolls 1-based `line` into view (unfolding any collapsed region hiding it) without moving the caret.
+    void RevealLine(keel::usize line1Based, bool centerInViewport = true) noexcept;
+
+    /// Explicitly sets horizontal and vertical scroll offsets in logical `dp` (`f64` precision for 1M+ line / 10 MB files).
+    void SetScroll(keel::f64 scrollX, keel::f64 scrollY) noexcept;
+
+    void ScrollToTop() noexcept { SetScroll(0.0, 0.0); }
+    void ScrollToBottom() noexcept;
+
+    // ── Focus, Zoom & Overlay Directives ────────────────────────────────────
+
+    void RequestFocus() noexcept { ++m_focusEpoch; }
+
+    void SetZoom(keel::f32 zoomFactor) noexcept;
+    [[nodiscard]] keel::f32 Zoom() const noexcept { return m_zoom; }
+
+    void OpenFind(keel::StringRef query = {});
+    void OpenReplace(keel::StringRef findQuery = {}, keel::StringRef replaceWith = {});
+    void OpenGoToLine();
+    void CloseOverlays() noexcept;
+
+    // ── Code Folding Directives & Queries ───────────────────────────────────
+
+    /// Collapses the foldable block starting at 1-based `line1Based`.
+    void FoldLine(keel::usize line1Based);
+
+    /// Unfolds the collapsed block starting at 1-based `line1Based`.
+    void UnfoldLine(keel::usize line1Based) noexcept;
+
+    /// Unfolds all collapsed blocks in this view.
+    void UnfoldAll() noexcept;
+
+    /// Returns 0-based start line indices of currently collapsed fold regions in this view.
+    [[nodiscard]] keel::ArrayRef<keel::usize> FoldedLines() const noexcept { return m_foldedLines.as_ref(); }
+
+    // ── Caret Autocomplete Popup (`Ctrl+Space` / Trigger Character) ─────────
+
+    /// Supplies structured completion candidates replacing `[replaceStartByte, replaceEndByte)` in the active buffer.
+    /// - If `items.size() == 1`, immediately applies the single candidate in place and clears completions.
+    /// - If `items.size() > 1`, opens an interactive completion popup anchored at the replacement token.
+    void SetCompletions(
+        keel::ArrayRef<CodeCompletionItem> items,
+        keel::usize replaceStartByte,
+        keel::usize replaceEndByte
+    );
+    void SetCompletions(
+        keel::ArrayRef<keel::StringRef> candidates,
+        keel::usize replaceStartByte,
+        keel::usize replaceEndByte
+    );
+    void SetCompletions(
+        keel::ArrayRef<keel::String> candidates,
+        keel::usize replaceStartByte,
+        keel::usize replaceEndByte
+    );
+    void ClearCompletions() noexcept;
+
+    [[nodiscard]] bool HasCompletions() const noexcept { return !m_completions.empty(); }
+    [[nodiscard]] keel::ArrayRef<CodeCompletionItem> Completions() const noexcept { return m_completions.as_ref(); }
+
+    // ── Live View Telemetry (Synchronized Each Frame) ───────────────────────
+
+    [[nodiscard]] keel::usize CursorOffset() const noexcept { return m_cursor; }
+    [[nodiscard]] keel::usize SelectionAnchor() const noexcept { return m_anchor; }
+    [[nodiscard]] keel::usize CursorLine() const noexcept { return m_cursorLine; }
+    [[nodiscard]] keel::usize CursorColumn() const noexcept { return m_cursorColumn; }
+    [[nodiscard]] keel::f64 ScrollX() const noexcept { return m_scrollX; }
+    [[nodiscard]] keel::f64 ScrollY() const noexcept { return m_scrollY; }
+    [[nodiscard]] keel::f64 MaxScrollY() const noexcept { return m_maxScrollY; }
+    [[nodiscard]] bool IsSearchOpen() const noexcept { return m_searchOpen; }
+
+private:
+    enum class NavKind : keel::u8 {
+        None = 0,
+        LineCol = 1,
+        ByteRange = 2
+    };
+
+    enum class OverlayCmd : keel::u8 {
+        None = 0,
+        OpenFind = 1,
+        OpenReplace = 2,
+        OpenGoToLine = 3,
+        CloseAll = 4
+    };
+
+    friend struct TextAreaControllerAccess;
+
+    // Live view snapshot (restored on tab switch when controller instance changes)
+    bool m_hasSnapshot{false};
+    keel::usize m_cursor{0u};
+    keel::usize m_anchor{0u};
+    keel::usize m_cursorLine{1u};
+    keel::usize m_cursorColumn{1u};
+    keel::f64 m_scrollX{0.0};
+    keel::f64 m_scrollY{0.0};
+    keel::f64 m_maxScrollY{0.0};
+    keel::f32 m_zoom{1.0f};
+    bool m_hasExplicitZoom{false};
+    bool m_searchOpen{false};
+    keel::Array<keel::usize> m_foldedLines{};
+
+    // Pending directive epochs & arguments
+    keel::u64 m_navEpoch{0u};
+    NavKind m_navKind{NavKind::None};
+    keel::usize m_navLine1{1u};
+    keel::usize m_navCol1{1u};
+    keel::usize m_navAnchorByte{0u};
+    keel::usize m_navCursorByte{0u};
+
+    keel::u64 m_revealEpoch{0u};
+    keel::usize m_revealLine1{1u};
+    bool m_revealCenter{true};
+
+    keel::u64 m_scrollEpoch{0u};
+    keel::f64 m_reqScrollX{0.0};
+    keel::f64 m_reqScrollY{0.0};
+    bool m_scrollBottom{false};
+
+    keel::u64 m_focusEpoch{0u};
+    keel::u64 m_zoomEpoch{0u};
+    keel::u64 m_foldEpoch{0u};
+
+    keel::u64 m_overlayEpoch{0u};
+    OverlayCmd m_overlayCmd{OverlayCmd::None};
+    keel::String m_overlayQuery{};
+    keel::String m_overlayReplace{};
+
+    keel::u64 m_savedNavEpoch{0u};
+    keel::u64 m_savedRevealEpoch{0u};
+    keel::u64 m_savedScrollEpoch{0u};
+    keel::u64 m_savedFocusEpoch{0u};
+    keel::u64 m_savedZoomEpoch{0u};
+    keel::u64 m_savedFoldEpoch{0u};
+    keel::u64 m_savedOverlayEpoch{0u};
+
+    struct OwnedCompletion {
+        keel::String label{};
+        keel::String insertText{};
+        keel::String detail{};
+        CodeCompletionKind kind{CodeCompletionKind::Text};
+    };
+    void RebuildCompletionViews();
+
+    keel::Array<OwnedCompletion> m_ownedCompletions{};
+    keel::Array<CodeCompletionItem> m_completions{};
+    keel::usize m_compReplaceStart{0u};
+    keel::usize m_compReplaceEnd{0u};
+    keel::u64 m_compRevision{0u};
+};
+
+using CodeEditorController = TextAreaController;
+
+/// Extended response returned by `TextArea` / `CodeEditor` with live cursor, search, completion, scroll, and debugger telemetry.
+struct TextAreaResponse : Response {
+    keel::usize cursorLine{1};                                  ///< 1-based current cursor line number
+    keel::usize cursorColumn{1};                                ///< 1-based current cursor byte column number
+    keel::usize totalLines{1};                                  ///< Total number of logical lines in document
+    keel::usize cursorOffset{0};                                ///< 0-based byte offset of the caret
+    keel::usize selectionStart{0};                              ///< 0-based byte start of active selection
+    keel::usize selectionEnd{0};                                ///< 0-based byte end of active selection
+    keel::usize searchMatchCount{0};                            ///< Total number of active Find matches
+    keel::usize activeSearchMatch{0};                           ///< 1-based index of active Find match (0 if none)
+    bool searchOpen{false};                                     ///< True when the inline Find / Replace bar is open
+    bool completionRequested{false};                            ///< True when `Ctrl+Space` was pressed to request completions at caret
+    keel::usize completionCursor{0};                            ///< Byte offset of the caret when completion was requested
+    keel::StringRef completionPrefix{};                         ///< Arena-allocated identifier prefix preceding `completionCursor`
+    CodeDebugAction debugAction{CodeDebugAction::None};         ///< Debugger action triggered during this frame
+    keel::usize toggledBreakpointLine{0};                       ///< 1-based line number where breakpoint was toggled (0 if none)
+    keel::StringRef hoveredWord{};                              ///< Identifier token currently under the mouse cursor
+    keel::i32 lineDelta{0};                                     ///< Net number of lines inserted (+N) or deleted (-N) during this frame
+    keel::usize editLine{0};                                    ///< 1-based line number where line insertion/deletion occurred (0 if none)
+    keel::f64 scrollX{0.0};                                     ///< Current horizontal scroll offset in `dp`
+    keel::f64 scrollY{0.0};                                     ///< Current vertical scroll offset in `dp`
+    keel::f64 maxScrollY{0.0};                                  ///< Maximum vertical scroll offset in `dp`
+    keel::f32 zoom{1.0f};                                       ///< Active zoom factor (`[0.50, 3.00]`)
+};
+
+/// Declarative configuration options for `TextArea` / `CodeEditor`.
 struct TextAreaOptions {
-    UiText placeholder{};                               ///< Placeholder text when empty
-    keel::Optional<keel::u32> rows{keel::kNullOpt};      ///< Visible height expressed in rows/lines
-    bool autoHeight{false};                             ///< Automatically fit height to content line count
-    bool readOnly{false};                               ///< Non-editable display mode (still allows selection & copy)
-    bool showLineNumbers{true};                         ///< Toggleable line numbers gutter (1, 2, 3...)
-    bool showCopyButton{false};                         ///< Optional quick Copy action button in top-right corner
-    bool monospace{true};                               ///< Monospace typography (FontStyle::Monospace / CodeMedium)
-    bool wordWrap{false};                               ///< Wrap long lines to viewport width (default false for code)
-    keel::u8 tabSize{4};                                 ///< Visual tab width and indentation step in spaces (1..16)
-    bool insertSpaces{true};                            ///< Insert spaces instead of '\t' on Tab / smart indent
-    bool allowZoom{true};                               ///< Allow interactive Ctrl + Mouse Wheel zoom (50%..300%)
-    keel::f32 zoom{1.0f};                                   ///< Base editor zoom factor (1.0f = 100%)
-    keel::Optional<SyntaxConfig> syntax{keel::kNullOpt};      ///< Configurable rule-based syntax highlighting
+    UiText placeholder{};                                        ///< Placeholder text when empty
+    keel::Optional<keel::u32> rows{keel::kNullOpt};              ///< Visible height expressed in rows/lines
+    bool autoHeight{false};                                      ///< Automatically fit height to content line count
+    bool readOnly{false};                                        ///< Non-editable display mode (still allows selection & copy)
+    bool showLineNumbers{true};                                  ///< Toggleable line numbers gutter (1, 2, 3...)
+    bool showCopyButton{false};                                  ///< Optional quick Copy action button in top-right corner
+    bool monospace{true};                                        ///< Monospace typography (FontStyle::Monospace / CodeMedium)
+    bool wordWrap{false};                                        ///< Wrap long lines to viewport width (default false for code)
+    keel::u8 tabSize{4};                                         ///< Visual tab width and indentation step in spaces (1..16)
+    bool insertSpaces{true};                                     ///< Insert spaces instead of '\t' on Tab / smart indent
+    bool allowZoom{true};                                        ///< Allow interactive Ctrl + Mouse Wheel / Ctrl+=/- zoom (50%..300%)
+    keel::f32 zoom{1.0f};                                        ///< Base editor zoom factor (1.0f = 100%)
+    keel::Optional<SyntaxConfig> syntax{keel::kNullOpt};         ///< Configurable rule-based syntax highlighting
     keel::Optional<SyntaxPalette> syntaxPalette{keel::kNullOpt}; ///< Optional syntax color palette override
-    SyntaxHighlighter syntaxHighlighter{nullptr};       ///< Optional custom syntax highlighting callback
-    keel::Optional<CursorBlinkMode> cursorMode{keel::kNullOpt}; ///< Caret visibility and blinking behavior
-    UiText tooltip{};                                   ///< Optional hover tooltip text
-    bool disabled{false};                               ///< Interaction suppression
-    UiSize size{UiSize::Md};                            ///< Control size token (`Xs`..`Xl`, `Dp(...)`, `Factor(...)`)
-    AxisSize width{};                                   ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or explicit `dp`)
-    AxisSize height{};                                  ///< Vertical sizing policy (`Auto` -> `Fit`, `Stretch`, or explicit `dp`)
-    keel::Optional<keel::f32> minWidth{keel::kNullOpt};     ///< Optional minimum width in logical dp
-    keel::Optional<keel::f32> maxWidth{keel::kNullOpt};     ///< Optional maximum width in logical dp
-    keel::Optional<keel::f32> minHeight{keel::kNullOpt};    ///< Optional minimum height in logical dp
-    keel::Optional<keel::f32> maxHeight{keel::kNullOpt};    ///< Optional maximum height in logical dp
-    FieldStyle style{FieldStyle::Default};              ///< Visual field presentation (Default, Filled, Borderless)
-    UiVariant status{UiVariant::Default};               ///< Validation / semantic accent status (Default, Success, Warning, Danger, Info)
-    StateColor background{};                            ///< Optional background fill override (`{}` = theme default, `StateColor::None()` = transparent)
-    Border border{};                                    ///< Optional border width, color, and radius override
+    SyntaxHighlighter syntaxHighlighter{nullptr};                ///< Optional custom syntax highlighting callback
+    keel::Optional<CursorBlinkMode> cursorMode{keel::kNullOpt};  ///< Caret visibility and blinking behavior
+    UiText tooltip{};                                            ///< Optional hover tooltip text
+    bool disabled{false};                                        ///< Interaction suppression
+    UiSize size{UiSize::Md};                                     ///< Control size token (`Xs`..`Xl`, `Dp(...)`, `Factor(...)`)
+    AxisSize width{};                                            ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or explicit `dp`)
+    AxisSize height{};                                           ///< Vertical sizing policy (`Auto` -> `Fit`, `Stretch`, or explicit `dp`)
+    keel::Optional<keel::f32> minWidth{keel::kNullOpt};          ///< Optional minimum width in logical dp
+    keel::Optional<keel::f32> maxWidth{keel::kNullOpt};          ///< Optional maximum width in logical dp
+    keel::Optional<keel::f32> minHeight{keel::kNullOpt};         ///< Optional minimum height in logical dp
+    keel::Optional<keel::f32> maxHeight{keel::kNullOpt};         ///< Optional maximum height in logical dp
+    FieldStyle style{FieldStyle::Default};                       ///< Visual field presentation (Default, Filled, Borderless)
+    UiVariant status{UiVariant::Default};                        ///< Validation / semantic accent status (Default, Success, Warning, Danger, Info)
+    StateColor background{};                                     ///< Optional background fill override (`{}` = theme default, `StateColor::None()` = transparent)
+    Border border{};                                             ///< Optional border width, color, and radius override
 
     // --- IDE & Code Intelligence Features ---
-    bool showMinimap{false};                            ///< Render syntax-colored code overview minimap on the right
-    bool showStatusBar{false};                          ///< Render bottom status bar (Ln/Col, Language, UTF-8, Debugger)
-    bool showIndentGuides{true};                        ///< Render vertical indentation guides every 4 spaces
-    bool showWhitespace{false};                         ///< Render visible whitespace markers (spaces ·, tabs →, line endings ↵)
-    bool codeFolding{false};                            ///< Enable interactive block folding chevrons in the gutter
-    bool autoCloseBrackets{true};                       ///< Automatically close (), [], {}, "", '' and smart-indent on Enter
-    bool enableSearch{true};                            ///< Enable interactive Ctrl+F / Ctrl+H / Ctrl+G Find & Replace bar
-    bool highlightOccurrences{true};                    ///< Highlight all occurrences of word under cursor or selection
-    bool matchBrackets{true};                           ///< Highlight matching () [] {} brackets around the cursor
+    bool showMinimap{false};                                     ///< Render syntax-colored code overview minimap on the right
+    bool showStatusBar{false};                                   ///< Render bottom status bar (Ln/Col, Language, UTF-8, Debugger)
+    bool showIndentGuides{true};                                 ///< Render vertical indentation guides every `tabSize` spaces
+    bool showWhitespace{false};                                  ///< Render visible whitespace markers (spaces ·, tabs →, line endings ↵)
+    bool codeFolding{false};                                     ///< Enable interactive block folding chevrons in the gutter
+    bool autoCloseBrackets{true};                                ///< Automatically close (), [], {}, "", '' and smart-indent on Enter
+    bool enableSearch{true};                                     ///< Enable interactive Ctrl+F / Ctrl+H / Ctrl+G Find & Replace bar
+    bool highlightOccurrences{true};                             ///< Highlight all occurrences of word under cursor or selection
+    bool matchBrackets{true};                                    ///< Highlight matching () [] {} brackets around the cursor
 
     // --- Debugger & Diagnostics Interface ---
-    bool enableBreakpoints{false};                      ///< Enable gutter breakpoint toggling even if breakpoints == nullptr
+    bool enableBreakpoints{false};                               ///< Enable gutter breakpoint toggling even if breakpoints == nullptr
     BreakpointPlacement breakpointPlacement{BreakpointPlacement::BeforeLineNumbers}; ///< Position of breakpoint/exec markers relative to line numbers
-    IndexListSink breakpoints{};                        ///< Optional external 1-based breakpoint line numbers
-    keel::usize executionLine{0};                       ///< Active debugger instruction pointer (1-based line, 0 = none)
-    ValueSink<keel::usize> executionLineBinding{};      ///< Optional bound external executionLine shifted automatically on edits
-    bool showDebugToolbar{false};                       ///< Show floating debugger toolbar (Continue, Step Over/Into/Out, Stop)
-    Align debugToolbarAlign{Align::Center};             ///< Horizontal placement of floating debug toolbar (Start=Left, Center, End=Right)
-    keel::Optional<UiSize> toolbarSize{keel::kNullOpt}; ///< Optional UiSize override for floating debug/search/action toolbars (nullopt = inherit editor size)
-    keel::ArrayRef<CodeDiagnostic> diagnostics{};       ///< Inline compiler/linter diagnostics (wavy squiggles + tooltips)
-    keel::ArrayRef<CodeInlineValue> inlineValues{};     ///< Live debugger inline variable values at end of lines
-    keel::ArrayRef<CodeDebugVar> debugVariables{};      ///< Live variables for hover DataTip inspection over identifiers
+    IndexListSink breakpoints{};                                 ///< Optional external 1-based breakpoint line numbers
+    keel::usize executionLine{0};                                ///< Active debugger instruction pointer (1-based line, 0 = none)
+    ValueSink<keel::usize> executionLineBinding{};               ///< Optional bound external executionLine shifted automatically on edits
+    bool showDebugToolbar{false};                                ///< Show floating debugger toolbar (Continue, Step Over/Into/Out, Stop)
+    Align debugToolbarAlign{Align::Center};                      ///< Horizontal placement of floating debug toolbar (Start=Left, Center, End=Right)
+    keel::Optional<UiSize> toolbarSize{keel::kNullOpt};          ///< Optional UiSize override for floating debug/search/action toolbars (nullopt = inherit editor size)
+    keel::ArrayRef<CodeDiagnostic> diagnostics{};                ///< Inline compiler/linter diagnostics (wavy squiggles + tooltips)
+    keel::ArrayRef<CodeInlineValue> inlineValues{};              ///< Live debugger inline variable values at end of lines
+    keel::ArrayRef<CodeDebugVar> debugVariables{};               ///< Live variables for hover DataTip inspection over identifiers
+
+    // --- Padding, Viewport Controller, Context Menu & Completions ---
+    keel::Optional<Padding> padding{keel::kNullOpt};             ///< Optional inner text-viewport padding override
+    TextAreaController* controller{nullptr};                     ///< Optional per-viewport controller (navigation, scroll, focus, completions, tab state)
+    bool enableContextMenu{true};                                ///< Enable built-in localized right-click context menu
+    keel::FunctionRef<void(MenuScope&)> contextMenu{};           ///< Optional callback appending custom entries to the right-click menu
+    bool enableCompletions{true};                                ///< Enable `Ctrl+Space` completion trigger and caret completion popup
 };
 
 namespace detail {
 
-struct TextAreaLogicalLine {
-    keel::usize startOffset{0};
-    keel::usize length{0};
-};
-
-struct TextAreaVisualLine {
-    keel::usize logicalLine{0};
-    keel::usize startOffset{0}; ///< Global byte offset in text
-    keel::usize startCol{0};    ///< Column byte offset within logical line
-    keel::usize length{0};      ///< Byte length of this visual sub-line
-    bool isFirstSubLine{true};
-};
-
-struct TextAreaFoldRegion {
-    keel::usize startLine{0}; ///< 0-based start line index
-    keel::usize endLine{0};   ///< 0-based inclusive end line index
-};
-
-struct TextAreaSearchMatch {
-    keel::usize startOffset{0};
-    keel::usize endOffset{0};
-    keel::usize logicalLine{0};
-    keel::usize startCol{0};
-    keel::usize endCol{0};
-};
-
-/// Persistent interactive state for TextArea.
-struct TextAreaState {
-    static constexpr keel::usize kSearchRulerBuckets = 512u;
-
-    keel::f64 scrollX{0.0};
-    keel::f64 scrollY{0.0};
-    keel::f32 zoom{1.0f};
-    keel::f32 lastOptsZoom{1.0f};
-    keel::f32 prevAppliedZoom{1.0f};
-    keel::usize cursor{0};
-    keel::usize anchor{0};
-    keel::usize selectionStart{0};
-    keel::usize selectionEnd{0};
-    keel::Optional<keel::usize> preferredColumn{keel::kNullOpt};
-    keel::usize prevCursor{0};
-    keel::usize prevTextSize{0};
-    keel::usize prevLineCount{0};
-    keel::u64 lastDocRevision{0};
-    const TextDocument* lastDocPtr{nullptr};
-    bool draggingText{false};
-    bool draggingWord{false};
-    keel::usize wordDragStart{0};
-    keel::usize wordDragEnd{0};
-    bool draggingVThumb{false};
-    bool draggingHThumb{false};
-    bool draggingMinimap{false};
-    bool draggingDebugToolbar{false};
-    keel::f32 dragGrabOffset{0.0f};
-    keel::f32 debugToolbarGrabOffset{0.0f};
-    keel::f32 debugToolbarRatio{-1.0f}; ///< Custom horizontal ratio [0..1] when dragged (-1 = use debugToolbarAlign)
-    Align lastDebugToolbarAlign{Align::Center};
-    keel::f64 lastClickTime{-10.0};
-    Vec2 lastClickPos{-1000.0f, -1000.0f};
-    keel::i32 clickCount{0};
-    keel::f64 copyFeedbackUntil{-1.0};
-
-    // Find & Replace / Go to Line state
-    bool searchOpen{false};
-    bool replaceOpen{false};
-    bool gotoOpen{false};
-    keel::i32 overlayFocus{0}; ///< 0 = Code Editor, 1 = Find input, 2 = Replace input, 3 = GoToLine input
-    keel::String searchQuery{};
-    keel::String replaceQuery{};
-    keel::String gotoQuery{};
-    bool matchCase{false};
-    bool wholeWord{false};
-    keel::usize activeMatchIdx{0};
-    keel::usize searchMatchCount{0};
-    UiStrings strings{};
-    bool searchMatchesCapped{false};
-
-    // Code folding & debugger state
-    keel::Array<keel::usize> foldedLines{};         ///< 0-based start line indices of folded blocks
-    keel::Array<keel::usize> internalBreakpoints{}; ///< 1-based breakpoint lines when opts.breakpoints == nullptr
-    keel::usize prevExecutionLine{0};
-
-    // Line-shift & statement-anchor tracking state (legacy StringRef mode with markers)
-    bool baselineInitialized{false};
-    keel::String prevDocumentText{};
-    keel::Array<keel::usize> baselineToCurrentLine{};
-    keel::Array<keel::String> baselineSignatures{};
-    keel::Array<CodeInlineValue> resolvedInlineValues{};
-    keel::Array<CodeDiagnostic> resolvedDiagnostics{};
-
-    // Cached line / fold / visual layout / width / search / wrap buffers
-    keel::u64 cachedDocHash{0};
-    keel::usize cachedDocSize{keel::as<keel::usize>(-1)};
-    keel::usize cachedMaxLineBytes{0};
-    bool cachedPureAsciiNoTabs{true};
-    bool cachedFoldEnabled{false};
-    keel::u64 cachedFoldSyntaxHash{0};
-    keel::Array<TextAreaLogicalLine> cachedLogicalLines{};
-    keel::Array<TextAreaFoldRegion> cachedFoldRegions{};
-    keel::Array<TextAreaVisualLine> scratchVisualLines{};
-    keel::u64 cachedExactWrapKey{0};
-
-    // Cached max horizontal width (avoids per-frame O(N) MeasureSegmentWidth scans)
-    keel::u64 cachedMaxLineWKey{0};
-    keel::f64 cachedMaxLineW{0.0};
-
-    // Cached streaming search results & bucketed overview ruler
-    keel::u64 cachedSearchKey{0};
-    keel::Array<TextAreaSearchMatch> cachedSearchMatches{};
-    keel::StaticArray<keel::u8, kSearchRulerBuckets> cachedSearchRulerBuckets{};
-
-    // Cached analytic word-wrap prefix sums (for 1M+ lines & 10MB single lines)
-    keel::u64 cachedAnalyticWrapKey{0};
-    keel::usize cachedAnalyticWrapCols{0};
-    keel::usize cachedAnalyticTotalRows{0};
-    keel::Array<keel::usize> cachedWrapSmallLinePrefix{};
-    keel::Array<keel::usize> cachedWrapChunkPrefix{};
-
-    // Checkpointed multiline block-comment lexer state (1 byte per 256 lines = ~4 KB for 1M lines)
-    keel::u64 cachedLexerConfigKey{0};
-    keel::u64 cachedLexerDocKey{0};
-    keel::Array<keel::u8> lexerCheckpoints{};
-    keel::usize lexerValidCheckpoints{0};
-
-    // Windowed code-folding cache for huge (>50k lines) files
-    keel::usize cachedFoldWindowBucket{keel::as<keel::usize>(-1)};
-    keel::Array<TextAreaFoldRegion> preservedFoldedRegions{};
-
-    void TrimInactiveCaches() noexcept {
-        baselineInitialized = false;
-        prevDocumentText = {};
-        baselineToCurrentLine = {};
-        baselineSignatures = {};
-        resolvedInlineValues = {};
-        resolvedDiagnostics = {};
-        cachedDocHash = 0;
-        cachedDocSize = keel::as<keel::usize>(-1);
-        cachedMaxLineBytes = 0;
-        cachedPureAsciiNoTabs = true;
-        cachedFoldSyntaxHash = 0;
-        cachedLogicalLines = {};
-        cachedFoldRegions = {};
-        scratchVisualLines = {};
-        cachedExactWrapKey = 0;
-        cachedMaxLineWKey = 0;
-        cachedMaxLineW = 0.0;
-        cachedSearchKey = 0;
-        cachedSearchMatches = {};
-        cachedSearchRulerBuckets = {};
-        cachedAnalyticWrapKey = 0;
-        cachedAnalyticWrapCols = 0;
-        cachedAnalyticTotalRows = 0;
-        cachedWrapSmallLinePrefix = {};
-        cachedWrapChunkPrefix = {};
-        cachedLexerConfigKey = 0;
-        cachedLexerDocKey = 0;
-        lexerCheckpoints = {};
-        lexerValidCheckpoints = 0;
-        cachedFoldWindowBucket = keel::as<keel::usize>(-1);
-        preservedFoldedRegions = {};
-    }
-};
-
-/// Internal runtime state allocated in frame arena for TextArea nodes.
-struct TextAreaData {
-    TextAreaOptions opts{};
-    const TextDocument* document{nullptr}; ///< Non-owning pointer when backed by TextDocument (zero-copy!)
-    keel::StringRef text{};
-    keel::usize cursor{0};
-    keel::usize selectionStart{0};
-    keel::usize selectionEnd{0};
-    bool cursorVisible{true};
-    keel::f32 cursorWidth{1.8f};
-    keel::f64 scrollX{0.0};
-    keel::f64 scrollY{0.0};
-    keel::f32 zoom{1.0f};
-    bool copyHovered{false};
-    bool copyFeedbackActive{false};
-    bool searchBtnHovered{false};
-    bool zoomBadgeHovered{false};
-    bool vThumbHovered{false};
-    bool vThumbDragging{false};
-    bool hThumbHovered{false};
-    bool hThumbDragging{false};
-    bool minimapHovered{false};
-    bool minimapDragging{false};
-    bool debugToolbarDragging{false};
-    keel::f32 debugToolbarRatio{-1.0f};
-
-    // Search & Replace overlay snapshot
-    bool searchOpen{false};
-    bool replaceOpen{false};
-    bool gotoOpen{false};
-    keel::i32 overlayFocus{0};
-    keel::StringRef searchQuery{};
-    keel::StringRef replaceQuery{};
-    keel::StringRef gotoQuery{};
-    bool matchCase{false};
-    bool wholeWord{false};
-    keel::usize activeMatchIdx{0};
-    keel::usize searchMatchCount{0};
-    UiStrings strings{};
-    bool searchMatchesCapped{false};
-    keel::i32 hoveredOverlayBtn{-1};
-
-    // Precomputed layout / folding / search / debugger snapshots (avoids O(N) recomputation in Render)
-    keel::ArrayRef<keel::usize> foldedLines{};
-    keel::ArrayRef<keel::usize> breakpoints{};
-    keel::ArrayRef<TextAreaLogicalLine> precomputedLogicalLines{};
-    keel::ArrayRef<TextAreaFoldRegion> precomputedFoldRegions{};
-    keel::ArrayRef<TextAreaVisualLine> precomputedVisualLines{};
-    keel::ArrayRef<TextAreaSearchMatch> precomputedSearchMatches{};
-    keel::ArrayRef<keel::u8> searchRulerBuckets{};
-    keel::ArrayRef<keel::usize> precomputedWrapSmallLinePrefix{};
-    keel::ArrayRef<keel::usize> precomputedWrapChunkPrefix{};
-    keel::usize precomputedWrapCols{0};
-    keel::usize precomputedTotalVisualRows{0};
-    keel::usize cachedMaxLineBytes{0};
-    bool cachedPureAsciiNoTabs{true};
-    keel::f64 precomputedMaxLineW{0.0};
-    bool hasPrecomputedMaxLineW{false};
-    bool initialInBlockComment{false};
-    bool hasInitialBlockComment{false};
-    keel::usize initialBlockCommentLine{0};
-    keel::i32 hoveredGutterLine{-1};       ///< 0-based line hovered in breakpoint gutter
-    keel::i32 hoveredFoldLine{-1};         ///< 0-based line hovered in folding chevron area
-    keel::i32 hoveredDebugBtn{-1};         ///< Hovered button index in floating debug toolbar (0..5 = buttons, 98 = grip)
-    keel::StringRef hoveredWord{};         ///< Identifier currently under mouse cursor
-    keel::usize hoveredWordLine{0};        ///< 0-based line of hoveredWord
-    keel::usize hoveredWordCol{0};         ///< 0-based start col of hoveredWord
-};
-
-/// Autonomous high-performance TextArea / Code Editor widget logic (execution, measuring, and virtualized rendering).
 class TextArea {
 public:
-    /// Primary immediate mode entry point for TextArea backed by StringSink / StringRef (editable or read-only).
     static TextAreaResponse Run(
         Context& ctx,
         keel::Optional<keel::StringSink> stringValue,
@@ -527,7 +376,6 @@ public:
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
-    /// Zero-copy immediate mode entry point for TextArea backed by a Piece-Tree TextDocument (1M+ lines & huge single lines).
     static TextAreaResponse RunDocument(
         Context& ctx,
         TextDocument& doc,
@@ -535,7 +383,6 @@ public:
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
-    /// Zero-copy read-only immediate mode entry point for a const TextDocument.
     static TextAreaResponse RunDocumentReadOnly(
         Context& ctx,
         const TextDocument& doc,
@@ -543,7 +390,6 @@ public:
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
-    /// Measures intrinsic dimensions based on content lines, rows, autoHeight, and external Element labels.
     static Vec2 Measure(
         keel::StringRef text,
         const TextAreaOptions& opts,
@@ -567,42 +413,8 @@ public:
         keel::f32 availableWidth = 0.0f
     );
 
-    /// Renders the editor frame, gutter, folding, breakpoints, minimap, search bar, debug bar, and syntax spans.
-    static void Render(
-        ICanvas& canvas,
-        Rect bounds,
-        keel::StringRef text,
-        const TextAreaOptions& opts,
-        UiSize size,
-        bool hovered,
-        bool focused,
-        keel::usize cursor,
-        bool disabled,
-        bool cursorVisible,
-        keel::f32 scrollY,
-        const UiTheme& theme,
-        const TextAreaData* extData = nullptr
-    );
-
-    /// Configurable rule-based line highlighter emitting contiguous styled spans covering lineText.
-    /// Optional inOutBlockComment allows stateful multi-line block comment tracking across lines.
-    static void HighlightLine(
-        keel::StringRef lineText,
-        keel::usize lineIndex,
-        const SyntaxConfig& config,
-        keel::Array<TextSpan>& outSpans,
-        const UiTheme& theme,
-        const SyntaxPalette* paletteOverride = nullptr,
-        bool* inOutBlockComment = nullptr
-    );
-
-    /// Built-in high-performance C++ syntax highlighter for code snippets and editors.
-    static void CppHighlighter(
-        keel::StringRef lineText,
-        keel::usize lineIndex,
-        keel::Array<TextSpan>& outSpans,
-        const UiTheme& theme
-    );
+    /// Internal white-box query for reactive cache-trimming verification.
+    [[nodiscard]] static bool HasActiveCaches(const Context& ctx, Id id) noexcept;
 };
 
 } // namespace detail

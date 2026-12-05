@@ -694,6 +694,7 @@ void DrawListRecorder::DrawGradientRoundRect(
 Vec2 DrawListRecorder::MeasureText(keel::StringRef text, keel::f32 fontSize) {
     const FontStyle defStyle = GetDefaultFontStyle();
     if (m_target) {
+        const ICanvas::ScopedDefaultFont fontScope(m_target, defStyle);
         return (defStyle == FontStyle::Regular)
             ? m_target->MeasureText(text, fontSize)
             : m_target->MeasureTextStyled(text, fontSize, defStyle);
@@ -703,13 +704,19 @@ Vec2 DrawListRecorder::MeasureText(keel::StringRef text, keel::f32 fontSize) {
 }
 
 Vec2 DrawListRecorder::MeasureTextStyled(keel::StringRef text, keel::f32 fontSize, FontStyle style) {
-    if (m_target) return m_target->MeasureTextStyled(text, fontSize, style);
+    if (m_target) {
+        const ICanvas::ScopedDefaultFont fontScope(m_target, style);
+        return m_target->MeasureTextStyled(text, fontSize, style);
+    }
     const keel::f32 advRatio = (style == FontStyle::Monospace) ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio;
     return {keel::as<keel::f32>(text.size()) * fontSize * advRatio, fontSize * kDefaultLineHeightMultiplier};
 }
 
 keel::f32 DrawListRecorder::GetLineHeight(keel::f32 fontSize) {
-    if (m_target) return m_target->GetLineHeight(fontSize);
+    if (m_target) {
+        const ICanvas::ScopedDefaultFont fontScope(m_target, GetDefaultFontStyle());
+        return m_target->GetLineHeight(fontSize);
+    }
     return fontSize * kDefaultLineHeightMultiplier;
 }
 
