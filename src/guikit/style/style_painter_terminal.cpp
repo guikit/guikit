@@ -1,4 +1,4 @@
-#include "style_painter_textmode.hpp"
+#include "style_painter_terminal.hpp"
 
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/core/pixel_grid.hpp"
@@ -14,7 +14,7 @@
 //   * hard, unblurred drop shadows.
 // Line spacing is expressed in device-pixel steps (`PixelGrid::UnitStepPx`) so frames stay crisp at any scale.
 
-namespace guikit::detail::textmode {
+namespace guikit::detail::terminal {
 
 namespace {
 
@@ -698,4 +698,4 @@ void DrawWindowControlButton(ICanvas& canvas, const UiTheme& theme, const Window
     }
 }
 
-} // namespace guikit::detail::textmode
+} // namespace guikit::detail::terminal

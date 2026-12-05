@@ -37,7 +37,7 @@ struct ZoneOptions {
     const I18nCatalog* catalog{nullptr};                  ///< Optional subtree translation catalog override
     keel::Optional<ThemePreset> preset{keel::kNullOpt};   ///< Lightweight subtree preset override (Nord, Dracula, Industrial, ...)
     keel::Optional<ThemeMode> mode{keel::kNullOpt};       ///< Lightweight subtree Dark/Light flip
-    keel::Optional<ChromeStyle> chrome{keel::kNullOpt};    ///< Lightweight subtree structural chrome override (`Modern`, `Fluent`, `Classic3D`, `Brutalist`, `Glass`, `Luminous`, `TextMode`)
+    keel::Optional<ChromeStyle> chrome{keel::kNullOpt};    ///< Lightweight subtree structural chrome override (`Modern`, `Fluent`, `Classic3D`, `Brutalist`, `Glass`, `Luminous`, `Terminal`)
     keel::Optional<FillStyle> fillStyle{keel::kNullOpt};   ///< Lightweight subtree semantic fill override (`Solid`, `Soft`, `Outline`, `Gradient`)
     keel::Optional<UiTypeface> typeface{keel::kNullOpt};   ///< Lightweight subtree primary UI typeface override (`Proportional`, `Monospace`)
     const IStylePainter* stylePainter{nullptr};            ///< Optional subtree custom look-and-feel `IStylePainter` override

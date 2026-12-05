@@ -1,6 +1,6 @@
 #pragma once
 
-// Private (non-installed) header: text-mode (`ChromeStyle::TextMode`) painting primitives used by
+// Private (non-installed) header: text-mode (`ChromeStyle::Terminal`) painting primitives used by
 // `DefaultStylePainter` when the active theme selects a text-mode chrome token value
 // (`FrameTreatment::BoxLine`, `CheckControlStyle::Glyph`, `ProgressFillStyle::Blocks`,
 // `ScrollbarChromeStyle::Shaded`, `TabBarChrome::Bracket`, `FieldButtonStyle::Glyph`).
@@ -12,7 +12,7 @@
 #include "guikit/style/style_painter.hpp"
 #include "keel/core.h"
 
-namespace guikit::detail::textmode {
+namespace guikit::detail::terminal {
 
 // --- Surfaces & frames (FrameTreatment::BoxLine) ---
 void DrawSurfaceBg(ICanvas& canvas, const UiTheme& theme, const SurfacePaintParams& p);
@@ -49,4 +49,4 @@ void DrawTreeExpander(ICanvas& canvas, const UiTheme& theme, const TreeExpanderP
 void DrawHeaderBar(ICanvas& canvas, const UiTheme& theme, const HeaderBarPaintParams& p);
 void DrawWindowControlButton(ICanvas& canvas, const UiTheme& theme, const WindowControlPaintParams& p);
 
-} // namespace guikit::detail::textmode
+} // namespace guikit::detail::terminal

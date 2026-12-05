@@ -1236,10 +1236,10 @@ enum class ThemePreset : keel::u8 {
     IndustrialLight,  ///< Daylight brushed-steel & amber SCADA / engineering HMI (Light)
     HighContrastDark, ///< WCAG AAA high-contrast dark (sharp borders, max legibility)
     HighContrastLight,///< WCAG AAA high-contrast light
-    Classic98,        ///< Classic 98 retro silver-gray & navy blue (0dp sharp corners)
     Pulse,            ///< Signature GuiKit gradient dark theme (Obsidian + Hot Magenta + Electric Lime, Luminous x Gradient)
     PulseLight,       ///< Signature GuiKit gradient light theme (Pearl + Berry Magenta + Vivid Lime, Luminous x Gradient)
-    Commander         ///< Classic DOS/TUI file-manager palette (CGA blue panels, light-cyan ink, gray dialogs; TextMode chrome, monospace)
+    Classic98,        ///< Classic 98 retro silver-gray & navy blue (0dp sharp corners)
+    Commander         ///< Classic DOS/TUI file-manager palette (CGA blue panels, light-cyan ink, gray dialogs; Terminal chrome, monospace)
 };
 
 inline constexpr keel::usize kThemePresetCount = 14u;
@@ -1257,9 +1257,9 @@ inline constexpr keel::usize kThemePresetCount = 14u;
         case ThemePreset::IndustrialLight:   return "Industrial Light";
         case ThemePreset::HighContrastDark:  return "High Contrast Dark";
         case ThemePreset::HighContrastLight: return "High Contrast Light";
-        case ThemePreset::Classic98:         return "Classic 98";
-        case ThemePreset::Pulse:             return "Pulse";
+        case ThemePreset::Pulse:             return "Pulse Dark";
         case ThemePreset::PulseLight:        return "Pulse Light";
+        case ThemePreset::Classic98:         return "Classic 98";
         case ThemePreset::Commander:         return "Commander";
     }
     return "Dark";
@@ -1330,7 +1330,7 @@ enum class ChromeStyle : keel::u8 {
     Brutalist,   ///< Bold 2px borders, hard offset shadows, sharp corners, flat controls
     Glass,       ///< Frosted & refractive translucent glass with GPU backdrop blur and specular rim lighting
     Luminous,    ///< Modern studio tonal gradient surfaces with luminous top-left gradient borders (single-pass, zero blur)
-    TextMode     ///< DOS text-mode UI (Norton Commander / FAR): double box-line frames, `[ ]` brackets, hard shadows, monospace
+    Terminal     ///< DOS text-mode UI (Norton Commander / FAR): double box-line frames, `[ ]` brackets, hard shadows, monospace
 };
 
 inline constexpr keel::usize kChromeStyleCount = 7u;
@@ -1344,7 +1344,7 @@ inline constexpr keel::usize kChromeStyleCount = 7u;
         case ChromeStyle::Brutalist: return "Brutalist";
         case ChromeStyle::Glass:     return "Glass";
         case ChromeStyle::Luminous:  return "Luminous";
-        case ChromeStyle::TextMode:  return "Text Mode";
+        case ChromeStyle::Terminal:  return "Terminal";
     }
     return "Modern";
 }
@@ -1450,7 +1450,7 @@ enum class FrameTreatment : keel::u8 {
     HardShadow,     ///< High-contrast crisp 2px border + hard non-blurred offset shadow (Brutalist)
     Glass,          ///< Refractive & frosted backdrop-blur glass with specular rim lighting (Glass)
     GradientSurface,///< Studio tonal gradient surfaces + directional luminous gradient borders (Luminous)
-    BoxLine         ///< Text-mode box-drawing frames: double `═` panel/dialog lines, single `─` wells, `[ ]` buttons, hard shadow (TextMode)
+    BoxLine         ///< Text-mode box-drawing frames: double `═` panel/dialog lines, single `─` wells, `[ ]` buttons, hard shadow (Terminal)
 };
 
 /// Structural treatment for editable input & selection field wells (`fields/`).
@@ -1466,7 +1466,7 @@ enum class FieldButtonStyle : keel::u8 {
     Ghost = 0,      ///< Transparent inline trigger with subtle hover tint (Modern / Fluent)
     Framed,         ///< Crisp outlined button inside/beside field (Brutalist)
     Raised3D,       ///< Classic raised 3D bevel trigger button (Classic3D)
-    Glyph           ///< Bare frameless glyph trigger (`↓`, `▲▼`) without hover pill (TextMode)
+    Glyph           ///< Bare frameless glyph trigger (`↓`, `▲▼`) without hover pill (Terminal)
 };
 
 /// Keyboard focus indicator treatment rendered by `IStylePainter`.
@@ -1474,7 +1474,7 @@ enum class FocusStyle : keel::u8 {
     OuterRing = 0,  ///< Standard outer focus ring stroke (Modern / Fluent)
     InnerFrame,     ///< Classic inset focus outline inside control bounds (Classic3D)
     BorderAccent,   ///< Bold border accent highlight (Brutalist)
-    ColorOnly       ///< No ring: focus shown purely by color (highlighted `[ ]` brackets / fill) (TextMode)
+    ColorOnly       ///< No ring: focus shown purely by color (highlighted `[ ]` brackets / fill) (Terminal)
 };
 
 /// Selected/hovered row highlight style for menus, popups, lists, sidebars, tables, and trees.
@@ -1495,7 +1495,7 @@ enum class DividerStyle : keel::u8 {
 enum class CheckControlStyle : keel::u8 {
     FilledAccent = 0, ///< Solid accent fill with contrasting check/dot ink when checked (Modern / Fluent / Brutalist)
     SunkenInk,        ///< Sunken inputBackground well with primary-text check/dot ink (Classic3D)
-    Glyph             ///< Text-mode `[x]` brackets / `(•)` parentheses with primary-text ink (TextMode)
+    Glyph             ///< Text-mode `[x]` brackets / `(•)` parentheses with primary-text ink (Terminal)
 };
 
 /// Structural geometry of `Slider` / `StepSlider` / `RangeSlider` thumb knobs.
@@ -1578,14 +1578,14 @@ inline constexpr keel::usize kSliderTrackCapsCount = 2u;
 enum class ProgressFillStyle : keel::u8 {
     Smooth = 0,     ///< Continuous bar (rounded or sharp according to theme radius)
     Segmented,      ///< Classic sunken trough with segmented rectangular blocks (Classic3D)
-    Blocks          ///< Text-mode `████░░░░` cell-quantized solid blocks on a shaded track (TextMode)
+    Blocks          ///< Text-mode `████░░░░` cell-quantized solid blocks on a shaded track (Terminal)
 };
 
 /// Structural rendering style for `TabBar`.
 enum class TabBarChrome : keel::u8 {
     Modern = 0,     ///< Standard GuiKit Underline / Card / Pill / Folder tabs
     Classic3D,      ///< Contiguous chamfered 3D property-sheet tabs (zero gap)
-    Bracket         ///< Text-mode `[ Tab ]` items: active tab on inverse fill, focus via highlighted brackets (TextMode)
+    Bracket         ///< Text-mode `[ Tab ]` items: active tab on inverse fill, focus via highlighted brackets (Terminal)
 };
 
 /// Structural corner shape for badges, counters, and tags.
@@ -1607,7 +1607,7 @@ enum class ScrollbarChromeStyle : keel::u8 {
     Flat,           ///< Wide sharp 0dp flat rectangular track, thumb & borderless chevron buttons (Windows 10 / VS Code)
     ClassicBevel,   ///< 3D raised bevel buttons & thumb, sunken track (Classic3D)
     Framed,         ///< Sharp 0dp geometric scrollbar with bold rail divider, bordered thumb & chevron buttons (Brutalist)
-    Shaded          ///< Text-mode `▲ ░░▓░░ ▼` scrollbar: shaded track, solid block thumb, triangle steppers (TextMode)
+    Shaded          ///< Text-mode `▲ ░░▓░░ ▼` scrollbar: shaded track, solid block thumb, triangle steppers (Terminal)
 };
 
 inline constexpr keel::usize kScrollbarChromeStyleCount = 5u;
@@ -1723,7 +1723,7 @@ struct ChromeTokens {
                     .buttonPressOffset = 0.0f,
                     .tabGapOverride    = -1.0f
                 };
-            case ChromeStyle::TextMode:
+            case ChromeStyle::Terminal:
                 return ChromeTokens{
                     .frame             = FrameTreatment::BoxLine,
                     .field             = FieldTreatment::Filled,

@@ -372,7 +372,7 @@ void PopulateAllMetrics(UiTheme& theme) noexcept {
     PopulateBaseMetrics(theme);
 }
 
-void ApplyTextModeShadows(UiTheme& theme) noexcept {
+void ApplyTerminalShadows(UiTheme& theme) noexcept {
     // Text-mode: the iconic hard black drop shadow (no blur) under dialogs, menus & popups.
     const Color hardCol = Color::Hex(0x000000B4);
     theme.shadowsEnabled = true;
@@ -892,7 +892,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
         case ThemePreset::Commander:
             // Authentic 16-color CGA text-mode palette (Commander / FAR Manager panels).
             theme.mode = ThemeMode::Dark;
-            theme.chromeStyle = ChromeStyle::TextMode;
+            theme.chromeStyle = ChromeStyle::Terminal;
             theme.fillStyle = FillStyle::Solid;
             theme.palette = {
                 .background        = Color::Hex(0x0000AAFF), // CGA blue panel field
@@ -972,7 +972,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
                 .editorBg      = Color::Hex(0x0000AAFF),
                 .gutterBg      = Color::Hex(0x0000AAFF)
             };
-            ApplyTextModeShadows(theme);
+            ApplyTerminalShadows(theme);
             theme.SetTypeface(UiTypeface::Monospace);
             break;
     }
@@ -1271,10 +1271,10 @@ void UiTheme::SetChromeStyle(ChromeStyle style) noexcept {
             ShadowStyle{0.0f, {5.0f, 5.0f}, hardCol}
         }};
         shell.panelBorderWidth = 1.5f * bwScale;
-    } else if (style == ChromeStyle::TextMode) {
+    } else if (style == ChromeStyle::Terminal) {
         // Text-mode: sharp character cells and hard black drop shadows.
         SetRadiusScale(0.0f);
-        ApplyTextModeShadows(*this);
+        ApplyTerminalShadows(*this);
         shell.panelBorderWidth = 1.0f * bwScale;
     } else {
         // Modern / Fluent / Glass
@@ -1302,11 +1302,11 @@ void UiTheme::SetChromeStyle(ChromeStyle style) noexcept {
     PopulateBevelPalette(*this, /*exactClassic98=*/(preset == ThemePreset::Classic98 && style == ChromeStyle::Classic3D));
     PopulateChromeTokens(*this, style);
     SetFillStyle(fillStyle);
-    // Text-mode implies the monospace face; only flip the typeface when entering or leaving TextMode so
+    // Text-mode implies the monospace face; only flip the typeface when entering or leaving Terminal so
     // switching between the other chrome styles never touches typography.
-    if (style == ChromeStyle::TextMode && prevStyle != ChromeStyle::TextMode) {
+    if (style == ChromeStyle::Terminal && prevStyle != ChromeStyle::Terminal) {
         SetTypeface(UiTypeface::Monospace);
-    } else if (style != ChromeStyle::TextMode && prevStyle == ChromeStyle::TextMode) {
+    } else if (style != ChromeStyle::Terminal && prevStyle == ChromeStyle::Terminal) {
         SetTypeface(UiTypeface::Proportional);
     }
 }
@@ -1565,9 +1565,9 @@ UiTheme UiTheme::Industrial() noexcept        { return FromPreset(ThemePreset::I
 UiTheme UiTheme::IndustrialLight() noexcept   { return FromPreset(ThemePreset::IndustrialLight); }
 UiTheme UiTheme::HighContrastDark() noexcept  { return FromPreset(ThemePreset::HighContrastDark); }
 UiTheme UiTheme::HighContrastLight() noexcept { return FromPreset(ThemePreset::HighContrastLight); }
-UiTheme UiTheme::Classic98() noexcept         { return FromPreset(ThemePreset::Classic98); }
 UiTheme UiTheme::Pulse() noexcept             { return FromPreset(ThemePreset::Pulse); }
 UiTheme UiTheme::PulseLight() noexcept        { return FromPreset(ThemePreset::PulseLight); }
+UiTheme UiTheme::Classic98() noexcept         { return FromPreset(ThemePreset::Classic98); }
 UiTheme UiTheme::Commander() noexcept         { return FromPreset(ThemePreset::Commander); }
 
 UiTheme UiTheme::Build(const ThemeSpec& spec) noexcept {

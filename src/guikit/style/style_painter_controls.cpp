@@ -1,5 +1,5 @@
 #include "style_painter_common.hpp"
-#include "style_painter_textmode.hpp"
+#include "style_painter_terminal.hpp"
 
 #include "guikit/graphics/icon.hpp"
 
@@ -19,7 +19,7 @@ keel::f32 DefaultStylePainter::DrawFieldButton(
     const auto& pal = theme.palette;
     const bool roundedOverride = p.explicitRadius && (p.cornerRadius > 0.01f);
     if (theme.chrome.fieldButton == FieldButtonStyle::Glyph) {
-        return detail::textmode::DrawFieldButton(canvas, theme, p);
+        return detail::terminal::DrawFieldButton(canvas, theme, p);
     }
     const bool useRaised = (theme.chrome.fieldButton == FieldButtonStyle::Raised3D) && !roundedOverride;
     const bool useFramed = (theme.chrome.fieldButton == FieldButtonStyle::Framed);
@@ -211,7 +211,7 @@ void DefaultStylePainter::DrawSliderTrack(
     const keel::f32 trackR = sharp ? 0.0f : ((p.vertical ? p.trackRect.w : p.trackRect.h) * 0.5f);
     const bool drawFill = p.hasFill && (theme.sliderStyle.trackStyle == SliderTrackStyle::Filled || p.explicitColor);
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
-        detail::textmode::DrawSliderTrack(canvas, theme, p, drawFill);
+        detail::terminal::DrawSliderTrack(canvas, theme, p, drawFill);
         return;
     }
 
@@ -285,7 +285,7 @@ void DefaultStylePainter::DrawSliderThumb(
 
     // 0. Text-mode solid block cell (BoxLine chrome with the default Square thumb)
     if (theme.chrome.frame == FrameTreatment::BoxLine && shape == SliderThumbShape::Square) {
-        detail::textmode::DrawSliderThumb(canvas, theme, p);
+        detail::terminal::DrawSliderThumb(canvas, theme, p);
         return;
     }
 
@@ -431,7 +431,7 @@ void DefaultStylePainter::DrawProgressBar(
     const ProgressBarPaintParams& p
 ) const {
     if (theme.chrome.progressFill == ProgressFillStyle::Blocks) {
-        detail::textmode::DrawProgressBar(canvas, theme, p);
+        detail::terminal::DrawProgressBar(canvas, theme, p);
         return;
     }
     const PixelGrid pg = PixelGrid::From(canvas);
@@ -537,7 +537,7 @@ void DefaultStylePainter::DrawSwitch(
     const SwitchPaintParams& p
 ) const {
     if (theme.chrome.checkControl == CheckControlStyle::Glyph) {
-        detail::textmode::DrawSwitch(canvas, theme, p);
+        detail::terminal::DrawSwitch(canvas, theme, p);
         return;
     }
     const PixelGrid pg = PixelGrid::From(canvas);
@@ -588,7 +588,7 @@ void DefaultStylePainter::DrawCheckbox(
 ) const {
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
     if (theme.chrome.checkControl == CheckControlStyle::Glyph) {
-        detail::textmode::DrawCheckbox(canvas, theme, p);
+        detail::terminal::DrawCheckbox(canvas, theme, p);
         return;
     }
 
@@ -632,7 +632,7 @@ void DefaultStylePainter::DrawRadio(
 ) const {
     if (p.radius <= 0.0f) return;
     if (theme.chrome.checkControl == CheckControlStyle::Glyph) {
-        detail::textmode::DrawRadio(canvas, theme, p);
+        detail::terminal::DrawRadio(canvas, theme, p);
         return;
     }
 

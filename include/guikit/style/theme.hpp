@@ -1041,9 +1041,9 @@ struct UiTheme {
     [[nodiscard]] static UiTheme IndustrialLight() noexcept;
     [[nodiscard]] static UiTheme HighContrastDark() noexcept;
     [[nodiscard]] static UiTheme HighContrastLight() noexcept;
-    [[nodiscard]] static UiTheme Classic98() noexcept;
     [[nodiscard]] static UiTheme Pulse() noexcept;
     [[nodiscard]] static UiTheme PulseLight() noexcept;
+    [[nodiscard]] static UiTheme Classic98() noexcept;
     [[nodiscard]] static UiTheme Commander() noexcept;
     [[nodiscard]] static UiTheme Standard() noexcept { return Dark(); }
 

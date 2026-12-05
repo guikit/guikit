@@ -217,15 +217,18 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
         case ThemePreset::IndustrialLight:   return "IndustrialLight";
         case ThemePreset::HighContrastDark:  return "HighContrastDark";
         case ThemePreset::HighContrastLight: return "HighContrastLight";
-        case ThemePreset::Classic98:         return "Classic98";
         case ThemePreset::Pulse:             return "Pulse";
         case ThemePreset::PulseLight:        return "PulseLight";
+        case ThemePreset::Classic98:         return "Classic98";
         case ThemePreset::Commander:         return "Commander";
     }
     return "Dark";
 }
 
 [[nodiscard]] keel::Optional<ThemePreset> ParsePresetKey(keel::StringRef s) noexcept {
+    if (EqKey(s, "PulseDark")) {
+        return ThemePreset::Pulse;
+    }
     for (keel::usize i = 0u; i < kThemePresetCount; ++i) {
         const auto p = keel::from_underlying<ThemePreset>(i);
         if (EqKey(s, PresetJsonKey(p)) || EqKey(s, ThemePresetName(p))) {
@@ -263,12 +266,15 @@ void WriteVec2Diff(Writer& w, keel::StringRef name, Vec2 v, Vec2 ref) {
         case ChromeStyle::Brutalist: return "Brutalist";
         case ChromeStyle::Glass:     return "Glass";
         case ChromeStyle::Luminous:  return "Luminous";
-        case ChromeStyle::TextMode:  return "TextMode";
+        case ChromeStyle::Terminal:  return "Terminal";
     }
     return "Modern";
 }
 
 [[nodiscard]] keel::Optional<ChromeStyle> ParseChromeStyleKey(keel::StringRef s) noexcept {
+    if (EqKey(s, "TextMode") || EqKey(s, "Text Mode")) {
+        return ChromeStyle::Terminal;
+    }
     for (keel::usize i = 0u; i < kChromeStyleCount; ++i) {
         const auto st = keel::from_underlying<ChromeStyle>(i);
         if (EqKey(s, ChromeStyleJsonKey(st)) || EqKey(s, ChromeStyleName(st))) {
@@ -1368,9 +1374,9 @@ keel::String UiTheme::ToJson(bool pretty) const {
     w.field("borderScale", borderScale);
     w.field("animationScale", animationScale);
     w.field("shadowsEnabled", shadowsEnabled);
-    // Emitted only when it deviates from the implicit default (Proportional outside TextMode) so JSON of
+    // Emitted only when it deviates from the implicit default (Proportional outside Terminal) so JSON of
     // every proportional theme stays byte-identical.
-    if (typeface != UiTypeface::Proportional || chromeStyle == ChromeStyle::TextMode) {
+    if (typeface != UiTypeface::Proportional || chromeStyle == ChromeStyle::Terminal) {
         w.field("typeface", TypefaceJsonKey(typeface));
     }
 

@@ -1,5 +1,5 @@
 #include "style_painter_common.hpp"
-#include "style_painter_textmode.hpp"
+#include "style_painter_terminal.hpp"
 
 // Surface, Control Frame, ChromeMetrics, Glass/Gradient, and Window HeaderBar rendering for `DefaultStylePainter`.
 
@@ -390,7 +390,7 @@ void DefaultStylePainter::DrawSurfaceTitle(
     const keel::f32 textW = canvas.MeasureDefaultText(p.title, fontSize).x;
     const keel::f32 boxW = keel::min(textW + padX * 2.0f, maxW);
     const keel::f32 lineY = r.y + (boxLine
-        ? detail::textmode::FrameCaptionLineOffset(canvas, theme, p.role)
+        ? detail::terminal::FrameCaptionLineOffset(canvas, theme, p.role)
         : pg.PxToDp(keel::max(1, pg.StrokePx(p.borderWidth))) * 0.5f);
     const keel::f32 x = boxLine ? keel::round(r.x + (r.w - boxW) * 0.5f) : keel::round(r.x + sideMargin);
     const Rect band = pg.SnapRect(Rect(x, lineY - lineH * 0.5f, boxW, lineH));
@@ -416,7 +416,7 @@ void DefaultStylePainter::DrawSurfaceBg(
 ) const {
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
-        detail::textmode::DrawSurfaceBg(canvas, theme, p);
+        detail::terminal::DrawSurfaceBg(canvas, theme, p);
         return;
     }
 
@@ -481,7 +481,7 @@ void DefaultStylePainter::DrawSurfaceFrame(
         return;
     }
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
-        detail::textmode::DrawSurfaceFrame(canvas, theme, p);
+        detail::terminal::DrawSurfaceFrame(canvas, theme, p);
         return;
     }
 
@@ -635,7 +635,7 @@ void DefaultStylePainter::DrawFrame(
 ) const {
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
-        detail::textmode::DrawFrame(canvas, theme, kind, p);
+        detail::terminal::DrawFrame(canvas, theme, kind, p);
         return;
     }
 
@@ -905,7 +905,7 @@ HeaderBarChromeMetrics DefaultStylePainter::GetHeaderBarMetrics(
 ) const noexcept {
     const auto& pal = theme.palette;
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
-        return detail::textmode::GetHeaderBarMetrics(theme, focused);
+        return detail::terminal::GetHeaderBarMetrics(theme, focused);
     }
     if (theme.chrome.frame == FrameTreatment::Bevel3D) {
         const Color captionBase = focused ? pal.accent : pal.border;
@@ -946,7 +946,7 @@ void DefaultStylePainter::DrawHeaderBar(
     const auto& pal = theme.palette;
 
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
-        detail::textmode::DrawHeaderBar(canvas, theme, p);
+        detail::terminal::DrawHeaderBar(canvas, theme, p);
         return;
     }
     if (theme.chrome.frame == FrameTreatment::Bevel3D) {
@@ -1044,7 +1044,7 @@ void DefaultStylePainter::DrawWindowControlButton(
     }
 
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
-        detail::textmode::DrawWindowControlButton(canvas, theme, p);
+        detail::terminal::DrawWindowControlButton(canvas, theme, p);
         return;
     }
     if (theme.chrome.frame == FrameTreatment::Bevel3D) {

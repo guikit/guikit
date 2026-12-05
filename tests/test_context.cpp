@@ -24964,17 +24964,17 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         drv.GetContext().AdvanceTime(0.30);
         drv.Settle(2u);
         CHECK(drv.Exists("Classic 98"));
-        CHECK(drv.Exists("Pulse"));
+        CHECK(drv.Exists("Pulse Dark"));
 
         // Classic 98 shrinks HeaderBar by 6dp -> MenuBar shifts up; Theme submenu MUST remain open
         CHECK(drv.Click("Classic 98"));
         drv.Settle(3u);
         CHECK(activePreset == ThemePreset::Classic98);
-        CHECK(drv.Exists("Pulse"));
+        CHECK(drv.Exists("Pulse Dark"));
         CHECK(drv.Exists("Dark"));
 
-        // Pulse restores HeaderBar +6dp -> MenuBar shifts down; Theme submenu MUST remain open
-        CHECK(drv.Click("Pulse"));
+        // Pulse Dark restores HeaderBar +6dp -> MenuBar shifts down; Theme submenu MUST remain open
+        CHECK(drv.Click("Pulse Dark"));
         drv.Settle(3u);
         CHECK(activePreset == ThemePreset::Pulse);
         CHECK(drv.Exists("Classic 98"));

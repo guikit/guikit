@@ -645,7 +645,7 @@ public:
         const TableHeaderCellPaintParams& p
     ) const = 0;
 
-    /// Draws a tree branch expander glyph (`[+]`/`[-]` box in Classic3D/TextMode, chevron arrows otherwise).
+    /// Draws a tree branch expander glyph (`[+]`/`[-]` box in Classic3D/Terminal, chevron arrows otherwise).
     virtual void DrawTreeExpander(
         ICanvas& canvas,
         const UiTheme& theme,
@@ -674,7 +674,7 @@ public:
 };
 
 /// Built-in default look-and-feel painter supporting all `ChromeStyle`, `ChromeTokens`, and `FillStyle` modes
-/// (`Modern`, `Fluent`, `Classic3D`, `Brutalist`, `Glass`, `Luminous`, `TextMode` across any `ThemePalette`).
+/// (`Modern`, `Fluent`, `Classic3D`, `Brutalist`, `Glass`, `Luminous`, `Terminal` across any `ThemePalette`).
 /// Subclass this painter to override only specific control primitives while keeping default behavior.
 class DefaultStylePainter : public IStylePainter {
 public:

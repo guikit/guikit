@@ -1,5 +1,5 @@
 #include "style_painter_common.hpp"
-#include "style_painter_textmode.hpp"
+#include "style_painter_terminal.hpp"
 
 #include "guikit/graphics/icon.hpp"
 
@@ -109,7 +109,7 @@ void DefaultStylePainter::DrawTabBarBaseline(
     if (bp.Width() <= 0 || bp.Height() <= 0) return;
 
     if (theme.chrome.tabChrome == TabBarChrome::Bracket) {
-        detail::textmode::DrawTabBarBaseline(canvas, theme, barRect);
+        detail::terminal::DrawTabBarBaseline(canvas, theme, barRect);
         return;
     }
     if (theme.chrome.tabChrome == TabBarChrome::Classic3D) {
@@ -132,7 +132,7 @@ keel::f32 DefaultStylePainter::DrawTabChrome(
     const TabPaintParams& p
 ) const {
     if (theme.chrome.tabChrome == TabBarChrome::Bracket) {
-        return detail::textmode::DrawTabChrome(canvas, theme, p);
+        return detail::terminal::DrawTabChrome(canvas, theme, p);
     }
     const auto& pal = theme.palette;
     const PixelGrid pg = PixelGrid::From(canvas);
@@ -321,7 +321,7 @@ MenuBarTriggerResult DefaultStylePainter::DrawMenuBarTrigger(
 ) const {
     const auto& pal = theme.palette;
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
-        return detail::textmode::DrawMenuBarTrigger(canvas, theme, p);
+        return detail::terminal::DrawMenuBarTrigger(canvas, theme, p);
     }
 
     MenuBarTriggerResult res{
@@ -423,7 +423,7 @@ void DefaultStylePainter::DrawScrollbar(
     if (p.trackRect.w <= 0.0f || p.trackRect.h <= 0.0f) return;
 
     if (theme.scrollbarStyle.chrome == ScrollbarChromeStyle::Shaded) {
-        detail::textmode::DrawScrollbar(canvas, theme, p);
+        detail::terminal::DrawScrollbar(canvas, theme, p);
         return;
     }
 
@@ -565,7 +565,7 @@ void DefaultStylePainter::DrawScrollbarCorner(
     if (!sb.showCornerBox) return;
 
     if (sb.chrome == ScrollbarChromeStyle::Shaded) {
-        detail::textmode::DrawScrollbarCorner(canvas, theme, cornerRect);
+        detail::terminal::DrawScrollbarCorner(canvas, theme, cornerRect);
         return;
     }
     const auto& pal = theme.palette;
@@ -591,7 +591,7 @@ void DefaultStylePainter::DrawSplitSash(
 ) const {
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
-        detail::textmode::DrawSplitSash(canvas, theme, p);
+        detail::terminal::DrawSplitSash(canvas, theme, p);
         return;
     }
 
@@ -749,7 +749,7 @@ void DefaultStylePainter::DrawTableHeaderCell(
 ) const {
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
-        detail::textmode::DrawTableHeaderCell(canvas, theme, p);
+        detail::terminal::DrawTableHeaderCell(canvas, theme, p);
         return;
     }
     const auto& pal = theme.palette;
@@ -801,7 +801,7 @@ void DefaultStylePainter::DrawTreeExpander(
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
 
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
-        detail::textmode::DrawTreeExpander(canvas, theme, p);
+        detail::terminal::DrawTreeExpander(canvas, theme, p);
         return;
     }
     if (theme.chrome.frame == FrameTreatment::Bevel3D) {

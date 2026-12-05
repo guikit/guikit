@@ -1891,7 +1891,7 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
             CHECK(t.GetRadius(UiSize::Md) == 0.0f);
         } else if (preset == ThemePreset::Commander) {
             CHECK(t.mode == ThemeMode::Dark);
-            CHECK(t.chromeStyle == ChromeStyle::TextMode);
+            CHECK(t.chromeStyle == ChromeStyle::Terminal);
             CHECK(t.chrome.frame == FrameTreatment::BoxLine);
             CHECK(t.typeface == UiTypeface::Monospace);
             CHECK(t.overlayPalette.has_value());
@@ -4890,15 +4890,28 @@ void TestUiThemeCascadingJsonSerialization() {
     CHECK(badNumberErr.error().line == 3u && badNumberErr.error().column == 33u);
 }
 
-void TestTextModeChromeAndCommanderPreset() {
+void TestTerminalChromeAndCommanderPreset() {
     using namespace guikit;
-    keel::println("  -> TestTextModeChromeAndCommanderPreset...");
+    keel::println("  -> TestTerminalChromeAndCommanderPreset...");
 
     // 1. Additive token values & names
     {
-        CHECK(ChromeStyleName(ChromeStyle::TextMode) == "Text Mode");
+        CHECK(ChromeStyleName(ChromeStyle::Terminal) == "Terminal");
+        CHECK(ThemePresetName(ThemePreset::Pulse) == "Pulse Dark");
+        CHECK(ThemePresetName(ThemePreset::PulseLight) == "Pulse Light");
+        CHECK(ThemePresetName(ThemePreset::Classic98) == "Classic 98");
         CHECK(ThemePresetName(ThemePreset::Commander) == "Commander");
         CHECK(kThemePresetNames.size() == kThemePresetCount && kThemePresetNames.back() == "Commander");
+        CHECK(kThemePresetNames[kThemePresetCount - 4u] == "Pulse Dark");
+        CHECK(kThemePresetNames[kThemePresetCount - 3u] == "Pulse Light");
+        CHECK(kThemePresetNames[kThemePresetCount - 2u] == "Classic 98");
+        CHECK(kThemePresetNames[kThemePresetCount - 1u] == "Commander");
+        const auto pulseJsonA = UiTheme::FromJson("{ \"base\": \"Pulse\" }");
+        const auto pulseJsonB = UiTheme::FromJson("{ \"base\": \"Pulse Dark\" }");
+        const auto pulseJsonC = UiTheme::FromJson("{ \"base\": \"PulseDark\" }");
+        CHECK(pulseJsonA.has_value() && pulseJsonA->preset == ThemePreset::Pulse);
+        CHECK(pulseJsonB.has_value() && pulseJsonB->preset == ThemePreset::Pulse);
+        CHECK(pulseJsonC.has_value() && pulseJsonC->preset == ThemePreset::Pulse);
         for (const keel::StringRef name : kThemePresetNames) {
             CHECK(!name.empty());
         }
@@ -4910,7 +4923,7 @@ void TestTextModeChromeAndCommanderPreset() {
         }
         CHECK(UiTypefaceName(UiTypeface::Monospace) == "Monospace");
         CHECK(ScrollbarChromeStyleName(ScrollbarChromeStyle::Shaded) == "Shaded");
-        const ChromeTokens tok = ChromeTokens::FromStyle(ChromeStyle::TextMode);
+        const ChromeTokens tok = ChromeTokens::FromStyle(ChromeStyle::Terminal);
         CHECK(tok.frame == FrameTreatment::BoxLine);
         CHECK(tok.field == FieldTreatment::Filled);
         CHECK(tok.fieldButton == FieldButtonStyle::Glyph);
@@ -4936,7 +4949,7 @@ void TestTextModeChromeAndCommanderPreset() {
         CHECK(nc.preset == ThemePreset::Commander);
         CHECK(nc.DefaultFontStyle() == FontStyle::Monospace);
         CHECK(UiTheme::Dark().DefaultFontStyle() == FontStyle::Regular);
-        CHECK(nc.chromeStyle == ChromeStyle::TextMode);
+        CHECK(nc.chromeStyle == ChromeStyle::Terminal);
         CHECK(nc.typeface == UiTypeface::Monospace);
         CHECK(nc.GetTypography(TextRole::BodyMedium).isMonospace);
         CHECK(nc.GetTypography(TextRole::LabelLarge).isMonospace);
@@ -4956,7 +4969,7 @@ void TestTextModeChromeAndCommanderPreset() {
         CHECK(!ov.overlayPalette.has_value());
         CHECK(ov.palette.surface == nc.overlayPalette->surface);
         CHECK(ov.mode == ThemeMode::Light);
-        CHECK(ov.chromeStyle == ChromeStyle::TextMode);
+        CHECK(ov.chromeStyle == ChromeStyle::Terminal);
         CHECK(ov.GetVariant(UiVariant::Default).text == ov.palette.textPrimary);
         CHECK(Color::ContrastRatio(ov.GetVariant(UiVariant::Default).text, ov.palette.surface) >= 4.5f);
 
@@ -4966,13 +4979,13 @@ void TestTextModeChromeAndCommanderPreset() {
         CHECK(dark.MakeOverlayTheme().palette.surface == dark.palette.surface);
     }
 
-    // 3. Typeface follows TextMode transitions only
+    // 3. Typeface follows Terminal transitions only
     {
         UiTheme t = UiTheme::Dark();
         CHECK(t.typeface == UiTypeface::Proportional);
         t.SetChromeStyle(ChromeStyle::Classic3D);
         CHECK(t.typeface == UiTypeface::Proportional);
-        t.SetChromeStyle(ChromeStyle::TextMode);
+        t.SetChromeStyle(ChromeStyle::Terminal);
         CHECK(t.typeface == UiTypeface::Monospace);
         CHECK(t.GetTypography(TextRole::BodyMedium).isMonospace);
         CHECK(t.chrome.frame == FrameTreatment::BoxLine);
@@ -5010,7 +5023,7 @@ void TestTextModeChromeAndCommanderPreset() {
         const keel::String ncJson = nc.ToJson(true);
         CHECK(ncJson.as_ref().contains("\"typeface\": \"Monospace\""));
         CHECK(ncJson.as_ref().contains("\"overlayPalette\""));
-        CHECK(ncJson.as_ref().contains("\"chromeStyle\": \"TextMode\""));
+        CHECK(ncJson.as_ref().contains("\"chromeStyle\": \"Terminal\""));
         const auto parsed = UiTheme::FromJson(ncJson.as_ref());
         CHECK(parsed.has_value());
         if (parsed.has_value()) {
@@ -5043,12 +5056,16 @@ void TestTextModeChromeAndCommanderPreset() {
 
         ThemeSpec spec{};
         spec.base = ThemePreset::Dark;
-        spec.chrome = ChromeStyle::TextMode;
+        spec.chrome = ChromeStyle::Terminal;
         spec.typeface = UiTypeface::Monospace;
         const auto specBack = ThemeSpec::FromJson(spec.ToJson().as_ref());
-        CHECK(specBack.has_value() && specBack->chrome == ChromeStyle::TextMode && specBack->typeface == UiTypeface::Monospace);
-        const auto parsedKey = UiTheme::FromJson("{ \"base\": \"Commander\", \"chrome\": \"Text Mode\" }");
-        CHECK(parsedKey.has_value() && parsedKey->preset == ThemePreset::Commander);
+        CHECK(specBack.has_value() && specBack->chrome == ChromeStyle::Terminal && specBack->typeface == UiTypeface::Monospace);
+        const auto parsedTerm = UiTheme::FromJson("{ \"base\": \"Commander\", \"chrome\": \"Terminal\" }");
+        const auto parsedLegacyA = UiTheme::FromJson("{ \"base\": \"Commander\", \"chrome\": \"TextMode\" }");
+        const auto parsedLegacyB = UiTheme::FromJson("{ \"base\": \"Commander\", \"chrome\": \"Text Mode\" }");
+        CHECK(parsedTerm.has_value() && parsedTerm->preset == ThemePreset::Commander && parsedTerm->chromeStyle == ChromeStyle::Terminal);
+        CHECK(parsedLegacyA.has_value() && parsedLegacyA->chromeStyle == ChromeStyle::Terminal);
+        CHECK(parsedLegacyB.has_value() && parsedLegacyB->chromeStyle == ChromeStyle::Terminal);
     }
 
     // 5. Text-mode painter primitives (vector box-drawing, brackets, glyph toggles, block progress)
@@ -5303,7 +5320,7 @@ int main() {
     TestSliderThumbShapesAndContrast();
     TestPixelGridAndPhysicalBevelConsistency();
     TestUiThemeCascadingJsonSerialization();
-    TestTextModeChromeAndCommanderPreset();
+    TestTerminalChromeAndCommanderPreset();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Core tests passed successfully!");

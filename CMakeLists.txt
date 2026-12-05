@@ -127,7 +127,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/style/style_painter_surfaces.cpp
     src/guikit/style/style_painter_controls.cpp
     src/guikit/style/style_painter_navigation.cpp
-    src/guikit/style/style_painter_textmode.cpp
+    src/guikit/style/style_painter_terminal.cpp
     src/guikit/core/text_buffer.cpp
     src/guikit/core/text_document.cpp
     src/guikit/style/theme.cpp
