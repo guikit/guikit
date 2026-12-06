@@ -2753,6 +2753,7 @@ void TestToolbarWidgetWorkflow() {
                 Color color{};
             };
             keel::Array<FillCall> fills;
+            using NullCanvas::Clear;
             void Clear() { fills.clear(); }
             void DrawRect(Rect r, Color fill) override {
                 if (fill.a > 0u) fills.push_back({r, fill});
@@ -11576,6 +11577,7 @@ void TestActivityBarAndLinkedSidebarWorkflow() {
                 Color color{};
             };
             keel::Array<FillCall> fills;
+            using NullCanvas::Clear;
             void Clear() { fills.clear(); }
             void DrawRect(Rect r, Color fill) override {
                 if (fill.a > 0u) fills.push_back({r, fill});
@@ -17016,7 +17018,6 @@ void TestControlFlatSizingAndStyleOptions() {
         StyleSpyCanvas spyCanvas;
         const UiTheme& theme = ui.GetTheme();
 
-        const StateColor dangerColor = StateColor::Danger();
         const StateColor dangerBg = StateColor::Danger().Tinted(0.20f);
         const Border dangerBorder = Border::Solid(2.0f, StateColor::Danger());
         const StateColor successColor = StateColor::Success();
@@ -20329,6 +20330,7 @@ void TestTableProductionFeatures() {
             keel::f32 customTitleFont{0.0f};
             keel::f32 rowNumFont{0.0f};
             keel::f32 cellFont{0.0f};
+            using NullCanvas::Clear;
             void Clear() { headerTitleFont = 0.0f; customTitleFont = 0.0f; rowNumFont = 0.0f; cellFont = 0.0f; }
             void DrawTextBox(
                 keel::StringRef text,
@@ -20446,6 +20448,7 @@ void TestClassicBorderOverrides() {
             keel::Array<StrokeCall> strokes;
             keel::Array<RectCall> rectCalls;
             keel::usize bevelEdgeRects{0};
+            using NullCanvas::Clear;
             void Clear() { strokes.clear(); rectCalls.clear(); bevelEdgeRects = 0; }
             void DrawRect(Rect r, Color fill) override {
                 if (fill.a > 0u) {

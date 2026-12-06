@@ -45,26 +45,26 @@ class Context;
 
 /// Optional host-window & OS dialog service bound to a `Context` by `MainWindow` (or tests).
 struct WindowHostService {
-    keel::Function<void(keel::StringRef)> setTitle;
-    keel::Function<keel::String()> getTitle;
-    keel::Function<void(PixelRef)> setWindowIcon;
-    keel::Function<void()> minimize;
-    keel::Function<void()> maximize;
-    keel::Function<void()> restore;
-    keel::Function<void()> requestClose;
-    keel::Function<bool()> isMaximized;
-    keel::Function<bool()> isFocused;
-    keel::Function<bool()> supportsCustomTitleBar;
-    keel::Function<bool()> supportsServerTitleBar;
-    keel::Function<bool()> isCustomTitleBar;
-    keel::Function<bool(bool)> setCustomTitleBar;
-    keel::Function<bool()> isResizable;
-    keel::Function<void()> startSystemMove;
-    keel::Function<void(WindowHitRegion)> startSystemResize;
-    keel::Function<bool()> supportsFileDialogs;
-    keel::Function<FileDialogResult(const FileDialogOptions&)> showFileDialog;
-    keel::Function<void(const FileDialogOptions&, keel::Function<void(FileDialogResult)>)> showFileDialogAsync;
-    keel::Function<MessageBoxChoice(const MessageBoxOptions&)> showMessageBox;
+    keel::Function<void(keel::StringRef)> setTitle{};
+    keel::Function<keel::String()> getTitle{};
+    keel::Function<void(PixelRef)> setWindowIcon{};
+    keel::Function<void()> minimize{};
+    keel::Function<void()> maximize{};
+    keel::Function<void()> restore{};
+    keel::Function<void()> requestClose{};
+    keel::Function<bool()> isMaximized{};
+    keel::Function<bool()> isFocused{};
+    keel::Function<bool()> supportsCustomTitleBar{};
+    keel::Function<bool()> supportsServerTitleBar{};
+    keel::Function<bool()> isCustomTitleBar{};
+    keel::Function<bool(bool)> setCustomTitleBar{};
+    keel::Function<bool()> isResizable{};
+    keel::Function<void()> startSystemMove{};
+    keel::Function<void(WindowHitRegion)> startSystemResize{};
+    keel::Function<bool()> supportsFileDialogs{};
+    keel::Function<FileDialogResult(const FileDialogOptions&)> showFileDialog{};
+    keel::Function<void(const FileDialogOptions&, keel::Function<void(FileDialogResult)>)> showFileDialogAsync{};
+    keel::Function<MessageBoxChoice(const MessageBoxOptions&)> showMessageBox{};
 };
 
 /// Primary immediate mode context coordinating input, layout, and rendering.
