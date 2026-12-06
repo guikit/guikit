@@ -4,7 +4,6 @@
 #include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
@@ -77,7 +76,7 @@ public:
 
 } // namespace detail
 
-template <IndexLike IndexT, IndexLike CountT>
+template <keel::IndexLike IndexT, keel::IndexLike CountT>
     requires (!keel::IsConst<IndexT>)
 Response Pagination(
     Context& ui,
@@ -92,7 +91,7 @@ Response Pagination(
     } else {
         keel::i32 page = keel::as<keel::i32>(currentPage);
         Response r = detail::Pagination::Run(ui, page, keel::as<keel::i32>(totalPages), opts, loc);
-        if (r.changed && page >= 0) currentPage = detail::FromIndexLike<IndexT>(page);
+        if (r.changed && page >= 0) currentPage = keel::from_index<IndexT>(page);
         return r;
     }
 }

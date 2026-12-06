@@ -4,7 +4,6 @@
 #include "guikit/core/container_scope.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
@@ -147,7 +146,7 @@ template <typename T>
 [[nodiscard]] AccordionScope Accordion(
     Context& ui,
     keel::Optional<T>& activeValue,
-    TypeIdentity<T> sectionValue,
+    keel::TypeIdentity<T> sectionValue,
     AccordionOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -169,7 +168,7 @@ template <typename T>
 [[nodiscard]] AccordionScope Accordion(
     Context& ui,
     T& activeValue,
-    TypeIdentity<T> sectionValue,
+    keel::TypeIdentity<T> sectionValue,
     AccordionOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {

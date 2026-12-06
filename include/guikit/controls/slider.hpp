@@ -4,7 +4,6 @@
 #include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/style/theme.hpp"
 #include "keel/core.h"
@@ -371,8 +370,8 @@ template <SliderNumeric T>
 Response Slider(
     Context& ui,
     T& value,
-    TypeIdentity<T> min,
-    TypeIdentity<T> max,
+    keel::TypeIdentity<T> min,
+    keel::TypeIdentity<T> max,
     SliderOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -396,8 +395,8 @@ Response RangeSlider(
     Context& ui,
     T& lowValue,
     T& highValue,
-    TypeIdentity<T> min,
-    TypeIdentity<T> max,
+    keel::TypeIdentity<T> min,
+    keel::TypeIdentity<T> max,
     RangeSliderOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -418,7 +417,7 @@ Response RangeSlider(
     }
 }
 
-template <IndexLike IndexT>
+template <keel::IndexLike IndexT>
     requires (!keel::IsConst<IndexT>)
 Response StepSlider(
     Context& ui,
@@ -436,13 +435,13 @@ Response StepSlider(
         keel::i32 idxInt = keel::as<keel::i32>(index);
         Response res = detail::StepSlider::Run(ui, nullptr, &idxInt, totalSteps, opts, loc);
         if (res.changed) {
-            index = detail::FromIndexLike<IndexT>(idxInt);
+            index = keel::from_index<IndexT>(idxInt);
         }
         return res;
     }
 }
 
-template <IndexLike IndexT>
+template <keel::IndexLike IndexT>
     requires (!keel::IsConst<IndexT>)
 Response StepSlider(
     Context& ui,
@@ -476,8 +475,8 @@ Response HybridSlider(
     Context& ui,
     bool& enabled,
     T& value,
-    TypeIdentity<T> min,
-    TypeIdentity<T> max,
+    keel::TypeIdentity<T> min,
+    keel::TypeIdentity<T> max,
     HybridSliderOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -507,8 +506,8 @@ template <SliderNumeric T>
 Response HybridSlider(
     Context& ui,
     keel::Optional<T>& value,
-    TypeIdentity<T> min,
-    TypeIdentity<T> max,
+    keel::TypeIdentity<T> min,
+    keel::TypeIdentity<T> max,
     HybridSliderOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -539,14 +538,14 @@ Response HybridSlider(
 
 /// General N-stop HybridSlider (`0 .. stops.size()-1` = discrete leading stops, `stops.size()` = continuous `[min .. max]` value).
 /// Supports integers, `keel::usize`, and `enum class` mode variables (e.g. `enum class Mode { Off, Auto, Manual }`).
-template <IndexLike IndexT, SliderNumeric T>
+template <keel::IndexLike IndexT, SliderNumeric T>
     requires (!keel::IsConst<IndexT> && !keel::IsSame<keel::Decay<IndexT>, bool>)
 Response HybridSlider(
     Context& ui,
     IndexT& mode,
     T& value,
-    TypeIdentity<T> min,
-    TypeIdentity<T> max,
+    keel::TypeIdentity<T> min,
+    keel::TypeIdentity<T> max,
     keel::ArrayRef<keel::StringRef> stops,
     HybridSliderOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
@@ -569,7 +568,7 @@ Response HybridSlider(
         }
     }
     if (res.changed) {
-        mode = detail::FromIndexLike<IndexT>(keel::as<keel::i32>(modeIdx));
+        mode = keel::from_index<IndexT>(keel::as<keel::i32>(modeIdx));
     }
     return res;
 }

@@ -712,7 +712,7 @@ Response RunTagInputImpl(
 
 Response detail::TagInput::Run(
     Context& ctx,
-    StringTagListSink tags,
+    keel::StringListSink tags,
     const TagInputOptions& opts,
     keel::SourceLocation loc
 ) {
@@ -736,7 +736,7 @@ Response detail::TagInput::Run(
 
 Response detail::TagInput::Run(
     Context& ctx,
-    TagItemListSink tags,
+    keel::ListSink<TagItem> tags,
     const TagInputOptions& opts,
     keel::SourceLocation loc
 ) {

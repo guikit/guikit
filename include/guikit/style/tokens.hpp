@@ -756,7 +756,7 @@ struct TextWrap {
     }
 };
 
-struct UiText;
+struct KEEL_LIFETIME_POINTER UiText;
 
 namespace detail {
 template <typename S>
@@ -804,7 +804,7 @@ concept UiTextModifier =
 /// Styled text wrapper combining text content with font size (`TextSize`), per-state color (`StateColor`),
 /// wrapping/line reservation policy (`TextWrap`), and candidate width/height variants (`TextVariants`).
 /// Implicitly constructible from string literals, `keel::StringRef`, `keel::String` (`ui.Format`), and external string types.
-struct GUIKIT_LIFETIME_POINTER UiText {
+struct KEEL_LIFETIME_POINTER UiText {
     keel::StringRef text{};
     TextSize size{};
     StateColor color{};
@@ -965,7 +965,7 @@ struct GUIKIT_LIFETIME_POINTER UiText {
 static_assert(sizeof(UiText) <= 80, "UiText must remain compact (<= 80 bytes)");
 
 /// Unified value token for leading/trailing affixes (.prefix and .suffix) supporting text, icon, or both.
-struct GUIKIT_LIFETIME_POINTER UiAffix {
+struct KEEL_LIFETIME_POINTER UiAffix {
     UiText text{};
     Icon icon{};
     Placement iconPlacement{Placement::Leading}; ///< Leading: [Icon][Text], Trailing: [Text][Icon]

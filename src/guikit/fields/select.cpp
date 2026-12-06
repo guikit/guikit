@@ -171,7 +171,7 @@ Response detail::Select::Run(
     Context& ctx,
     keel::usize* selectedIndex,
     keel::i32* selectedIntIndex,
-    keel::Optional<keel::StringSink> selectedString,
+    keel::StringSink selectedString,
     keel::StringRef* selectedStringView,
     keel::ArrayRef<keel::StringRef> items,
     const SelectOptions& opts,
@@ -189,7 +189,7 @@ Response detail::Select::Run(
     Context& ctx,
     keel::usize* selectedIndex,
     keel::i32* selectedIntIndex,
-    keel::Optional<keel::StringSink> selectedString,
+    keel::StringSink selectedString,
     keel::StringRef* selectedStringView,
     keel::ArrayRef<SelectItem> items,
     const SelectOptions& opts,
@@ -238,8 +238,8 @@ Response detail::Select::Run(
         if (*selectedIntIndex >= 0 && keel::as<keel::usize>(*selectedIntIndex) < items.size()) {
             currIndex = keel::as<keel::usize>(*selectedIntIndex);
         }
-    } else if (selectedString.has_value()) {
-        currIndex = findMatchingIndex(selectedString->as_ref());
+    } else if (selectedString.valid()) {
+        currIndex = findMatchingIndex(selectedString.as_ref());
     } else if (selectedStringView != nullptr) {
         currIndex = findMatchingIndex(*selectedStringView);
     }
@@ -362,13 +362,13 @@ Response detail::Select::Run(
     auto hasValueToClear = [&]() -> bool {
         if (!opts.clearable || effectiveDisabled) return false;
         if (isEditable) {
-            if (selectedString.has_value() && !selectedString->empty()) return true;
+            if (selectedString.valid() && !selectedString.empty()) return true;
             if (selectedStringView != nullptr && !selectedStringView->empty()) return true;
             return !popupState.filterText.empty();
         }
         if (wasOpen && opts.searchable && !popupState.filterText.empty()) return true;
         if (currIndex < items.size()) return true;
-        if (selectedString.has_value() && !selectedString->empty()) return true;
+        if (selectedString.valid() && !selectedString.empty()) return true;
         if (selectedStringView != nullptr && !selectedStringView->empty()) return true;
         return false;
     };
@@ -390,13 +390,13 @@ Response detail::Select::Run(
         const bool hadSelection = (currIndex < items.size())
             || (selectedIndex != nullptr && *selectedIndex != keel::usize(-1))
             || (selectedIntIndex != nullptr && *selectedIntIndex != -1)
-            || (selectedString.has_value() && !selectedString->empty())
+            || (selectedString.valid() && !selectedString.empty())
             || (selectedStringView != nullptr && !selectedStringView->empty());
 
         currIndex = keel::usize(-1);
         if (selectedIndex != nullptr) *selectedIndex = keel::usize(-1);
         if (selectedIntIndex != nullptr) *selectedIntIndex = -1;
-        if (selectedString.has_value()) selectedString->clear();
+        if (selectedString.valid()) selectedString.clear();
         if (selectedStringView != nullptr) *selectedStringView = keel::StringRef{};
         if (ctx.HasActiveTextEdit(id)) {
             ctx.SetTextEditBuffer(id, "");
@@ -429,7 +429,7 @@ Response detail::Select::Run(
 
         if (shouldRunTextEdit) {
             keel::StringRef initText = isEditable
-                ? (selectedString.has_value() ? selectedString->as_ref()
+                ? (selectedString.valid() ? selectedString.as_ref()
                    : (selectedStringView != nullptr ? *selectedStringView
                       : (currIndex < items.size() ? items[currIndex].text.text : popupState.filterText.as_ref())))
                 : popupState.filterText.as_ref();
@@ -521,10 +521,10 @@ Response detail::Select::Run(
             if (isEditable) {
                 isEditingText = isFocused || wasOpen;
                 if (editChanged) {
-                    if (selectedString.has_value()) {
+                    if (selectedString.valid()) {
                         const keel::StringRef prevVal = ctx.AllocString(initText);
-                        selectedString->assign(editDisplayText);
-                        const keel::StringRef stored = selectedString->as_ref();
+                        selectedString.assign(editDisplayText);
+                        const keel::StringRef stored = selectedString.as_ref();
                         if (stored != editDisplayText) {
                             cursor = keel::min(cursor, stored.size());
                             selAnchor = keel::min(selAnchor, stored.size());
@@ -649,7 +649,7 @@ Response detail::Select::Run(
             popupState.highlightedFilteredIdx = editChanged ? 0 : -1;
         } else if (isEditable) {
             if (!editChanged) {
-                keel::StringRef curVal = selectedString.has_value() ? selectedString->as_ref() : editDisplayText;
+                keel::StringRef curVal = selectedString.valid() ? selectedString.as_ref() : editDisplayText;
                 popupState.filterActive = (currIndex == keel::usize(-1) && !curVal.empty());
                 ctx.EnsureTextEdit(id, curVal, /*multiline=*/false, /*readOnly=*/false);
             }
@@ -668,7 +668,7 @@ Response detail::Select::Run(
     if (isOpen && isSearchable) {
         if (isEditable) {
             if (popupState.filterActive) {
-                activeQuery = selectedString.has_value() ? selectedString->as_ref() : editDisplayText;
+                activeQuery = selectedString.valid() ? selectedString.as_ref() : editDisplayText;
             }
         } else {
             activeQuery = popupState.filterText.as_ref();
@@ -782,18 +782,18 @@ Response detail::Select::Run(
 
     auto applySelection = [&](keel::usize newIdx) {
         if (newIdx >= items.size()) return;
-        const bool strDiffers = (selectedString.has_value() && selectedString->as_ref() != items[newIdx].text.text) ||
+        const bool strDiffers = (selectedString.valid() && selectedString.as_ref() != items[newIdx].text.text) ||
                                 (selectedStringView != nullptr && *selectedStringView != items[newIdx].text.text);
         if (currIndex != newIdx || strDiffers) {
             res.changed = true;
             currIndex = newIdx;
             if (selectedIndex != nullptr) *selectedIndex = newIdx;
             if (selectedIntIndex != nullptr) *selectedIntIndex = keel::as<keel::i32>(newIdx);
-            if (selectedString.has_value()) selectedString->assign(items[newIdx].text.text);
+            if (selectedString.valid()) selectedString.assign(items[newIdx].text.text);
             if (selectedStringView != nullptr) *selectedStringView = items[newIdx].text.text;
         }
-        if (isEditable && selectedString.has_value()) {
-            editDisplayText = selectedString->as_ref();
+        if (isEditable && selectedString.valid()) {
+            editDisplayText = selectedString.as_ref();
             ctx.SetTextEditBuffer(id, editDisplayText);
             cursor = editDisplayText.size();
             selAnchor = cursor;
@@ -1046,8 +1046,8 @@ Response detail::Select::Run(
     UiText currentDisplayText{};
     if (isEditingText) {
         if (isEditable) {
-            if (selectedString.has_value()) {
-                currentDisplayText = selectedString->as_ref();
+            if (selectedString.valid()) {
+                currentDisplayText = selectedString.as_ref();
             } else if (!editDisplayText.empty()) {
                 currentDisplayText = editDisplayText;
             }
@@ -1057,8 +1057,8 @@ Response detail::Select::Run(
     } else {
         if (currIndex < items.size()) {
             currentDisplayText = items[currIndex].text;
-        } else if (selectedString.has_value() && !selectedString->empty()) {
-            currentDisplayText = selectedString->as_ref();
+        } else if (selectedString.valid() && !selectedString.empty()) {
+            currentDisplayText = selectedString.as_ref();
         } else if (selectedStringView != nullptr && !selectedStringView->empty()) {
             currentDisplayText = *selectedStringView;
         } else {

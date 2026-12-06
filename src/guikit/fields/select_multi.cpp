@@ -533,7 +533,7 @@ void RenderMultiPopup(
 
 Response detail::Select::RunMulti(
     Context& ctx,
-    IndexListSink selectedIndices,
+    keel::IndexListSink selectedIndices,
     keel::ArrayRef<keel::StringRef> items,
     const SelectOptions& opts,
     keel::SourceLocation loc
@@ -548,7 +548,7 @@ Response detail::Select::RunMulti(
 
 Response detail::Select::RunMulti(
     Context& ctx,
-    IndexListSink selectedIndices,
+    keel::IndexListSink selectedIndices,
     keel::ArrayRef<SelectItem> items,
     const SelectOptions& opts,
     keel::SourceLocation loc

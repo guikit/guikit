@@ -5,7 +5,6 @@
 #include "guikit/core/container_scope.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/color.hpp"
 #include "guikit/graphics/icon.hpp"
@@ -108,7 +107,7 @@ public:
     template <typename T>
     Response Option(
         T& selectedValue,
-        TypeIdentity<T> itemValue,
+        keel::TypeIdentity<T> itemValue,
         ToolButtonOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
@@ -149,7 +148,7 @@ public:
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
-    template <IndexLike IndexT>
+    template <keel::IndexLike IndexT>
         requires(!keel::IsSame<keel::RemoveCv<IndexT>, keel::i32>)
     SplitButtonResponse SplitToggle(
         bool& active,
@@ -162,7 +161,7 @@ public:
         keel::i32 raw = keel::as<keel::i32>(selectedIndex);
         const SplitButtonResponse r = SplitToggle(active, raw, items, keel::move(opts), keel::move(menuOpts), loc);
         if (r.selectionChanged && raw >= 0) {
-            selectedIndex = detail::FromIndexLike<IndexT>(raw);
+            selectedIndex = keel::from_index<IndexT>(raw);
         }
         return r;
     }
@@ -177,7 +176,7 @@ public:
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
 
-    template <IndexLike IndexT>
+    template <keel::IndexLike IndexT>
         requires(!keel::IsSame<keel::RemoveCv<IndexT>, keel::i32>)
     SplitButtonResponse SplitToggle(
         bool& active,
@@ -190,7 +189,7 @@ public:
         keel::i32 raw = keel::as<keel::i32>(selectedIndex);
         const SplitButtonResponse r = SplitToggle(active, raw, items, keel::move(opts), keel::move(menuOpts), loc);
         if (r.selectionChanged && raw >= 0) {
-            selectedIndex = detail::FromIndexLike<IndexT>(raw);
+            selectedIndex = keel::from_index<IndexT>(raw);
         }
         return r;
     }

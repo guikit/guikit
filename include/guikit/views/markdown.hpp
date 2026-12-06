@@ -3,7 +3,6 @@
 #include "guikit/context.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/style/syntax.hpp"
 #include "guikit/style/theme.hpp"
@@ -12,6 +11,7 @@
 #include "keel/function.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
+#include "keel/sink.h"
 
 namespace guikit {
 
@@ -24,7 +24,7 @@ struct MarkdownOptions {
 
     // --- Smooth Zooming ---
     bool allowZoom{true};                                      ///< Allow Ctrl+MouseWheel & ZoomIn/ZoomOut/ZoomReset actions (0.5x .. 3.0x)
-    ValueSink<keel::f32> zoom{};                               ///< Optional external two-way bound zoom multiplier (1.0f = 100%)
+    keel::ValueSink<keel::f32> zoom{};                               ///< Optional external two-way bound zoom multiplier (1.0f = 100%)
 
     // --- Typography & Font Sizing ---
     keel::Optional<keel::f32> bodyFontSize{keel::kNullOpt};        ///< Base body font size override in points (unscaled)

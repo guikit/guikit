@@ -5,7 +5,6 @@
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/keymap.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
@@ -144,7 +143,7 @@ public:
     Response Radio(
         UiText label,
         T& currentValue,
-        TypeIdentity<T> optionValue,
+        keel::TypeIdentity<T> optionValue,
         MenuItemOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
@@ -164,7 +163,7 @@ public:
     Response Option(
         UiText label,
         T& currentValue,
-        TypeIdentity<T> optionValue,
+        keel::TypeIdentity<T> optionValue,
         MenuItemOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {

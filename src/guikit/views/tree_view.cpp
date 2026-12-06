@@ -229,7 +229,7 @@ void SetRangeTreeSel(TreeViewState& st, keel::usize a, keel::usize b, bool addit
     }
 }
 
-void SyncExternalTreeSelIn(TreeViewState& st, const IndexListSink& sink) {
+void SyncExternalTreeSelIn(TreeViewState& st, const keel::IndexListSink& sink) {
     st.selectedIndices.clear();
     const keel::ArrayRef<keel::usize> src = sink.as_ref();
     st.selectedIndices.reserve(src.size());
@@ -238,8 +238,8 @@ void SyncExternalTreeSelIn(TreeViewState& st, const IndexListSink& sink) {
     }
 }
 
-void SyncExternalTreeSelOut(const TreeViewState& st, const IndexListSink& sink) {
-    if (!sink.has_target()) return;
+void SyncExternalTreeSelOut(const TreeViewState& st, const keel::IndexListSink& sink) {
+    if (!sink.valid()) return;
     sink.clear();
     for (keel::usize i = 0; i < st.selectedIndices.size(); ++i) {
         sink.push_back(st.selectedIndices[i]);
@@ -802,7 +802,7 @@ TreeViewScope detail::TreeView::Open(
     auto& scrollState = ctx.GetOrCreatePersistentState<ScrollState>(idScroll);
 
     if (opts.multiSelect) {
-        if (opts.selectedIndices.has_target()) {
+        if (opts.selectedIndices.valid()) {
             SyncExternalTreeSelIn(st, opts.selectedIndices);
             if (opts.selectedIndex) {
                 st.selectedIndex = *opts.selectedIndex;

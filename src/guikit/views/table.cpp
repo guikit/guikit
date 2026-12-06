@@ -331,7 +331,7 @@ void SetRangeSelection(TableState& st, keel::usize a, keel::usize b, bool additi
     }
 }
 
-void SyncExternalSelectedRowsIn(TableState& st, const IndexListSink& sink) {
+void SyncExternalSelectedRowsIn(TableState& st, const keel::IndexListSink& sink) {
     st.selectedRows.clear();
     const keel::ArrayRef<keel::usize> src = sink.as_ref();
     st.selectedRows.reserve(src.size());
@@ -340,8 +340,8 @@ void SyncExternalSelectedRowsIn(TableState& st, const IndexListSink& sink) {
     }
 }
 
-void SyncExternalSelectedRowsOut(const TableState& st, const IndexListSink& sink) {
-    if (!sink.has_target()) return;
+void SyncExternalSelectedRowsOut(const TableState& st, const keel::IndexListSink& sink) {
+    if (!sink.valid()) return;
     sink.clear();
     for (keel::usize i = 0; i < st.selectedRows.size(); ++i) {
         sink.push_back(st.selectedRows[i]);
@@ -1190,7 +1190,7 @@ TableScope detail::Table::Open(
 
     // Sync external bindings into persistent state
     if (optsCopy.multiSelect) {
-        if (optsCopy.selectedRows.has_target()) {
+        if (optsCopy.selectedRows.valid()) {
             SyncExternalSelectedRowsIn(state, optsCopy.selectedRows);
             if (optsCopy.selectedRow) {
                 state.selectedRow = *optsCopy.selectedRow;

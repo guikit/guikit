@@ -1334,9 +1334,9 @@ GutterGeometry ComputeGutterGeometry(
 ) noexcept {
     GutterGeometry g{};
     const bool hasNum = opts.showLineNumbers;
-    const bool hasBp = opts.breakpoints.has_target() || opts.enableBreakpoints ||
+    const bool hasBp = opts.breakpoints.valid() || opts.enableBreakpoints ||
         (opts.executionLine > 0u) ||
-        (opts.executionLineBinding.has_target() && *opts.executionLineBinding > 0u);
+        (opts.executionLineBinding.valid() && *opts.executionLineBinding > 0u);
     const bool hasFold = opts.codeFolding;
 
     if (!hasNum && !hasBp && !hasFold) {

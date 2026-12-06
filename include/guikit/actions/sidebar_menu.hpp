@@ -5,7 +5,6 @@
 #include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
@@ -94,7 +93,7 @@ public:
     template <typename T>
     Response Option(
         T& selectedValue,
-        TypeIdentity<T> itemValue,
+        keel::TypeIdentity<T> itemValue,
         SidebarMenuItem item,
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
@@ -194,7 +193,7 @@ public:
     return detail::SidebarMenu::Open(ui, opts, loc);
 }
 
-template <IndexLike IndexT>
+template <keel::IndexLike IndexT>
     requires (!keel::IsConst<IndexT>)
 Response SidebarMenu(
     Context& ui,
@@ -206,7 +205,7 @@ Response SidebarMenu(
     WidgetExecGuard guard(ui);
     keel::i32 idx = keel::as<keel::i32>(activeIndex);
     Response r = detail::SidebarMenu::Run(ui, idx, items, opts, loc);
-    if (r.changed && idx >= 0) activeIndex = detail::FromIndexLike<IndexT>(idx);
+    if (r.changed && idx >= 0) activeIndex = keel::from_index<IndexT>(idx);
     return r;
 }
 

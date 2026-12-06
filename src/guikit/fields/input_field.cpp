@@ -286,7 +286,7 @@ keel::StringRef SanitizeInputText(
 
 Response detail::InputField::Run(
     Context& ctx,
-    keel::Optional<keel::StringSink> stringValue,
+    keel::StringSink stringValue,
     keel::StringRef displayFallback,
     const InputFieldOptions& opts,
     keel::SourceLocation loc
@@ -332,7 +332,7 @@ Response detail::InputField::Run(
     optsCopy.suffix = ctx.AllocAffix(opts.suffix);
     optsCopy.valueFormat = ctx.AllocText(opts.valueFormat);
 
-    keel::StringRef valStr = stringValue.has_value() ? stringValue->as_ref() : displayFallback;
+    keel::StringRef valStr = stringValue.valid() ? stringValue.as_ref() : displayFallback;
 
     auto& state = ctx.GetOrCreatePersistentState<InputFieldState>(id);
     if (!res.pressed && !mouseJustPressed) {
@@ -360,9 +360,9 @@ Response detail::InputField::Run(
         } else if (clearHovered) {
             state.actionBtnDown = true;
             state.scrollX = 0.0f;
-            if (stringValue.has_value()) {
-                stringValue->clear();
-                valStr = stringValue->as_ref();
+            if (stringValue.valid()) {
+                stringValue.clear();
+                valStr = stringValue.as_ref();
             } else {
                 valStr = "";
             }
@@ -505,10 +505,10 @@ Response detail::InputField::Run(
         }
 
         if (changed && !opts.readOnly) {
-            if (stringValue.has_value()) {
+            if (stringValue.valid()) {
                 const keel::StringRef prevVal = ctx.AllocString(valStr);
-                stringValue->assign(displayText);
-                const keel::StringRef stored = stringValue->as_ref();
+                stringValue.assign(displayText);
+                const keel::StringRef stored = stringValue.as_ref();
                 if (stored != displayText) {
                     cursor = keel::min(cursor, stored.size());
                     selAnchor = keel::min(selAnchor, stored.size());
@@ -559,10 +559,10 @@ Response detail::InputField::Run(
                 displayText = sanitized;
                 cursor = nextCur;
                 selAnchor = nextAnc;
-                if (stringValue.has_value()) {
+                if (stringValue.valid()) {
                     const keel::StringRef prevVal = ctx.AllocString(valStr);
-                    stringValue->assign(displayText);
-                    const keel::StringRef stored = stringValue->as_ref();
+                    stringValue.assign(displayText);
+                    const keel::StringRef stored = stringValue.as_ref();
                     if (stored != displayText) {
                         cursor = keel::min(cursor, stored.size());
                         selAnchor = keel::min(selAnchor, stored.size());
@@ -588,9 +588,9 @@ Response detail::InputField::Run(
                             bool dummyChg = false;
                             bool dummySub = false;
                             displayText = ctx.GetOrStartTextEdit(id, displayText, cursor, selAnchor, dummyChg, dummySub, false, false);
-                            if (stringValue.has_value()) {
-                                stringValue->assign(displayText);
-                                displayText = stringValue->as_ref();
+                            if (stringValue.valid()) {
+                                stringValue.assign(displayText);
+                                displayText = stringValue.as_ref();
                             }
                             state.savedCursor = cursor;
                             state.savedAnchor = selAnchor;
@@ -605,9 +605,9 @@ Response detail::InputField::Run(
                             bool dummyChg = false;
                             bool dummySub = false;
                             displayText = ctx.GetOrStartTextEdit(id, displayText, cursor, selAnchor, dummyChg, dummySub, false, false);
-                            if (stringValue.has_value()) {
-                                stringValue->assign(displayText);
-                                displayText = stringValue->as_ref();
+                            if (stringValue.valid()) {
+                                stringValue.assign(displayText);
+                                displayText = stringValue.as_ref();
                             }
                             state.savedCursor = cursor;
                             state.savedAnchor = selAnchor;

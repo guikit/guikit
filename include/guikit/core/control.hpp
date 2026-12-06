@@ -1,7 +1,6 @@
 #pragma once
 
 #include "guikit/core/geometry.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/color.hpp"
 #include "guikit/style/theme.hpp"
@@ -156,7 +155,7 @@ concept SpinBoxNumeric =
 template <typename T>
 concept SelectTarget =
     !keel::IsConst<keel::RemoveReference<T>> &&
-    (IndexLike<T> ||
+    (keel::IndexLike<T> ||
      keel::WritableString<T> ||
      keel::IsSame<keel::RemoveCvRef<T>, keel::StringRef> ||
      MutableForeignStringView<T>);

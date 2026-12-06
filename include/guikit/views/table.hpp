@@ -5,7 +5,6 @@
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/id.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
@@ -13,6 +12,7 @@
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
+#include "keel/sink.h"
 
 namespace guikit {
 
@@ -62,11 +62,11 @@ struct TableOptions {
     keel::Optional<keel::f32> headerHeight{keel::kNullOpt}; ///< Sticky header height in points (nullopt = derived from UiSize)
 
     // --- Selection & Sorting Bindings ---
-    ValueSink<keel::i32> selectedRow{};                       ///< Optional bound index of active/primary selected row (-1 = none)
+    keel::ValueSink<keel::i32> selectedRow{};                       ///< Optional bound index of active/primary selected row (-1 = none)
     bool multiSelect{false};                                  ///< Enable Ctrl+Click toggle, Shift+Click range, Shift+Up/Down & Ctrl+A selection
-    IndexListSink selectedRows{};                             ///< Optional bound list of selected row indices when `multiSelect = true`
-    ValueSink<keel::i32> sortColumn{};                        ///< Optional bound index of sorted column (-1 = none)
-    ValueSink<TableSortDirection> sortDirection{};            ///< Optional bound sort direction (Ascending / Descending / None)
+    keel::IndexListSink selectedRows{};                             ///< Optional bound list of selected row indices when `multiSelect = true`
+    keel::ValueSink<keel::i32> sortColumn{};                        ///< Optional bound index of sorted column (-1 = none)
+    keel::ValueSink<TableSortDirection> sortDirection{};            ///< Optional bound sort direction (Ascending / Descending / None)
     bool allowUnsorted{false};                                ///< Cycle header clicks through 3 steps (`Ascending -> Descending -> None`) instead of 2 steps
 
     // --- Appearance & Features ---
@@ -379,10 +379,10 @@ struct TableViewState {
     TableOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
-    if (!opts.selectedRow.has_target()) opts.selectedRow = state.selectedRow;
-    if (!opts.selectedRows.has_target()) opts.selectedRows = state.selectedRows;
-    if (!opts.sortColumn.has_target()) opts.sortColumn = state.sortColumn;
-    if (!opts.sortDirection.has_target()) opts.sortDirection = state.sortDirection;
+    if (!opts.selectedRow.valid()) opts.selectedRow = state.selectedRow;
+    if (!opts.selectedRows.valid()) opts.selectedRows = state.selectedRows;
+    if (!opts.sortColumn.valid()) opts.sortColumn = state.sortColumn;
+    if (!opts.sortDirection.valid()) opts.sortDirection = state.sortDirection;
     return detail::Table::Open(ui, columns, opts, loc);
 }
 

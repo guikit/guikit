@@ -6,11 +6,11 @@
 
 namespace guikit {
 
-struct StridedPixelRef;
-struct MutStridedPixelRef;
+struct KEEL_LIFETIME_POINTER StridedPixelRef;
+struct KEEL_LIFETIME_POINTER MutStridedPixelRef;
 
 /// Non-owning contiguous 32-bit ABGR8888 2D raster view (`width x height`, row-major top-to-bottom).
-struct PixelRef {
+struct KEEL_LIFETIME_POINTER PixelRef {
     keel::MdRef<keel::u32, 2> md{};
 
     constexpr PixelRef() noexcept = default;
@@ -42,7 +42,7 @@ struct PixelRef {
 };
 
 /// Mutable non-owning contiguous 32-bit ABGR8888 2D raster view (`width x height`, row-major top-to-bottom).
-struct MutPixelRef {
+struct KEEL_LIFETIME_POINTER MutPixelRef {
     keel::MutMdRef<keel::u32, 2> md{};
 
     constexpr MutPixelRef() noexcept = default;
@@ -76,7 +76,7 @@ struct MutPixelRef {
 };
 
 /// Non-owning 32-bit ABGR8888 2D raster view with explicit row pitch (`rowStride >= width`, contiguous rows).
-struct StridedPixelRef {
+struct KEEL_LIFETIME_POINTER StridedPixelRef {
     keel::StridedMdRef<keel::u32, 2> md{};
 
     constexpr StridedPixelRef() noexcept = default;
@@ -126,7 +126,7 @@ struct StridedPixelRef {
 };
 
 /// Mutable non-owning 32-bit ABGR8888 2D raster view with explicit row pitch (`rowStride >= width`, contiguous rows).
-struct MutStridedPixelRef {
+struct KEEL_LIFETIME_POINTER MutStridedPixelRef {
     keel::MutStridedMdRef<keel::u32, 2> md{};
 
     constexpr MutStridedPixelRef() noexcept = default;

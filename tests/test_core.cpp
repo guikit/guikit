@@ -1280,8 +1280,8 @@ void TestKeelIntegration() {
 
     // 4. IndexListSink with keel::Array<size_t> and keel::SmallArray<size_t, 8>
     {
-        IndexListSink nullSink = nullptr;
-        CHECK(!nullSink.has_target());
+        keel::IndexListSink nullSink = nullptr;
+        CHECK(!nullSink.valid());
         CHECK(!bool(nullSink));
         CHECK(nullSink == nullptr);
         CHECK(nullSink.empty());
@@ -1292,8 +1292,8 @@ void TestKeelIntegration() {
         CHECK(nullSink.empty());
 
         keel::Array<keel::usize> dynIndices;
-        IndexListSink arrSink(dynIndices);
-        CHECK(arrSink.has_target() && arrSink != nullptr);
+        keel::IndexListSink arrSink(dynIndices);
+        CHECK(arrSink.valid() && arrSink != nullptr);
         arrSink.push_back(10);
         arrSink.push_back(20);
         arrSink.push_back(30);
@@ -1309,8 +1309,8 @@ void TestKeelIntegration() {
         CHECK(arrSink.empty() && dynIndices.empty());
 
         keel::SmallArray<keel::usize, 8> smallIndices;
-        IndexListSink smallSink(smallIndices);
-        CHECK(smallSink.has_target());
+        keel::IndexListSink smallSink(smallIndices);
+        CHECK(smallSink.valid());
         smallSink.push_back(3);
         smallSink.push_back(7);
         smallSink.push_back(11);

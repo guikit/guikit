@@ -5,13 +5,13 @@
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/input_types.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
+#include "keel/sink.h"
 #include "keel/static_array.h"
 #include "keel/string.h"
 
@@ -65,7 +65,7 @@ public:
         Context& ctx,
         keel::usize* selectedIndex,
         keel::i32* selectedIntIndex,
-        keel::Optional<keel::StringSink> selectedString,
+        keel::StringSink selectedString,
         keel::StringRef* selectedStringView,
         keel::ArrayRef<SelectItem> items,
         const SelectOptions& opts = {},
@@ -77,7 +77,7 @@ public:
         Context& ctx,
         keel::usize* selectedIndex,
         keel::i32* selectedIntIndex,
-        keel::Optional<keel::StringSink> selectedString,
+        keel::StringSink selectedString,
         keel::StringRef* selectedStringView,
         keel::ArrayRef<keel::StringRef> items,
         const SelectOptions& opts = {},
@@ -87,7 +87,7 @@ public:
     /// Multi-selection immediate mode entry point with plain StringRef items.
     [[nodiscard]] static Response RunMulti(
         Context& ctx,
-        IndexListSink selectedIndices,
+        keel::IndexListSink selectedIndices,
         keel::ArrayRef<keel::StringRef> items,
         const SelectOptions& opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
@@ -96,7 +96,7 @@ public:
     /// Multi-selection immediate mode entry point with rich SelectItem elements.
     [[nodiscard]] static Response RunMulti(
         Context& ctx,
-        IndexListSink selectedIndices,
+        keel::IndexListSink selectedIndices,
         keel::ArrayRef<SelectItem> items,
         const SelectOptions& opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
@@ -195,10 +195,10 @@ Response Select(
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<T>, keel::usize>) {
-        return detail::Select::Run(ui, &selected, nullptr, keel::Optional<keel::StringSink>{}, nullptr, items, opts, loc);
+        return detail::Select::Run(ui, &selected, nullptr, nullptr, nullptr, items, opts, loc);
     } else if constexpr (keel::IsSame<keel::Decay<T>, keel::i32>) {
-        return detail::Select::Run(ui, nullptr, &selected, keel::Optional<keel::StringSink>{}, nullptr, items, opts, loc);
-    } else if constexpr (IndexLike<T>) {
+        return detail::Select::Run(ui, nullptr, &selected, nullptr, nullptr, items, opts, loc);
+    } else if constexpr (keel::IndexLike<T>) {
         constexpr bool isSignedIndex = []() constexpr {
             if constexpr (keel::IsEnum<keel::Decay<T>>) {
                 return keel::IsSigned<keel::UnderlyingType<keel::Decay<T>>>;
@@ -208,27 +208,27 @@ Response Select(
         }();
         if constexpr (isSignedIndex) {
             keel::i32 idx = keel::as<keel::i32>(selected);
-            Response r = detail::Select::Run(ui, nullptr, &idx, keel::Optional<keel::StringSink>{}, nullptr, items, opts, loc);
+            Response r = detail::Select::Run(ui, nullptr, &idx, nullptr, nullptr, items, opts, loc);
             if (r.changed) {
-                selected = detail::FromIndexLike<T>(idx);
+                selected = keel::from_index<T>(idx);
             }
             return r;
         } else {
             keel::usize idx = keel::as<keel::usize>(selected);
-            Response r = detail::Select::Run(ui, &idx, nullptr, keel::Optional<keel::StringSink>{}, nullptr, items, opts, loc);
+            Response r = detail::Select::Run(ui, &idx, nullptr, nullptr, nullptr, items, opts, loc);
             if (r.changed) {
-                selected = detail::FromIndexLike<T>(idx);
+                selected = keel::from_index<T>(idx);
             }
             return r;
         }
     } else if constexpr (keel::WritableString<T>) {
-        return detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>(keel::StringSink(selected)), nullptr, items, opts, loc);
+        return detail::Select::Run(ui, nullptr, nullptr, keel::StringSink(selected), nullptr, items, opts, loc);
     } else if constexpr (keel::IsSame<keel::RemoveCvRef<T>, keel::StringRef>) {
-        return detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>{}, &selected, items, opts, loc);
+        return detail::Select::Run(ui, nullptr, nullptr, nullptr, &selected, items, opts, loc);
     } else {
         static_assert(MutableForeignStringView<T>);
         keel::StringRef sr(selected.data(), keel::as<keel::usize>(selected.size()));
-        Response r = detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>{}, &sr, items, opts, loc);
+        Response r = detail::Select::Run(ui, nullptr, nullptr, nullptr, &sr, items, opts, loc);
         if (r.changed) {
             selected = keel::RemoveCvRef<T>(sr.data(), sr.size());
         }
@@ -246,10 +246,10 @@ Response Select(
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<T>, keel::usize>) {
-        return detail::Select::Run(ui, &selected, nullptr, keel::Optional<keel::StringSink>{}, nullptr, items, opts, loc);
+        return detail::Select::Run(ui, &selected, nullptr, nullptr, nullptr, items, opts, loc);
     } else if constexpr (keel::IsSame<keel::Decay<T>, keel::i32>) {
-        return detail::Select::Run(ui, nullptr, &selected, keel::Optional<keel::StringSink>{}, nullptr, items, opts, loc);
-    } else if constexpr (IndexLike<T>) {
+        return detail::Select::Run(ui, nullptr, &selected, nullptr, nullptr, items, opts, loc);
+    } else if constexpr (keel::IndexLike<T>) {
         constexpr bool isSignedIndex = []() constexpr {
             if constexpr (keel::IsEnum<keel::Decay<T>>) {
                 return keel::IsSigned<keel::UnderlyingType<keel::Decay<T>>>;
@@ -259,27 +259,27 @@ Response Select(
         }();
         if constexpr (isSignedIndex) {
             keel::i32 idx = keel::as<keel::i32>(selected);
-            Response r = detail::Select::Run(ui, nullptr, &idx, keel::Optional<keel::StringSink>{}, nullptr, items, opts, loc);
+            Response r = detail::Select::Run(ui, nullptr, &idx, nullptr, nullptr, items, opts, loc);
             if (r.changed) {
-                selected = detail::FromIndexLike<T>(idx);
+                selected = keel::from_index<T>(idx);
             }
             return r;
         } else {
             keel::usize idx = keel::as<keel::usize>(selected);
-            Response r = detail::Select::Run(ui, &idx, nullptr, keel::Optional<keel::StringSink>{}, nullptr, items, opts, loc);
+            Response r = detail::Select::Run(ui, &idx, nullptr, nullptr, nullptr, items, opts, loc);
             if (r.changed) {
-                selected = detail::FromIndexLike<T>(idx);
+                selected = keel::from_index<T>(idx);
             }
             return r;
         }
     } else if constexpr (keel::WritableString<T>) {
-        return detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>(keel::StringSink(selected)), nullptr, items, opts, loc);
+        return detail::Select::Run(ui, nullptr, nullptr, keel::StringSink(selected), nullptr, items, opts, loc);
     } else if constexpr (keel::IsSame<keel::RemoveCvRef<T>, keel::StringRef>) {
-        return detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>{}, &selected, items, opts, loc);
+        return detail::Select::Run(ui, nullptr, nullptr, nullptr, &selected, items, opts, loc);
     } else {
         static_assert(MutableForeignStringView<T>);
         keel::StringRef sr(selected.data(), keel::as<keel::usize>(selected.size()));
-        Response r = detail::Select::Run(ui, nullptr, nullptr, keel::Optional<keel::StringSink>{}, &sr, items, opts, loc);
+        Response r = detail::Select::Run(ui, nullptr, nullptr, nullptr, &sr, items, opts, loc);
         if (r.changed) {
             selected = keel::RemoveCvRef<T>(sr.data(), sr.size());
         }
@@ -337,7 +337,7 @@ Response Autocomplete(
     return guikit::Select(ui, value, items, keel::move(opts), loc);
 }
 
-template <WritableIndexList Arr>
+template <keel::WritableIndexList Arr>
 Response MultiSelect(
     Context& ui,
     Arr& selectedIndices,
@@ -346,10 +346,10 @@ Response MultiSelect(
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     WidgetExecGuard guard(ui);
-    return detail::Select::RunMulti(ui, IndexListSink(selectedIndices), items, opts, loc);
+    return detail::Select::RunMulti(ui, keel::IndexListSink(selectedIndices), items, opts, loc);
 }
 
-template <WritableIndexList Arr>
+template <keel::WritableIndexList Arr>
 Response MultiSelect(
     Context& ui,
     Arr& selectedIndices,
@@ -358,7 +358,7 @@ Response MultiSelect(
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     WidgetExecGuard guard(ui);
-    return detail::Select::RunMulti(ui, IndexListSink(selectedIndices), items, opts, loc);
+    return detail::Select::RunMulti(ui, keel::IndexListSink(selectedIndices), items, opts, loc);
 }
 
 } // namespace guikit

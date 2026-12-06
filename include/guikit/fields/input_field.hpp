@@ -68,7 +68,7 @@ public:
     /// Primary immediate mode entry point for InputField with editable StringSink or display fallback.
     static Response Run(
         Context& ctx,
-        keel::Optional<keel::StringSink> stringValue,
+        keel::StringSink stringValue,
         keel::StringRef displayFallback,
         const InputFieldOptions& opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
@@ -127,7 +127,7 @@ Response InputField(
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     WidgetExecGuard guard(ui);
-    return detail::InputField::Run(ui, keel::Optional<keel::StringSink>(keel::StringSink(value)), keel::StringRef{}, opts, loc);
+    return detail::InputField::Run(ui, keel::StringSink(value), keel::StringRef{}, opts, loc);
 }
 
 inline Response InputField(
@@ -137,7 +137,7 @@ inline Response InputField(
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     WidgetExecGuard guard(ui);
-    return detail::InputField::Run(ui, keel::Optional<keel::StringSink>{}, value, opts, loc);
+    return detail::InputField::Run(ui, nullptr, value, opts, loc);
 }
 
 } // namespace guikit

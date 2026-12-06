@@ -667,7 +667,7 @@ TextAreaResponse RunTextAreaCore(
     Context& ctx,
     TextDocument* mutDoc,
     const TextDocument* constDoc,
-    keel::Optional<keel::StringSink> stringValue,
+    keel::StringSink stringValue,
     keel::StringRef displayFallback,
     const TextAreaOptions& opts,
     keel::SourceLocation loc
@@ -790,17 +790,17 @@ TextAreaResponse RunTextAreaCore(
     }
 
     // Active breakpoints sink (external or internal)
-    IndexListSink activeBreakpoints = opts.breakpoints.has_target()
+    keel::IndexListSink activeBreakpoints = opts.breakpoints.valid()
         ? opts.breakpoints
-        : IndexListSink(state.internalBreakpoints);
+        : keel::IndexListSink(state.internalBreakpoints);
 
     const bool hasAnyCodeMarkers =
         !opts.diagnostics.empty() || !opts.inlineValues.empty() ||
-        opts.breakpoints.has_target() || opts.enableBreakpoints ||
+        opts.breakpoints.valid() || opts.enableBreakpoints ||
         opts.executionLine > 0u || (opts.executionLineBinding != nullptr && *opts.executionLineBinding > 0u);
 
     const keel::StringRef callerText = (!isDocMode)
-        ? (stringValue.has_value() ? stringValue->as_ref() : displayFallback)
+        ? (stringValue.valid() ? stringValue.as_ref() : displayFallback)
         : keel::StringRef{};
     keel::StringRef valStr = callerText;
 
@@ -1660,7 +1660,7 @@ TextAreaResponse RunTextAreaCore(
         }
 
         // Debugger actions (F9, F5, Shift+F5, F10, F11, Shift+F11)
-        if ((opts.breakpoints.has_target() || opts.enableBreakpoints) && ctx.ConsumeAction(KeyAction::ToggleBreakpoint)) {
+        if ((opts.breakpoints.valid() || opts.enableBreakpoints) && ctx.ConsumeAction(KeyAction::ToggleBreakpoint)) {
             const keel::usize curLine0 = source.OffsetToLineCol(state.cursor).line;
             toggleBreakpointAtLine(curLine0 + 1u);
         }
@@ -1943,7 +1943,7 @@ TextAreaResponse RunTextAreaCore(
                     if (FindFoldRegionStartingAt(foldRegions, vl.logicalLine) != nullptr) {
                         hoveredFoldLine = keel::as<keel::i32>(vl.logicalLine);
                     }
-                } else if (L.gutterRect.Contains(mousePos) && (opts.breakpoints.has_target() || opts.enableBreakpoints)) {
+                } else if (L.gutterRect.Contains(mousePos) && (opts.breakpoints.valid() || opts.enableBreakpoints)) {
                     hoveredGutterLine = keel::as<keel::i32>(vl.logicalLine);
                 }
             }
@@ -2567,10 +2567,10 @@ TextAreaResponse RunTextAreaCore(
                     ctrl->ClearCompletions();
                     state.seenCompRev = TextAreaControllerAccess::CompRevision(*ctrl);
                 }
-                if (stringValue.has_value()) {
-                    const keel::StringRef prevCallerVal = ctx.AllocString(stringValue->as_ref());
-                    stringValue->assign(displayText);
-                    const keel::StringRef stored = stringValue->as_ref();
+                if (stringValue.valid()) {
+                    const keel::StringRef prevCallerVal = ctx.AllocString(stringValue.as_ref());
+                    stringValue.assign(displayText);
+                    const keel::StringRef stored = stringValue.as_ref();
                     if (stored != displayText) {
                         cursor = keel::min(cursor, stored.size());
                         selAnchor = keel::min(selAnchor, stored.size());
@@ -2769,9 +2769,9 @@ TextAreaResponse RunTextAreaCore(
                     ctx.EnsureTextEdit(id, displayText, true, effectiveReadOnly);
                     ctx.ApplyTextEditChange(id, newDoc, newCur, newCur);
                     displayText = ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly);
-                    if (stringValue.has_value()) {
-                        stringValue->assign(displayText);
-                        displayText = stringValue->as_ref();
+                    if (stringValue.valid()) {
+                        stringValue.assign(displayText);
+                        displayText = stringValue.as_ref();
                     }
                     valStr = displayText;
                     SplitLogicalLines(displayText, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
@@ -2803,9 +2803,9 @@ TextAreaResponse RunTextAreaCore(
                                 bool dChg = false;
                                 bool dSub = false;
                                 displayText = ctx.GetOrStartTextEdit(id, displayText, cursor, selAnchor, dChg, dSub, true, false);
-                                if (stringValue.has_value()) {
-                                    stringValue->assign(displayText);
-                                    displayText = stringValue->as_ref();
+                                if (stringValue.valid()) {
+                                    stringValue.assign(displayText);
+                                    displayText = stringValue.as_ref();
                                 }
                                 valStr = displayText;
                                 SplitLogicalLines(displayText, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
@@ -2833,9 +2833,9 @@ TextAreaResponse RunTextAreaCore(
                                 bool dChg = false;
                                 bool dSub = false;
                                 displayText = ctx.GetOrStartTextEdit(id, displayText, cursor, selAnchor, dChg, dSub, true, false);
-                                if (stringValue.has_value()) {
-                                    stringValue->assign(displayText);
-                                    displayText = stringValue->as_ref();
+                                if (stringValue.valid()) {
+                                    stringValue.assign(displayText);
+                                    displayText = stringValue.as_ref();
                                 }
                                 valStr = displayText;
                                 SplitLogicalLines(displayText, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
@@ -2913,9 +2913,9 @@ TextAreaResponse RunTextAreaCore(
                     if (canToggleComment) {
                         if (menu.Item(ctx.Tr("guikit.editor.toggle_comment", "Toggle Comment"), {.action = KeyAction::ToggleComment})) {
                             toggleCommentSelection();
-                            if (!isDocMode && stringValue.has_value()) {
-                                stringValue->assign(valStr);
-                                valStr = stringValue->as_ref();
+                            if (!isDocMode && stringValue.valid()) {
+                                stringValue.assign(valStr);
+                                valStr = stringValue.as_ref();
                             }
                             displayText = valStr;
                             menuDocMutated = true;
@@ -3927,7 +3927,7 @@ TextAreaResponse RunTextAreaCore(
 
 TextAreaResponse detail::TextArea::Run(
     Context& ctx,
-    keel::Optional<keel::StringSink> stringValue,
+    keel::StringSink stringValue,
     keel::StringRef displayFallback,
     const TextAreaOptions& opts,
     keel::SourceLocation loc
@@ -3941,7 +3941,7 @@ TextAreaResponse detail::TextArea::RunDocument(
     const TextAreaOptions& opts,
     keel::SourceLocation loc
 ) {
-    return RunTextAreaCore(ctx, &doc, &doc, keel::kNullOpt, keel::StringRef{}, opts, loc);
+    return RunTextAreaCore(ctx, &doc, &doc, nullptr, keel::StringRef{}, opts, loc);
 }
 
 TextAreaResponse detail::TextArea::RunDocumentReadOnly(
@@ -3950,7 +3950,7 @@ TextAreaResponse detail::TextArea::RunDocumentReadOnly(
     const TextAreaOptions& opts,
     keel::SourceLocation loc
 ) {
-    return RunTextAreaCore(ctx, nullptr, &doc, keel::kNullOpt, keel::StringRef{}, opts, loc);
+    return RunTextAreaCore(ctx, nullptr, &doc, nullptr, keel::StringRef{}, opts, loc);
 }
 
 } // namespace guikit

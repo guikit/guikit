@@ -5,7 +5,6 @@
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/id.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
@@ -15,6 +14,7 @@
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
+#include "keel/sink.h"
 #include "keel/small_array.h"
 #include "keel/string.h"
 
@@ -43,36 +43,6 @@ enum class TreeSelectionStyle : keel::u8 {
     Indicator   ///< Subtle tinted row background with a vertical accent bar on the left edge
 };
 
-/// Non-owning mutable UTF-8 string sink for `TreeViewOptions::filterText` (accepts `myKeelString`,
-/// `mySmallString`, `myFixedString`, `myStdString`, `keel::StringSink`, or `{}` / `nullptr`).
-class TreeFilterSink {
-public:
-    constexpr TreeFilterSink() noexcept = default;
-    constexpr TreeFilterSink(decltype(nullptr)) noexcept {}
-    constexpr TreeFilterSink(keel::StringSink sink) noexcept : m_sink(sink) {}
-    constexpr TreeFilterSink(const TreeFilterSink&) noexcept = default;
-    constexpr TreeFilterSink& operator=(const TreeFilterSink&) noexcept = default;
-
-    template <keel::WritableString S>
-        requires(!keel::IsConst<S> && !keel::IsSame<keel::Decay<S>, TreeFilterSink>)
-    constexpr TreeFilterSink(S& str KEEL_LIFETIMEBOUND) noexcept : m_sink(str) {}
-
-    template <keel::WritableString S>
-        requires(!keel::IsReference<S> && !keel::IsSame<keel::Decay<S>, TreeFilterSink>)
-    TreeFilterSink(S&&) = delete;
-
-    [[nodiscard]] constexpr bool valid() const noexcept { return m_sink.valid(); }
-    [[nodiscard]] constexpr explicit operator bool() const noexcept { return m_sink.valid(); }
-    [[nodiscard]] constexpr bool operator==(decltype(nullptr)) const noexcept { return !m_sink.valid(); }
-    [[nodiscard]] constexpr bool operator!=(decltype(nullptr)) const noexcept { return m_sink.valid(); }
-    [[nodiscard]] constexpr keel::StringRef as_ref() const noexcept { return m_sink.as_ref(); }
-    void assign(keel::StringRef text) const { m_sink.assign(text); }
-    [[nodiscard]] constexpr const keel::StringSink& sink() const noexcept { return m_sink; }
-
-private:
-    keel::StringSink m_sink{};
-};
-
 /// Configuration options for a TreeView hierarchical container.
 struct TreeViewOptions {
     UiText title{};                                                 ///< Optional header title displayed in the top bar
@@ -91,14 +61,14 @@ struct TreeViewOptions {
     bool expandOnSelect{false};                                     ///< Clicking anywhere on a branch row also toggles open/collapsed state
     bool searchable{false};                                         ///< Show built-in search/filter bar at the top
     UiText searchPlaceholder{};                                     ///< Placeholder text for the search input (empty = `UiStrings::treeFilterPlaceholder`)
-    TreeFilterSink filterText{};                                    ///< Optional bound external filter query string
+    keel::StringSink filterText{};                                  ///< Optional bound external filter query string
     bool showToolbar{false};                                        ///< Show Expand All / Collapse All buttons in the header bar
-    ValueSink<keel::i32> selectedIndex{};                           ///< Optional bound 0-based index of the primary selected item (-1 = none)
-    ValueSink<Id> selectedId{};                                     ///< Optional bound Id of the primary selected item
+    keel::ValueSink<keel::i32> selectedIndex{};                           ///< Optional bound 0-based index of the primary selected item (-1 = none)
+    keel::ValueSink<Id> selectedId{};                                     ///< Optional bound Id of the primary selected item
     bool multiSelect{false};                                        ///< Enable Ctrl+Click toggle, Shift+Click range & Ctrl+A multi-selection
-    IndexListSink selectedIndices{};                                ///< Optional bound list of selected visible traversal indices when `multiSelect = true`
-    ValueSink<keel::i32> sortColumn{};                              ///< Optional bound sorted column index (-1 = none)
-    ValueSink<TableSortDirection> sortDirection{};                  ///< Optional bound sort direction (`Ascending`, `Descending`, `None`)
+    keel::IndexListSink selectedIndices{};                                ///< Optional bound list of selected visible traversal indices when `multiSelect = true`
+    keel::ValueSink<keel::i32> sortColumn{};                              ///< Optional bound sorted column index (-1 = none)
+    keel::ValueSink<TableSortDirection> sortDirection{};                  ///< Optional bound sort direction (`Ascending`, `Descending`, `None`)
     bool allowUnsorted{false};                                      ///< Cycle sortable column headers through 3 steps (`Ascending -> Descending -> None`)
     bool virtualize{true};                                          ///< Cull off-screen rows into O(1) virtual spacers when scrolling large trees
     VisibilityPolicy scrollbar{VisibilityPolicy::Auto};             ///< Scrollbar visibility policy
@@ -121,7 +91,7 @@ struct TreeItemOptions {
     StateColor color{};                             ///< Optional per-item accent color override
     bool defaultOpen{true};                         ///< Initial open state for branch nodes when managed by Context
     bool selected{false};                           ///< Explicit selection state override
-    ValueSink<bool> checked{};                      ///< Optional bound boolean checkbox state (renders interactive checkbox when bound)
+    keel::ValueSink<bool> checked{};                      ///< Optional bound boolean checkbox state (renders interactive checkbox when bound)
     bool indeterminate{false};                      ///< Renders checkbox in indeterminate [-] tri-state
     bool forceBranch{false};                        ///< Forces rendering the expand/collapse chevron even if no child TreeItems are emitted
     keel::Optional<keel::f32> controlWidth{keel::kNullOpt}; ///< Optional explicit width in points for embedded trailing control slot

@@ -5,7 +5,6 @@
 #include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
@@ -177,7 +176,7 @@ public:
         : ContainerScope(ctx, node), response(res), m_opts(opts) {}
 
     /// Renders the interactive tab strip inside this TabBar header, stretching to keep trailing controls pinned right.
-    template <IndexLike IndexT>
+    template <keel::IndexLike IndexT>
         requires (!keel::IsConst<IndexT>)
     TabBarResponse Items(
         IndexT& activeIndex,
@@ -189,7 +188,7 @@ public:
         keel::i32 idx = keel::as<keel::i32>(activeIndex);
         TabBarResponse r = detail::TabBar::RunStrip(*m_ctx, idx, tabs, m_opts, loc);
         if (r.changed && idx >= 0) {
-            activeIndex = detail::FromIndexLike<IndexT>(idx);
+            activeIndex = keel::from_index<IndexT>(idx);
         }
         return r;
     }
@@ -263,14 +262,14 @@ public:
         return *this;
     }
 
-    template <IndexLike IndexT>
+    template <keel::IndexLike IndexT>
         requires (!keel::IsConst<IndexT>)
     void BindExternalIndex(IndexT& activeIndex) noexcept {
         m_activeTabIdx = keel::as<keel::i32>(activeIndex);
         m_extIndexPtr = &activeIndex;
         m_writeBackFn = [](void* ptr, keel::i32 val) noexcept {
             if (ptr && val >= 0) {
-                *static_cast<IndexT*>(ptr) = detail::FromIndexLike<IndexT>(val);
+                *static_cast<IndexT*>(ptr) = keel::from_index<IndexT>(val);
             }
         };
     }
@@ -308,7 +307,7 @@ private:
 }
 
 /// Opens a state-bound `TabBarScope` (`if (auto bar = guikit::TabBar(ui, activeTab, opts)) { if (auto t = bar.Tab("A")) ... }`).
-template <IndexLike IndexT>
+template <keel::IndexLike IndexT>
     requires (!keel::IsConst<IndexT>)
 [[nodiscard]] inline TabBarScope TabBar(
     Context& ui,
@@ -321,7 +320,7 @@ template <IndexLike IndexT>
     return scope;
 }
 
-template <IndexLike IndexT>
+template <keel::IndexLike IndexT>
     requires (!keel::IsConst<IndexT>)
 TabBarResponse TabBar(
     Context& ui,
@@ -333,7 +332,7 @@ TabBarResponse TabBar(
     WidgetExecGuard guard(ui);
     keel::i32 idx = keel::as<keel::i32>(activeIndex);
     TabBarResponse r = detail::TabBar::Run(ui, idx, tabs, opts, loc);
-    if (r.changed && idx >= 0) activeIndex = detail::FromIndexLike<IndexT>(idx);
+    if (r.changed && idx >= 0) activeIndex = keel::from_index<IndexT>(idx);
     return r;
 }
 

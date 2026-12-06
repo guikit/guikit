@@ -4,7 +4,6 @@
 #include "guikit/core/container_scope.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/color.hpp"
 #include "guikit/graphics/icon.hpp"
@@ -92,7 +91,7 @@ public:
     template <typename T>
     Response Option(
         T& selectedValue,
-        TypeIdentity<T> itemValue,
+        keel::TypeIdentity<T> itemValue,
         StatusItemOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {

@@ -4,7 +4,6 @@
 #include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/style/theme.hpp"
 #include "keel/core.h"
@@ -89,8 +88,8 @@ template <SliderNumeric T>
 Response Knob(
     Context& ui,
     T& value,
-    TypeIdentity<T> min,
-    TypeIdentity<T> max,
+    keel::TypeIdentity<T> min,
+    keel::TypeIdentity<T> max,
     KnobOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {

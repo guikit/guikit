@@ -5,7 +5,6 @@
 #include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
@@ -14,6 +13,7 @@
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
+#include "keel/sink.h"
 
 namespace guikit {
 
@@ -44,7 +44,7 @@ struct ActivityBarOptions {
     ActivityBarStyle style{ActivityBarStyle::Indicator}; ///< Active item indicator style
     ButtonStyle buttonStyle{ButtonStyle::Ghost};        ///< Default button presentation style for rail items (Ghost, Default, Soft, Outline, Solid)
     StateColor color{};                                 ///< Default accent color for active items and badges (Default = theme accent)
-    ValueSink<SidebarMode> linkedSidebarMode{};         ///< Optional companion Sidebar mode for VS Code click-to-toggle/expand behavior
+    keel::ValueSink<SidebarMode> linkedSidebarMode{};         ///< Optional companion Sidebar mode for VS Code click-to-toggle/expand behavior
     keel::Optional<bool> flushWithSidebar{keel::kNullOpt}; ///< Dock adjacent same-side Sidebar flush (nullopt = auto from theme.shellStyle)
     keel::Optional<keel::f32> width{keel::kNullOpt};           ///< Optional explicit rail width (nullopt = auto-fit to square icon cells)
     keel::Optional<keel::f32> gap{4.0f};                     ///< Vertical spacing between consecutive items
@@ -93,12 +93,12 @@ public:
     template <typename T>
     Response Option(
         T& selectedValue,
-        TypeIdentity<T> itemValue,
+        keel::TypeIdentity<T> itemValue,
         ActivityBarItem item,
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
         const bool isSelected = static_cast<bool>(selectedValue == itemValue);
-        const bool isSidebarOpen = !m_opts.linkedSidebarMode.has_target() ||
+        const bool isSidebarOpen = !m_opts.linkedSidebarMode.valid() ||
             (*m_opts.linkedSidebarMode != SidebarMode::Collapsed);
         item.active = isSelected && isSidebarOpen;
 
@@ -106,12 +106,12 @@ public:
         if (res.clicked) {
             if (!isSelected) {
                 selectedValue = itemValue;
-                if (m_opts.linkedSidebarMode.has_target() && *m_opts.linkedSidebarMode == SidebarMode::Collapsed) {
+                if (m_opts.linkedSidebarMode.valid() && *m_opts.linkedSidebarMode == SidebarMode::Collapsed) {
                     *m_opts.linkedSidebarMode = SidebarMode::Expanded;
                 }
                 res.changed = true;
                 InvalidateContext();
-            } else if (m_opts.linkedSidebarMode.has_target()) {
+            } else if (m_opts.linkedSidebarMode.valid()) {
                 *m_opts.linkedSidebarMode = isSidebarOpen
                     ? SidebarMode::Collapsed
                     : SidebarMode::Expanded;
@@ -158,7 +158,7 @@ public:
         ActivityBarOptions opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     ) {
-        opts.linkedSidebarMode = ValueSink<SidebarMode>(linkedSidebarMode);
+        opts.linkedSidebarMode = keel::ValueSink<SidebarMode>(linkedSidebarMode);
         return Open(ctx, opts, loc);
     }
 
@@ -222,7 +222,7 @@ public:
     return detail::ActivityBar::Open(ui, linkedSidebarMode, keel::move(opts), loc);
 }
 
-template <IndexLike IndexT>
+template <keel::IndexLike IndexT>
     requires (!keel::IsConst<IndexT>)
 Response ActivityBar(
     Context& ui,
@@ -238,7 +238,7 @@ Response ActivityBar(
         keel::i32 idx = keel::as<keel::i32>(activeIndex);
         Response r = detail::ActivityBar::Run(ui, idx, items, opts, loc);
         if (r.changed && idx >= 0) {
-            activeIndex = detail::FromIndexLike<IndexT>(idx);
+            activeIndex = keel::from_index<IndexT>(idx);
         }
         return r;
     }

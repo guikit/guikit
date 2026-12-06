@@ -4,7 +4,6 @@
 #include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
@@ -105,7 +104,7 @@ public:
 
 } // namespace detail
 
-template <IndexLike IndexT>
+template <keel::IndexLike IndexT>
     requires (!keel::IsConst<IndexT>)
 Response Breadcrumb(
     Context& ui,
@@ -120,12 +119,12 @@ Response Breadcrumb(
     } else {
         keel::i32 idx = keel::as<keel::i32>(activeIndex);
         Response r = detail::Breadcrumb::Run(ui, idx, items, opts, loc);
-        if (r.changed && idx >= 0) activeIndex = detail::FromIndexLike<IndexT>(idx);
+        if (r.changed && idx >= 0) activeIndex = keel::from_index<IndexT>(idx);
         return r;
     }
 }
 
-template <IndexLike IndexT>
+template <keel::IndexLike IndexT>
     requires (!keel::IsConst<IndexT>)
 Response Breadcrumb(
     Context& ui,
@@ -140,7 +139,7 @@ Response Breadcrumb(
     } else {
         keel::i32 idx = keel::as<keel::i32>(activeIndex);
         Response r = detail::Breadcrumb::Run(ui, idx, items, opts, loc);
-        if (r.changed && idx >= 0) activeIndex = detail::FromIndexLike<IndexT>(idx);
+        if (r.changed && idx >= 0) activeIndex = keel::from_index<IndexT>(idx);
         return r;
     }
 }

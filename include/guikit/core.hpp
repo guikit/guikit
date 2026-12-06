@@ -31,10 +31,10 @@
 #include "guikit/core/rich_text.hpp"
 #include "guikit/core/scrollbar.hpp"
 #include "guikit/core/shell_controls.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/core/text_document.hpp"
 #include "guikit/core/text_util.hpp"
+#include "keel/sink.h"
 
 // Design System
 #include "guikit/style/tokens.hpp"

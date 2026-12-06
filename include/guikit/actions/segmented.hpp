@@ -4,7 +4,6 @@
 #include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
@@ -110,7 +109,7 @@ public:
 
 } // namespace detail
 
-template <IndexLike IndexT>
+template <keel::IndexLike IndexT>
     requires (!keel::IsConst<IndexT>)
 Response Segmented(
     Context& ui,
@@ -126,13 +125,13 @@ Response Segmented(
         keel::i32 idx = keel::as<keel::i32>(selectedIndex);
         Response r = detail::Segmented::Run(ui, nullptr, &idx, nullptr, items, opts, loc);
         if (r.changed && idx >= 0) {
-            selectedIndex = detail::FromIndexLike<IndexT>(idx);
+            selectedIndex = keel::from_index<IndexT>(idx);
         }
         return r;
     }
 }
 
-template <IndexLike IndexT>
+template <keel::IndexLike IndexT>
     requires (!keel::IsConst<IndexT>)
 Response Segmented(
     Context& ui,
@@ -148,7 +147,7 @@ Response Segmented(
         keel::i32 idx = keel::as<keel::i32>(selectedIndex);
         Response r = detail::Segmented::Run(ui, nullptr, &idx, nullptr, items, opts, loc);
         if (r.changed && idx >= 0) {
-            selectedIndex = detail::FromIndexLike<IndexT>(idx);
+            selectedIndex = keel::from_index<IndexT>(idx);
         }
         return r;
     }

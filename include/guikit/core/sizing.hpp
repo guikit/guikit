@@ -1,6 +1,5 @@
 #pragma once
 
-#include <initializer_list>
 #include "guikit/core/geometry.hpp"
 #include "keel/core.h"
 #include "keel/math.h"
@@ -22,14 +21,8 @@ enum class VisibilityPolicy : keel::u8 {
     Never    ///< Suppressed / never rendered
 };
 
-#if defined(__clang__) || defined(_PREFAST_)
-#define GUIKIT_LIFETIME_POINTER [[gsl::Pointer]]
-#else
-#define GUIKIT_LIFETIME_POINTER
-#endif
-
 /// Non-allocating 16-byte view wrapper for candidate text strings used in dynamic layout sizing.
-class GUIKIT_LIFETIME_POINTER TextVariants {
+class KEEL_LIFETIME_POINTER TextVariants {
 public:
     constexpr TextVariants() noexcept = default;
 

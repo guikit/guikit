@@ -4,7 +4,6 @@
 #include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/style/theme.hpp"
 #include "keel/core.h"
@@ -86,7 +85,7 @@ template <typename T>
 Response Radio(
     Context& ui,
     T& currentValue,
-    TypeIdentity<T> optionValue,
+    keel::TypeIdentity<T> optionValue,
     RadioOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -131,7 +130,7 @@ Response Radio(
     Context& ui,
     UiText label,
     T& currentValue,
-    TypeIdentity<T> optionValue,
+    keel::TypeIdentity<T> optionValue,
     RadioOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
@@ -174,7 +173,7 @@ template <typename T>
 Response RadioButton(
     Context& ui,
     T& currentValue,
-    TypeIdentity<T> optionValue,
+    keel::TypeIdentity<T> optionValue,
     RadioOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {

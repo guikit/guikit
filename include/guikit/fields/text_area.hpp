@@ -5,7 +5,6 @@
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/input_types.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/sinks.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/core/text_document.hpp"
 #include "guikit/graphics/color.hpp"
@@ -18,6 +17,7 @@
 #include "keel/function_ref.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
+#include "keel/sink.h"
 #include "keel/string.h"
 
 namespace guikit {
@@ -351,9 +351,9 @@ struct TextAreaOptions {
     // --- Debugger & Diagnostics Interface ---
     bool enableBreakpoints{false};                               ///< Enable gutter breakpoint toggling even if breakpoints == nullptr
     BreakpointPlacement breakpointPlacement{BreakpointPlacement::BeforeLineNumbers}; ///< Position of breakpoint/exec markers relative to line numbers
-    IndexListSink breakpoints{};                                 ///< Optional external 1-based breakpoint line numbers
+    keel::IndexListSink breakpoints{};                                 ///< Optional external 1-based breakpoint line numbers
     keel::usize executionLine{0};                                ///< Active debugger instruction pointer (1-based line, 0 = none)
-    ValueSink<keel::usize> executionLineBinding{};               ///< Optional bound external executionLine shifted automatically on edits
+    keel::ValueSink<keel::usize> executionLineBinding{};               ///< Optional bound external executionLine shifted automatically on edits
     bool showDebugToolbar{false};                                ///< Show floating debugger toolbar (Continue, Step Over/Into/Out, Stop)
     Alignment debugToolbarAlign{Alignment::Center};                      ///< Horizontal placement of floating debug toolbar (Start=Left, Center, End=Right)
     keel::Optional<UiSize> toolbarSize{keel::kNullOpt};          ///< Optional UiSize override for floating debug/search/action toolbars (nullopt = inherit editor size)
@@ -375,7 +375,7 @@ class TextArea {
 public:
     static TextAreaResponse Run(
         Context& ctx,
-        keel::Optional<keel::StringSink> stringValue,
+        keel::StringSink stringValue,
         keel::StringRef displayFallback,
         const TextAreaOptions& opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
@@ -455,7 +455,7 @@ TextAreaResponse TextArea(
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     WidgetExecGuard guard(ui);
-    return detail::TextArea::Run(ui, keel::Optional<keel::StringSink>(keel::StringSink(value)), keel::StringRef{}, opts, loc);
+    return detail::TextArea::Run(ui, keel::StringSink(value), keel::StringRef{}, opts, loc);
 }
 
 inline TextAreaResponse TextArea(
@@ -465,7 +465,7 @@ inline TextAreaResponse TextArea(
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     WidgetExecGuard guard(ui);
-    return detail::TextArea::Run(ui, keel::Optional<keel::StringSink>{}, value, opts, loc);
+    return detail::TextArea::Run(ui, nullptr, value, opts, loc);
 }
 
 inline CodeEditorResponse CodeEditor(
