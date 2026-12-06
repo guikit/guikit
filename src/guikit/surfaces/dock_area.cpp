@@ -3086,10 +3086,13 @@ DockAreaScope OpenDockAreaImpl(
     const DockAreaOptions& opts,
     keel::SourceLocation loc
 ) {
+    constexpr keel::u64 kInteractSeed      = keel::hash_args("guikit::DockArea::Interact");
+    constexpr keel::u64 kOverflowPopupSeed = keel::hash_args("guikit::DockArea::OverflowPopup");
+    constexpr keel::u64 kExpandedModalSeed = keel::hash_args("guikit::DockArea::ExpandedModal");
     const Id id = ctx.MakeChildId(loc);
-    const Id idInteract(keel::hash_args(id.value, keel::u64(0x444F434B5F494E54ull)));
-    const Id idOverflowPopup(keel::hash_args(id.value, keel::u64(0x444F434B5F4F5646ull)));
-    const Id idExpandedModal(keel::hash_args(id.value, keel::u64(0x444F434B5F455850ull)));
+    const Id idInteract(keel::hash_args(id.value, kInteractSeed));
+    const Id idOverflowPopup(keel::hash_args(id.value, kOverflowPopupSeed));
+    const Id idExpandedModal(keel::hash_args(id.value, kExpandedModalSeed));
 
     auto& st = ctx.GetOrCreatePersistentState<DockAreaPersistState>(id);
     DockLayout& layout = externalLayout ? *externalLayout : st.ownedLayout;
@@ -3583,8 +3586,9 @@ DockPanelScope detail::DockArea::OpenPanel(
         ctx.FinishContainer(modalNode);
 
         // Card container uses NodeType::Box (NOT DockFloat) so HitTestTree preserves Modal's zLayer=2 and portalId!
+        constexpr keel::u64 kExpandedCardSeed = keel::hash_args("guikit::DockArea::ExpandedCard");
         const Id cardNodeId = opts.scrollable
-            ? Id(keel::hash_args(panelNodeId.value, keel::u64(0x45585043415244ull)))
+            ? Id(keel::hash_args(panelNodeId.value, kExpandedCardSeed))
             : panelNodeId;
         Node* cardNode = ctx.CreateNode(NodeType::Box, cardNodeId, panelDisabled);
         cardNode->direction = FlexDirection::Column;
@@ -3663,8 +3667,9 @@ DockPanelScope detail::DockArea::OpenPanel(
     if (isFloating) {
         // When scrollable, outer DockFloat uses a distinct frame Id so the inner ScrollArea
         // keeps `panelNodeId` and shares its exact `ScrollState` across dock <-> float transitions.
+        constexpr keel::u64 kFloatFrameSeed = keel::hash_args("guikit::DockArea::FloatFrame");
         const Id floatNodeId = opts.scrollable
-            ? Id(keel::hash_args(panelNodeId.value, keel::u64(0x464C4F4154ull)))
+            ? Id(keel::hash_args(panelNodeId.value, kFloatFrameSeed))
             : panelNodeId;
         panelNode = ctx.CreateNode(NodeType::DockFloat, floatNodeId, panelDisabled);
         panelNode->direction = FlexDirection::Column;

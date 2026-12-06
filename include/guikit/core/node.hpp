@@ -5,7 +5,8 @@
 #include "guikit/core/sizing.hpp"
 #include "guikit/core/zone.hpp"
 #include "guikit/graphics/color.hpp"
-#include "guikit/style/tokens.hpp"
+#include "guikit/style/state_color.hpp"
+#include "guikit/style/ui_text.hpp"
 #include "keel/core.h"
 
 namespace guikit {

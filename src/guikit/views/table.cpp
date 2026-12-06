@@ -637,9 +637,10 @@ Rect TableRowScope::GetBounds() const noexcept {
 }
 
 Response TableRowScope::GetResponse() const noexcept {
+    constexpr keel::u64 kTableRowSeed = keel::hash_args("guikit::Table::Row");
     Response res{};
     if (!m_visible || !m_ctx || !m_table || !m_table->m_node) return res;
-    res.id = Id(keel::hash_args(m_table->m_node->id.value, keel::u64(0x524F575F4944ULL), m_rowIndex));
+    res.id = Id(keel::hash_args(m_table->m_node->id.value, kTableRowSeed, m_rowIndex));
     res.ctx = m_ctx;
     res.rect = GetBounds();
     res.hovered = m_hovered;
@@ -789,8 +790,10 @@ void TableScope::EndTableIfNeeded() noexcept {
             m_node->lastChild = nullptr;
             m_node->childCount = 0;
 
-            const Id scrollPaneId(keel::hash_args(m_node->id.value, keel::u64(0x5343524FULL)));
-            const Id frozenPaneId(keel::hash_args(m_node->id.value, keel::u64(0x46525A4EULL)));
+            constexpr keel::u64 kScrollPaneSeed = keel::hash_args("guikit::Table::ScrollPane");
+            constexpr keel::u64 kFrozenPaneSeed = keel::hash_args("guikit::Table::FrozenPane");
+            const Id scrollPaneId(keel::hash_args(m_node->id.value, kScrollPaneSeed));
+            const Id frozenPaneId(keel::hash_args(m_node->id.value, kFrozenPaneSeed));
             Node* scrollPane = m_ctx->CreateNode(NodeType::Box, scrollPaneId, m_node->disabled);
             Node* frozenPane = m_ctx->CreateNode(NodeType::Box, frozenPaneId, m_node->disabled);
             scrollPane->clipChildren = true;
@@ -998,7 +1001,8 @@ TableRowScope TableScope::Row(keel::usize rowIndex, const TableRowOptions& opts)
     m_ctx->PushId(keel::as<keel::u64>(rowIndex));
     const bool prevDisabled = m_ctx->PushRowDisabled(opts.disabled);
 
-    const Id rowId(keel::hash_args(m_node ? m_node->id.value : keel::u64(0), keel::u64(0x524F575F4944ULL), rowIndex));
+    constexpr keel::u64 kTableRowSeed = keel::hash_args("guikit::Table::Row");
+    const Id rowId(keel::hash_args(m_node ? m_node->id.value : keel::u64(0), kTableRowSeed, rowIndex));
     const keel::f32 rowY = m_data->bodyViewportRect.y + keel::as<keel::f32>(rowIndex) * m_data->rowHeight - m_data->state->scrollOffset.y;
     const keel::f32 rowW = keel::max(0.0f, m_data->bodyViewportRect.w - m_data->scrollbarGutterW);
     m_ctx->SetLastItem(rowId, Rect(m_data->bodyViewportRect.x, rowY, rowW, m_data->rowHeight));
@@ -1308,9 +1312,11 @@ TableScope detail::Table::Open(
         const ScrollbarMetrics& sm = theme.GetScrollbar(activeSize);
         const keel::f32 cornerReserve = sl.cornerReserve;
 
+        constexpr keel::u64 kTableVScrollSeed = keel::hash_args("guikit::Table::VScroll");
+        constexpr keel::u64 kTableHScrollSeed = keel::hash_args("guikit::Table::HScroll");
         bool hovV = false, actV = false;
         keel::u8 hovPartV = 0u;
-        const Id vScrollId(id.value ^ 0x517CC1B727220A95ULL);
+        const Id vScrollId(keel::hash_args(id.value, kTableVScrollSeed));
         if (state.resizingCol < 0) {
             detail::ScrollArea::UpdateAxisScrollbar(
                 ctx,
@@ -1343,7 +1349,7 @@ TableScope detail::Table::Open(
 
         bool hovH = false, actH = false;
         keel::u8 hovPartH = 0u;
-        const Id hScrollId(id.value ^ 0x9E3779B97F4A7C15ULL);
+        const Id hScrollId(keel::hash_args(id.value, kTableHScrollSeed));
         if (state.resizingCol < 0) {
             detail::ScrollArea::UpdateAxisScrollbar(
                 ctx,

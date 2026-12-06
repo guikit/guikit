@@ -429,7 +429,8 @@ TabContentScope detail::TabBar::RunScopedTab(
         outerNode->clipChildren = false;
         outerNode->renderFn = nullptr;
 
-        const Id hdrId(keel::hash_args(outerNode->id.value, keel::u64(0x5441425F484452ull)));
+        constexpr keel::u64 kTabHeaderSeed = keel::hash_args("guikit::TabBar::Header");
+        const Id hdrId(keel::hash_args(outerNode->id.value, kTabHeaderSeed));
         Node* hdrNode = ctx.CreateNode(opts.wrap ? NodeType::Wrap : NodeType::Row, hdrId, outerNode->disabled);
         hdrNode->direction = opts.wrap ? FlexDirection::Wrap : FlexDirection::Row;
         hdrNode->align = Alignment::Center;
@@ -473,7 +474,8 @@ TabContentScope detail::TabBar::RunScopedTab(
             }
         }
 
-        const Id bodyId(keel::hash_args(outerNode->id.value, keel::u64(0x5441425F424459ull)));
+        constexpr keel::u64 kTabBodySeed = keel::hash_args("guikit::TabBar::Body");
+        const Id bodyId(keel::hash_args(outerNode->id.value, kTabBodySeed));
         Node* bodyNode = ctx.CreateNode(NodeType::Column, bodyId, outerNode->disabled);
         bodyNode->direction = FlexDirection::Column;
         bodyNode->align = Alignment::Stretch;

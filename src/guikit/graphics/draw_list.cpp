@@ -1,6 +1,6 @@
 #include "guikit/graphics/draw_list.hpp"
 
-#include "guikit/style/tokens.hpp"
+#include "guikit/style/metrics.hpp"
 #include "keel/memory.h"
 
 namespace guikit {

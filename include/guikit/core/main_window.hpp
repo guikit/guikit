@@ -4,6 +4,7 @@
 #include "guikit/backend/vector_backend.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/frame_metrics.hpp"
+#include "guikit/core/i18n.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
 

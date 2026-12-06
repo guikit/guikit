@@ -412,7 +412,7 @@ void detail::ActivityBar::RenderItem(
             badgeH
         );
         const Color badgeBg = disabled ? accentBase.WithAlphaF(theme.disabledOpacity) : accentBase;
-        const Color badgeDefaultFg = Color::BestTextColor(accentBase, Color::Hex(0x0F172AFF), Color::Hex(0xFFFFFFFF));
+        const Color badgeDefaultFg = Color::BestTextColor(accentBase);
         const Color badgeTextCol = item.badge.color.HasAny()
             ? theme.ResolveTextStateColor(item.badge.color).Resolve(hovered, item.active, disabled, badgeDefaultFg)
             : (disabled ? badgeDefaultFg.WithAlphaF(theme.disabledOpacity) : badgeDefaultFg);

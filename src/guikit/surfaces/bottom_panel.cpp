@@ -78,8 +78,9 @@ BottomPanelScope detail::BottomPanel::Open(
     const BottomPanelOptions& opts,
     keel::SourceLocation loc
 ) {
+    constexpr keel::u64 kSashSeed = keel::hash_args("guikit::BottomPanel::Sash");
     const Id id = ctx.MakeChildId(loc);
-    const Id sashId(keel::hash_args(id.value, keel::u64(0x42505F53415348ull)));
+    const Id sashId(keel::hash_args(id.value, kSashSeed));
 
     Node* node = ctx.CreateNode(NodeType::BottomPanel, id, opts.disabled);
     const UiTheme& theme = node->GetTheme(ctx.GetTheme());

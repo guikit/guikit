@@ -1,6 +1,8 @@
 #include "guikit/style/theme.hpp"
 #include "guikit/style/style_painter.hpp"
+#include "guikit/style/theme_spec.hpp"
 #include "keel/format.h"
+#include "keel/hash.h"
 #include "keel/math.h"
 #include "keel/number.h"
 
@@ -1867,6 +1869,51 @@ UiTheme UiTheme::Lerp(const UiTheme& a, const UiTheme& b, keel::f32 t) noexcept 
     }
 
     return out;
+}
+
+keel::u64 UiTheme::Fingerprint() const noexcept {
+    constexpr keel::u64 kThemeFingerprintSeed = keel::hash_args("guikit::UiTheme");
+    const keel::u64 h = keel::hash_args(
+        kThemeFingerprintSeed,
+        mode,
+        preset,
+        shellStyle,
+        chromeStyle,
+        fillStyle,
+        syntaxPreset,
+        lineHeightMultiplier,
+        focusRingWidth,
+        disabledOpacity,
+        borderScale,
+        animationScale,
+        shadowsEnabled,
+        typeface,
+        shell,
+        shadows,
+        bevel,
+        chrome,
+        scrollbarStyle,
+        sliderStyle,
+        stylePainter,
+        Painter().Fingerprint(),
+        palette,
+        overlayPalette,
+        syntax,
+        variants,
+        metrics,
+        typography,
+        scrollbars,
+        carousels,
+        spacing,
+        radius,
+        switches,
+        checkboxes,
+        inputs,
+        selects,
+        headings,
+        sliders
+    );
+    return keel::hash_u64(h);
 }
 
 } // namespace guikit

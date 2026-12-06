@@ -3,7 +3,6 @@
 #include "guikit/context.hpp"
 #include "guikit/core/container_scope.hpp"
 #include "guikit/core/sizing.hpp"
-#include "guikit/style/tokens.hpp"
 #include "keel/core.h"
 
 namespace guikit {

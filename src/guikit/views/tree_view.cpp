@@ -18,6 +18,7 @@
 #include "guikit/controls/checkbox.hpp"
 #include "keel/arena.h"
 #include "keel/core.h"
+#include "keel/hash.h"
 #include "keel/math.h"
 
 namespace guikit {
@@ -25,7 +26,7 @@ namespace guikit {
 using detail::ElementPayload;
 using detail::ScrollState;
 
-constexpr Id kVirtualSpacerId{0x56495254'53504352ULL};
+constexpr Id kVirtualSpacerId{keel::hash_args("guikit::TreeView::VirtualSpacer")};
 
 namespace detail {
 

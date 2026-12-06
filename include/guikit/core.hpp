@@ -37,11 +37,16 @@
 #include "keel/sink.h"
 
 // Design System
-#include "guikit/style/tokens.hpp"
-#include "guikit/style/theme.hpp"
-#include "guikit/style/syntax.hpp"
-#include "guikit/style/style_painter.hpp"
+#include "guikit/style/chrome_tokens.hpp"
 #include "guikit/style/field_frame.hpp"
+#include "guikit/style/metrics.hpp"
+#include "guikit/style/palette.hpp"
+#include "guikit/style/state_color.hpp"
+#include "guikit/style/style_painter.hpp"
+#include "guikit/style/syntax.hpp"
+#include "guikit/style/theme.hpp"
+#include "guikit/style/theme_spec.hpp"
+#include "guikit/style/ui_text.hpp"
 
 // Low-Level Graphics
 #include "guikit/graphics/color.hpp"

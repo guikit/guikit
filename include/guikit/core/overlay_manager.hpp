@@ -4,7 +4,7 @@
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/id.hpp"
 #include "guikit/graphics/color.hpp"
-#include "guikit/style/tokens.hpp"
+#include "guikit/style/ui_text.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
 #include "keel/ref.h"

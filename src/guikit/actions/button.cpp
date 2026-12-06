@@ -391,7 +391,7 @@ detail::ButtonResolvedColors detail::Button::ResolveColors(
         const Color effBg = hasCtrlBg
             ? (pressed ? actBg : (opts.active ? (hovered ? hovBg : actBg) : (hovered ? hovBg : restBg)))
             : seed;
-        const Color autoText = Color::BestTextColor(effBg, Color::Hex(0x0F172AFF), Color::Hex(0xFFFFFFFF));
+        const Color autoText = Color::BestTextColor(effBg);
         if (useCuratedSolid) {
             const VariantColors& vc = theme.GetVariant(opts.variant);
             defaultText = (Color::ContrastRatio(vc.text, effBg) >= 4.5f) ? vc.text : autoText;
@@ -441,8 +441,8 @@ detail::ButtonResolvedColors detail::Button::ResolveColors(
             actBg = theme.ResolveColor(opts.background, false, true, disabled, actBg);
             if (!opts.text.color.HasAny()) {
                 if (const auto bgGrad = theme.ResolveGradient(opts.background, false, false, false)) {
-                    const Color darkInk = Color::Hex(0x0F172AFF);
-                    const Color lightInk = Color::Hex(0xFFFFFFFF);
+                    const Color darkInk = Color::DefaultDarkInk();
+                    const Color lightInk = Color::DefaultLightInk();
                     const Color c0 = bgGrad->stops[0].color;
                     const Color c1 = bgGrad->stops[(bgGrad->stopCount > 1u) ? (bgGrad->stopCount - 1u) : 0u].color;
                     if (c0.a >= 180u || c1.a >= 180u) {
@@ -451,7 +451,7 @@ detail::ButtonResolvedColors detail::Button::ResolveColors(
                         defaultText = (minLight >= minDark) ? lightInk : darkInk;
                     }
                 } else if (restBg.a >= 180u) {
-                    defaultText = Color::BestTextColor(restBg, Color::Hex(0x0F172AFF), Color::Hex(0xFFFFFFFF));
+                    defaultText = Color::BestTextColor(restBg);
                 }
             }
         }

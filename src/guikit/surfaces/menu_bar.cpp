@@ -299,11 +299,13 @@ void MenuBarScope::EnsureOverflowSlot(const ContextMenuOptions& sampleOpts, keel
     }
     m_overflowEmitted = true;
 
+    constexpr keel::u64 kOverflowTriggerSeed = keel::hash_args("guikit::MenuBar::OverflowTrigger");
+    constexpr keel::u64 kOverflowPopupSeed   = keel::hash_args("guikit::MenuBar::OverflowPopup");
     Context& ctx = *m_ctx;
     auto& st = ctx.GetOrCreateState<MenuBarPersistState>(m_barId);
     const keel::i32 slotIdx = m_visibleLimit;
-    const Id triggerId(keel::hash_args(m_barId.value, keel::u64(0x4D424F5646545247ull)));
-    const Id popupId(keel::hash_args(m_barId.value, keel::u64(0x4D424F5646504F50ull)));
+    const Id triggerId(keel::hash_args(m_barId.value, kOverflowTriggerSeed));
+    const Id popupId(keel::hash_args(m_barId.value, kOverflowPopupSeed));
 
     const bool effDisabled = m_opts.disabled || ctx.IsDisabled();
     const UiTheme& theme = ctx.GetTheme();
@@ -393,11 +395,12 @@ MenuBarScope::TriggerResult MenuBarScope::RunMenuTrigger(
         return out;
     }
 
+    constexpr keel::u64 kMenuPopupSeed = keel::hash_args("guikit::MenuBar::Popup");
     Context& ctx = *m_ctx;
     auto& st = ctx.GetOrCreateState<MenuBarPersistState>(m_barId);
     const keel::i32 idx = m_menuCount++;
     const Id triggerId = ctx.MakeChildId(loc);
-    const Id popupId(keel::hash_args(m_barId.value, keel::u64(0x4D42504F505550ull), idx));
+    const Id popupId(keel::hash_args(m_barId.value, kMenuPopupSeed, idx));
 
     const bool effDisabled = m_opts.disabled || itemDisabled || ctx.IsDisabled();
     const UiTheme& theme = ctx.GetTheme();

@@ -1,4 +1,5 @@
 #include "guikit/core/scrollbar.hpp"
+#include "keel/hash.h"
 #include "keel/math.h"
 
 #include "guikit/backend/i_canvas.hpp"
@@ -128,8 +129,9 @@ ScrollbarGeometry Scrollbar::UpdateAxis(
     const keel::f32 maxScroll = keel::max(0.0f, contentLength - viewLen);
     ioScrollOffset = keel::clamp(ioScrollOffset, 0.0f, maxScroll);
 
+    constexpr keel::u64 kHorizScrollbarSeed = keel::hash_args("guikit::Scrollbar::Horizontal");
     const Id axisOwnerId = (isHorizontal && activeOwnerId.IsValid())
-        ? Id(activeOwnerId.value ^ 0x485343524F4C4C31ULL)
+        ? Id(keel::hash_args(activeOwnerId.value, kHorizScrollbarSeed))
         : activeOwnerId;
 
     ScrollbarGeometry geom = ComputeAxis(viewportRect, contentLength, ioScrollOffset, isHorizontal, metrics, style, cornerReserve);

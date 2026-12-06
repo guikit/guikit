@@ -1101,11 +1101,12 @@ MenuScope detail::ContextMenu::OpenOnRightClick(
     ContextMenuOptions opts,
     keel::SourceLocation loc
 ) {
+    constexpr keel::u64 kTargetRightClickSeed = keel::hash_args("guikit::ContextMenu::TargetRightClick");
     const Id stateId = target.id.IsValid()
         ? Id(keel::hash_args(target.id.value, loc.file_name(), loc.line()))
         : ctx.MakeChildId(loc);
     auto& state = ctx.GetOrCreateState<AutonomousContextMenuState>(stateId);
-    const Id menuId(keel::hash_args(stateId.value, keel::u64(0x4354585F52434Dull)));
+    const Id menuId(keel::hash_args(stateId.value, kTargetRightClickSeed));
 
     if (!opts.disabled && !ctx.IsDisabled() && target.rightClicked) {
         state.open = true;
@@ -1123,9 +1124,10 @@ MenuScope detail::ContextMenu::OpenOnRightClick(
     ContextMenuOptions opts,
     keel::SourceLocation loc
 ) {
+    constexpr keel::u64 kParentRightClickSeed = keel::hash_args("guikit::ContextMenu::ParentRightClick");
     const Id stateId = ctx.MakeChildId(loc);
     auto& state = ctx.GetOrCreateState<AutonomousContextMenuState>(stateId);
-    const Id menuId(keel::hash_args(stateId.value, keel::u64(0x4354585F505243ull)));
+    const Id menuId(keel::hash_args(stateId.value, kParentRightClickSeed));
 
     Node* parent = ctx.GetCurrentContainer();
     if (parent != nullptr && !parent->disabled && !opts.disabled && !ctx.IsDisabled()) {

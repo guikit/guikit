@@ -182,7 +182,7 @@ TagPalette ResolveTagPalette(
         if (opts.style == TagStyle::Solid) {
             out.bg = accent;
             out.border = Color::Transparent();
-            out.fg = Color::BestTextColor(accent, Color::Hex(0x0F172AFF), Color::Hex(0xFFFFFFFF));
+            out.fg = Color::BestTextColor(accent);
             if (opts.clickable && !disabled) {
                 if (pressed) {
                     out.bg = ShadeDarken(accent, 0.12f);

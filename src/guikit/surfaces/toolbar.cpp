@@ -52,7 +52,7 @@ void RenderToolBadge(const Node* n, const ToolButtonPayload* p, ICanvas& canvas,
         badgeH
     );
     const Color badgeBg = n->disabled ? resolvedBg.WithAlphaF(theme.disabledOpacity) : resolvedBg;
-    const Color baseInk = Color::BestTextColor(resolvedBg, Color::Hex(0x0F172AFF), Color::Hex(0xFFFFFFFF));
+    const Color baseInk = Color::BestTextColor(resolvedBg);
     const Color badgeTextCol = n->disabled ? baseInk.WithAlphaF(theme.disabledOpacity) : baseInk;
     theme.Painter().DrawBadge(canvas, theme, badgeRect, badgeBg, pal.surface, 1.5f, badgeH * 0.5f);
     canvas.DrawTextBox(p->badge.text, badgeRect, badgeFont, badgeTextCol, 0.5f, 0.5f);

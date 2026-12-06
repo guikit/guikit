@@ -48,6 +48,7 @@ set(FORBIDDEN_PATTERNS
     "\\.shortcut[ \t]*=[ \t]*\""
     "ConsumeShortcut\\([^)]*,"
     "guikit/core/(types|sinks)\\.hpp"
+    "guikit/style/(tokens|chrome_tokens)\\.hpp"
     "using[ \t]+(Align|Action|WidgetResponse|ButtonResponse|UiStyle|TextLines|BoxScope)[ \t]*="
     "(^|[^A-Za-z0-9_])(GUIKIT_LIFETIME_POINTER|StringTagListSink|TagItemListSink|TreeFilterSink|FromIndexLike)([^A-Za-z0-9_]|$)"
     "\\.has_target\\("

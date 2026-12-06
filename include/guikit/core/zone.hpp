@@ -1,6 +1,8 @@
 #pragma once
 
-#include "guikit/style/tokens.hpp"
+#include "guikit/core/i18n.hpp"
+#include "guikit/style/chrome_tokens.hpp"
+#include "guikit/style/palette.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 

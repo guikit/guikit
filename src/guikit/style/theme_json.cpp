@@ -1,4 +1,5 @@
 #include "guikit/style/theme.hpp"
+#include "guikit/style/theme_spec.hpp"
 
 #include "guikit/core/assets.hpp"
 #include "keel/format.h"

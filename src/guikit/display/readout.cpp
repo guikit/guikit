@@ -682,7 +682,8 @@ ReadoutResponse detail::Readout::Run(
             keel::ArrayRef<ContextMenuItem> items,
             const ContextMenuOptions& mOpts
         ) -> ContextMenuResponse {
-            auto scope = ctx.IdScope(keel::hash_args(id.value, keel::u64(0x52444F55545F5A4Eull), keel::as<keel::u8>(zone)));
+            constexpr keel::u64 kZoneMenuSeed = keel::hash_args("guikit::Readout::ZoneMenu");
+            auto scope = ctx.IdScope(keel::hash_args(id.value, kZoneMenuSeed, keel::as<keel::u8>(zone)));
             return detail::ContextMenu::Run(ctx, openFlag, items, mOpts, loc);
         };
 

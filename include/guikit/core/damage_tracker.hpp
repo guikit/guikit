@@ -11,15 +11,33 @@
 
 namespace guikit {
 
+struct Locale;
 struct UiTheme;
 
 namespace detail {
+
+/// Bitmask flags stored in `WidgetSnapshot::flags` for frame-to-frame state diffing.
+namespace snapshot_flags {
+inline constexpr keel::u32 kNone          = 0u;
+inline constexpr keel::u32 kHovered       = 1u << 0;
+inline constexpr keel::u32 kPressed       = 1u << 1;
+inline constexpr keel::u32 kDisabled      = 1u << 2;
+inline constexpr keel::u32 kChecked       = 1u << 3;
+inline constexpr keel::u32 kCursorVisible = 1u << 4;
+inline constexpr keel::u32 kActiveEdit    = 1u << 5;
+inline constexpr keel::u32 kActive        = 1u << 6;
+inline constexpr keel::u32 kFocused       = 1u << 7;
+inline constexpr keel::u32 kScrollHoverY  = 1u << 8;
+inline constexpr keel::u32 kScrollActiveY = 1u << 9;
+inline constexpr keel::u32 kScrollHoverX  = 1u << 10;
+inline constexpr keel::u32 kScrollActiveX = 1u << 11;
+} // namespace snapshot_flags
 
 /// Per-widget visual fingerprint used by `DamageTracker` for frame-to-frame dirty rect diffing.
 struct WidgetSnapshot {
     Rect rect{};
     keel::u64 visualHash{0};
-    keel::u32 flags{0}; ///< bits: 0=hovered, 1=pressed, 2=disabled, 3=checked, 4=cursorVisible, 5=activeEdit, 6=tabActive, 7=focused, 8..11=scrollbar
+    keel::u32 flags{snapshot_flags::kNone};
     keel::usize cursor{0};
     keel::usize selectionAnchor{0};
     keel::u32 bgColor{0};
@@ -93,6 +111,7 @@ public:
         Node* root,
         Vec2 logicalSize,
         const UiTheme& rootTheme,
+        const Locale& rootLocale,
         const EditSnapshotInfo& editInfo,
         keel::ArrayRef<Rect> extraDamageRects,
         bool debugBoundsEnabled,

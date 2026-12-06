@@ -409,7 +409,9 @@ void EmitControlsGroup(
     }
 
     // Wrap right-edge controls in a Fixed-width Row so window controls never shrink when title overflows
-    const Id grpId(keel::hash_args(minBtnId.value, keel::u64(0x48425F475250ull)));
+    constexpr keel::u64 kControlsGroupSeed = keel::hash_args("guikit::HeaderBar::ControlsGroup");
+    constexpr keel::u64 kControlsGapSeed   = keel::hash_args("guikit::HeaderBar::ControlsGap");
+    const Id grpId(keel::hash_args(minBtnId.value, kControlsGroupSeed));
     Node* grp = ctx.CreateNode(NodeType::Row, grpId, opts.disabled);
     grp->direction = FlexDirection::Row;
     grp->widthMode = SizeMode::Fixed;
@@ -424,7 +426,7 @@ void EmitControlsGroup(
     EmitWindowControlButton(ctx, minBtnId, WindowControlKind::Minimize, WindowHitRegion::MinimizeButton, opts.bindToWindow, maximized, focused, false, opts.disabled, minHovered, minPressed, btnW, btnH);
     EmitWindowControlButton(ctx, maxBtnId, WindowControlKind::Maximize, WindowHitRegion::MaximizeButton, opts.bindToWindow, maximized, focused, false, opts.disabled, maxHovered, maxPressed, btnW, btnH);
     if (cm.closeExtraGap > 0.0f) {
-        const Id gapId(keel::hash_args(clsBtnId.value, keel::u64(0x48425F474150ull)));
+        const Id gapId(keel::hash_args(clsBtnId.value, kControlsGapSeed));
         Node* gapNode = ctx.CreateNode(NodeType::Spacer, gapId);
         gapNode->widthMode = SizeMode::Fixed;
         gapNode->heightMode = SizeMode::Fixed;
@@ -578,11 +580,15 @@ HeaderBarScope detail::HeaderBar::Open(
     const HeaderBarOptions& opts,
     keel::SourceLocation loc
 ) {
+    constexpr keel::u64 kMinimizeBtnSeed = keel::hash_args("guikit::HeaderBar::Minimize");
+    constexpr keel::u64 kMaximizeBtnSeed = keel::hash_args("guikit::HeaderBar::Maximize");
+    constexpr keel::u64 kCloseBtnSeed    = keel::hash_args("guikit::HeaderBar::Close");
+    constexpr keel::u64 kTitleNodeSeed   = keel::hash_args("guikit::HeaderBar::Title");
     const Id id = ctx.MakeChildId(loc);
-    const Id minBtnId(keel::hash_args(id.value, keel::u64(0x48425F4D494Eull)));
-    const Id maxBtnId(keel::hash_args(id.value, keel::u64(0x48425F4D4158ull)));
-    const Id clsBtnId(keel::hash_args(id.value, keel::u64(0x48425F434C53ull)));
-    const Id titleNodeId(keel::hash_args(id.value, keel::u64(0x48425F54544Cull)));
+    const Id minBtnId(keel::hash_args(id.value, kMinimizeBtnSeed));
+    const Id maxBtnId(keel::hash_args(id.value, kMaximizeBtnSeed));
+    const Id clsBtnId(keel::hash_args(id.value, kCloseBtnSeed));
+    const Id titleNodeId(keel::hash_args(id.value, kTitleNodeSeed));
 
     Node* node = ctx.CreateNode(NodeType::HeaderBar, id, opts.disabled);
     const UiTheme& theme = node->GetTheme(ctx.GetTheme());

@@ -3,8 +3,10 @@
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/color.hpp"
+#include "guikit/style/chrome_tokens.hpp"
+#include "guikit/style/palette.hpp"
+#include "guikit/style/state_color.hpp"
 #include "guikit/style/theme.hpp"
-#include "guikit/style/tokens.hpp"
 #include "keel/core.h"
 #include "keel/math.h"
 

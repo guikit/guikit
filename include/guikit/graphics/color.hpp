@@ -60,6 +60,16 @@ struct Color {
         return {0, 0, 0, 0};
     }
 
+    /// Default high-contrast dark ink (`#0F172A` Slate-900) for text/markers over bright fills.
+    [[nodiscard]] static constexpr Color DefaultDarkInk() noexcept {
+        return {15, 23, 42, 255};
+    }
+
+    /// Default high-contrast light ink (`#FFFFFF` White) for text/markers over dark fills.
+    [[nodiscard]] static constexpr Color DefaultLightInk() noexcept {
+        return {255, 255, 255, 255};
+    }
+
     [[nodiscard]] constexpr Color WithAlpha(keel::u8 newAlpha) const noexcept {
         return {r, g, b, newAlpha};
     }
@@ -128,8 +138,8 @@ struct Color {
     /// Picks whichever ink (`darkInk` or `lightInk`) maximizes WCAG contrast against `bg`.
     [[nodiscard]] static constexpr Color BestTextColor(
         Color bg,
-        Color darkInk = Hex(0x0F172AFF),
-        Color lightInk = Hex(0xFFFFFFFF)
+        Color darkInk = DefaultDarkInk(),
+        Color lightInk = DefaultLightInk()
     ) noexcept {
         return (ContrastRatio(bg, darkInk) >= ContrastRatio(bg, lightInk)) ? darkInk : lightInk;
     }

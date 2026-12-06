@@ -5294,6 +5294,56 @@ void TestTerminalChromeAndCommanderPreset() {
         }
         CHECK(outsideSurface == nc.palette.surface);
         CHECK(insideSurface == nc.overlayPalette->surface);
+
+        // UiTheme::Fingerprint() covers every axis, palette, syntax, metric, overlayPalette & stateful painter
+        const UiTheme base = UiTheme::Dark();
+        const keel::u64 fpBase = base.Fingerprint();
+        CHECK(UiTheme::Dark().Fingerprint() == fpBase);
+
+        UiTheme tSyntax = base;
+        tSyntax.syntax.keyword = Color(12, 34, 56);
+        CHECK(tSyntax.Fingerprint() != fpBase);
+
+        UiTheme tOverlay = base;
+        tOverlay.overlayPalette = UiTheme::Light().palette;
+        const keel::u64 fpOverlay = tOverlay.Fingerprint();
+        CHECK(fpOverlay != fpBase);
+        tOverlay.overlayPalette->inputBackground = Color(77, 88, 99);
+        CHECK(tOverlay.Fingerprint() != fpOverlay);
+
+        UiTheme tSlider = base;
+        tSlider.sliderStyle.trackHeight = 9.0f;
+        CHECK(tSlider.Fingerprint() != fpBase);
+
+        struct StatefulPainter final : DefaultStylePainter {
+            keel::u64 rev{1u};
+            [[nodiscard]] keel::u64 Fingerprint() const noexcept override { return rev; }
+        } customPainter;
+        UiTheme tPainter = base;
+        tPainter.SetStylePainter(&customPainter);
+        const keel::u64 fpP1 = tPainter.Fingerprint();
+        CHECK(fpP1 != fpBase);
+        customPainter.rev = 2u;
+        CHECK(tPainter.Fingerprint() != fpP1);
+        CHECK(keel::hash_args(tPainter, Locale::Russian()) != keel::hash_args(base, Locale::English()));
+
+        // Root catalog hot-reload (`I18nCatalog::LoadJson`) triggers automatic DamageTracker invalidation without SetLocale()
+        I18nCatalog liveCat;
+        CHECK(liveCat.LoadJson(R"({"Save": "Save"})"));
+        Context i18nUi;
+        NullCanvas i18nCanvas;
+        i18nUi.SetLocale(Locale::English(&liveCat));
+        for (keel::i32 frame = 0; frame < 3; ++frame) {
+            i18nUi.BeginFrame({320.0f, 120.0f});
+            (void)guikit::Button(i18nUi, i18nUi.TrOr("Save", "Fallback"));
+            i18nUi.EndFrame(i18nCanvas);
+        }
+        CHECK(!i18nUi.HasDirtyDamage());
+        CHECK(liveCat.LoadJson(R"({"Save": "Сохранить"})"));
+        i18nUi.BeginFrame({320.0f, 120.0f});
+        (void)guikit::Button(i18nUi, i18nUi.TrOr("Save", "Fallback"));
+        i18nUi.EndFrame(i18nCanvas);
+        CHECK(i18nUi.HasDirtyDamage());
     }
 }
 

@@ -9,6 +9,7 @@
 #include "guikit/core/focus_manager.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/hit_test_tree.hpp"
+#include "guikit/core/i18n.hpp"
 #include "guikit/core/id.hpp"
 #include "guikit/core/input_types.hpp"
 #include "guikit/core/keymap.hpp"
@@ -22,8 +23,10 @@
 #include "guikit/graphics/draw_list.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/graphics/pixel_ref.hpp"
+#include "guikit/style/palette.hpp"
+#include "guikit/style/state_color.hpp"
 #include "guikit/style/theme.hpp"
-#include "guikit/style/tokens.hpp"
+#include "guikit/style/ui_text.hpp"
 #include "keel/arena.h"
 #include "keel/array.h"
 #include "keel/core.h"
@@ -178,9 +181,12 @@ public:
 
     /// Sets the full UI theme (palette, variants, metrics, typography, etc.).
     void SetTheme(const UiTheme& theme) noexcept {
+        const keel::u64 prevFp = m_theme.Fingerprint();
         m_theme = theme;
         m_clearColor = m_theme.palette.background;
-        InvalidateAll();
+        if (m_theme.Fingerprint() != prevFp) {
+            InvalidateAll();
+        }
     }
 
     /// Returns the active UI theme: the root theme, or the theme of the innermost container zone that replaced it.

@@ -1,13 +1,15 @@
 #pragma once
 
 #include "guikit/graphics/color.hpp"
-#include "guikit/style/theme.hpp"
+#include "guikit/style/palette.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
 
 namespace guikit {
+
+struct UiTheme;
 
 /// Represents a styled span of bytes/characters within a single line for syntax or terminal highlighting.
 struct TextSpan {

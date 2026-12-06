@@ -3,13 +3,13 @@
 #include "guikit/core/geometry.hpp"
 #include "guikit/graphics/color.hpp"
 #include "guikit/graphics/icon.hpp"
-#include "guikit/style/theme.hpp"
-#include "guikit/style/tokens.hpp"
+#include "guikit/style/state_color.hpp"
 #include "keel/core.h"
 
 namespace guikit {
 
 class ICanvas;
+struct UiTheme;
 
 /// Unified frame parameters shared by all input & selection widgets (`fields/`).
 struct FieldFrameParams {

@@ -127,8 +127,9 @@ SidebarScope detail::Sidebar::Open(
         }
     }
 
+    constexpr keel::u64 kSashSeed = keel::hash_args("guikit::Sidebar::Sash");
     const Id id = ctx.MakeChildId(loc);
-    const Id sashId(keel::hash_args(id.value, keel::u64(0x53425F53415348ull)));
+    const Id sashId(keel::hash_args(id.value, kSashSeed));
 
     const UiSize activeSize = opts.size;
     const bool activeDisabled = opts.disabled || ctx.IsDisabled();

@@ -328,13 +328,13 @@ void detail::SidebarMenu::RenderItem(
         v.bg = semSeed;
         v.bgHover = StateColor::BrightenColor(semSeed);
         v.bgActive = StateColor::DarkenColor(semSeed);
-        v.text = Color::BestTextColor(semSeed, Color::Hex(0x0F172AFF), Color::Hex(0xFFFFFFFF));
+        v.text = Color::BestTextColor(semSeed);
     }
     if (effColor.HasAny()) {
         v.bg = theme.ResolveColor(effColor, false, false, false, v.bg);
         v.bgHover = theme.ResolveColor(effColor, true, false, false, StateColor::BrightenColor(v.bg));
         v.bgActive = theme.ResolveColor(effColor, false, true, false, StateColor::DarkenColor(v.bg));
-        v.text = Color::BestTextColor(v.bg, Color::Hex(0x0F172AFF), Color::Hex(0xFFFFFFFF));
+        v.text = Color::BestTextColor(v.bg);
     }
     const keel::f32 radius = opts.border.radius.value_or(m.cornerRadius);
     const bool useSelectionPainter = (opts.style == SidebarMenuStyle::Indicator && !effColor.HasAny() && effVariant == UiVariant::Default);

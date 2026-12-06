@@ -3,12 +3,24 @@
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/color.hpp"
 #include "guikit/graphics/font_style.hpp"
-#include "guikit/style/tokens.hpp"
+#include "guikit/style/chrome_tokens.hpp"
+#include "guikit/style/metrics.hpp"
+#include "guikit/style/palette.hpp"
+#include "guikit/style/state_color.hpp"
+#include "guikit/style/ui_text.hpp"
 #include "keel/core.h"
+#include "keel/error.h"
+#include "keel/json/error.h"
+#include "keel/optional.h"
+#include "keel/ref.h"
+#include "keel/result.h"
+#include "keel/static_array.h"
+#include "keel/string.h"
 
 namespace guikit {
 
 class IStylePainter;
+struct ThemeSpec;
 
 /// Complete styling theme for the GuiKit engine.
 /// Flat, contiguous in memory, and fast to look up with zero dynamic allocation.
@@ -213,7 +225,7 @@ struct UiTheme {
             if (Color::ContrastRatio(c, surfaceRef) >= 4.5f) return c;
             c = isDark ? c.Lighten(0.10f) : c.Darken(0.10f);
         }
-        return Color::BestTextColor(surfaceRef, Color::Hex(0x0F172AFF), Color::Hex(0xFFFFFFFF));
+        return Color::BestTextColor(surfaceRef);
     }
 
     /// Ensures an interactive hover/selection fill (`candidate`) remains perceptually distinct (`>= minDelta` RGB)
@@ -278,8 +290,8 @@ struct UiTheme {
             ? Color::Lerp(surfaceBg, fill.WithAlpha(255u), keel::as<keel::f32>(fill.a) / 255.0f).WithAlpha(255u)
             : fill;
 
-        const Color darkInk = Color::Hex(0x0F172AFF);
-        const Color lightInk = Color::Hex(0xFFFFFFFF);
+        const Color darkInk = Color::DefaultDarkInk();
+        const Color lightInk = Color::DefaultLightInk();
 
         if (gradientFill && fillStyle == FillStyle::Gradient) {
             const Gradient g = DeriveAccentGradient(effFill, 90.0f);
@@ -619,8 +631,8 @@ struct UiTheme {
     /// Derives a palette-harmonized 2-stop gradient from a seed accent color using HSL hue shift
     /// while guaranteeing WCAG AA (>= 4.5:1) text contrast across both stops.
     [[nodiscard]] inline Gradient DeriveAccentGradient(Color seed, keel::f32 angleDeg = 135.0f) const noexcept {
-        const Color darkInk = Color::Hex(0x0F172AFF);
-        const Color lightInk = Color::Hex(0xFFFFFFFF);
+        const Color darkInk = Color::DefaultDarkInk();
+        const Color lightInk = Color::DefaultLightInk();
         const bool prefersWhiteInk = Color::ContrastRatio(lightInk, seed) >= Color::ContrastRatio(darkInk, seed);
         const Color targetInk = prefersWhiteInk ? lightInk : darkInk;
         auto ensureStopContrast = [targetInk, prefersWhiteInk](Color c) noexcept -> Color {
@@ -1146,6 +1158,15 @@ struct UiTheme {
 
     /// Loads a cascading `UiTheme` JSON / JSONC asset from the virtual `guikit::Assets` registry (Desktop & WASM).
     [[nodiscard]] static keel::Optional<UiTheme> LoadJsonAsset(keel::StringRef virtualPath) noexcept;
+
+    /// Computes a deterministic 64-bit fingerprint covering all visual, typographic, metric, palette,
+    /// chrome, and custom `IStylePainter` state (symmetric with `Locale::Fingerprint()`).
+    [[nodiscard]] keel::u64 Fingerprint() const noexcept;
+
+    template <typename H>
+    friend void keel_hash(H& h, const UiTheme& t) noexcept {
+        h.add(t.Fingerprint());
+    }
 };
 
 } // namespace guikit

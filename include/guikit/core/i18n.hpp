@@ -729,6 +729,11 @@ struct Locale {
         keel::StringRef fallback,
         keel::StringRef context = {}
     ) const noexcept;
+
+    template <typename H>
+    friend void keel_hash(H& h, const Locale& l) noexcept {
+        h.add(l.Fingerprint());
+    }
 };
 
 /// Queries the host OS / browser preferred UI locale tag in normalized BCP-47 form (e.g. `"ru-RU"`, `"en-US"`),

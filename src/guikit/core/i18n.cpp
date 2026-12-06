@@ -358,8 +358,9 @@ keel::usize I18nCatalog::PluralCount() const noexcept {
 // ============================================================================
 
 keel::u64 Locale::Fingerprint() const noexcept {
+    constexpr keel::u64 kLocaleFingerprintSeed = keel::hash_args("guikit::Locale");
     keel::u64 h = keel::hash_args(
-        keel::u64{0x4C4F43414C453031ULL},
+        kLocaleFingerprintSeed,
         tag,
         direction,
         number,

@@ -359,20 +359,22 @@ Context::NodeGradients Context::GetNodeGradients(const Node* node) const noexcep
 
 void Context::AttachContainerUnderlay(Node* node, CustomContainerPaintThunk thunk, const void* fnObj, keel::u64 contentHash) {
     if (!node || !thunk || !fnObj) return;
+    constexpr keel::u64 kUnderlaySeed = keel::hash_args("guikit::ContainerUnderlay");
     NodeCustomPaint entry = GetNodeCustomPaint(node);
     entry.underlayThunk = thunk;
     entry.underlayObj = fnObj;
     m_nodeCustomPaint.put(node, entry);
-    keel::hash_append(node->visualHash, keel::u64(0x554E444C59ull), contentHash);
+    keel::hash_append(node->visualHash, kUnderlaySeed, contentHash);
 }
 
 void Context::AttachContainerOverlay(Node* node, CustomContainerPaintThunk thunk, const void* fnObj, keel::u64 contentHash) {
     if (!node || !thunk || !fnObj) return;
+    constexpr keel::u64 kOverlaySeed = keel::hash_args("guikit::ContainerOverlay");
     NodeCustomPaint entry = GetNodeCustomPaint(node);
     entry.overlayThunk = thunk;
     entry.overlayObj = fnObj;
     m_nodeCustomPaint.put(node, entry);
-    keel::hash_append(node->visualHash, keel::u64(0x4F56524C59ull), contentHash);
+    keel::hash_append(node->visualHash, kOverlaySeed, contentHash);
 }
 
 Context::NodeCustomPaint Context::GetNodeCustomPaint(const Node* node) const noexcept {
@@ -2225,6 +2227,7 @@ void Context::EndFrame(ICanvas& canvas) {
         m_root,
         logicalSize,
         m_theme,
+        m_locale,
         editInfo,
         keel::ArrayRef<Rect>(ovSummary.popupDamageRects.data(), ovSummary.popupDamageRects.size()),
         m_inspector.IsDebugBounds(),

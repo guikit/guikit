@@ -282,7 +282,8 @@ ContainerScope SplitViewScope::First(
     if (m_collapsible && m_ratio <= 0.001f) {
         return ContainerScope(nullptr, nullptr);
     }
-    auto slotId = m_ctx->IdScope(keel::u64(0x53504C545F5031ULL));
+    constexpr keel::u64 kFirstPaneSeed = keel::hash_args("guikit::SplitView::FirstPane");
+    auto slotId = m_ctx->IdScope(kFirstPaneSeed);
     ContainerScope scope = detail::Box::Open(*m_ctx, opts, loc);
     if (payload) {
         payload->firstPaneNode = scope.GetNode();
@@ -304,7 +305,8 @@ ContainerScope SplitViewScope::Second(
     if (m_collapsible && m_ratio >= 0.999f) {
         return ContainerScope(nullptr, nullptr);
     }
-    auto slotId = m_ctx->IdScope(keel::u64(0x53504C545F5032ULL));
+    constexpr keel::u64 kSecondPaneSeed = keel::hash_args("guikit::SplitView::SecondPane");
+    auto slotId = m_ctx->IdScope(kSecondPaneSeed);
     ContainerScope scope = detail::Box::Open(*m_ctx, opts, loc);
     if (payload) {
         payload->secondPaneNode = scope.GetNode();
@@ -335,8 +337,9 @@ SplitViewScope detail::SplitView::Open(
     const SplitViewOptions& opts,
     keel::SourceLocation loc
 ) {
+    constexpr keel::u64 kSashSeed = keel::hash_args("guikit::SplitView::Sash");
     const Id id = ctx.MakeChildId(loc);
-    const Id idSash(keel::hash_args(id.value, keel::u64(0x53504C545F535348ull)));
+    const Id idSash(keel::hash_args(id.value, kSashSeed));
 
     const UiSize activeSize = UiSize::Md;
     const bool activeDisabled = opts.disabled || ctx.IsDisabled();

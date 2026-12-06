@@ -2,7 +2,7 @@
 
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/graphics/font_style.hpp"
-#include "guikit/style/tokens.hpp"
+#include "guikit/style/ui_text.hpp"
 #include "keel/small_array.h"
 #include "keel/string.h"
 
