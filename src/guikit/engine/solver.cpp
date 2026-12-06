@@ -566,6 +566,10 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         if (node->isSpacer) {
             return 0.0f;
         }
+        if (node->childCount == 0 && node->measureFn != nullptr && node->widthIndependentHeight != 0u &&
+            node->type != NodeType::Element && node->type != NodeType::TreeItem && node->type != NodeType::Scene) {
+            return keel::max(node->minHeight, node->intrinsicSize.y);
+        }
         if (node->widthMode == SizeMode::Fixed && node->fixedWidth > 0.0f) {
             availableWidth = (availableWidth > 0.0f) ? keel::min(availableWidth, node->fixedWidth) : node->fixedWidth;
         }
@@ -938,6 +942,24 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             const keel::f32 viewportH = keel::max(0.0f, fullH - gutterY);
             const keel::f32 totalViewportH = keel::max(0.0f, innerBorderRect.h - gutterY);
 
+            // Resolve exact geometric overlap with software keyboard (IME) in this ScrollArea's local space
+            if (allowV && sd.imeUnoccludedBottomY >= 0.0f) {
+                keel::f32 yInFrame = innerBorderRect.Bottom();
+                keel::f32 scaleToFrame = 1.0f;
+                for (const Node* anc = node; anc != nullptr; anc = anc->parent) {
+                    const keel::f32 rel = anc->GetRelativeScale();
+                    if (keel::abs(rel - 1.0f) > 1e-6f) {
+                        yInFrame = anc->computedRect.y + (yInFrame - anc->computedRect.y) * rel;
+                        scaleToFrame *= rel;
+                    }
+                }
+                sd.bottomOverhang = (yInFrame > sd.imeUnoccludedBottomY)
+                    ? ((yInFrame - sd.imeUnoccludedBottomY) / keel::max(0.001f, scaleToFrame))
+                    : 0.0f;
+            } else {
+                sd.bottomOverhang = 0.0f;
+            }
+
             // 2. Determine if vertical scrollbar is required
             bool needScrollbarY = allowV && (sd.policy == VisibilityPolicy::Always);
             if (!needScrollbarY && allowV && sd.policy == VisibilityPolicy::Auto) {
@@ -955,7 +977,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                     testH += keel::as<keel::f32>(active - 1) * node->gap;
                 }
                 testH += node->padding.Vertical();
-                if (testH > totalViewportH + 0.5f) {
+                if (testH + sd.bottomOverhang > totalViewportH + 0.5f) {
                     needScrollbarY = true;
                 }
             }
@@ -995,7 +1017,9 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                 definiteScrollHeight ? (effectiveContentH + node->padding.Vertical()) : contentH
             };
 
-            const keel::f32 maxScrollY = allowV ? keel::max(0.0f, sd.contentSize.y - totalViewportH) : 0.0f;
+            const keel::f32 maxScrollY = allowV
+                ? keel::max(0.0f, sd.contentSize.y + sd.bottomOverhang - totalViewportH)
+                : 0.0f;
             const keel::f32 maxScrollX = allowH ? keel::max(0.0f, sd.contentSize.x - totalViewportW) : 0.0f;
             sd.offset.y = keel::clamp(sd.offset.y, 0.0f, maxScrollY);
             sd.offset.x = keel::clamp(sd.offset.x, 0.0f, maxScrollX);
@@ -1684,11 +1708,158 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         }
     }
 
+    static void ApplySafeAreaToRootShell(Node* root, const UiTheme& theme, Padding safeArea) noexcept {
+        safeArea.left = keel::max(0.0f, safeArea.left);
+        safeArea.top = keel::max(0.0f, safeArea.top);
+        safeArea.right = keel::max(0.0f, safeArea.right);
+        safeArea.bottom = keel::max(0.0f, safeArea.bottom);
+        if (safeArea.left <= 0.0f && safeArea.top <= 0.0f && safeArea.right <= 0.0f && safeArea.bottom <= 0.0f) {
+            return;
+        }
+        if (!root) return;
+
+        auto firstFlowChild = [](Node* parent) noexcept -> Node* {
+            for (Node* c = parent ? parent->firstChild : nullptr; c != nullptr; c = c->nextSibling) {
+                if (!c->IsOutOfFlow() && !c->isSpacer) return c;
+            }
+            return nullptr;
+        };
+        auto lastFlowChild = [](Node* parent) noexcept -> Node* {
+            Node* last = nullptr;
+            for (Node* c = parent ? parent->firstChild : nullptr; c != nullptr; c = c->nextSibling) {
+                if (!c->IsOutOfFlow() && !c->isSpacer) last = c;
+            }
+            return last;
+        };
+
+        // Unwrap single full-stretch wrapper container (e.g. MainWindow::autoShellScope Column)
+        Node* shell = root;
+        Node* onlyChild = nullptr;
+        keel::u32 flowChildren = 0u;
+        for (Node* c = root->firstChild; c != nullptr; c = c->nextSibling) {
+            if (c->IsOutOfFlow()) continue;
+            ++flowChildren;
+            onlyChild = c;
+        }
+        if (flowChildren == 1u && onlyChild != nullptr &&
+            (onlyChild->type == NodeType::Column || onlyChild->type == NodeType::Row || onlyChild->type == NodeType::Box) &&
+            onlyChild->widthMode == SizeMode::Stretch && onlyChild->heightMode == SizeMode::Stretch) {
+            shell = onlyChild;
+        }
+
+        const UiTheme& activeTheme = shell->GetTheme(theme);
+        if (activeTheme.shellStyle == ShellStyle::Floating) {
+            shell->padding.left += safeArea.left;
+            shell->padding.top += safeArea.top;
+            shell->padding.right += safeArea.right;
+            shell->padding.bottom += safeArea.bottom;
+            return;
+        }
+
+        bool topClaimed = false;
+        bool bottomClaimed = false;
+        bool leftClaimed = false;
+        bool rightClaimed = false;
+
+        if (shell->direction == FlexDirection::Column) {
+            Node* first = firstFlowChild(shell);
+            if (first && (first->type == NodeType::HeaderBar || first->type == NodeType::MenuBar)) {
+                first->padding.top += safeArea.top;
+                first->padding.left += safeArea.left;
+                first->padding.right += safeArea.right;
+                if (first->heightMode == SizeMode::Fixed && first->fixedHeight > 0.0f) {
+                    first->fixedHeight += safeArea.top;
+                }
+                topClaimed = true;
+                for (Node* nxt = first->nextSibling; nxt != nullptr; nxt = nxt->nextSibling) {
+                    if (nxt->IsOutOfFlow() || nxt->isSpacer) continue;
+                    if (nxt->type == NodeType::MenuBar || nxt->type == NodeType::Toolbar) {
+                        nxt->padding.left += safeArea.left;
+                        nxt->padding.right += safeArea.right;
+                    }
+                    break;
+                }
+            }
+
+            Node* last = lastFlowChild(shell);
+            if (last && last != first && (last->type == NodeType::StatusBar || last->type == NodeType::BottomPanel)) {
+                last->padding.bottom += safeArea.bottom;
+                last->padding.left += safeArea.left;
+                last->padding.right += safeArea.right;
+                if (last->heightMode == SizeMode::Fixed && last->fixedHeight > 0.0f) {
+                    last->fixedHeight += safeArea.bottom;
+                }
+                bottomClaimed = true;
+            } else if (first && last == first && (last->type == NodeType::StatusBar || last->type == NodeType::BottomPanel)) {
+                last->padding.bottom += safeArea.bottom;
+                last->padding.left += safeArea.left;
+                last->padding.right += safeArea.right;
+                if (last->heightMode == SizeMode::Fixed && last->fixedHeight > 0.0f) {
+                    last->fixedHeight += safeArea.bottom;
+                }
+                bottomClaimed = true;
+            }
+        }
+
+        // Check direct or middle-workspace Sidebars for left/right edge safe area absorption
+        auto claimSidebarsIn = [&](Node* container) noexcept {
+            if (!container) return;
+            Node* leftSb = nullptr;
+            Node* rightSb = nullptr;
+            for (Node* c = container->firstChild; c != nullptr; c = c->nextSibling) {
+                if (c->type != NodeType::Sidebar) continue;
+                if (!c->IsDockedRight() && leftSb == nullptr) {
+                    leftSb = c;
+                }
+                if (c->IsDockedRight()) {
+                    rightSb = c;
+                }
+            }
+            if (leftSb != nullptr && !leftClaimed && safeArea.left > 0.0f) {
+                leftSb->padding.left += safeArea.left;
+                if (leftSb->widthMode == SizeMode::Fixed && leftSb->fixedWidth > 0.0f) {
+                    leftSb->fixedWidth += safeArea.left;
+                }
+                leftClaimed = true;
+            }
+            if (rightSb != nullptr && !rightClaimed && safeArea.right > 0.0f) {
+                rightSb->padding.right += safeArea.right;
+                if (rightSb->widthMode == SizeMode::Fixed && rightSb->fixedWidth > 0.0f) {
+                    rightSb->fixedWidth += safeArea.right;
+                }
+                rightClaimed = true;
+            }
+        };
+
+        claimSidebarsIn(shell);
+        for (Node* c = shell->firstChild; c != nullptr; c = c->nextSibling) {
+            if (c->IsOutOfFlow()) continue;
+            if ((c->type == NodeType::Row || c->type == NodeType::Column || c->type == NodeType::Box) &&
+                c->heightMode == SizeMode::Stretch) {
+                claimSidebarsIn(c);
+                if (!leftClaimed && safeArea.left > 0.0f && (topClaimed || bottomClaimed)) {
+                    c->padding.left += safeArea.left;
+                    leftClaimed = true;
+                }
+                if (!rightClaimed && safeArea.right > 0.0f && (topClaimed || bottomClaimed)) {
+                    c->padding.right += safeArea.right;
+                    rightClaimed = true;
+                }
+            }
+        }
+
+        if (!topClaimed)    shell->padding.top += safeArea.top;
+        if (!bottomClaimed) shell->padding.bottom += safeArea.bottom;
+        if (!leftClaimed)   shell->padding.left += safeArea.left;
+        if (!rightClaimed)  shell->padding.right += safeArea.right;
+    }
+
 } // namespace
 
-void Solver::ResolveShellStyles(Node* root, const UiTheme& theme) {
+void Solver::ResolveShellStyles(Node* root, const UiTheme& theme, Padding safeAreaInsets) {
     if (!root) return;
     ResolveShellStylesRecursive(root, theme, 0);
+    ApplySafeAreaToRootShell(root, theme, safeAreaInsets);
 }
 
 void Solver::Measure(Node* root, ICanvas* canvas, const UiTheme& theme) {

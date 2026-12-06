@@ -1332,6 +1332,10 @@ TreeViewScope detail::TreeView::Open(
     scrollNode->scroll->orientation = Orientation::Vertical;
     scrollNode->scroll->policy = opts.scrollbar;
     scrollNode->scroll->solverManaged = true;
+    if (ctx.GetKeyboardOcclusionHeight() > 0.0f) {
+        scrollNode->scroll->imeUnoccludedBottomY =
+            keel::max(0.0f, ctx.GetLogicalViewport().y - ctx.GetKeyboardOcclusionHeight());
+    }
     scrollNode->uiSize = activeSize;
     scrollNode->disabled = activeDisabled;
     scrollNode->panelHooks = detail::ScrollArea::Hooks();

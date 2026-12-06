@@ -12,6 +12,7 @@
 #include "guikit/display/text.hpp"
 #include "guikit/fields/spin_box.hpp"
 #include "guikit/graphics/icon.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/layout/row.hpp"
 #include "guikit/layout/spacer.hpp"
 #include "guikit/overlays/popover.hpp"
@@ -355,10 +356,12 @@ void RenderCalendarGridNode(const Node* node, ICanvas& canvas, const UiTheme& th
         } else if (isHovered) {
             canvas.DrawRoundRect(pillRect, cellRadius, pal.surfaceHover);
             if (isToday) {
-                canvas.DrawRoundRect(pillRect, cellRadius, Color::Transparent(), accentCol.WithAlphaF(0.65f), 1.0f);
+                const PixelGrid pg = PixelGrid::From(canvas);
+                canvas.DrawRoundRect(pg.SnapRect(pillRect), cellRadius, Color::Transparent(), accentCol.WithAlphaF(0.65f), pg.UnitStepDp());
             }
         } else if (isToday) {
-            canvas.DrawRoundRect(pillRect, cellRadius, accentCol.WithAlphaF(0.10f), accentCol.WithAlphaF(0.55f), 1.0f);
+            const PixelGrid pg = PixelGrid::From(canvas);
+            canvas.DrawRoundRect(pg.SnapRect(pillRect), cellRadius, accentCol.WithAlphaF(0.10f), accentCol.WithAlphaF(0.55f), pg.UnitStepDp());
         }
 
         Color dayCol = pal.textPrimary;
@@ -952,6 +955,7 @@ Response detail::DatePicker::Run(
         data->isOpen,
         data->chevronHovered
     );
+    node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 /*availableWidth*/, ICanvas* c, const UiTheme& t) noexcept -> Vec2 {
         const auto* d = n->As<DatePickerData>();
         return d

@@ -3,6 +3,7 @@
 #include "guikit/context.hpp"
 #include "guikit/engine/control.hpp"
 #include "guikit/engine/internal_aliases.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "keel/core.h"
 #include "keel/format.h"
 #include "keel/math.h"
@@ -523,7 +524,8 @@ HistogramResponse detail::Histogram::Run(
         const keel::f32 borderW   = (o.border.width > 0.0f) ? o.border.width : 1.0f;
         const Color gridCol   = isDark ? Color(51, 65, 85, 70) : Color(203, 213, 225, 110);
 
-        c.DrawRoundRect(box, rad, bgSurface, borderCol, borderW);
+        const PixelGrid pg = PixelGrid::From(c);
+        c.DrawRoundRect(pg.SnapRect(box), rad, bgSurface, borderCol, pg.StrokeDp(borderW));
 
         const HistogramGeometry g = ComputeHistogramGeometry(box, d, o, scale);
         const keel::f32 minVal = d.minValue;
@@ -565,24 +567,25 @@ HistogramResponse detail::Histogram::Run(
                     const Color pillStroke = isSelected ? chAccent : borderCol;
                     const Color pillText = isSelected ? (isDark ? Color(248, 250, 252, 255) : chAccent) : th.palette.textMuted;
 
-                    c.DrawRoundRect(g.pillRects[i], 3.5f * scale, pillFill, pillStroke, 1.0f);
-                    c.DrawTextBox(kPillLabels[i], g.pillRects[i], smallFs * 0.92f, pillText, 0.5f, 0.5f);
+                    const Rect snappedPill = pg.SnapRect(g.pillRects[i]);
+                    c.DrawRoundRect(snappedPill, 3.5f * scale, pillFill, pillStroke, pg.UnitStepDp());
+                    c.DrawTextBox(kPillLabels[i], snappedPill, smallFs * 0.92f, pillText, 0.5f, 0.5f);
                 }
             }
         }
 
         // 2. Main Histogram Plot Area
-        const Rect pr = g.plotRect;
-        c.DrawRoundRect(pr, 3.0f * scale, plotBg, borderCol, 1.0f);
-        c.PushClip(pr.Inset(1.0f));
+        const Rect pr = pg.SnapRect(g.plotRect);
+        c.DrawRoundRect(pr, 3.0f * scale, plotBg, borderCol, pg.UnitStepDp());
+        c.PushClip(pr.Inset(pg.UnitStepDp()));
 
         // Subtle 25%, 50%, 75% grid lines
         for (keel::i32 k = 1; k <= 3; ++k) {
             const keel::f32 u = keel::as<keel::f32>(k) * 0.25f;
             const keel::f32 gx = pr.x + u * pr.w;
             const keel::f32 gy = pr.y + u * pr.h;
-            c.DrawLine({gx, pr.y}, {gx, pr.Bottom()}, gridCol, 1.0f);
-            c.DrawLine({pr.x, gy}, {pr.Right(), gy}, gridCol, 1.0f);
+            pg.DrawAlignedLine(c, {gx, pr.y}, {gx, pr.Bottom()}, gridCol, 1.0f);
+            pg.DrawAlignedLine(c, {pr.x, gy}, {pr.Right(), gy}, gridCol, 1.0f);
         }
 
         // Render Single-Channel or Multi-Channel Bins
@@ -680,8 +683,9 @@ HistogramResponse detail::Histogram::Run(
                         chLut[i] = PackAbgr(Color(keel::as<keel::u8>(v / 8), keel::as<keel::u8>(v / 6), v, 255));
                     }
                 }
-                c.DrawPixels({chLut, 256, 1}, g.colorbarRect, 2.0f * scale, 255);
-                c.DrawRoundRect(g.colorbarRect, 2.0f * scale, Color::Transparent(), borderCol, 1.0f);
+                const Rect snappedCb = pg.SnapRect(g.colorbarRect);
+                c.DrawPixels({chLut, 256, 1}, snappedCb, 2.0f * scale, 255);
+                c.DrawRoundRect(snappedCb, 2.0f * scale, Color::Transparent(), borderCol, pg.UnitStepDp());
             }
         }
 
@@ -692,13 +696,13 @@ HistogramResponse detail::Histogram::Run(
             const keel::StringRef valStr = FormatHistValue(valBuf, sizeof(valBuf), resp.hoveredValue, domainSpan, p->numberFormat);
             const keel::StringRef hovStr = keel::format_buf(hovBuf, "v:%s (%u)", valStr, resp.hoveredCount);
             const Vec2 tw = c.MeasureText(hovStr, smallFs * 0.88f);
-            const Rect badgeR(
+            const Rect badgeR = pg.SnapRect(Rect(
                 pr.Right() - tw.x - 10.0f * scale,
                 pr.y + 4.0f * scale,
                 tw.x + 6.0f * scale,
                 14.0f * scale
-            );
-            c.DrawRoundRect(badgeR, 3.0f * scale, isDark ? Color(15, 23, 42, 210) : Color(255, 255, 255, 225), borderCol, 1.0f);
+            ));
+            c.DrawRoundRect(badgeR, 3.0f * scale, isDark ? Color(15, 23, 42, 210) : Color(255, 255, 255, 225), borderCol, pg.UnitStepDp());
             c.DrawTextBox(hovStr, badgeR, smallFs * 0.88f, th.palette.textPrimary, 0.5f, 0.5f);
         }
     };

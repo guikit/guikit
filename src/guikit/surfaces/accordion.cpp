@@ -107,6 +107,7 @@ AccordionScope detail::Accordion::Open(
         keel::as<keel::u8>(opts.icon.GetId()),
         hData->opts.icon.GetPath()
     );
+    headerNode->widthIndependentHeight = 1u;
     headerNode->measureFn = [](const Node* n, keel::f32 /*availableWidth*/, ICanvas* canvas, const UiTheme& th) noexcept -> Vec2 {
         const auto* d = n->As<AccordionHeaderData>();
         return detail::Accordion::MeasureHeader(d ? d->opts : AccordionOptions{}, n->uiSize, canvas, th);

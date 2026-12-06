@@ -817,6 +817,7 @@ Response detail::InputField::Run(
     };
 
     node->uiSize = activeSize;
+    node->widthIndependentHeight = 1u;
     node->disabled = effectiveDisabled;
     node->hovered = res.hovered;
     node->focused = isFocused;

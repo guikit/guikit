@@ -3,6 +3,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/engine/internal_aliases.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/text/text_util.hpp"
 #include "keel/math.h"
 
@@ -149,7 +150,8 @@ void RenderImageBoxImpl(
                 ? defaultBg.ScaleAlpha(opts.background.alphaScale)
                 : theme.ResolveColor(opts.background, hovered, false, disabled, defaultBg));
         const Color border = theme.palette.borderSubtle;
-        canvas.DrawRoundRect(box, rad, bg, disabled ? border.WithAlphaF(theme.disabledOpacity) : border, 1.0f);
+        const PixelGrid pg = PixelGrid::From(canvas);
+        canvas.DrawRoundRect(pg.SnapRect(box), rad, bg, disabled ? border.WithAlphaF(theme.disabledOpacity) : border, pg.UnitStepDp());
 
         const keel::f32 fs = cm.companionFontSize;
         keel::StringRef fallbackText = !opts.alt.empty() ? opts.alt.text : (!source.empty() ? source : keel::StringRef("Image Placeholder"));
@@ -161,7 +163,8 @@ void RenderImageBoxImpl(
         if (opts.border.color.HasAny()) {
             bCol = theme.ResolveColor(opts.border.color, hovered, false, disabled, bCol);
         }
-        canvas.DrawRoundRect(box, rad, Color::Transparent(), bCol, opts.border.width);
+        const PixelGrid pg = PixelGrid::From(canvas);
+        canvas.DrawRoundRect(pg.SnapRect(box), rad, Color::Transparent(), bCol, pg.StrokeDp(opts.border.width));
     }
 }
 

@@ -343,6 +343,7 @@ Response detail::HybridSlider::Run(
             state.dragging = true;
             state.dragStartVal = curVal;
             state.dragStartMouse = ctx.GetMousePos();
+            ctx.ClaimTouchDrag();
             ctx.SetActiveId(id);
             ctx.RequestFocus(id);
         }

@@ -1,18 +1,32 @@
 # ==============================================================================
 # GuiKitGuidelines.cmake
-# Opt-in CMake guidelines & asset helpers for applications built with GuiKit:
+# Opt-in CMake guidelines, cross-platform app target & asset helpers for GuiKit:
+#   - `guikit_add_app(<target> <sources>...)`:
+#     Creates `add_executable(<target> ...)` on Desktop (Win32/Linux/macOS) and
+#     WebAssembly (Emscripten), or `add_library(<target> SHARED ...)` with 16 KB
+#     ELF page alignment (`-Wl,-z,max-page-size=16384`) on Android (`ANDROID`),
+#     keeping standard `int main(int, char*[])` user code unchanged everywhere.
 #   - `guikit_enforce_guidelines(<target> ...)`:
 #     Enforces keel ecosystem rules (`keel::*` integers & containers, zero-STL,
 #     first-class C++ `<exception>` / `keel::Exception` support, `// keel-lint: ignore`)
 #     plus GuiKit UI layer isolation (forbids direct `<SDL3/SDL.h>` and `"thorvg.h"`).
 #   - `guikit_embed_assets(<target> ASSETS_DIR <dir> [OUTPUT_FILE <cpp>])`:
 #     Compiles application assets directly into C++20 translation units for
-#     zero-filesystem Native & WebAssembly portability.
+#     zero-filesystem Native, Mobile & WebAssembly portability.
 # ==============================================================================
 
 include_guard(GLOBAL)
 
 set(_GUIKIT_GUIDELINES_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}" CACHE INTERNAL "Directory containing GuiKitGuidelines.cmake")
+
+function(guikit_add_app TARGET_NAME)
+    if(ANDROID)
+        add_library("${TARGET_NAME}" SHARED ${ARGN})
+        target_link_options("${TARGET_NAME}" PRIVATE "-Wl,-z,max-page-size=16384")
+    else()
+        add_executable("${TARGET_NAME}" ${ARGN})
+    endif()
+endfunction()
 
 function(guikit_enforce_guidelines TARGET_NAME)
     if(NOT COMMAND keel_enforce_guidelines)

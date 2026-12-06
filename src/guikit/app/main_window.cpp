@@ -159,6 +159,7 @@ bool MainWindow::Initialize() {
     desc.highDpi = m_config.highDpi;
     desc.vsync = m_config.vsync;
     desc.gpuShaders = m_config.gpuShaders;
+    desc.msaaSamples = m_config.msaaSamples;
     desc.graphicsApi = m_graphicsApi;
     desc.useDefaultIcon = false;
 

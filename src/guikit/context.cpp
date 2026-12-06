@@ -58,6 +58,8 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
         // The cursor did not move on screen; only its dp coordinate changed
         m_mousePos = m_mousePosPx / effScale;
         m_mousePressPos = m_mousePressPosPx / effScale;
+        m_touchAnchorPosDp = m_touchAnchorPosPx / effScale;
+        m_pinchCenterDp = m_pinchPrevCenterPx / effScale;
     }
     m_viewportSize = viewportSize;
     m_displayScale = effDisplay;
@@ -65,6 +67,43 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
     m_pixelsPerDp = effScale;
 
     SyncAutoClock();
+
+    // Stationary 1-finger touch hold -> synthetic right-click (opens ContextMenu)
+    if (m_longPressPending && m_touchPoints.size() == 1u && !m_touchDragClaimed && !m_dragDrop.IsDragging()) {
+        if ((m_currentTimeSec - m_longPressStartSec) >= kLongPressDelaySec) {
+            m_longPressPending = false;
+            m_touchSuppressClick = true;
+            m_mouseDownButtons[keel::as<keel::usize>(MouseButton::Left)] = false;
+            m_mouseClickedButtons[keel::as<keel::usize>(MouseButton::Left)] = false;
+            m_focus.SetActiveId(Id::Null());
+            m_mouseClickedButtons[keel::as<keel::usize>(MouseButton::Right)] = true;
+            m_mouseReleasedButtons[keel::as<keel::usize>(MouseButton::Right)] = true;
+            InvalidateAll();
+            RequestRepaint(3);
+        }
+    }
+
+    // Post-release inertial kinetic fling decay
+    if (m_touchPoints.empty() &&
+        (keel::abs(m_touchFlingVelDp.x) > 0.1f || keel::abs(m_touchFlingVelDp.y) > 0.1f)) {
+        const keel::f64 rawDt = m_currentTimeSec - m_lastFlingStepSec;
+        m_lastFlingStepSec = m_currentTimeSec;
+        const keel::f32 dt = keel::clamp(
+            keel::as<keel::f32>(rawDt > 0.0 ? rawDt : (1.0 / 60.0)),
+            0.0f,
+            0.05f
+        );
+        if (dt > 0.0f) {
+            m_touchScrollDeltaDp += m_touchFlingVelDp * dt;
+            const keel::f32 decay = keel::exp(-4.5f * dt);
+            m_touchFlingVelDp = m_touchFlingVelDp * decay;
+        }
+        if (keel::hypot(m_touchFlingVelDp.x, m_touchFlingVelDp.y) < 12.0f) {
+            m_touchFlingVelDp = {0.0f, 0.0f};
+        } else {
+            RequestRepaint(1);
+        }
+    }
 
     m_overlays.BeginFrame();
     m_focus.BeginFrame();
@@ -467,9 +506,10 @@ Response Context::Interact(Id id) {
     }
 
     const Id activeNow = m_focus.GetActiveId();
-    res.pressed = (activeNow == id && leftDown);
+    res.pressed = (activeNow == id && leftDown && (!m_touchPanning || m_touchDragClaimed));
     res.released = (leftReleased && res.hovered);
-    res.clicked = (activeNow == id && leftReleased && res.hovered && !m_dragDrop.SuppressClickRelease());
+    res.clicked = (activeNow == id && leftReleased && res.hovered &&
+                   !m_dragDrop.SuppressClickRelease() && !m_touchSuppressClick);
 
     if (leftReleased && activeNow == id) {
         m_focus.SetActiveId(Id::Null());
@@ -593,7 +633,11 @@ Rect Context::GetPopupViewportRect() const noexcept {
     return CurrentSpace().Invert(PopupViewportInFrame());
 }
 
-Rect Context::PopupViewportInFrame() const noexcept {
+Rect Context::GetModalBackdropRect() const noexcept {
+    return CurrentSpace().Invert(ModalBackdropInFrame());
+}
+
+Rect Context::ModalBackdropInFrame() const noexcept {
     const Vec2 logical = GetLogicalViewport();
     Rect vp(0.0f, 0.0f, logical.x, logical.y);
     Transform2D space{};
@@ -624,6 +668,23 @@ Rect Context::PopupViewportInFrame() const noexcept {
         }
     }
     return vp;
+}
+
+Rect Context::PopupViewportInFrame() const noexcept {
+    const Vec2 logical = GetLogicalViewport();
+    const keel::f32 insetL = keel::max(0.0f, m_safeAreaInsets.left);
+    const keel::f32 insetT = keel::max(0.0f, m_safeAreaInsets.top);
+    const keel::f32 insetR = keel::max(0.0f, m_safeAreaInsets.right);
+    const keel::f32 insetB = keel::max(keel::max(0.0f, m_safeAreaInsets.bottom), keel::max(0.0f, m_keyboardOcclusionHeight));
+    Rect vp(
+        insetL,
+        insetT,
+        keel::max(32.0f, logical.x - insetL - insetR),
+        keel::max(32.0f, logical.y - insetT - insetB)
+    );
+    const Rect confined = ModalBackdropInFrame();
+    const Rect intersected = vp.Intersect(confined);
+    return (intersected.w > 1.0f && intersected.h > 1.0f) ? intersected : confined;
 }
 
 void Context::PushContainer(Node* node) {
@@ -775,6 +836,8 @@ void Context::RequestRepaint(keel::i32 frames) noexcept {
 bool Context::NeedsRepaint() const noexcept {
     if (m_repaintFrames > 0) return true;
     if (AnyMouseDownRaw()) return true;
+    if (!m_touchPoints.empty()) return true;
+    if (keel::abs(m_touchFlingVelDp.x) > 0.1f || keel::abs(m_touchFlingVelDp.y) > 0.1f) return true;
     if (m_focus.GetActiveId().IsValid()) return true;
     if (m_overlays.AnyHookNeedsRepaint(*this)) return true;
     return false;
@@ -783,6 +846,11 @@ bool Context::NeedsRepaint() const noexcept {
 keel::i32 Context::GetRecommendedSleepTimeoutMs() const noexcept {
     if (NeedsRepaint()) {
         return 0;
+    }
+    if (m_longPressPending) {
+        const keel::f64 remSec = kLongPressDelaySec - (m_currentTimeSec - m_longPressStartSec);
+        if (remSec <= 0.0) return 0;
+        return keel::max(1, keel::ceil_i32(keel::as<keel::f32>(remSec * 1000.0)));
     }
     if ((m_editState.id.IsValid() || m_customTextEditId.IsValid()) && m_cursorConfig.mode == CursorBlinkMode::Blinking) {
         return 120; // Periodically wake up for smooth cursor blinking
@@ -794,6 +862,9 @@ keel::i32 Context::GetRecommendedSleepTimeoutMs() const noexcept {
 }
 
 void Context::OnMouseMove(Vec2 pos) {
+    if (m_touchPoints.empty()) {
+        m_touchReleaseHoverResetPending = false;
+    }
     const keel::f32 scale = m_pixelsPerDp;
     const Vec2 newPos = pos / scale;
     m_mousePosPx = pos;
@@ -848,7 +919,281 @@ void Context::OnMouseUp(MouseButton button) {
 
 void Context::OnMouseWheel(keel::f32 x, keel::f32 y) {
     m_mouseWheel = {x, y};
+    m_touchFlingVelDp = {0.0f, 0.0f};
     RequestRepaint(3);
+}
+
+void Context::SetSafeAreaInsets(Padding insets) noexcept {
+    insets.left = keel::max(0.0f, insets.left);
+    insets.top = keel::max(0.0f, insets.top);
+    insets.right = keel::max(0.0f, insets.right);
+    insets.bottom = keel::max(0.0f, insets.bottom);
+    if (keel::abs(m_safeAreaInsets.left - insets.left) > 0.01f ||
+        keel::abs(m_safeAreaInsets.top - insets.top) > 0.01f ||
+        keel::abs(m_safeAreaInsets.right - insets.right) > 0.01f ||
+        keel::abs(m_safeAreaInsets.bottom - insets.bottom) > 0.01f) {
+        m_safeAreaInsets = insets;
+        InvalidateAll();
+    }
+}
+
+void Context::SetKeyboardOcclusionHeight(keel::f32 heightDp) noexcept {
+    const keel::f32 clamped = keel::max(0.0f, heightDp);
+    if (keel::abs(m_keyboardOcclusionHeight - clamped) > 0.01f) {
+        m_keyboardOcclusionHeight = clamped;
+        InvalidateAll();
+    }
+}
+
+void Context::ClaimTouchDrag() noexcept {
+    m_touchDragClaimed = true;
+    m_touchPanning = false;
+    m_longPressPending = false;
+    m_touchScrollDeltaDp = {0.0f, 0.0f};
+    m_touchVelocityDp = {0.0f, 0.0f};
+    m_touchFlingVelDp = {0.0f, 0.0f};
+}
+
+Vec2 Context::GetTouchScrollDelta() const noexcept {
+    if (m_touchDragClaimed || m_touchPoints.size() >= 2u || IsMouseBlockedForCurrentScope()) {
+        return {0.0f, 0.0f};
+    }
+    const keel::f32 s = keel::max(0.001f, CurrentSpace().scale);
+    return m_touchScrollDeltaDp / s;
+}
+
+void Context::ConsumeTouchScrollDelta(bool horizontal, bool vertical) noexcept {
+    if (horizontal) {
+        m_touchScrollDeltaDp.x = 0.0f;
+    }
+    if (vertical) {
+        m_touchScrollDeltaDp.y = 0.0f;
+    }
+}
+
+void Context::StopTouchFling(bool horizontal, bool vertical) noexcept {
+    if (horizontal) {
+        m_touchFlingVelDp.x = 0.0f;
+    }
+    if (vertical) {
+        m_touchFlingVelDp.y = 0.0f;
+    }
+}
+
+PinchGesture Context::GetPinchGesture() const noexcept {
+    if (m_touchPoints.size() < 2u || IsMouseBlockedForCurrentScope()) {
+        return PinchGesture{};
+    }
+    const Transform2D space = CurrentSpace();
+    const keel::f32 invScale = 1.0f / keel::max(0.001f, space.scale);
+    return PinchGesture{
+        .active = true,
+        .center = space.Invert(m_pinchCenterDp),
+        .panDelta = m_pinchPanDeltaDp * invScale,
+        .scaleFactor = m_pinchScaleAccum
+    };
+}
+
+void Context::ConsumePinchGesture() noexcept {
+    m_pinchPanDeltaDp = {0.0f, 0.0f};
+    m_pinchScaleAccum = 1.0f;
+}
+
+void Context::OnTouchDown(keel::i64 pointerId, Vec2 posPx) {
+    SyncAutoClock();
+    m_touchFlingVelDp = {0.0f, 0.0f};
+
+    TouchPoint* existing = nullptr;
+    for (auto& tp : m_touchPoints) {
+        if (tp.id == pointerId) {
+            existing = &tp;
+            break;
+        }
+    }
+    if (existing != nullptr) {
+        existing->posPx = posPx;
+        existing->startPosPx = posPx;
+    } else if (m_touchPoints.size() < kMaxTouchPoints) {
+        m_touchPoints.push_back(TouchPoint{
+            .id = pointerId,
+            .posPx = posPx,
+            .startPosPx = posPx
+        });
+    } else {
+        return;
+    }
+
+    if (m_touchPoints.size() == 1u) {
+        m_touchPrimaryId = pointerId;
+        m_touchPanning = false;
+        m_touchDragClaimed = false;
+        m_touchSuppressClick = false;
+        m_touchReleaseHoverResetPending = false;
+        m_touchScrollDeltaDp = {0.0f, 0.0f};
+        m_touchVelocityDp = {0.0f, 0.0f};
+        m_lastTouchMoveSec = m_currentTimeSec;
+        m_touchAnchorPosPx = posPx;
+        m_touchAnchorPosDp = posPx / m_pixelsPerDp;
+        m_longPressPending = true;
+        m_longPressStartSec = m_currentTimeSec;
+        OnMouseMove(posPx);
+        OnMouseDown(MouseButton::Left);
+    } else {
+        m_longPressPending = false;
+        m_touchPanning = false;
+        m_touchSuppressClick = true;
+        m_touchScrollDeltaDp = {0.0f, 0.0f};
+        m_touchVelocityDp = {0.0f, 0.0f};
+        const auto leftIdx = keel::as<keel::usize>(MouseButton::Left);
+        if (m_mouseDownButtons[leftIdx]) {
+            m_mouseDownButtons[leftIdx] = false;
+            m_mouseClickedButtons[leftIdx] = false;
+            m_focus.SetActiveId(Id::Null());
+        }
+        const Vec2 p0 = m_touchPoints[0].posPx;
+        const Vec2 p1 = m_touchPoints[1].posPx;
+        m_pinchPrevCenterPx = (p0 + p1) * 0.5f;
+        m_pinchPrevDistPx = keel::hypot(p1.x - p0.x, p1.y - p0.y);
+        m_pinchCenterDp = m_pinchPrevCenterPx / m_pixelsPerDp;
+        m_pinchPanDeltaDp = {0.0f, 0.0f};
+        m_pinchScaleAccum = 1.0f;
+        m_touchAnchorPosPx = m_pinchPrevCenterPx;
+        m_touchAnchorPosDp = m_pinchCenterDp;
+        m_mousePosPx = m_pinchPrevCenterPx;
+        m_mousePos = m_pinchCenterDp;
+        RequestRepaint(3);
+    }
+}
+
+void Context::OnTouchMove(keel::i64 pointerId, Vec2 posPx) {
+    SyncAutoClock();
+    TouchPoint* moved = nullptr;
+    for (auto& tp : m_touchPoints) {
+        if (tp.id == pointerId) {
+            moved = &tp;
+            break;
+        }
+    }
+    if (moved == nullptr) {
+        return;
+    }
+
+    const Vec2 prevPosPx = moved->posPx;
+    moved->posPx = posPx;
+
+    if (m_touchPoints.size() >= 2u) {
+        const Vec2 p0 = m_touchPoints[0].posPx;
+        const Vec2 p1 = m_touchPoints[1].posPx;
+        const Vec2 curCenterPx = (p0 + p1) * 0.5f;
+        const keel::f32 curDistPx = keel::hypot(p1.x - p0.x, p1.y - p0.y);
+        const keel::f32 minPinchPx = 4.0f * m_pixelsPerDp;
+
+        m_pinchPanDeltaDp += (curCenterPx - m_pinchPrevCenterPx) / m_pixelsPerDp;
+        if (m_pinchPrevDistPx > minPinchPx && curDistPx > minPinchPx) {
+            m_pinchScaleAccum *= (curDistPx / m_pinchPrevDistPx);
+        }
+        m_pinchPrevCenterPx = curCenterPx;
+        m_pinchPrevDistPx = curDistPx;
+        m_pinchCenterDp = curCenterPx / m_pixelsPerDp;
+        m_mousePosPx = curCenterPx;
+        m_mousePos = m_pinchCenterDp;
+        RequestRepaint(2);
+        return;
+    }
+
+    if (moved->id == m_touchPrimaryId) {
+        const Vec2 totalMoveDp = (posPx - moved->startPosPx) / m_pixelsPerDp;
+        const keel::f32 totalDistDp = keel::hypot(totalMoveDp.x, totalMoveDp.y);
+        if (totalDistDp > kTouchSlopDp) {
+            m_longPressPending = false;
+            if (!m_touchDragClaimed && !m_dragDrop.IsDragging()) {
+                if (!m_touchPanning) {
+                    m_touchPanning = true;
+                    m_touchSuppressClick = true;
+                }
+                const Vec2 stepScrollDp = (prevPosPx - posPx) / m_pixelsPerDp;
+                m_touchScrollDeltaDp += stepScrollDp;
+                const keel::f64 dt = m_currentTimeSec - m_lastTouchMoveSec;
+                if (dt > 0.0005 && dt < 0.25) {
+                    const Vec2 instVel = stepScrollDp / keel::as<keel::f32>(dt);
+                    m_touchVelocityDp = m_touchVelocityDp * 0.35f + instVel * 0.65f;
+                } else if (dt >= 0.25) {
+                    m_touchVelocityDp = {0.0f, 0.0f};
+                }
+                m_lastTouchMoveSec = m_currentTimeSec;
+            }
+        }
+        OnMouseMove(posPx);
+        RequestRepaint(2);
+    }
+}
+
+void Context::OnTouchUp(keel::i64 pointerId, Vec2 posPx) {
+    SyncAutoClock();
+    for (keel::usize i = 0u; i < m_touchPoints.size(); ++i) {
+        if (m_touchPoints[i].id == pointerId) {
+            m_touchPoints[i].posPx = posPx;
+            m_touchPoints.remove_at(i);
+            break;
+        }
+    }
+    m_longPressPending = false;
+
+    if (m_touchPoints.empty()) {
+        if (m_touchPanning && !m_touchDragClaimed && !m_dragDrop.IsDragging()) {
+            if ((m_currentTimeSec - m_lastTouchMoveSec) < 0.10) {
+                const keel::f32 speed = keel::hypot(m_touchVelocityDp.x, m_touchVelocityDp.y);
+                if (speed >= 65.0f) {
+                    const keel::f32 capped = keel::min(speed, 4200.0f);
+                    m_touchFlingVelDp = m_touchVelocityDp * (capped / speed);
+                    m_lastFlingStepSec = m_currentTimeSec;
+                }
+            }
+        }
+        m_touchPanning = false;
+        if (m_mouseDownButtons[keel::as<keel::usize>(MouseButton::Left)]) {
+            OnMouseMove(posPx);
+            OnMouseUp(MouseButton::Left);
+        }
+        m_touchReleaseHoverResetPending = true;
+        RequestRepaint(3);
+    } else if (m_touchPoints.size() == 1u) {
+        m_touchPrimaryId = m_touchPoints[0].id;
+        m_touchPoints[0].startPosPx = m_touchPoints[0].posPx;
+        m_touchVelocityDp = {0.0f, 0.0f};
+        m_lastTouchMoveSec = m_currentTimeSec;
+        m_touchSuppressClick = true;
+        RequestRepaint(2);
+    } else {
+        const Vec2 p0 = m_touchPoints[0].posPx;
+        const Vec2 p1 = m_touchPoints[1].posPx;
+        m_pinchPrevCenterPx = (p0 + p1) * 0.5f;
+        m_pinchPrevDistPx = keel::hypot(p1.x - p0.x, p1.y - p0.y);
+        m_pinchCenterDp = m_pinchPrevCenterPx / m_pixelsPerDp;
+        RequestRepaint(2);
+    }
+}
+
+void Context::OnTouchCancel() noexcept {
+    m_touchPoints.clear();
+    m_longPressPending = false;
+    m_touchPanning = false;
+    m_touchDragClaimed = false;
+    m_touchSuppressClick = false;
+    m_touchReleaseHoverResetPending = false;
+    m_touchScrollDeltaDp = {0.0f, 0.0f};
+    m_touchVelocityDp = {0.0f, 0.0f};
+    m_touchFlingVelDp = {0.0f, 0.0f};
+    m_pinchPanDeltaDp = {0.0f, 0.0f};
+    m_pinchScaleAccum = 1.0f;
+    m_mousePos = {-10000.0f, -10000.0f};
+    m_mousePosPx = {-10000.0f, -10000.0f};
+    const auto leftIdx = keel::as<keel::usize>(MouseButton::Left);
+    if (m_mouseDownButtons[leftIdx]) {
+        m_mouseDownButtons[leftIdx] = false;
+    }
+    m_focus.SetActiveId(Id::Null());
+    RequestRepaint(2);
 }
 
 bool Context::IsFocused(Id id) const noexcept {
@@ -1011,6 +1356,7 @@ void Context::OnKeyUp(Key key, KeyModifiers mods) noexcept {
 }
 
 void Context::OnFocusLost() noexcept {
+    OnTouchCancel();
     m_ime.Clear();
     m_keyMods = {};
     for (keel::usize i = 0u; i < kKeyCount; ++i) {
@@ -2044,6 +2390,83 @@ void Context::ScrollToId(Id id) {
     }
 }
 
+void Context::AutoScrollFocusedForKeyboard() noexcept {
+    if (m_keyboardOcclusionHeight <= 0.0f || !m_root) {
+        return;
+    }
+    const Id focusedId = m_focus.GetFocusedId();
+    if (!focusedId.IsValid()) {
+        return;
+    }
+
+    Node* target = nullptr;
+    auto findNode = [&](auto& self, Node* n) -> void {
+        if (!n || target) return;
+        if (n->id == focusedId) {
+            target = n;
+            return;
+        }
+        for (Node* c = n->firstChild; c != nullptr; c = c->nextSibling) {
+            self(self, c);
+        }
+    };
+    findNode(findNode, m_root);
+    if (!target) {
+        return;
+    }
+
+    const bool isTextTarget =
+        WantsTextInput() ||
+        target->type == NodeType::InputField ||
+        target->type == NodeType::TextArea ||
+        target->type == NodeType::Console ||
+        target->type == NodeType::TagInput ||
+        target->type == NodeType::SpinBox;
+    if (!isTextTarget) {
+        return;
+    }
+
+    bool anyScrolled = false;
+    for (Node* p = target->parent; p != nullptr; p = p->parent) {
+        if (!p->id.IsValid() || !p->panelHooks || !p->panelHooks->scrollToChild) {
+            continue;
+        }
+        keel::SmallArray<Node*, 16> chain;
+        for (Node* anc = p->parent; anc != nullptr && anc != m_root; anc = anc->parent) {
+            chain.push_back(anc);
+        }
+        const keel::usize prevDepth = m_containerStack.size();
+        for (keel::usize ci = chain.size(); ci > 0u; --ci) {
+            m_containerStack.push_back(chain[ci - 1u]);
+        }
+        Transform2D liveSpace{};
+        for (const Node* anc : m_containerStack) {
+            liveSpace = NodeSpace(anc, liveSpace);
+        }
+        const Transform2D* prevOverride = m_spaceOverride;
+        m_spaceOverride = &liveSpace;
+
+        const Vec2 prevOffset = p->GetScrollOffset();
+        p->panelHooks->scrollToChild(*this, p, target);
+        const Vec2 curOffset = p->GetScrollOffset();
+        if (keel::abs(curOffset.x - prevOffset.x) > 0.01f ||
+            keel::abs(curOffset.y - prevOffset.y) > 0.01f) {
+            anyScrolled = true;
+        }
+
+        m_spaceOverride = prevOverride;
+        while (m_containerStack.size() > prevDepth) {
+            m_containerStack.pop_back();
+        }
+        break;
+    }
+
+    if (anyScrolled) {
+        const Vec2 logicalSize = m_viewportSize / m_pixelsPerDp;
+        Solver::Arrange(m_root, Rect(0.0f, 0.0f, logicalSize.x, logicalSize.y), m_theme, m_lastCanvas);
+    }
+}
+
 void Context::EndFrame(ICanvas& canvas) {
     m_lastCanvas = &canvas;
     canvas.SetDefaultFontStyle(m_theme.DefaultFontStyle());
@@ -2058,8 +2481,8 @@ void Context::EndFrame(ICanvas& canvas) {
 
     const Vec2 logicalSize = m_viewportSize / m_pixelsPerDp;
 
-    // Resolve shell styling before pure geometric layout passes
-    Solver::ResolveShellStyles(m_root, m_theme);
+    // Resolve shell styling and safe-area insets before pure geometric layout passes
+    Solver::ResolveShellStyles(m_root, m_theme, m_safeAreaInsets);
     Solver::Measure(m_root, &canvas, m_theme);
     Solver::Arrange(m_root, Rect(0.0f, 0.0f, logicalSize.x, logicalSize.y), m_theme, &canvas);
 
@@ -2067,6 +2490,9 @@ void Context::EndFrame(ICanvas& canvas) {
     if (UpdateScrollAreasRecursive(m_root)) {
         Solver::Arrange(m_root, Rect(0.0f, 0.0f, logicalSize.x, logicalSize.y), m_theme, &canvas);
     }
+
+    // Auto-scroll enclosing ScrollArea when software keyboard (IME) occludes the focused input field
+    AutoScrollFocusedForKeyboard();
 
     for (keel::usize i = 0u; i < m_postLayoutCallbacks.size(); ++i) {
         const PostLayoutCallback cb = m_postLayoutCallbacks[i];
@@ -2196,11 +2622,24 @@ void Context::EndFrame(ICanvas& canvas) {
         m_focus.SetSavedFocusBeforeModal(Id::Null());
     }
 
-    // Reset single-frame mouse and keyboard impulse states
+    // Reset single-frame mouse, touch, and keyboard impulse states
     m_mouseClickedButtons = {};
     m_mouseReleasedButtons = {};
     m_mouseDoubleClicked = false;
     m_mouseWheel = {0.0f, 0.0f};
+    m_touchScrollDeltaDp = {0.0f, 0.0f};
+    m_pinchPanDeltaDp = {0.0f, 0.0f};
+    m_pinchScaleAccum = 1.0f;
+    if (m_touchPoints.empty()) {
+        m_touchSuppressClick = false;
+        m_touchDragClaimed = false;
+        if (m_touchReleaseHoverResetPending) {
+            m_touchReleaseHoverResetPending = false;
+            m_mousePos = {-10000.0f, -10000.0f};
+            m_mousePosPx = {-10000.0f, -10000.0f};
+            RequestRepaint(1);
+        }
+    }
     m_keyPressed = {};
     m_keyReleased = {};
     if (!AnyMouseDownRaw()) {

@@ -262,6 +262,7 @@ TabBarResponse RunTabBarImpl(
             keel::as<keel::u8>(tData->item.icon.GetId()),
             tData->item.icon.GetPath()
         );
+        tabNode->widthIndependentHeight = 1u;
         tabNode->measureFn = [](const Node* n, keel::f32 /*availableWidth*/, ICanvas* canvas, const UiTheme& th) noexcept -> Vec2 {
             const auto* d = n->As<TabItemData>();
             return detail::TabBar::MeasureTab(
@@ -575,6 +576,7 @@ TabContentScope detail::TabBar::RunScopedTab(
         keel::as<keel::u8>(tData->item.icon.GetId()),
         tData->item.icon.GetPath()
     );
+    tabNode->widthIndependentHeight = 1u;
     tabNode->measureFn = [](const Node* n, keel::f32, ICanvas* canvas, const UiTheme& th) noexcept -> Vec2 {
         const auto* d = n->As<TabItemData>();
         return detail::TabBar::MeasureTab(d ? d->item : TabItem{}, d ? d->barOpts : TabBarOptions{}, n->uiSize, canvas, th);

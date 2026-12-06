@@ -3,6 +3,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/engine/internal_aliases.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/text/text_util.hpp"
 #include "keel/format.h"
 #include "keel/math.h"
@@ -309,9 +310,11 @@ void DrawChannelBarHorizontal(
         trackRect.w + housingPad * 2.0f,
         trackRect.h + housingPad * 2.0f
     );
+    const PixelGrid pg = PixelGrid::From(canvas);
     const Color housingBg = disabled ? pal.surface.WithAlphaF(theme.disabledOpacity) : pal.surface;
     const Color housingBorder = disabled ? pal.border.WithAlphaF(theme.disabledOpacity) : pal.border;
-    canvas.DrawRoundRect(housingRect, keel::min(3.0f, housingRect.h * 0.22f), housingBg, housingBorder, 1.0f);
+    const Rect snappedHousing = pg.SnapRect(housingRect);
+    canvas.DrawRoundRect(snappedHousing, keel::min(3.0f, snappedHousing.h * 0.22f), housingBg, housingBorder, pg.UnitStepDp());
 
     if (opts.segments > 0) {
         keel::i32 peakSegIdx = -1;
@@ -414,7 +417,8 @@ void DrawChannelBarHorizontal(
         const Color clipBorder = isClip
             ? (disabled ? dangerBg.WithAlphaF(theme.disabledOpacity) : dangerBg)
             : (disabled ? pal.border.WithAlphaF(0.25f) : pal.border.WithAlphaF(0.65f));
-        canvas.DrawRoundRect(clipRect, keel::min(2.5f, clipRect.w * 0.3f), clipFill, clipBorder, 1.0f);
+        const Rect snappedClip = pg.SnapRect(clipRect);
+        canvas.DrawRoundRect(snappedClip, keel::min(2.5f, snappedClip.w * 0.3f), clipFill, clipBorder, pg.UnitStepDp());
     }
 }
 
@@ -456,9 +460,11 @@ void DrawChannelBarVertical(
         trackRect.w + housingPad * 2.0f,
         trackRect.h + housingPad * 2.0f
     );
+    const PixelGrid pg = PixelGrid::From(canvas);
     const Color housingBg = disabled ? pal.surface.WithAlphaF(theme.disabledOpacity) : pal.surface;
     const Color housingBorder = disabled ? pal.border.WithAlphaF(theme.disabledOpacity) : pal.border;
-    canvas.DrawRoundRect(housingRect, keel::min(3.0f, housingRect.w * 0.22f), housingBg, housingBorder, 1.0f);
+    const Rect snappedHousing = pg.SnapRect(housingRect);
+    canvas.DrawRoundRect(snappedHousing, keel::min(3.0f, snappedHousing.w * 0.22f), housingBg, housingBorder, pg.UnitStepDp());
 
     if (opts.segments > 0) {
         keel::i32 peakSegIdx = -1;
@@ -566,7 +572,8 @@ void DrawChannelBarVertical(
         const Color clipBorder = isClip
             ? (disabled ? dangerBg.WithAlphaF(theme.disabledOpacity) : dangerBg)
             : (disabled ? pal.border.WithAlphaF(0.25f) : pal.border.WithAlphaF(0.65f));
-        canvas.DrawRoundRect(clipRect, keel::min(2.5f, clipRect.h * 0.3f), clipFill, clipBorder, 1.0f);
+        const Rect snappedClip = pg.SnapRect(clipRect);
+        canvas.DrawRoundRect(snappedClip, keel::min(2.5f, snappedClip.h * 0.3f), clipFill, clipBorder, pg.UnitStepDp());
     }
 }
 

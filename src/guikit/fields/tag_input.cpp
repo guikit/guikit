@@ -3,6 +3,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/engine/internal_aliases.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/text/text_util.hpp"
 #include "guikit/style/field_frame.hpp"
 #include "guikit/style/style_painter.hpp"
@@ -958,7 +959,8 @@ void detail::TagInput::Render(const Node* node, ICanvas& canvas, const UiTheme& 
             chipTextCol = chipTextCol.WithAlphaF(theme.disabledOpacity);
         }
 
-        canvas.DrawRoundRect(cRect, 4.0f, chipBg, chipBorder, 1.0f);
+        const PixelGrid pg = PixelGrid::From(canvas);
+        canvas.DrawRoundRect(pg.SnapRect(cRect), 4.0f, chipBg, chipBorder, pg.UnitStepDp());
 
         keel::f32 cx = cRect.x + 6.0f;
         if (chip.icon.IsValid()) {
@@ -994,7 +996,8 @@ void detail::TagInput::Render(const Node* node, ICanvas& canvas, const UiTheme& 
         const keel::StringRef ovStr = keel::format_buf(ovBuf, "+%zu", layout.overflowCount);
         const Color ovBg = pal.surfaceHover.WithAlphaF(disabled ? 0.40f : 0.90f);
         const Color ovBorder = pal.border.WithAlphaF(disabled ? 0.25f : 0.55f);
-        canvas.DrawRoundRect(layout.overflowRect, 4.0f, ovBg, ovBorder, 1.0f);
+        const PixelGrid pg = PixelGrid::From(canvas);
+        canvas.DrawRoundRect(pg.SnapRect(layout.overflowRect), 4.0f, ovBg, ovBorder, pg.UnitStepDp());
         canvas.DrawTextBox(ovStr, layout.overflowRect, chipFont, unitCol, 0.5f, 0.5f);
     }
 

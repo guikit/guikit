@@ -14,6 +14,8 @@ namespace {
 struct TextPayload {
     UiText label;
     TextOptions opts;
+    mutable const ICanvas* cachedCanvas{nullptr};
+    mutable keel::f32 cachedPrimaryWidth{-1.0f};
 };
 
 } // namespace
@@ -60,7 +62,16 @@ Response detail::Text::Run(
         if (!d) {
             return detail::Text::Measure(n->text, TextOptions{}, canvas, theme, availableWidth);
         }
-        return detail::Text::Measure(d->label, d->opts, canvas, theme, availableWidth);
+        const Vec2 sz = detail::Text::Measure(d->label, d->opts, canvas, theme, availableWidth);
+        if (canvas && !d->label.wrap.rich && !d->label.wrap.IsWordWrap() &&
+            d->label.variants.empty() && d->label.text.find('\n') == keel::kInvalidIndex) {
+            d->cachedCanvas = canvas;
+            d->cachedPrimaryWidth = sz.x;
+        } else {
+            d->cachedCanvas = nullptr;
+            d->cachedPrimaryWidth = -1.0f;
+        }
+        return sz;
     };
     node->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& theme) noexcept {
         const auto* d = n->As<TextPayload>();
@@ -74,6 +85,60 @@ Response detail::Text::Run(
                 const Color ink = (effOpts.variant == UiVariant::Default) ? ambPrimary : ambSecondary;
                 lbl.color = StateColor{ink, ink, ink};
             }
+        }
+        if (d && d->cachedPrimaryWidth >= 0.0f &&
+            d->cachedPrimaryWidth <= n->computedRect.w + kTextSubpixelTolerance &&
+            !lbl.empty() && n->computedRect.w > 0.0f && n->computedRect.h > 0.0f) {
+            const TextRole effectiveRole = (effOpts.role != TextRole::BodyMedium)
+                ? effOpts.role
+                : lbl.size.role.value_or(effOpts.role);
+            const TypographyMetrics& m = theme.GetTypography(effectiveRole);
+            const keel::f32 fontSize = (lbl.size.px > 0.0f)
+                ? lbl.size.px
+                : (lbl.size.preset != UiSize::None ? theme.ResolveFontSize(effectiveRole, lbl.size.preset) : m.fontSize);
+            const keel::f32 lineHeight = (lbl.size.px > 0.0f || lbl.size.preset != UiSize::None)
+                ? theme.GetLineHeight(fontSize)
+                : m.lineHeight;
+            const auto& pal = theme.palette;
+            Color color;
+            if (lbl.color.HasAny()) {
+                const Color fallback = theme.GetTextColor(effOpts.variant);
+                color = theme.ResolveTextStateColor(lbl.color).Resolve(
+                    n->hovered,
+                    false,
+                    n->disabled,
+                    fallback,
+                    pal.textPrimary,
+                    pal.textPrimary,
+                    fallback.WithAlphaF(theme.disabledOpacity)
+                );
+            } else {
+                color = theme.GetTextColor(effOpts.variant);
+                if (n->disabled) {
+                    color = color.WithAlphaF(theme.disabledOpacity);
+                } else if (n->hovered) {
+                    if (effOpts.variant == UiVariant::Default || effOpts.variant == UiVariant::Secondary ||
+                        effOpts.variant == UiVariant::Muted || effOpts.variant == UiVariant::Ghost) {
+                        color = pal.textPrimary;
+                    } else {
+                        color = (theme.mode == ThemeMode::Dark) ? color.Lighten(0.12f) : color.Darken(0.12f);
+                    }
+                }
+            }
+            keel::f32 alignFactor = 0.0f;
+            if (effOpts.align == Alignment::Center) {
+                alignFactor = 0.5f;
+            } else if (effOpts.align == Alignment::End) {
+                alignFactor = 1.0f;
+            }
+            const FontStyle roleFont = m.isMonospace ? FontStyle::Monospace : theme.DefaultFontStyle();
+            const ICanvas::ScopedDefaultFont fontScope(&canvas, roleFont);
+            const Rect bounds = n->computedRect;
+            const Rect drawRect = (lbl.wrap.minLines > 1 && bounds.h > lineHeight + kTextSubpixelTolerance)
+                ? Rect(bounds.x, bounds.y, bounds.w, lineHeight)
+                : bounds;
+            canvas.DrawDefaultTextBox(lbl.text, drawRect, fontSize, color, alignFactor, 0.5f);
+            return;
         }
         detail::Text::Render(
             canvas,
@@ -90,6 +155,7 @@ Response detail::Text::Run(
     node->pressed = res.pressed;
     node->align = opts.align;
     node->uiSize = UiSize::Md;
+    node->widthIndependentHeight = data->label.wrap.IsWordWrap() ? 0u : 1u;
     node->widthMode = (opts.align != Alignment::Start || label.wrap.IsWordWrap())
         ? SizeMode::Stretch
         : SizeMode::Fit;
@@ -125,28 +191,33 @@ Vec2 detail::Text::Measure(
     const ICanvas::ScopedDefaultFont fontScope(canvas, roleFont);
 
     keel::f32 w = 0.0f;
+    keel::f32 measuredPrimaryH = 0.0f;
     if (label.wrap.rich) {
         w = TextUtil::MeasureUiTextWidth(label, fontSize, canvas);
     } else {
-        auto measureSingleLineW = [&](keel::StringRef sv) -> keel::f32 {
+        auto measureSingleLine = [&](keel::StringRef sv) -> Vec2 {
             if (sv.empty()) {
-                return 0.0f;
+                return {0.0f, 0.0f};
             }
             if (canvas) {
-                return canvas->MeasureDefaultText(sv, fontSize).x;
+                return canvas->MeasureDefaultText(sv, fontSize);
             }
-            return keel::as<keel::f32>(sv.length()) * (fontSize * (m.isMonospace ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio));
+            const keel::f32 estW = keel::as<keel::f32>(sv.length()) *
+                (fontSize * (m.isMonospace ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio));
+            return {estW, lineHeight};
         };
 
-        w = measureSingleLineW(label.text);
+        const Vec2 primaryDims = measureSingleLine(label.text);
+        w = primaryDims.x;
+        measuredPrimaryH = primaryDims.y;
         for (keel::StringRef var : label.variants) {
-            w = keel::max(w, measureSingleLineW(var));
+            w = keel::max(w, measureSingleLine(var).x);
         }
     }
 
     keel::f32 h = TextUtil::MeasureUiTextHeight(label, availableWidth, fontSize, lineHeight, canvas, &theme);
     if (canvas && !label.text.empty() && !label.wrap.IsWordWrap() && label.wrap.minLines <= 1 && !label.wrap.rich) {
-        h = keel::max(h, canvas->MeasureDefaultText(label.text, fontSize).y);
+        h = keel::max(h, measuredPrimaryH);
     }
     return {w, h};
 }

@@ -4,6 +4,7 @@
 #include "guikit/engine/control.hpp"
 #include "guikit/engine/internal_aliases.hpp"
 #include "guikit/engine/solver.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/text/text_util.hpp"
 #include "guikit/layout/scroll_area.hpp"
 #include "guikit/style/style_painter.hpp"
@@ -1128,10 +1129,11 @@ void DrawDragOverlay(
     const auto& pal = theme.palette;
     const ComponentMetrics& m = theme.GetMetrics(uiSize);
 
+    const PixelGrid pg = PixelGrid::From(canvas);
     // 1. Drop-zone preview fill & border
     if ((drop.kind == DockDropKind::ReorderTab || drop.kind == DockDropKind::InsertTab) && drop.caretRect.w > 0.0f) {
         if (drop.kind == DockDropKind::InsertTab && drop.previewRect.w > 2.0f && drop.previewRect.h > 2.0f) {
-            canvas.DrawRoundRect(drop.previewRect, 4.0f, pal.accent.WithAlphaF(0.14f), pal.accent.WithAlphaF(0.85f), 1.5f);
+            canvas.DrawRoundRect(pg.SnapRect(drop.previewRect), 4.0f, pal.accent.WithAlphaF(0.14f), pal.accent.WithAlphaF(0.85f), pg.StrokeDp(1.5f));
         }
         canvas.DrawRoundRect(drop.caretRect, 1.5f, pal.accent);
         const keel::f32 capSz = 5.0f;
@@ -1154,7 +1156,7 @@ void DrawDragOverlay(
             ? pal.accent.WithAlphaF(0.55f)
             : ((drop.kind == DockDropKind::TearFloat) ? pal.accent.WithAlphaF(0.75f) : pal.accent);
         const keel::f32 borderW = (drop.kind == DockDropKind::KeepInPlace || drop.kind == DockDropKind::TearFloat) ? 1.5f : 2.0f;
-        canvas.DrawRoundRect(drop.previewRect, radius, fillCol, borderCol, borderW);
+        canvas.DrawRoundRect(pg.SnapRect(drop.previewRect), radius, fillCol, borderCol, pg.StrokeDp(borderW));
     }
 
     auto drawSplitIndicatorTile = [&](Rect r, DockSide side, bool active) {
@@ -1172,11 +1174,11 @@ void DrawDragOverlay(
             .active = active,
             .elevation = Elevation::Sm
         });
-        const Rect inner(r.x + 5.0f, r.y + 5.0f, keel::max(4.0f, r.w - 10.0f), keel::max(4.0f, r.h - 10.0f));
+        const Rect inner = pg.SnapRect(Rect(r.x + 5.0f, r.y + 5.0f, keel::max(4.0f, r.w - 10.0f), keel::max(4.0f, r.h - 10.0f)));
         if (side == DockSide::Center) {
-            canvas.DrawRoundRect(inner, 1.5f, fg.WithAlphaF(0.35f), fg, 1.25f);
+            canvas.DrawRoundRect(inner, 1.5f, fg.WithAlphaF(0.35f), fg, pg.StrokeDp(1.25f));
         } else {
-            canvas.DrawRoundRect(inner, 1.5f, Color::Transparent(), fg.WithAlphaF(0.65f), 1.0f);
+            canvas.DrawRoundRect(inner, 1.5f, Color::Transparent(), fg.WithAlphaF(0.65f), pg.UnitStepDp());
             canvas.DrawRoundRect(ComputeSidePreviewRect(inner, side, 0.45f), 1.0f, fg);
         }
     };

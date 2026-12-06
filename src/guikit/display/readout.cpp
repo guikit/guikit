@@ -824,6 +824,7 @@ ReadoutResponse detail::Readout::Run(
 
     node->text = valueText;
     node->SetPayload(data);
+    node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 /*availW*/, ICanvas* canvas, const UiTheme& t) -> Vec2 {
         const auto* d = n->As<ReadoutData>();
         if (!d) return Vec2(188.0f, 72.0f);

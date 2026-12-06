@@ -5413,7 +5413,7 @@ void TestTerminalChromeAndCommanderPreset() {
                     if (auto gbox = guikit::Box(cmdUi, {
                         .padding = Padding::All(0.0f),
                         .width = 120.0f,
-                        .border = {.color = StateColor::LinearGradient(Color(255, 0, 0), Color(0, 0, 255)), .width = 1.0f}
+                        .border = {.width = 1.0f, .color = StateColor::LinearGradient(Color(255, 0, 0), Color(0, 0, 255))}
                     })) {
                         gradBoxRect = gbox.GetBounds();
                         gradTextRect = guikit::Text(cmdUi, "Grad").rect;

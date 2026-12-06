@@ -4,6 +4,7 @@
 
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
+#include "guikit/input/viewport_input.hpp"
 #include "guikit/style/style_painter.hpp"
 
 namespace guikit {
@@ -172,6 +173,20 @@ ScrollbarGeometry Scrollbar::UpdateAxis(
         }
     }
 
+    keel::f32 dummyCrossScroll = 0.0f;
+    if (InteractTouchScroll(
+            ctx,
+            axisOwnerId,
+            wheelBounds,
+            isHorizontal ? ioScrollOffset : dummyCrossScroll,
+            isHorizontal ? dummyCrossScroll : ioScrollOffset,
+            isHorizontal ? maxScroll : 0.0f,
+            isHorizontal ? 0.0f : maxScroll,
+            isHorizontal,
+            !isHorizontal)) {
+        geom = ComputeAxis(viewportRect, contentLength, ioScrollOffset, isHorizontal, metrics, style, cornerReserve);
+    }
+
     const bool overStart = geom.hasButtons && geom.startButtonRect.Contains(mouse);
     const bool overEnd   = geom.hasButtons && geom.endButtonRect.Contains(mouse);
     const bool overThumb = !overStart && !overEnd && geom.hitThumbRect.Contains(mouse);
@@ -188,6 +203,7 @@ ScrollbarGeometry Scrollbar::UpdateAxis(
     const keel::f64 now = ctx.GetCurrentTime();
     if (ioState.dragging) {
         if (ctx.IsMouseDown()) {
+            ctx.ClaimTouchDrag();
             ioState.pressedPart = ScrollbarPart::Thumb;
             if (geom.travel > 0.5f) {
                 const keel::f32 delta = mouseCoord - ioState.dragStartMouse;

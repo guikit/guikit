@@ -1228,6 +1228,7 @@ Response detail::Select::Run(
         optsCopy.background,
         optsCopy.border
     );
+    node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         const auto* d = n->As<SelectData>();
         Vec2 sz = detail::Select::Measure(d ? d->opts : SelectOptions{}, n->uiSize, canvas, theme, availableWidth);

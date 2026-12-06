@@ -17,10 +17,11 @@
 #include "guikit/core/sizing.hpp"
 #include "keel/sink.h"
 
-// Input, Shortcuts & Drag-and-Drop
+// Input, Shortcuts, Drag-and-Drop & Viewport Navigation
 #include "guikit/input/drag_drop.hpp"
 #include "guikit/input/input_types.hpp"
 #include "guikit/input/keymap.hpp"
+#include "guikit/input/viewport_input.hpp"
 
 // Text Model & Formatting
 #include "guikit/text/rich_text.hpp"

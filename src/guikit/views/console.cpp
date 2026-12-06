@@ -4,6 +4,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/engine/internal_aliases.hpp"
 #include "guikit/engine/scrollbar.hpp"
+#include "guikit/input/viewport_input.hpp"
 #include "guikit/text/text_util.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/overlays/context_menu.hpp"
@@ -2945,17 +2946,20 @@ ConsoleResponse RunConsoleImpl(
     }
     const keel::f32 contentH = keel::as<keel::f32>(exactRowCount) * lineHeight + pad.Vertical();
 
-    // Primary + Mouse Wheel Zoom (consumed before 2D scrollbars)
-    if (!effectiveDisabled && opts.enableZoom && res.hovered && ctx.GetKeyModifiers().IsPrimary()) {
-        const Vec2 wheel = ctx.GetMouseWheel();
-        if (keel::abs(wheel.y) > 0.001f) {
-            applyZoomChange(
-                (forceReadOnly ? st.readOnlyZoom : buffer.Zoom()) +
-                    (wheel.y > 0.0f ? ConsoleBuffer::kZoomStep : -ConsoleBuffer::kZoomStep),
-                st.lastMaxScrollY
-            );
-            ctx.ConsumeMouseWheel();
-            ctx.RequestRepaint(2);
+    // Primary + Mouse Wheel & 2-Finger Pinch Zoom (consumed before 2D scrollbars)
+    if (!effectiveDisabled && opts.enableZoom) {
+        const keel::f32 curZ = forceReadOnly ? st.readOnlyZoom : buffer.Zoom();
+        const ZoomInputResult zr = InteractZoom(ctx, id, res.rect, curZ, {
+            .minZoom = ConsoleBuffer::kMinZoom,
+            .maxZoom = ConsoleBuffer::kMaxZoom,
+            .defaultZoom = 1.0f,
+            .step = ConsoleBuffer::kZoomStep,
+            .mode = ZoomStepMode::LinearSnap,
+            .enableKeyActions = false, // Handled in chronological key-event queue below
+            .hovered = res.hovered
+        });
+        if (zr.zoomChanged) {
+            applyZoomChange(zr.zoom, st.lastMaxScrollY);
         }
     }
 
@@ -3311,7 +3315,10 @@ ConsoleResponse RunConsoleImpl(
     }
 
     if (st.draggingSel) {
-        if (ctx.IsMouseDown(MouseButton::Left)) {
+        if (ctx.IsTouchPanning()) {
+            st.draggingSel = false;
+            st.selActive = st.selAnchor;
+        } else if (ctx.IsMouseDown(MouseButton::Left)) {
             const ConsoleTextPos hit = hitTestTextPos(mouse);
             st.selActive = hit;
             if (HasConsoleSelection(st)) {
@@ -3643,6 +3650,17 @@ ConsoleResponse RunConsoleImpl(
     if (!effectiveDisabled && res.focused) {
         const bool textWritable = (st.searchOpen && st.searchInputFocused) || interactivePrompt;
         ctx.RegisterCustomTextEdit(id, /*multiline=*/true, /*readOnly=*/!textWritable);
+        if (textWritable && res.rect.w > 0.0f && res.rect.h > 0.0f) {
+            const Rect caretTarget = (st.searchOpen && st.searchInputFocused && st.lastSearchBarRect.h > 0.0f)
+                ? st.lastSearchBarRect
+                : Rect(
+                      textRect.x,
+                      keel::max(textRect.y, textRect.Bottom() - lineHeight),
+                      2.0f,
+                      lineHeight
+                  );
+            ctx.SetImeTargetRect(caretTarget);
+        }
 
         if (st.searchOpen && st.searchInputFocused) {
             const keel::Array<keel::String> pendingText = ctx.ConsumePendingTextInput();

@@ -738,6 +738,7 @@ Response detail::StatusBar::RenderSegment(
         node->disabled
     );
 
+    node->widthIndependentHeight = 1u;
     node->measureFn = &MeasureStatusSegment;
     node->renderFn = &RenderStatusSegment;
 

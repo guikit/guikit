@@ -283,6 +283,7 @@ Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::Sour
         );
     };
     node->uiSize = activeSize;
+    node->widthIndependentHeight = 1u;
     node->disabled = effectiveDisabled;
     node->hovered = res.hovered;
     node->pressed = res.pressed;

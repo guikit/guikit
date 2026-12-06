@@ -1,5 +1,6 @@
 #include "guikit/graphics/colormap.hpp"
 #include "guikit/backend/i_canvas.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "keel/algo.h"
 #include "keel/math.h"
 #include "keel/static_array.h"
@@ -295,17 +296,19 @@ void DrawColormapBar(
     if (rect.w <= 0.0f || rect.h <= 0.0f) {
         return;
     }
+    const PixelGrid pg = PixelGrid::From(canvas);
+    const Rect snappedRect = (borderColor.a > 0) ? pg.SnapRect(rect) : rect;
     if (!vertical) {
         // Horizontal 256x1 pixel strip stretched smoothly by DrawPixels (left = 0.0, right = 1.0)
         const auto& lut = GetColormapLutAbgr(map, invert);
-        canvas.DrawPixels({lut, 256, 1}, rect, cornerRadius, 255);
+        canvas.DrawPixels({lut, 256, 1}, snappedRect, cornerRadius, 255);
     } else {
         // Vertical 1x256 pixel strip (top = 1.0, bottom = 0.0) backed by static LUT cache
         const auto& vertLut = GetColormapLutAbgr(map, !invert);
-        canvas.DrawPixels({vertLut, 1, 256}, rect, cornerRadius, 255);
+        canvas.DrawPixels({vertLut, 1, 256}, snappedRect, cornerRadius, 255);
     }
     if (borderColor.a > 0) {
-        canvas.DrawRoundRect(rect, cornerRadius, Color::Transparent(), borderColor, 1.0f);
+        canvas.DrawRoundRect(snappedRect, cornerRadius, Color::Transparent(), borderColor, pg.UnitStepDp());
     }
 }
 

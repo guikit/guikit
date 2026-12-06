@@ -410,6 +410,7 @@ Response detail::Segmented::Run(
         optsCopy.showDividers
     );
 
+    node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* c, const UiTheme& t) noexcept -> Vec2 {
         const auto* d = n->As<SegmentedData>();
         if (!d) return {0.0f, 0.0f};

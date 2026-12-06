@@ -1,4 +1,5 @@
 #include "text_area_internal.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 
 namespace guikit {
 
@@ -456,13 +457,14 @@ void detail::ta_impl::RenderTextArea(
             for (keel::usize g = tabStep; g < leadSpaces; g += tabStep) {
                 const keel::f32 gx = textViewport.x + keel::as<keel::f32>(keel::as<keel::f64>(g) * keel::as<keel::f64>(L.metrics.spaceAdvance) - clampedScrollX);
                 if (gx >= textViewport.x && gx <= textViewport.Right()) {
-                    canvas.DrawLine({gx, lineY}, {gx, lineY + L.lineHeight}, guideCol, 1.0f);
+                    PixelGrid::From(canvas).DrawAlignedLine(canvas, {gx, lineY}, {gx, lineY + L.lineHeight}, guideCol, 1.0f);
                 }
             }
         }
 
         // Word occurrence highlights inside visible 2D slice only (O(visibleCols)!)
         if (!activeWord.empty() && visSlice.size() >= activeWord.size()) {
+            const PixelGrid pg = PixelGrid::From(canvas);
             const keel::usize wLen = activeWord.size();
             for (keel::usize col = 0u; col + wLen <= visSlice.size(); ) {
                 if (visSlice.substr(col, wLen) == activeWord) {
@@ -475,11 +477,11 @@ void detail::ta_impl::RenderTextArea(
                             ? (keel::as<keel::f32>(wLen) * L.metrics.monoCharAdvance)
                             : MeasureSegmentWidth(&canvas, activeWord, L.fontSize, textStyle, opts.tabSize);
                         canvas.DrawRoundRect(
-                            Rect(ox - 1.0f, lineY + 1.0f, ow + 2.0f, L.lineHeight - 2.0f),
+                            pg.SnapRect(Rect(ox - 1.0f, lineY + 1.0f, ow + 2.0f, L.lineHeight - 2.0f)),
                             2.5f,
                             pal.focusRing.WithAlphaF(0.14f),
                             pal.focusRing.WithAlphaF(0.38f),
-                            1.0f
+                            pg.UnitStepDp()
                         );
                         col += wLen;
                         continue;
@@ -491,6 +493,7 @@ void detail::ta_impl::RenderTextArea(
 
         // Search match highlights on this visible window via O(log M) binary search!
         if (!searchMatches.empty() && winGlobalEnd > winGlobalStart) {
+            const PixelGrid pg = PixelGrid::From(canvas);
             const keel::usize firstM = FindFirstSearchMatchAtOrAfter(searchMatches, winGlobalStart);
             for (keel::usize mi = firstM; mi < searchMatches.size(); ++mi) {
                 const SearchMatch& m = searchMatches[mi];
@@ -504,7 +507,7 @@ void detail::ta_impl::RenderTextArea(
                 const bool isActiveMatch = (extData && mi == extData->activeMatchIdx);
                 const Color mFill = isActiveMatch ? Color(245, 158, 11, 120) : Color(245, 158, 11, 58);
                 const Color mStroke = isActiveMatch ? Color(251, 191, 36, 240) : Color(245, 158, 11, 140);
-                canvas.DrawRoundRect(Rect(mx, lineY + 1.0f, mw, L.lineHeight - 2.0f), 2.5f, mFill, mStroke, 1.0f);
+                canvas.DrawRoundRect(pg.SnapRect(Rect(mx, lineY + 1.0f, mw, L.lineHeight - 2.0f)), 2.5f, mFill, mStroke, pg.UnitStepDp());
             }
         }
 
@@ -528,17 +531,18 @@ void detail::ta_impl::RenderTextArea(
 
         // Bracket matching boxes
         if (hasBracketPair) {
+            const PixelGrid pg = PixelGrid::From(canvas);
             const keel::usize bracketOffsets[2] = {matchBracketOpen, matchBracketClose};
             for (keel::usize bOff : bracketOffsets) {
                 if (bOff >= winGlobalStart && bOff < winGlobalEnd) {
                     const keel::f32 bx = colInSubToScreenX(bOff - vl.startOffset);
                     const keel::f32 bw = opts.monospace ? L.metrics.monoCharAdvance : L.metrics.spaceAdvance;
                     canvas.DrawRoundRect(
-                        Rect(bx - 1.0f, lineY + 1.5f, bw + 2.0f, L.lineHeight - 3.0f),
+                        pg.SnapRect(Rect(bx - 1.0f, lineY + 1.5f, bw + 2.0f, L.lineHeight - 3.0f)),
                         2.0f,
                         pal.focusRing.WithAlphaF(0.18f),
                         pal.focusRing.WithAlphaF(0.75f),
-                        1.0f
+                        pg.UnitStepDp()
                     );
                 }
             }
@@ -711,12 +715,13 @@ void detail::ta_impl::RenderTextArea(
         // Folded block summary pill "[...]"
         const bool isFoldedStart = opts.codeFolding && vl.isFirstSubLine && IsLineFoldedStart(foldedLines, vl.logicalLine);
         if (isFoldedStart) {
+            const PixelGrid pg = PixelGrid::From(canvas);
             const keel::f32 pillX = curX + L.metrics.spaceAdvance * 0.8f;
             const keel::f32 pillW = L.metrics.spaceAdvance * 4.2f;
             const keel::f32 pillH = L.lineHeight - 4.0f;
-            const Rect pillRect(pillX, lineY + 2.0f, pillW, pillH);
-            const keel::f32 foldRad = theme.Painter().GetBadgeRadius(theme, pillH, 3.0f, false);
-            canvas.DrawRoundRect(pillRect, foldRad, editorGutterBg, editorBorderSubtle, 1.0f);
+            const Rect pillRect = pg.SnapRect(Rect(pillX, lineY + 2.0f, pillW, pillH));
+            const keel::f32 foldRad = theme.Painter().GetBadgeRadius(theme, pillRect.h, 3.0f, false);
+            canvas.DrawRoundRect(pillRect, foldRad, editorGutterBg, editorBorderSubtle, pg.UnitStepDp());
             canvas.DrawTextBox("...", pillRect, L.fontSize * 0.9f, editorTextSecondary, 0.5f, 0.45f);
             curX = pillRect.Right();
         }
@@ -724,6 +729,7 @@ void detail::ta_impl::RenderTextArea(
         // Inline Debugger Variable Readouts
         const bool isLastSubLine = (vl.startCol + vl.length >= lr.contentBytes) || isFoldedStart;
         if (isLastSubLine && winAtLineEnd && !opts.inlineValues.empty() && lr.contentBytes <= kMaxSyntaxLineBytes) {
+            const PixelGrid pg = PixelGrid::From(canvas);
             const keel::StringRef cmtPrefix = (opts.syntax.has_value() && !opts.syntax->lineComment.empty())
                 ? opts.syntax->lineComment
                 : "//";
@@ -740,14 +746,14 @@ void detail::ta_impl::RenderTextArea(
                             clampedRight = true;
                         }
                         const keel::f32 ivH = L.lineHeight - 3.0f;
-                        const Rect ivRect(ivX, lineY + 1.5f, ivW, ivH);
+                        const Rect ivRect = pg.SnapRect(Rect(ivX, lineY + 1.5f, ivW, ivH));
                         const Color accent = theme.GetTextColor(iv.variant);
-                        const keel::f32 ivRad = theme.Painter().GetBadgeRadius(theme, ivH, 3.5f, false);
+                        const keel::f32 ivRad = theme.Painter().GetBadgeRadius(theme, ivRect.h, 3.5f, false);
                         if (clampedRight) {
                             canvas.DrawRoundRect(ivRect, ivRad, editorBgCol.WithAlphaF(0.92f), Color::Transparent(), 0.0f);
                         }
-                        canvas.DrawRoundRect(ivRect, ivRad, accent.WithAlphaF(0.14f), accent.WithAlphaF(0.34f), 1.0f);
-                        canvas.DrawTextStyled(iv.text, Vec2{ivX + 6.0f, textY + 0.8f}, ivFs, accent.WithAlphaF(0.94f), FontStyle::Monospace);
+                        canvas.DrawRoundRect(ivRect, ivRad, accent.WithAlphaF(0.14f), accent.WithAlphaF(0.34f), pg.UnitStepDp());
+                        canvas.DrawTextStyled(iv.text, Vec2{ivRect.x + 6.0f, textY + 0.8f}, ivFs, accent.WithAlphaF(0.94f), FontStyle::Monospace);
                         curX = ivRect.Right();
                     }
                 }

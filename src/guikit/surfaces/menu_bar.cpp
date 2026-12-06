@@ -458,6 +458,7 @@ MenuBarScope::TriggerResult MenuBarScope::RunMenuTrigger(
 
     trigNode->text = payload->label;
     trigNode->SetPayload(payload);
+    trigNode->widthIndependentHeight = 1u;
     trigNode->measureFn = [](const Node* n, keel::f32 /*availW*/, ICanvas* canvas, const UiTheme& /*t*/) -> Vec2 {
         const auto* d = n->As<MenuBarTriggerData>();
         if (!d) return Vec2(44.0f, 24.0f);

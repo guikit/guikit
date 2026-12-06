@@ -54,6 +54,8 @@ struct ScrollData {
     Vec2 offset{0.0f, 0.0f};            ///< Active scroll offset in logical dp
     Vec2 contentSize{0.0f, 0.0f};       ///< Total extent of child content
     keel::f32 maxHeight{0.0f};          ///< Optional maximum viewport height (> 0 clamps Fit/Stretch viewport)
+    keel::f32 imeUnoccludedBottomY{-1.0f}; ///< Frame-space Y where software keyboard begins (< 0 when inactive)
+    keel::f32 bottomOverhang{0.0f};     ///< Resolved scrollable bottom inset overlapping software keyboard
     Orientation orientation{Orientation::Vertical};
     VisibilityPolicy policy{VisibilityPolicy::Auto};
     bool solverManaged{true};           ///< True for solver-laid-out scroll containers (ScrollArea, Sidebar, BottomPanel)
@@ -185,10 +187,11 @@ struct Node {
 
     // Layout configuration & ambient state
     NodeType type{NodeType::Box};
-    keel::u16 colSpan : 6 {12u};           ///< Grid cell column span (1..24)
-    keel::u16 cellTextRoleBits : 5 {0u};   ///< Ambient cell/row `TextRole` (`0` = none, `1 + to_underlying(role)`)
-    keel::u16 surfaceRoleBits : 4 {0u};    ///< Packed `SurfaceRole` enum (rendered by IStylePainter)
-    keel::u16 hasBorderGradient : 1 {0u};  ///< Non-zero when `Context::ApplySurfaceGradients` attached a border gradient
+    keel::u16 colSpan : 5 {12u};                 ///< Grid cell column span (1..24)
+    keel::u16 cellTextRoleBits : 5 {0u};         ///< Ambient cell/row `TextRole` (`0` = none, `1 + to_underlying(role)`)
+    keel::u16 surfaceRoleBits : 4 {0u};          ///< Packed `SurfaceRole` enum (rendered by IStylePainter)
+    keel::u16 hasBorderGradient : 1 {0u};        ///< Non-zero when `Context::ApplySurfaceGradients` attached a border gradient
+    keel::u16 widthIndependentHeight : 1 {0u};   ///< Non-zero when leaf `measureFn(...).y` does not depend on `availableWidth`
     UiSize uiSize{UiSize::Md};         ///< Control size token or custom size (does not inherit across containers)
     FlexDirection direction{FlexDirection::Column};
     SizeMode widthMode{SizeMode::Stretch};

@@ -131,6 +131,7 @@ Response detail::Radio::Run(
     };
     node->checked = currentSelected;
     node->uiSize = activeSize;
+    node->widthIndependentHeight = 1u;
     node->disabled = effectiveDisabled;
     node->hovered = res.hovered;
     node->pressed = res.pressed;

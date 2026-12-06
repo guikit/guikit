@@ -12347,6 +12347,7 @@ void TestV1OverhaulReviewRegressions();
 void TestFullI18nSubsystemAndRegionalWidgets();
 void TestSceneDeferredPaintAndCenteredToolbar();
 void TestKeymapSystemAndAccelerators();
+void TestMobileTouchUxAndSafeArea();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15401,6 +15402,7 @@ int main() {
     TestFullI18nSubsystemAndRegionalWidgets();
     TestSceneDeferredPaintAndCenteredToolbar();
     TestKeymapSystemAndAccelerators();
+    TestMobileTouchUxAndSafeArea();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -26868,6 +26870,314 @@ void TestKeymapSystemAndAccelerators() {
     }
 
     keel::println("  [PASS] TestKeymapSystemAndAccelerators completed");
+}
+
+void TestMobileTouchUxAndSafeArea() {
+    using namespace guikit;
+    keel::println("  -> TestMobileTouchUxAndSafeArea...");
+
+    // 1. SafeAreaInsets on HeaderBar, Sidebar, StatusBar, and fullscreen Modal
+    {
+        TestDriver drv({420.0f, 840.0f});
+        Rect headerBtnRect{};
+        Rect sbItemRect{};
+        Rect statusTextRect{};
+        Rect modalCardRect{};
+        bool modalOpen = false;
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                if (auto hb = HeaderBar(ui, {.title = "Mobile Shell", .bindToWindow = false})) {
+                    headerBtnRect = Button(ui, "Menu").rect;
+                }
+                if (auto row = Row(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                    if (auto sb = Sidebar(ui, {.width = 140.0f})) {
+                        sbItemRect = Text(ui, "Nav").rect;
+                    }
+                    Spacer(ui);
+                }
+                if (auto st = StatusBar(ui)) {
+                    statusTextRect = Text(ui, "Ready").rect;
+                }
+                if (auto mdl = Modal(ui, modalOpen, {.verticalAlign = Alignment::Start})) {
+                    if (auto card = Card(ui, {.width = 260.0f, .height = 120.0f})) {
+                        modalCardRect = card.GetBounds();
+                    }
+                }
+            }
+        });
+        drv.Settle(2u);
+        const Rect baseHeaderBtn = headerBtnRect;
+        const Rect baseSbItem = sbItemRect;
+        const Rect baseStatusText = statusTextRect;
+
+        drv.Ui().SetSafeAreaInsets(Padding{16.0f, 44.0f, 16.0f, 34.0f});
+        modalOpen = true;
+        drv.Settle(3u);
+
+        CHECK(headerBtnRect.y >= baseHeaderBtn.y + 43.0f);
+        CHECK(sbItemRect.x >= baseSbItem.x + 15.0f);
+        CHECK(statusTextRect.Bottom() <= 840.0f - 33.0f);
+        CHECK(baseStatusText.Bottom() > statusTextRect.Bottom());
+        CHECK(modalCardRect.y >= 44.0f);
+    }
+
+    // 2. KeyboardOcclusionHeight auto-scrolls focused InputField inside ScrollArea
+    {
+        TestDriver drv({400.0f, 500.0f});
+        keel::StaticArray<keel::String, 14> fields;
+        for (keel::usize i = 0u; i < fields.size(); ++i) {
+            fields[i] = keel::String::from("value");
+        }
+        Rect topListItemRect{};
+        Rect bottomInputRect{};
+
+        drv.Mount([&](Context& ui) {
+            // Top ScrollArea (y = 0..100) sits completely above the 240dp keyboard -> must NOT get bogus bottomOverhang!
+            if (auto topSa = ScrollArea(ui, {.padding = Padding::All(8.0f), .width = SizeMode::Stretch, .height = 100.0f})) {
+                topListItemRect = Text(ui, "Header Summary Line").rect;
+            }
+            if (auto sa = ScrollArea(ui, {.gap = 12.0f, .padding = Padding::All(12.0f), .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                for (keel::usize i = 0u; i < fields.size(); ++i) {
+                    auto scope = ui.IdScope(i);
+                    const Response r = InputField(ui, fields[i]);
+                    if (i == 9u) {
+                        bottomInputRect = r.rect;
+                    }
+                }
+            }
+        });
+        drv.Settle(2u);
+        const keel::f32 baseTopItemY = topListItemRect.y;
+        // Field 9 starts near y ~ 410..495 (visible without keyboard, occluded when 240dp keyboard rises)
+        CHECK(bottomInputRect.Bottom() > 280.0f);
+
+        drv.Click(bottomInputRect.Center());
+        drv.Settle(2u);
+        CHECK(drv.Ui().WantsTextInput());
+
+        drv.Ui().SetKeyboardOcclusionHeight(240.0f);
+        drv.Settle(3u);
+        CHECK(bottomInputRect.Bottom() <= 500.0f - 240.0f + 1.0f);
+
+        // Attempting to wheel-scroll the non-overflowing top ScrollArea (above keyboard) must NOT move it!
+        drv.Ui().OnMouseMove({200.0f, 50.0f});
+        drv.Ui().OnMouseWheel(0.0f, -5.0f);
+        drv.Settle(2u);
+        CHECK(keel::abs(topListItemRect.y - baseTopItemY) < 0.5f);
+    }
+
+    // 3. Touch Tap vs Touch Drag-Scroll (touchSlopDp) + Inertial Kinetic Fling
+    {
+        TestDriver drv({360.0f, 320.0f});
+        drv.Ui().SetCurrentTime(10.0);
+        keel::i32 clickedIdx = -1;
+        bool item0Hovered = false;
+        Rect item0Rect{};
+
+        drv.Mount([&](Context& ui) {
+            if (auto sa = ScrollArea(ui, {.gap = 6.0f, .padding = Padding::All(8.0f), .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                for (keel::i32 i = 0; i < 30; ++i) {
+                    auto scope = ui.IdScope(i);
+                    const Response r = Button(ui, {.text = ui.Format("Item {0}", i), .width = SizeMode::Stretch});
+                    if (i == 0) {
+                        item0Rect = r.rect;
+                        item0Hovered = r.hovered;
+                    }
+                    if (r.clicked) clickedIdx = i;
+                }
+            }
+        });
+        drv.Settle(2u);
+        const keel::f32 startItem0Y = item0Rect.y;
+
+        // 3a. Quick tap with tiny jitter (< kTouchSlopDp) clicks Button 0 without scrolling, then clears :hover!
+        const Vec2 tapPt = item0Rect.Center();
+        drv.Ui().OnTouchDown(1, tapPt);
+        drv.StepFrame();
+        CHECK(item0Hovered);
+        drv.Ui().AdvanceTime(0.04);
+        drv.Ui().OnTouchMove(1, {tapPt.x + 2.0f, tapPt.y - 3.0f});
+        drv.StepFrame();
+        drv.Ui().AdvanceTime(0.04);
+        drv.Ui().OnTouchUp(1, {tapPt.x + 2.0f, tapPt.y - 3.0f});
+        drv.StepFrame();
+        CHECK(clickedIdx == 0);
+        CHECK(keel::abs(item0Rect.y - startItem0Y) < 0.5f);
+        drv.Settle(2u);
+        CHECK(!item0Hovered);
+
+        // 3b. Fast upward swipe (> kTouchSlopDp) suppresses button click, scrolls list, and flings after lift!
+        clickedIdx = -1;
+        Vec2 swipePt{180.0f, 240.0f};
+        drv.Ui().OnTouchDown(2, swipePt);
+        drv.StepFrame();
+        for (keel::i32 step = 0; step < 5; ++step) {
+            drv.Ui().AdvanceTime(0.016);
+            swipePt.y -= 28.0f;
+            drv.Ui().OnTouchMove(2, swipePt);
+            drv.StepFrame();
+        }
+        const keel::f32 afterDragItem0Y = item0Rect.y;
+        CHECK(afterDragItem0Y < startItem0Y - 80.0f);
+
+        drv.Ui().AdvanceTime(0.010);
+        drv.Ui().OnTouchUp(2, swipePt);
+        drv.StepFrame();
+        CHECK(clickedIdx == -1); // Button under finger was NOT clicked!
+
+        // Advance several frames with NO fingers touching -> kinetic inertia continues scrolling!
+        for (keel::i32 f = 0; f < 8; ++f) {
+            drv.Ui().AdvanceTime(0.016);
+            drv.StepFrame();
+        }
+        CHECK(item0Rect.y < afterDragItem0Y - 30.0f);
+    }
+
+    // 4. Multi-touch 2-finger pinch-to-zoom + pan in Scene
+    {
+        TestDriver drv({400.0f, 300.0f});
+        keel::f32 liveZoom = 1.0f;
+        Vec2 livePan{};
+
+        drv.Mount([&](Context& ui) {
+            if (auto sc = Scene(ui, {.worldSize = Vec2{1000.0f, 800.0f}, .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                sc.DrawRect(Rect(100.0f, 100.0f, 200.0f, 150.0f), Color(80, 160, 240));
+                liveZoom = sc.GetZoom();
+                livePan = sc.GetPan();
+            }
+        });
+        drv.Settle(2u);
+        const keel::f32 baseZoom = liveZoom;
+
+        // Place 2 fingers 100px apart around (200, 150), then spread to 200px apart while panning +20px right
+        drv.Ui().OnTouchDown(10, {150.0f, 150.0f});
+        drv.Ui().OnTouchDown(11, {250.0f, 150.0f});
+        drv.StepFrame();
+        drv.Ui().OnTouchMove(10, {120.0f, 150.0f});
+        drv.Ui().OnTouchMove(11, {320.0f, 150.0f});
+        drv.StepFrame();
+        drv.Settle(2u);
+
+        CHECK(liveZoom > baseZoom * 1.8f);
+        (void)livePan;
+        drv.Ui().OnTouchUp(11, {320.0f, 150.0f});
+        drv.Ui().OnTouchUp(10, {120.0f, 150.0f});
+        drv.StepFrame();
+    }
+
+    // 5. Stationary touch Long-Press (>= 0.50s) triggers ContextMenu without firing primary click
+    {
+        TestDriver drv({320.0f, 240.0f});
+        drv.Ui().SetCurrentTime(50.0);
+        bool primaryClicked = false;
+        bool menuOpen = false;
+        Rect targetRect{};
+
+        drv.Mount([&](Context& ui) {
+            const Response btn = Button(ui, "Long Press Target");
+            targetRect = btn.rect;
+            if (btn.clicked) primaryClicked = true;
+            if (btn.rightClicked) menuOpen = true;
+            if (auto menu = ContextMenu(ui, menuOpen)) {
+                (void)menu.Item("Inspect");
+            }
+        });
+        drv.Settle(2u);
+
+        drv.Ui().OnTouchDown(99, targetRect.Center());
+        drv.StepFrame();
+        CHECK(!menuOpen);
+        CHECK(drv.Ui().NeedsRepaint());
+
+        drv.Ui().AdvanceTime(0.55);
+        drv.StepFrame();
+        drv.StepFrame();
+        CHECK(menuOpen);
+
+        drv.Ui().OnTouchUp(99, targetRect.Center());
+        drv.Settle(4u);
+        CHECK(!primaryClicked);
+        CHECK(!drv.Ui().NeedsRepaint());
+    }
+
+    // 6. Unified viewport_input primitives (ZoomPanAroundFocal, ZoomPanInterval1D & Markdown InteractZoom)
+    {
+        // 6a. Pure focal-point 2D camera math keeps world point under focalPos invariant
+        const Rect vp(20.0f, 30.0f, 400.0f, 300.0f);
+        const Vec2 pan0{50.0f, -20.0f};
+        const Vec2 focal{170.0f, 150.0f};
+        const keel::f32 z0 = 1.25f;
+        const keel::f32 z1 = 2.50f;
+        const Vec2 worldAtFocalBefore = (focal - vp.Pos() - pan0) / z0;
+        const Vec2 pan1 = ZoomPanAroundFocal(pan0, vp, focal, z0, z1);
+        const Vec2 worldAtFocalAfter = (focal - vp.Pos() - pan1) / z1;
+        CHECK(keel::abs(worldAtFocalBefore.x - worldAtFocalAfter.x) < 1e-4f);
+        CHECK(keel::abs(worldAtFocalBefore.y - worldAtFocalAfter.y) < 1e-4f);
+
+        // 6b. Pure 1D interval focal zoom + pan keeps domain coordinate under focalX invariant
+        keel::f64 t0 = 10.0;
+        keel::f64 t1 = 50.0;
+        const bool chg = ZoomPanInterval1D(t0, t1, 0.0, 100.0, 1.0, 100.0f, 400.0f, 200.0f, 2.0f, 0.0f);
+        CHECK(chg);
+        // rel = (200 - 100) / 400 = 0.25 -> anchor = 10 + 0.25 * 40 = 20.0; newSpan = 20.0 -> [15.0, 35.0]
+        CHECK(keel::abs(t0 - 15.0) < 1e-6);
+        CHECK(keel::abs(t1 - 35.0) < 1e-6);
+
+        // 6c. Markdown inside ScrollArea consumes Ctrl+Wheel (fractional trackpad & multi-notch) and anchors focal Y
+        TestDriver drv({400.0f, 200.0f});
+        keel::f32 mdZoom = 1.0f;
+        Rect mdRect{};
+        drv.Mount([&](Context& ui) {
+            if (auto sa = ScrollArea(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                const auto r = Markdown(ui,
+                    "# Heading\n\nParagraph 1\n\nParagraph 2\n\nParagraph 3\n\nParagraph 4\n\n"
+                    "Paragraph 5\n\nParagraph 6\n\nParagraph 7\n\nParagraph 8\n\nParagraph 9\n\n"
+                    "Paragraph 10\n\nParagraph 11\n\nParagraph 12\n\nParagraph 13\n\nParagraph 14", {
+                    .allowZoom = true,
+                    .zoom = mdZoom
+                });
+                mdRect = r.rect;
+            }
+        });
+        drv.Settle(2u);
+        const keel::f32 initMdY = mdRect.y;
+
+        // At top edge (y = initMdY), discrete 2-notch Ctrl+Wheel zooms +20% without scrolling ScrollArea away
+        drv.Ui().OnMouseMove({200.0f, initMdY + 1.0f});
+        drv.StepFrame();
+        drv.Ui().SetKeyModifiers({.ctrl = true});
+        drv.Ui().OnMouseWheel(0.0f, 2.0f);
+        drv.Settle(2u);
+        CHECK(keel::abs(mdZoom - 1.20f) < 0.01f);
+        CHECK(keel::abs(mdRect.y - initMdY) < 1.0f);
+
+        // Smooth fractional trackpad Ctrl+Scroll (+0.25 tick -> +0.025 zoom without snapping back to 1.20)
+        drv.Ui().SetKeyModifiers({.ctrl = true});
+        drv.Ui().OnMouseWheel(0.0f, 0.25f);
+        drv.Settle(2u);
+        CHECK(keel::abs(mdZoom - 1.225f) < 0.005f);
+
+        // Scroll down first, then zoom at focal Y = 120 -> ScrollArea offset advances to anchor paragraph under cursor
+        drv.Ui().SetKeyModifiers({});
+        drv.Ui().OnMouseMove({200.0f, 120.0f});
+        drv.Ui().OnMouseWheel(0.0f, -3.0f);
+        drv.Settle(2u);
+        const keel::f32 scrolledMdY = mdRect.y;
+        CHECK(scrolledMdY < initMdY - 40.0f);
+        const keel::f32 prevDocLocalAtCursor = 120.0f - scrolledMdY;
+        const keel::f32 zBefore = mdZoom;
+
+        drv.Ui().SetKeyModifiers({.ctrl = true});
+        drv.Ui().OnMouseWheel(0.0f, 2.0f); // Snaps 1.225 + 0.20 = 1.425 -> 1.40
+        drv.Settle(2u);
+        CHECK(keel::abs(mdZoom - 1.40f) < 0.01f);
+        const keel::f32 expectedDocLocalAfter = prevDocLocalAtCursor * (mdZoom / zBefore);
+        const keel::f32 actualDocLocalAfter = 120.0f - mdRect.y;
+        CHECK(keel::abs(actualDocLocalAfter - expectedDocLocalAfter) < 2.0f);
+    }
+
+    keel::println("  [PASS] TestMobileTouchUxAndSafeArea completed");
 }
 
 

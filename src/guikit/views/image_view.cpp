@@ -8,6 +8,8 @@
 #include "guikit/context.hpp"
 #include "guikit/engine/control.hpp"
 #include "guikit/engine/internal_aliases.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
+#include "guikit/input/viewport_input.hpp"
 #include "guikit/layout/column.hpp"
 #include "guikit/layout/grid.hpp"
 #include "guikit/layout/row.hpp"
@@ -711,7 +713,6 @@ ImageViewResponse RunViewportNode(
     }
 
     const Vec2 mouse = ctx.GetMousePos();
-    const Vec2 wheel = ctx.GetMouseWheel();
     const KeyModifiers mods = ctx.GetKeyModifiers();
     const OrientedDimensions od = OrientedDimensions::Compute(
         data.width, data.height, params.rotation, params.flipHorizontal, params.flipVertical
@@ -769,14 +770,32 @@ ImageViewResponse RunViewportNode(
         }
     }
 
-    // 2. Canvas Viewport Interactions (Wheel Zoom, Pan, Ctrl+LMB W/L Drag, Double-Click Fit/100%, RMB Line Profile)
+    // 2. Canvas Viewport Interactions (Unified 2-Finger Pinch/Pan, Wheel & Key Zoom, Pan, Ctrl+LMB W/L Drag, Double-Click Fit/100%, RMB Line Profile)
     const bool inCanvas = cr.Contains(mouse);
     if (!effectiveDisabled && !clickedToolbar && !data.Empty()) {
-        // Cursor-centric Mouse Wheel Zoom
-        if (baseRes.hovered && inCanvas && keel::abs(wheel.y) > 1e-3f) {
-            const keel::f32 factor = keel::pow(1.15f, wheel.y);
-            ZoomAroundPoint(st, cr, mouse, st.zoom * factor);
-            ctx.ConsumeMouseWheel();
+        const ZoomInputResult zr = InteractZoom(ctx, id, cr, st.zoom, {
+            .minZoom = 0.05f,
+            .maxZoom = 64.0f,
+            .defaultZoom = 1.0f,
+            .step = 1.15f,
+            .mode = ZoomStepMode::Exponential,
+            .wheelRequiresPrimary = false,
+            .hovered = baseRes.hovered && inCanvas,
+            .focused = ctx.IsFocused(id)
+        });
+        if (zr.activePinch) {
+            st.panning = false;
+            st.wlDragging = false;
+        }
+        if (zr.panChanged) {
+            st.pan = st.pan + zr.panDelta;
+            res.changed = true;
+        }
+        if (zr.resetTriggered) {
+            FitImageToCanvas(st, cr);
+            res.changed = true;
+        } else if (zr.zoomChanged) {
+            ZoomAroundPoint(st, cr, zr.focalPos, zr.zoom);
             res.changed = true;
         }
 
@@ -820,6 +839,7 @@ ImageViewResponse RunViewportNode(
 
         if (st.wlDragging) {
             if (ctx.IsMouseDown()) {
+                ctx.ClaimTouchDrag();
                 ctx.SetActiveId(id);
                 const keel::usize chIdx = keel::as<keel::usize>(params.activeHistChannel);
                 const keel::f32 domainSpan = keel::max(1e-4f, st.dataMax - st.dataMin);
@@ -1049,7 +1069,8 @@ ImageViewResponse RunViewportNode(
         const keel::f32 borderW   = (o.border.width > 0.0f) ? o.border.width : 1.0f;
         const keel::f32 smallFs = th.GetFontSize(TextRole::LabelSmall) * 0.92f;
 
-        c.DrawRoundRect(box, rad, bgOuter, borderCol, borderW);
+        const PixelGrid pg = PixelGrid::From(c);
+        c.DrawRoundRect(pg.SnapRect(box), rad, bgOuter, borderCol, pg.StrokeDp(borderW));
 
         const ViewportLayoutGeom vg = ViewportLayoutGeom::Compute(box, o, n->uiSize, &c, th, p->strings);
         const ComponentMetrics& tbCm = th.GetMetrics(vg.toolbarSize);
@@ -1070,7 +1091,7 @@ ImageViewResponse RunViewportNode(
             const auto toolLabels = ViewportLayoutGeom::ResolveToolLabels(p->strings);
             c.PushClip(vg.topBarRect);
             c.DrawRect(vg.topBarRect, barBg);
-            c.DrawLine({vg.topBarRect.x, vg.topBarRect.Bottom()}, {vg.topBarRect.Right(), vg.topBarRect.Bottom()}, borderCol, 1.0f);
+            pg.DrawAlignedLine(c, {vg.topBarRect.x, vg.topBarRect.Bottom()}, {vg.topBarRect.Right(), vg.topBarRect.Bottom()}, borderCol, 1.0f);
 
             for (keel::usize i = 0; i < toolLabels.size(); ++i) {
                 const bool isHovered = (p->hoveredToolBtn == keel::as<keel::i32>(i));
@@ -1176,13 +1197,13 @@ ImageViewResponse RunViewportNode(
 
                 // Floating Line Profile Graph Panel at bottom of canvas
                 const keel::f32 profH = keel::min(124.0f * scale, cr.h * 0.36f);
-                const Rect profBox(
+                const Rect profBox = pg.SnapRect(Rect(
                     cr.x + 10.0f * scale,
                     cr.Bottom() - profH - 10.0f * scale,
                     keel::max(80.0f, cr.w - 20.0f * scale),
                     profH
-                );
-                c.DrawRoundRect(profBox, 6.0f * scale, Color(12, 16, 26, 225), Color(100, 160, 255, 160), 1.0f);
+                ));
+                c.DrawRoundRect(profBox, 6.0f * scale, Color(12, 16, 26, 225), Color(100, 160, 255, 160), pg.UnitStepDp());
 
                 const Rect profPlot(
                     profBox.x + 8.0f * scale,

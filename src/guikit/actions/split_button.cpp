@@ -326,6 +326,7 @@ SplitPrepared RunSplitButtonShell(
         visualOpen
     );
 
+    node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         const auto* p = n->As<SplitButtonPayload>();
         if (!p) return {};

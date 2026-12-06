@@ -1,5 +1,8 @@
 #include "markdown_internal.hpp"
 #include "guikit/engine/control.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
+#include "guikit/input/viewport_input.hpp"
+#include "guikit/layout/scroll_area.hpp"
 
 namespace guikit {
 
@@ -171,9 +174,11 @@ void RenderMarkdownDocumentLayout(
             }
 
             case BlockKind::Alert: {
+                const PixelGrid pg = PixelGrid::From(canvas);
                 const Color accent = AlertAccentColor(blk.alertKind, theme);
-                canvas.DrawRoundRect(screenBlk, bl.boxRadius, accent.WithAlpha(24), accent.WithAlpha(90), 1.0f);
-                canvas.DrawRoundRect(Rect(screenBlk.x, screenBlk.y, 4.0f * s, screenBlk.h), 2.0f * s, accent);
+                const Rect snappedBlk = pg.SnapRect(screenBlk);
+                canvas.DrawRoundRect(snappedBlk, bl.boxRadius, accent.WithAlpha(24), accent.WithAlpha(90), pg.UnitStepDp());
+                canvas.DrawRoundRect(Rect(snappedBlk.x, snappedBlk.y, 4.0f * s, snappedBlk.h), 2.0f * s, accent);
 
                 const Icon ic = AlertIcon(blk.alertKind);
                 const keel::f32 icSz = 15.0f * s;
@@ -269,11 +274,14 @@ void RenderMarkdownDocumentLayout(
                     ? opts.codePalette->comment.WithAlpha(110)
                     : theme.palette.textMuted.WithAlpha(110);
 
-                canvas.DrawRoundRect(screenBlk, bl.boxRadius, codeBg, theme.palette.borderSubtle, 1.0f);
-                canvas.DrawRoundRect(Rect(screenBlk.x, screenBlk.y, screenBlk.w, bl.headerH), bl.boxRadius, gutterBg);
-                canvas.DrawLine(
-                    {screenBlk.x, screenBlk.y + bl.headerH},
-                    {screenBlk.Right(), screenBlk.y + bl.headerH},
+                const PixelGrid pg = PixelGrid::From(canvas);
+                const Rect snappedBlk = pg.SnapRect(screenBlk);
+                canvas.DrawRoundRect(snappedBlk, bl.boxRadius, codeBg, theme.palette.borderSubtle, pg.UnitStepDp());
+                canvas.DrawRoundRect(Rect(snappedBlk.x, snappedBlk.y, snappedBlk.w, bl.headerH), bl.boxRadius, gutterBg);
+                pg.DrawAlignedLine(
+                    canvas,
+                    {snappedBlk.x, snappedBlk.y + bl.headerH},
+                    {snappedBlk.Right(), snappedBlk.y + bl.headerH},
                     theme.palette.borderSubtle,
                     1.0f
                 );
@@ -309,10 +317,11 @@ void RenderMarkdownDocumentLayout(
                     const Color btnText = isCopied
                         ? okAccent
                         : (isHov ? theme.palette.accent : defaultCodeCol);
-                    canvas.DrawRoundRect(copyBtnRect, 4.0f * s, btnBg, btnBorder, 1.0f);
+                    const Rect snappedBtn = pg.SnapRect(copyBtnRect);
+                    canvas.DrawRoundRect(snappedBtn, 4.0f * s, btnBg, btnBorder, pg.UnitStepDp());
                     canvas.DrawTextBox(
                         isCopied ? copiedLabel : copyLabel,
-                        copyBtnRect,
+                        snappedBtn,
                         lblFs,
                         btnText,
                         0.5f,
@@ -405,7 +414,8 @@ void RenderMarkdownDocumentLayout(
             }
 
             case BlockKind::ImageBlock: {
-                const Rect imgRect = OffsetRect(bl.imgLocalRect, docOrigin);
+                const PixelGrid pg = PixelGrid::From(canvas);
+                const Rect imgRect = pg.SnapRect(OffsetRect(bl.imgLocalRect, docOrigin));
                 if (opts.imageCheckerboard) {
                     detail::Image::DrawCheckerboard(canvas, imgRect, bl.imgRadius, theme, 10.0f);
                 } else {
@@ -421,7 +431,7 @@ void RenderMarkdownDocumentLayout(
                         0.5f
                     );
                 }
-                canvas.DrawRoundRect(imgRect, bl.imgRadius, Color::Transparent(), theme.palette.borderSubtle, 1.0f);
+                canvas.DrawRoundRect(imgRect, bl.imgRadius, Color::Transparent(), theme.palette.borderSubtle, pg.UnitStepDp());
 
                 if (!bl.flow.items.empty()) {
                     RenderInlineFlowLayout(
@@ -441,7 +451,8 @@ void RenderMarkdownDocumentLayout(
 
             case BlockKind::Table: {
                 if (bl.rowHeights.empty() || bl.colWidths.empty()) break;
-                canvas.DrawRoundRect(screenBlk, bl.boxRadius, theme.palette.surface, theme.palette.borderSubtle, 1.0f);
+                const PixelGrid pg = PixelGrid::From(canvas);
+                canvas.DrawRoundRect(pg.SnapRect(screenBlk), bl.boxRadius, theme.palette.surface, theme.palette.borderSubtle, pg.UnitStepDp());
 
                 const keel::usize numRows = bl.rowHeights.size();
                 const keel::usize numCols = bl.colWidths.size();
@@ -634,35 +645,24 @@ MarkdownResponse detail::Markdown::Run(
 
     const bool isFocused = ctx.IsFocused(id);
 
-    // 1. Handle Smooth Zoom (Ctrl+Wheel & KeyAction::ZoomIn/ZoomOut/ZoomReset)
+    // 1. Handle Smooth Zoom (2-Finger Pinch, Ctrl+Wheel & KeyAction::ZoomIn/ZoomOut/ZoomReset)
     if (optsCopy.allowZoom && !effectiveDisabled) {
-        bool zoomChanged = false;
-        if (baseRes.hovered && ctx.GetKeyModifiers().IsPrimary() && keel::abs(ctx.GetMouseWheel().y) > 0.01f) {
-            const keel::f32 step = (ctx.GetMouseWheel().y > 0.0f) ? 0.1f : -0.1f;
-            const keel::f32 nextZoom = keel::clamp(keel::round((state.zoom + step) * 10.0f) / 10.0f, 0.5f, 3.0f);
-            if (keel::abs(nextZoom - state.zoom) > 0.001f) {
-                state.zoom = nextZoom;
-                zoomChanged = true;
-            }
-        }
-        if (isFocused || baseRes.hovered) {
-            if (ctx.ConsumeAction(KeyAction::ZoomIn)) {
-                state.zoom = keel::clamp(keel::round((state.zoom + 0.1f) * 10.0f) / 10.0f, 0.5f, 3.0f);
-                zoomChanged = true;
-            } else if (ctx.ConsumeAction(KeyAction::ZoomOut)) {
-                state.zoom = keel::clamp(keel::round((state.zoom - 0.1f) * 10.0f) / 10.0f, 0.5f, 3.0f);
-                zoomChanged = true;
-            } else if (ctx.ConsumeAction(KeyAction::ZoomReset)) {
-                state.zoom = 1.0f;
-                zoomChanged = true;
-            }
-        }
-        if (zoomChanged) {
+        const ZoomInputResult zr = InteractZoom(ctx, id, baseRes.rect, state.zoom, {
+            .minZoom = 0.5f,
+            .maxZoom = 3.0f,
+            .defaultZoom = 1.0f,
+            .step = 0.10f,
+            .mode = ZoomStepMode::LinearSnap,
+            .hovered = baseRes.hovered,
+            .focused = isFocused
+        });
+        if (zr.zoomChanged) {
+            detail::ScrollArea::AnchorVerticalZoom(ctx, ctx.GetPrevUnclippedBounds(id), zr.focalPos.y, zr.scaleRatio);
+            state.zoom = zr.zoom;
             if (optsCopy.zoom != nullptr) {
                 *optsCopy.zoom = state.zoom;
             }
             res.changed = true;
-            ctx.RequestRepaint(2);
         }
     }
     res.currentZoom = state.zoom;
@@ -751,7 +751,10 @@ MarkdownResponse detail::Markdown::Run(
                 state.isDraggingSelection = true;
             }
         } else if (state.isDraggingSelection) {
-            if (ctx.IsMouseDown()) {
+            if (ctx.IsTouchPanning()) {
+                state.isDraggingSelection = false;
+                state.cursorOffset = state.selAnchorOffset;
+            } else if (ctx.IsMouseDown()) {
                 const Vec2 localMouse = ctx.GetMousePos() - ctrlRect.Pos();
                 state.cursorOffset = HitTestDocumentCharOffset(textMap, hitCanvas, localMouse);
                 state.preferredCursorX = -1.0f;
@@ -1045,7 +1048,8 @@ MarkdownResponse detail::Markdown::Run(
             const Color bCol = th.ResolveColor(p->opts.border.color, n->hovered, n->pressed, n->disabled, th.palette.border);
             const keel::f32 bW = (p->opts.border.width > 0.0f) ? p->opts.border.width : (p->opts.border.color.HasAny() ? 1.0f : 0.0f);
             const keel::f32 bR = p->opts.border.radius.has_value() ? *p->opts.border.radius : 0.0f;
-            canvas.DrawRoundRect(n->computedRect, bR, bgCol, bCol, bW);
+            const PixelGrid pg = PixelGrid::From(canvas);
+            canvas.DrawRoundRect(pg.SnapRect(n->computedRect), bR, bgCol, bCol, pg.StrokeDp(bW));
         }
 
         const Rect ctrlRect = n->computedRect;
@@ -1221,7 +1225,8 @@ void detail::Markdown::Render(
         const Color bCol = theme.ResolveColor(opts.border.color, false, false, disabled, theme.palette.border);
         const keel::f32 bW = (opts.border.width > 0.0f) ? opts.border.width : (opts.border.color.HasAny() ? 1.0f : 0.0f);
         const keel::f32 bR = opts.border.radius.has_value() ? *opts.border.radius : 0.0f;
-        canvas.DrawRoundRect(bounds, bR, bgCol, bCol, bW);
+        const PixelGrid pg = PixelGrid::From(canvas);
+        canvas.DrawRoundRect(pg.SnapRect(bounds), bR, bgCol, bCol, pg.StrokeDp(bW));
     }
 
     const auto doc = GetOrParseMarkdown(markdownText);

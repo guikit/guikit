@@ -3,6 +3,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/engine/internal_aliases.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/text/text_util.hpp"
 #include "guikit/style/field_frame.hpp"
 #include "guikit/style/style_painter.hpp"
@@ -169,6 +170,8 @@ Vec2 MeasureColorPickerBox(const ColorPickerOptions& opts, UiSize size, ICanvas*
 
 void DrawCheckerboardSwatch(ICanvas& canvas, Rect rect, Color color, keel::f32 radius, Color borderCol) {
     if (rect.w <= 0.0f || rect.h <= 0.0f) return;
+    const PixelGrid pg = PixelGrid::From(canvas);
+    rect = pg.SnapRect(rect);
 
     if (color.a < 255) {
         const Color cLight(216, 220, 228, 255);
@@ -185,7 +188,7 @@ void DrawCheckerboardSwatch(ICanvas& canvas, Rect rect, Color color, keel::f32 r
         canvas.DrawRect(Rect(rect.x + halfW, rect.y + halfH, rect.w - halfW, rect.h - halfH), cDark);
         canvas.PopClip();
     }
-    canvas.DrawRoundRect(rect, radius, color, borderCol, 1.0f);
+    canvas.DrawRoundRect(rect, radius, color, borderCol, pg.UnitStepDp());
 }
 
 void FormatHexColor(Color c, bool showAlpha, char* buf, keel::usize bufSize) noexcept {
@@ -584,6 +587,7 @@ Response detail::ColorPicker::Run(
         optsCopy.inlinePanel
     );
 
+    node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* c, const UiTheme& t) noexcept -> Vec2 {
         const auto* d = n->As<ColorPickerData>();
         return detail::ColorPicker::Measure(d ? d->opts : ColorPickerOptions{}, n->uiSize, c, t, availableWidth);
@@ -935,7 +939,8 @@ void detail::ColorPicker::RenderPanel(
                 const Color borderCol = isSelected ? Color(255, 255, 255, 240) : (isHovered ? pal.textPrimary : pal.borderSubtle);
                 DrawCheckerboardSwatch(canvas, sr, swatches[i], elemRadius, borderCol);
                 if (isSelected) {
-                    canvas.DrawRoundRect(sr.Inset(2.0f), innerSwRadius, Color::Transparent(), Color(0, 0, 0, 140), 1.0f);
+                    const PixelGrid pg = PixelGrid::From(canvas);
+                    canvas.DrawRoundRect(pg.SnapRect(sr.Inset(2.0f)), innerSwRadius, Color::Transparent(), Color(0, 0, 0, 140), pg.UnitStepDp());
                 }
             }
         }

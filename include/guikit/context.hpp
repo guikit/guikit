@@ -110,6 +110,55 @@ public:
     void OnMouseWheel(keel::f32 x, keel::f32 y);
     void OnFilesDropped(keel::ArrayRef<keel::StringRef> paths, Vec2 posPx);
 
+    // --- Touch & Mobile Gesture Handling ---
+    /// Standard finger drag threshold (`8.0 dp`) distinguishing taps/long-presses from kinetic scrolling.
+    static constexpr keel::f32 kTouchSlopDp = 8.0f;
+    /// Standard stationary touch hold duration (`0.50 s`) triggering a synthetic right-click (`ContextMenu`).
+    static constexpr keel::f64 kLongPressDelaySec = 0.50;
+    /// Maximum tracked simultaneous touch pointers.
+    static constexpr keel::usize kMaxTouchPoints = 8u;
+
+    /// Touch pointer press (`posPx` in physical framebuffer pixels, matching `OnMouseMove`).
+    void OnTouchDown(keel::i64 pointerId, Vec2 posPx);
+    /// Touch pointer motion (`posPx` in physical framebuffer pixels).
+    void OnTouchMove(keel::i64 pointerId, Vec2 posPx);
+    /// Touch pointer lift (`posPx` in physical framebuffer pixels).
+    void OnTouchUp(keel::i64 pointerId, Vec2 posPx);
+    /// Cancels all active touch pointers and pending gestures (e.g. OS gesture / background transition).
+    void OnTouchCancel() noexcept;
+
+    [[nodiscard]] keel::usize GetActiveTouchCount() const noexcept { return m_touchPoints.size(); }
+    [[nodiscard]] bool IsTouchActive() const noexcept { return !m_touchPoints.empty(); }
+    [[nodiscard]] bool IsTouchPanning() const noexcept { return m_touchPanning; }
+
+    /// Marks the active touch sequence as owned by a continuous drag control (Slider, Knob, Sash, Scrollbar thumb, etc.),
+    /// suppressing parent container touch drag-scroll and long-press context menu triggers.
+    void ClaimTouchDrag() noexcept;
+
+    /// Returns pending 1-finger drag + kinetic fling scroll delta in the current coordinate space (`dp`).
+    /// Positive `.y` means scroll down (finger swiped upward).
+    [[nodiscard]] Vec2 GetTouchScrollDelta() const noexcept;
+    /// Origin point of the active touch scroll / kinetic fling gesture in the current coordinate space (`dp`).
+    [[nodiscard]] Vec2 GetTouchOriginPos() const noexcept { return CurrentSpace().Invert(m_touchAnchorPosDp); }
+    /// Consumes horizontal and/or vertical touch scroll delta for this frame.
+    void ConsumeTouchScrollDelta(bool horizontal = true, bool vertical = true) noexcept;
+    /// Stops any ongoing post-release kinetic fling velocity along the specified axes.
+    void StopTouchFling(bool horizontal = true, bool vertical = true) noexcept;
+
+    /// Returns the active 2-finger pinch-to-zoom and pan gesture in the current coordinate space.
+    [[nodiscard]] PinchGesture GetPinchGesture() const noexcept;
+    /// Consumes the current frame's pinch pan/scale delta.
+    void ConsumePinchGesture() noexcept;
+
+    // --- Mobile / Display Safe Area & Soft Keyboard Occlusion Insets ---
+    /// Sets display safe-area insets (camera notch, status bar, rounded corners, gesture bar) in root logical `dp`.
+    void SetSafeAreaInsets(Padding insets) noexcept;
+    [[nodiscard]] Padding GetSafeAreaInsets() const noexcept { return m_safeAreaInsets; }
+
+    /// Sets bottom occlusion height of the on-screen software keyboard (IME) in root logical `dp` (`0` = hidden).
+    void SetKeyboardOcclusionHeight(keel::f32 heightDp) noexcept;
+    [[nodiscard]] keel::f32 GetKeyboardOcclusionHeight() const noexcept { return m_keyboardOcclusionHeight; }
+
     // --- IME Composition & OS File Drop Queries ---
     [[nodiscard]] const ImeCompositionState& GetImeComposition() const noexcept { return m_ime; }
     [[nodiscard]] bool IsImeComposing() const noexcept { return m_ime.active && !m_ime.text.empty(); }
@@ -271,8 +320,11 @@ public:
         return m_viewportSize / m_pixelsPerDp;
     }
 
-    /// Returns the active popup/overlay viewport rectangle, intersected with any enclosing clipping Box container.
+    /// Returns the active popup/overlay viewport rectangle, inset by safe-area/IME bounds and intersected with any enclosing clipping Box container.
     [[nodiscard]] Rect GetPopupViewportRect() const noexcept;
+
+    /// Returns the full-bleed modal backdrop rectangle (intersected only with `confinePopups` containers, not safe-area insets).
+    [[nodiscard]] Rect GetModalBackdropRect() const noexcept;
 
     /// Explicitly forces the next frame to perform a full screen redraw.
     void InvalidateAll() noexcept;
@@ -1054,6 +1106,8 @@ private:
     [[nodiscard]] bool IsMouseOccludedInFrame(Id id, Vec2 framePos) const noexcept;
     [[nodiscard]] bool IsOverlayOccludedInFrame(Id id, Vec2 framePos, OverlayLayer layer) const noexcept;
     [[nodiscard]] Rect PopupViewportInFrame() const noexcept;
+    [[nodiscard]] Rect ModalBackdropInFrame() const noexcept;
+    void AutoScrollFocusedForKeyboard() noexcept;
     void InvalidateFrameRect(Rect frameRect) noexcept;
 
     [[nodiscard]] bool PushRowDisabled(bool disabled) noexcept {
@@ -1103,6 +1157,8 @@ private:
     keel::f32 m_displayScale{1.0f};
     keel::f32 m_rootZoom{1.0f};
     keel::f32 m_pixelsPerDp{1.0f}; ///< m_displayScale * m_rootZoom
+    Padding m_safeAreaInsets{};
+    keel::f32 m_keyboardOcclusionHeight{0.0f};
 
     // Time & Cursor animation state
     void SyncAutoClock() noexcept;
@@ -1144,6 +1200,33 @@ private:
     Keymap m_keymap{Keymap::Default()};
     keel::i32 m_repaintFrames{3};
     keel::i32 m_idleHeartbeatMs{500};
+
+    // Multi-touch, kinetic fling, pinch-to-zoom & long-press state
+    struct TouchPoint {
+        keel::i64 id{0};
+        Vec2 posPx{0.0f, 0.0f};
+        Vec2 startPosPx{0.0f, 0.0f};
+    };
+    keel::SmallArray<TouchPoint, kMaxTouchPoints> m_touchPoints{};
+    keel::i64 m_touchPrimaryId{0};
+    Vec2 m_touchAnchorPosPx{-10000.0f, -10000.0f};
+    Vec2 m_touchAnchorPosDp{-10000.0f, -10000.0f};
+    Vec2 m_touchScrollDeltaDp{0.0f, 0.0f};
+    Vec2 m_touchVelocityDp{0.0f, 0.0f};
+    Vec2 m_touchFlingVelDp{0.0f, 0.0f};
+    keel::f64 m_lastTouchMoveSec{0.0};
+    keel::f64 m_lastFlingStepSec{0.0};
+    keel::f64 m_longPressStartSec{0.0};
+    Vec2 m_pinchPrevCenterPx{0.0f, 0.0f};
+    keel::f32 m_pinchPrevDistPx{0.0f};
+    Vec2 m_pinchCenterDp{0.0f, 0.0f};
+    Vec2 m_pinchPanDeltaDp{0.0f, 0.0f};
+    keel::f32 m_pinchScaleAccum{1.0f};
+    bool m_touchPanning{false};
+    bool m_touchDragClaimed{false};
+    bool m_touchSuppressClick{false};
+    bool m_touchReleaseHoverResetPending{false};
+    bool m_longPressPending{false};
 
     // Clipboard & host state
     ClipboardGetFn m_clipboardGetFn{};

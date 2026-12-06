@@ -1,5 +1,6 @@
 #pragma once
 
+#include "guikit/core/geometry.hpp"
 #include "keel/core.h"
 
 namespace guikit {
@@ -73,6 +74,14 @@ struct CursorConfig {
     friend constexpr void keel_hash(H& h, const CursorConfig& c) noexcept {
         h.add(c.mode, c.blinkPeriod, c.width);
     }
+};
+
+/// Active 2-finger pinch-to-zoom and pan gesture reported in the caller's coordinate space.
+struct PinchGesture {
+    bool active{false};          ///< True while 2 or more touch pointers are active
+    Vec2 center{0.0f, 0.0f};     ///< Midpoint between the two primary touch pointers (in current space)
+    Vec2 panDelta{0.0f, 0.0f};   ///< Frame-to-frame midpoint translation delta (in current space)
+    keel::f32 scaleFactor{1.0f}; ///< Frame-to-frame distance ratio (`currDist / prevDist`; `1.0f` = no zoom delta)
 };
 
 } // namespace guikit

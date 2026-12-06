@@ -4,6 +4,7 @@
 #include "guikit/engine/control.hpp"
 #include "guikit/engine/internal_aliases.hpp"
 #include "guikit/engine/scrollbar.hpp"
+#include "guikit/input/viewport_input.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "keel/math.h"
 
@@ -47,6 +48,11 @@ ContainerScope detail::ScrollArea::Open(
         node->scroll->orientation = opts.orientation;
         node->scroll->policy = opts.scrollbar;
         node->scroll->solverManaged = true;
+        if ((opts.orientation == Orientation::Vertical || opts.orientation == Orientation::Both) &&
+            ctx.GetKeyboardOcclusionHeight() > 0.0f) {
+            node->scroll->imeUnoccludedBottomY =
+                keel::max(0.0f, ctx.GetLogicalViewport().y - ctx.GetKeyboardOcclusionHeight());
+        }
         if (!opts.height.IsFixed() && opts.maxHeight.has_value() && *opts.maxHeight > 0.0f) {
             node->scroll->maxHeight = *opts.maxHeight;
             if (node->heightMode == SizeMode::Stretch) {
@@ -208,6 +214,7 @@ void detail::ScrollArea::UpdateAxisScrollbar(
     if (ioDragging) {
         outActive = true;
         if (mouseDown) {
+            ctx.ClaimTouchDrag();
             const keel::f32 delta = isHorizontal ? (mousePos.x - ioDragStartMouse.x) : (mousePos.y - ioDragStartMouse.y);
             if (geom.travel > 0.0f) {
                 ioScrollOffset = keel::clamp(ioDragStartOffset + (delta / geom.travel) * maxScroll, 0.0f, maxScroll);
@@ -257,6 +264,7 @@ void detail::ScrollArea::UpdateAxisScrollbar(
             outActive = true;
             ioDragStartMouse = mousePos;
             ioDragStartOffset = ioScrollOffset;
+            ctx.ClaimTouchDrag();
             ctx.SetActiveId(ownerId);
         } else if (hoverTrack) {
             const keel::f32 mouseCoord = isHorizontal ? mousePos.x : mousePos.y;
@@ -269,6 +277,7 @@ void detail::ScrollArea::UpdateAxisScrollbar(
         }
     }
 
+    ioScrollOffset = keel::clamp(ioScrollOffset, 0.0f, maxScroll);
     if (ioPressedButton) *ioPressedButton = pressedBtn;
 
     if (ioDragging || pressedBtn != 0u || keel::abs(ioScrollOffset - prevOffset) > 0.01f) {
@@ -287,9 +296,10 @@ void detail::ScrollArea::RenderScrollbar(
     const bool allowV = (sd.orientation == Orientation::Vertical || sd.orientation == Orientation::Both);
     const bool allowH = (sd.orientation == Orientation::Horizontal || sd.orientation == Orientation::Both);
 
+    const keel::f32 effContentY = sd.contentSize.y + sd.bottomOverhang;
     const bool showV = allowV && (
         sd.policy == VisibilityPolicy::Always ||
-        (sd.policy == VisibilityPolicy::Auto && sd.contentSize.y > sbViewport.h + 0.5f)
+        (sd.policy == VisibilityPolicy::Auto && effContentY > sbViewport.h + 0.5f)
     );
     const bool showH = allowH && (
         sd.policy == VisibilityPolicy::Always ||
@@ -303,7 +313,7 @@ void detail::ScrollArea::RenderScrollbar(
         RenderAxisScrollbar(
             canvas,
             sbViewport,
-            sd.contentSize.y,
+            effContentY,
             sd.offset.y,
             false,
             sd.hoveredY,
@@ -354,7 +364,7 @@ Rect detail::ScrollArea::GetContentClipRect(const Node* node, const UiTheme& the
 
         showV = allowV && (
             sd->policy == VisibilityPolicy::Always ||
-            (sd->policy == VisibilityPolicy::Auto && sd->contentSize.y > innerRect.h + 0.5f)
+            (sd->policy == VisibilityPolicy::Auto && (sd->contentSize.y + sd->bottomOverhang) > innerRect.h + 0.5f)
         );
         showH = allowH && (
             sd->policy == VisibilityPolicy::Always ||
@@ -399,9 +409,10 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
 
     const bool allowV = (sd.orientation == Orientation::Vertical || sd.orientation == Orientation::Both);
     const bool allowH = (sd.orientation == Orientation::Horizontal || sd.orientation == Orientation::Both);
+    const keel::f32 effContentY = sd.contentSize.y + sd.bottomOverhang;
     const bool showV = allowV && (
         sd.policy == VisibilityPolicy::Always ||
-        (sd.policy == VisibilityPolicy::Auto && sd.contentSize.y > sbViewport.h + 0.5f)
+        (sd.policy == VisibilityPolicy::Auto && effContentY > sbViewport.h + 0.5f)
     );
     const bool showH = allowH && (
         sd.policy == VisibilityPolicy::Always ||
@@ -417,7 +428,7 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
             node->computedRect.Contains(mousePos) &&
             !ctx.IsMouseOccluded(node->id, mousePos) &&
             !ctx.GetKeyModifiers().IsPrimary()) {
-            const keel::f32 maxScrollY = allowV ? keel::max(0.0f, sd.contentSize.y - sbViewport.h) : 0.0f;
+            const keel::f32 maxScrollY = allowV ? keel::max(0.0f, effContentY - sbViewport.h) : 0.0f;
             const keel::f32 maxScrollX = allowH ? keel::max(0.0f, sd.contentSize.x - sbViewport.w) : 0.0f;
             const Vec2 prevOffset = state.offset;
 
@@ -442,6 +453,20 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
                 ctx.RequestRepaint(2);
             }
         }
+
+        const keel::f32 maxTouchY = allowV ? keel::max(0.0f, effContentY - sbViewport.h) : 0.0f;
+        const keel::f32 maxTouchX = allowH ? keel::max(0.0f, sd.contentSize.x - sbViewport.w) : 0.0f;
+        (void)InteractTouchScroll(
+            ctx,
+            node->id,
+            node->computedRect,
+            state.offset.x,
+            state.offset.y,
+            maxTouchX,
+            maxTouchY,
+            allowH,
+            allowV
+        );
     }
 
     bool hovY = false, actY = false;
@@ -451,7 +476,7 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
             ctx,
             node->id,
             sbViewport,
-            sd.contentSize.y,
+            effContentY,
             state.offset.y,
             state.draggingY,
             state.dragStartOffset,
@@ -467,7 +492,7 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
             &state.nextRepeatSecY
         );
     } else if (allowV) {
-        const keel::f32 maxScrollY = keel::max(0.0f, sd.contentSize.y - node->computedRect.h);
+        const keel::f32 maxScrollY = keel::max(0.0f, effContentY - node->computedRect.h);
         state.offset.y = keel::clamp(state.offset.y, 0.0f, maxScrollY);
         state.draggingY = false;
         state.pressedButtonY = 0u;
@@ -529,18 +554,64 @@ void detail::ScrollArea::ScrollToChild(Context& ctx, Node* scrollNode, const Nod
     if (!scrollNode || !targetNode || !scrollNode->id.IsValid() || !scrollNode->scroll) return;
     auto& state = ctx.GetOrCreatePersistentState<ScrollState>(scrollNode->id);
     const Rect innerRect = GetNodeInnerBorderRect(scrollNode, scrollNode->GetTheme(ctx.GetTheme()));
-    const keel::f32 targetTop = targetNode->computedRect.y;
-    const keel::f32 targetBottom = targetNode->computedRect.Bottom();
+    keel::f32 targetTop = targetNode->computedRect.y;
+    keel::f32 targetBottom = targetNode->computedRect.Bottom();
+
+    if (targetNode->id == ctx.GetFocusedId()) {
+        const Rect imeFrame = ctx.GetImeTargetRect();
+        if (imeFrame.h > 0.0f) {
+            const Rect imeLocal = ctx.CurrentSpace().Invert(imeFrame);
+            if (imeLocal.Bottom() >= targetTop - 4.0f && imeLocal.y <= targetBottom + 4.0f) {
+                targetTop = keel::max(targetTop, imeLocal.y - 6.0f);
+                targetBottom = keel::min(targetBottom, imeLocal.Bottom() + 6.0f);
+            }
+        }
+    }
+
     const keel::f32 viewTop = innerRect.y + scrollNode->padding.top;
-    const keel::f32 viewBottom = innerRect.Bottom() - scrollNode->padding.bottom;
+    keel::f32 viewBottom = innerRect.Bottom() - scrollNode->padding.bottom;
+    const keel::f32 kbH = ctx.GetKeyboardOcclusionHeight();
+    if (kbH > 0.0f) {
+        const keel::f32 unoccludedFrameBottom =
+            ctx.GetLogicalViewport().y - keel::max(ctx.GetSafeAreaInsets().bottom, kbH) - 8.0f;
+        const keel::f32 unoccludedLocalBottom = ctx.CurrentSpace().Invert({0.0f, unoccludedFrameBottom}).y;
+        viewBottom = keel::min(viewBottom, keel::max(viewTop + 20.0f, unoccludedLocalBottom));
+    }
 
     if (targetTop < viewTop) {
         state.offset.y -= (viewTop - targetTop);
     } else if (targetBottom > viewBottom) {
         state.offset.y += (targetBottom - viewBottom);
     }
-    if (state.offset.y < 0.0f) state.offset.y = 0.0f;
+    const keel::f32 maxScrollY = keel::max(
+        0.0f,
+        scrollNode->scroll->contentSize.y + scrollNode->scroll->bottomOverhang - innerRect.h
+    );
+    state.offset.y = keel::clamp(state.offset.y, 0.0f, maxScrollY);
     scrollNode->scroll->offset = state.offset;
+}
+
+void detail::ScrollArea::AnchorVerticalZoom(
+    Context& ctx,
+    Rect prevChildUnclippedRect,
+    keel::f32 focalY,
+    keel::f32 scaleRatio
+) {
+    if (prevChildUnclippedRect.h <= 0.0f || scaleRatio <= 0.01f || keel::abs(scaleRatio - 1.0f) <= 1e-4f) {
+        return;
+    }
+    for (Node* cur = ctx.GetCurrentContainer(); cur != nullptr; cur = cur->parent) {
+        if (cur->scroll != nullptr && cur->scroll->solverManaged && cur->id.IsValid()) {
+            const bool allowV = (cur->scroll->orientation == Orientation::Vertical ||
+                                 cur->scroll->orientation == Orientation::Both);
+            if (!allowV) continue;
+            const keel::f32 docLocalY = keel::clamp(focalY - prevChildUnclippedRect.y, 0.0f, prevChildUnclippedRect.h);
+            auto& state = ctx.GetOrCreatePersistentState<ScrollState>(cur->id);
+            state.offset.y = keel::max(0.0f, state.offset.y + docLocalY * (scaleRatio - 1.0f));
+            cur->scroll->offset.y = state.offset.y;
+            break;
+        }
+    }
 }
 
 } // namespace guikit

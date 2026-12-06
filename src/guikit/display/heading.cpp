@@ -234,6 +234,7 @@ Response detail::Heading::Run(
     node->text = hOpts->label.text;
     node->SetPayload(hOpts);
     node->uiSize = UiSize::None;
+    node->widthIndependentHeight = (hOpts->description.HasContentOrReserve() && hOpts->description.wrap.IsWordWrap()) ? 0u : 1u;
     node->disabled = effectiveDisabled;
     node->hovered = res.hovered;
     node->pressed = res.pressed;

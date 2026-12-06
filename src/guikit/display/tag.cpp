@@ -470,6 +470,7 @@ TagResponse detail::Tag::Run(
 
     node->text = data->text.text;
     node->SetPayload(data);
+    node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 /*availW*/, ICanvas* canvas, const UiTheme& t) -> Vec2 {
         const auto* d = n->As<TagData>();
         if (!d) return Vec2(40.0f, 24.0f);

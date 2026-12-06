@@ -96,7 +96,8 @@ ModalScope detail::Modal::Open(
         return ModalScope{};
     }
 
-    Rect backdropRect = ctx.GetPopupViewportRect();
+    Rect backdropRect = ctx.GetModalBackdropRect();
+    bool applyRootSafeArea = !opts.confineToParent;
     if (opts.confineToParent) {
         const Rect parentRect = ctx.GetParentPrevFrameBounds();
         if (parentRect.w > 10.0f && parentRect.h > 10.0f) {
@@ -145,12 +146,23 @@ ModalScope detail::Modal::Open(
         return ModalScope(&ctx, nullptr, &open, res, true);
     }
 
+    Padding effectivePadding = opts.padding;
+    if (applyRootSafeArea) {
+        const Padding safe = ctx.GetSafeAreaInsets();
+        const keel::f32 kbH = ctx.GetKeyboardOcclusionHeight();
+        const keel::f32 invScale = 1.0f / keel::max(0.001f, ctx.CurrentSpace().scale);
+        effectivePadding.left += safe.left * invScale;
+        effectivePadding.top += safe.top * invScale;
+        effectivePadding.right += safe.right * invScale;
+        effectivePadding.bottom += keel::max(safe.bottom, kbH) * invScale;
+    }
+
     Node* node = ctx.CreateNode(NodeType::Modal, id);
     node->direction = FlexDirection::Column;
     node->widthMode = SizeMode::Stretch;
     node->heightMode = SizeMode::Stretch;
     node->gap = 0.0f;
-    node->padding = opts.padding;
+    node->padding = effectivePadding;
     node->align = opts.align;
     node->clipChildren = true;
     node->uiSize = UiSize::Md;
@@ -176,10 +188,10 @@ ModalScope detail::Modal::Open(
         backdropRect.h,
         opts.backdropOpacity,
         opts.backdropColor.value_or(Color::Transparent()).ToUint32(),
-        opts.padding.left,
-        opts.padding.top,
-        opts.padding.right,
-        opts.padding.bottom,
+        effectivePadding.left,
+        effectivePadding.top,
+        effectivePadding.right,
+        effectivePadding.bottom,
         keel::as<keel::u8>(opts.align),
         keel::as<keel::u8>(opts.verticalAlign)
     );

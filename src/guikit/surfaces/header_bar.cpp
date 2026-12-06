@@ -353,6 +353,7 @@ void EmitWindowControlButton(
         .height = btnH
     });
     btn->SetPayload(payload);
+    btn->widthIndependentHeight = 1u;
     btn->measureFn = &MeasureWinCtrlButton;
     btn->renderFn = &RenderWinCtrlButton;
     btn->visualHash = keel::hash_args(
@@ -771,6 +772,7 @@ HeaderBarScope detail::HeaderBar::Open(
             .size = opts.size
         });
         titleNode->SetPayload(tp);
+        titleNode->widthIndependentHeight = 1u;
         titleNode->measureFn = &MeasureHeaderTitleBlock;
         titleNode->renderFn = &RenderHeaderTitleBlock;
         titleNode->visualHash = keel::hash_args(

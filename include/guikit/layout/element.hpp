@@ -50,6 +50,21 @@ public:
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 };
 
+/// Resolved bounding rectangles for an `Element` (`Label + [Control Slot] + Description`).
+struct ElementGeometry {
+    Rect bounds{};
+    Rect controlRect{};
+    Rect labelRect{};
+    Rect descRect{};
+    keel::f32 measuredLabelW{0.0f};
+    keel::f32 measuredDescW{0.0f};
+    keel::f32 labelFontSize{14.0f};
+    keel::f32 descFontSize{11.0f};
+    bool hasLabel{false};
+    bool hasDesc{false};
+    bool hasExternal{false};
+};
+
 namespace detail {
 /// Internal per-frame arena payload for `NodeType::Element`.
 struct ElementPayload {
@@ -57,6 +72,14 @@ struct ElementPayload {
     ControlSpec firstChildSpec{};
     Response interactionRes{};
     mutable ICanvas* lastCanvas{nullptr};
+    mutable const ICanvas* cachedMeasureCanvas{nullptr};
+    mutable keel::f32 cachedMeasureAvailW{-2.0f};
+    mutable Vec2 cachedMeasuredSize{0.0f, 0.0f};
+    mutable Vec2 cachedRawBar{-1.0f, -1.0f};
+    mutable ElementGeometry cachedGeom{};
+    mutable bool hasMeasureCache{false};
+    mutable bool hasRawBarCache{false};
+    mutable bool hasCachedGeom{false};
     keel::u32 controlChildCount{0};
     bool anyChildStretchesW{false};
     bool anyChildStretchesH{false};
@@ -81,21 +104,6 @@ struct ElementSpec {
     bool disabled{false};                                 ///< Whether the element is disabled (dims text, icon, and badge)
     bool hovered{false};                                  ///< Whether the element is currently hovered
     bool active{false};                                   ///< Whether the element/control is currently active (pressed or focused)
-};
-
-/// Resolved bounding rectangles for an `Element` (`Label + [Control Slot] + Description`).
-struct ElementGeometry {
-    Rect bounds{};
-    Rect controlRect{};
-    Rect labelRect{};
-    Rect descRect{};
-    keel::f32 measuredLabelW{0.0f};
-    keel::f32 measuredDescW{0.0f};
-    keel::f32 labelFontSize{14.0f};
-    keel::f32 descFontSize{11.0f};
-    bool hasLabel{false};
-    bool hasDesc{false};
-    bool hasExternal{false};
 };
 
 /// Semantic Form-Field `Element` (`Label + [Control Slot] + Description`).

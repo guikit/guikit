@@ -3,6 +3,8 @@
 #include "guikit/engine/control.hpp"
 #include "guikit/engine/internal_aliases.hpp"
 #include "guikit/engine/scrollbar.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
+#include "guikit/input/viewport_input.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/text/text_util.hpp"
 #include "guikit/layout/scroll_area.hpp"
@@ -1185,25 +1187,42 @@ void UpdateSceneCameraTransform(
 
     const bool scrollbarBusy = hovY || actY || hovX || actX;
 
-    // 3. Mouse wheel focal-point zoom (around cursor position)
-    if (opts.zoomable && insideVp && !hudConsumed) {
-        const Vec2 wheel = ctx.GetMouseWheel();
-        if (wheel.y != 0.0f) {
-            const keel::f32 oldZoom = state.zoom;
-            const keel::f32 factor = keel::pow(opts.zoomStep, wheel.y);
-            const keel::f32 newZoom = keel::clamp(oldZoom * factor, opts.minZoom, opts.maxZoom);
-            if (keel::abs(newZoom - oldZoom) > 0.0001f) {
-                const Vec2 mouseRel = mousePos - vp.Pos();
-                const Vec2 worldUnderMouse = {
-                    (mouseRel.x - state.pan.x) / (oldZoom * s),
-                    (mouseRel.y - state.pan.y) / (oldZoom * s)
-                };
-                state.zoom = newZoom;
-                state.pan = mouseRel - worldUnderMouse * (newZoom * s);
-                state.cameraModifiedByInput = true;
-                ctx.RequestRepaint(2);
+    // 3. Unified Viewport Camera Navigation (2-finger pinch/pan, cursor wheel zoom & keyboard zoom shortcuts)
+    if (!hudConsumed) {
+        const ZoomInputResult zr = InteractZoom(ctx, node->id, vp, state.zoom, {
+            .minZoom = opts.minZoom,
+            .maxZoom = opts.maxZoom,
+            .defaultZoom = 1.0f,
+            .step = opts.zoomStep,
+            .mode = ZoomStepMode::Exponential,
+            .wheelRequiresPrimary = false,
+            .allowZoom = opts.zoomable,
+            .enablePinch = opts.zoomable || opts.pannable,
+            .enableWheel = opts.zoomable,
+            .enableKeyActions = opts.zoomable,
+            .hovered = insideVp,
+            .focused = ctx.IsFocused(node->id)
+        });
+        if (zr.activePinch) {
+            state.pointerDown = false;
+            state.panning = false;
+        }
+        if (opts.pannable && zr.panChanged) {
+            state.pan = state.pan + zr.panDelta;
+            state.cameraModifiedByInput = true;
+        }
+        if (zr.resetTriggered) {
+            if (ResolveWorldBounds(opts).has_value()) {
+                ApplyInitialFit(state, opts, vp, theme);
+            } else {
+                state.pan = ZoomPanAroundFocal(state.pan, vp, zr.focalPos, zr.prevZoom, zr.zoom);
+                state.zoom = zr.zoom;
             }
-            ctx.ConsumeMouseWheel();
+            state.cameraModifiedByInput = true;
+        } else if (zr.zoomChanged) {
+            state.pan = ZoomPanAroundFocal(state.pan, vp, zr.focalPos, zr.prevZoom, zr.zoom);
+            state.zoom = zr.zoom;
+            state.cameraModifiedByInput = true;
         }
     }
 
@@ -1268,6 +1287,7 @@ void UpdateSceneCameraTransform(
     }
 
     if (state.boxSelecting && mouseDown) {
+        ctx.ClaimTouchDrag();
         state.boxSelectCurrentWorld = mouseWorld;
         ctx.RequestRepaint(2);
     } else if (state.pointerDown && mouseDown) {
@@ -1276,6 +1296,7 @@ void UpdateSceneCameraTransform(
             state.panning = true;
         }
         if (state.panning) {
+            ctx.ClaimTouchDrag();
             const Vec2 newPan = state.panStartOffset + delta;
             if (keel::abs(newPan.x - state.pan.x) > 0.01f || keel::abs(newPan.y - state.pan.y) > 0.01f) {
                 state.cameraModifiedByInput = true;
@@ -2186,10 +2207,11 @@ void detail::Scene::RenderOverlays(
     // 2. Render Floating Zoom HUD (Bottom-Right) and CAD Selection Inspector Pill (Bottom-Left or Top-Left)
     const keel::f32 minHudViewportW = opts.showZoomPercent ? (180.0f * s) : (110.0f * s);
     if (opts.showControls && vp.w > minHudViewportW && vp.h > 60.0f * s) {
+        const PixelGrid pg = PixelGrid::From(canvas);
         const HudLayout hud = ComputeHudLayout(vp, theme, showHScroll, showVScroll, node->uiSize, opts.showZoomPercent, payload->fitLabel, &canvas);
         const Color hudBg = theme.palette.surfaceElevated.WithAlpha(235);
         const Color hudBorder = theme.palette.borderHover;
-        canvas.DrawRoundRect(hud.barRect, 6.0f * s, hudBg, hudBorder, 1.0f);
+        canvas.DrawRoundRect(pg.SnapRect(hud.barRect), 6.0f * s, hudBg, hudBorder, pg.UnitStepDp());
 
         const keel::f32 fs = theme.GetFontSize(TextRole::LabelSmall);
         auto drawHudBtn = [&](Rect r, keel::StringRef text, keel::u8 btnId) {
@@ -2259,8 +2281,8 @@ void detail::Scene::RenderOverlays(
                 }
                 const keel::f32 pillW = keel::min(maxPillW, pad * 2.0f + badgeTextW + detailTextW);
                 if (pillW > 80.0f * s) {
-                    const Rect pillRect(pillX, pillY, pillW, hud.barRect.h);
-                    canvas.DrawRoundRect(pillRect, 6.0f * s, hudBg, hudBorder, 1.0f);
+                    const Rect pillRect = pg.SnapRect(Rect(pillX, pillY, pillW, hud.barRect.h));
+                    canvas.DrawRoundRect(pillRect, 6.0f * s, hudBg, hudBorder, pg.UnitStepDp());
 
                     const Rect catRect(pillRect.x + pad, pillRect.y + pad, badgeTextW, pillRect.h - pad * 2.0f);
                     canvas.DrawRoundRect(catRect, 4.0f * s, theme.palette.accent.WithAlpha(40));
@@ -2283,7 +2305,8 @@ void detail::Scene::RenderOverlays(
         const keel::f32 rad = opts.border.radius.has_value() ? *opts.border.radius : 0.0f;
         const Color bCol = theme.ResolveColor(opts.border.color, false, false, node->disabled, theme.palette.borderSubtle);
         if (bCol.a > 0) {
-            canvas.DrawRoundRect(vp, rad, Color::Transparent(), bCol, opts.border.width);
+            const PixelGrid pg = PixelGrid::From(canvas);
+            canvas.DrawRoundRect(pg.SnapRect(vp), rad, Color::Transparent(), bCol, pg.StrokeDp(opts.border.width));
         }
     }
 }

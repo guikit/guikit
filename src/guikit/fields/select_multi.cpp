@@ -1,5 +1,6 @@
 #include "select_internal.hpp"
 #include "guikit/engine/control.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 
 namespace guikit {
 
@@ -266,8 +267,9 @@ void RenderMultiSelectNode(
             w = availW;
         }
 
+        const PixelGrid pg = PixelGrid::From(canvas);
         const Rect cRect(curX, chipY, w, chipH);
-        canvas.DrawRoundRect(cRect, 4.0f, chipBg, chipBorder, 1.0f);
+        canvas.DrawRoundRect(pg.SnapRect(cRect), 4.0f, chipBg, chipBorder, pg.UnitStepDp());
 
         keel::f32 innerX = curX + 6.0f;
         if (!chip.prefix.icon.IsEmpty()) {
@@ -305,8 +307,9 @@ void RenderMultiSelectNode(
         const keel::StringRef badgeStr = keel::format_buf(badgeBuf, "+%zu", overflowN);
         const keel::f32 bw = keel::min(keel::max(0.0f, textRect.Right() - curX), TextUtil::MeasureWidth(badgeStr, chipFont, &canvas) + 12.0f);
         if (bw > 8.0f) {
+            const PixelGrid pg = PixelGrid::From(canvas);
             const Rect bRect(curX, chipY, bw, chipH);
-            canvas.DrawRoundRect(bRect, 4.0f, primaryCol.WithAlphaF(0.22f), chipBorder, 1.0f);
+            canvas.DrawRoundRect(pg.SnapRect(bRect), 4.0f, primaryCol.WithAlphaF(0.22f), chipBorder, pg.UnitStepDp());
             canvas.DrawTextBox(badgeStr, bRect, chipFont, chipTextCol, 0.5f, 0.5f);
             curX += bw + chipGap;
         }

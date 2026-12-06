@@ -8,6 +8,7 @@
 #include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/engine/scrollbar.hpp"
 #include "guikit/engine/solver.hpp"
+#include "guikit/input/viewport_input.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/text/text_util.hpp"
 #include "guikit/layout/scroll_area.hpp"
@@ -1384,7 +1385,7 @@ TableScope detail::Table::Open(
         const bool interactingScrollbar = state.draggingScrollbarV || state.draggingScrollbarH || hovV || hovH;
         const bool tableHovered = ctx.IsRectHovered(id, data->frameRect);
 
-        // 1. Mouse wheel scrolling inside table frame
+        // 1. Mouse wheel & inertial touch scrolling inside table frame
         if (tableHovered) {
             const Vec2 wheel = ctx.GetMouseWheel();
             if (wheel.x != 0.0f || wheel.y != 0.0f) {
@@ -1402,6 +1403,19 @@ TableScope detail::Table::Open(
                     ctx.ConsumeMouseWheel();
                 }
             }
+        }
+        if (!interactingScrollbar) {
+            (void)InteractTouchScroll(
+                ctx,
+                id,
+                data->frameRect,
+                state.scrollOffset.x,
+                state.scrollOffset.y,
+                maxScrollX,
+                maxScrollY,
+                true,
+                true
+            );
         }
         state.scrollOffset.y = keel::clamp(state.scrollOffset.y, 0.0f, maxScrollY);
         state.scrollOffset.x = keel::clamp(state.scrollOffset.x, 0.0f, maxScrollX);

@@ -1,5 +1,6 @@
 #include "text_area_internal.hpp"
 #include "guikit/engine/control.hpp"
+#include "guikit/input/viewport_input.hpp"
 
 namespace guikit {
 
@@ -874,21 +875,12 @@ TextAreaResponse RunTextAreaCore(
         state.debugToolbarRatio = -1.0f;
     }
 
-    if (opts.allowZoom && !effectiveDisabled && (isFocused || res.hovered)) {
-        if (ctx.ConsumeAction(KeyAction::ZoomIn)) {
-            state.zoom = keel::clamp(state.zoom + 0.10f, 0.5f, 3.0f);
-        } else if (ctx.ConsumeAction(KeyAction::ZoomOut)) {
-            state.zoom = keel::clamp(state.zoom - 0.10f, 0.5f, 3.0f);
-        } else if (ctx.ConsumeAction(KeyAction::ZoomReset)) {
-            state.zoom = 1.0f;
-        }
-    }
-
-    auto applyZoomAnchor = [&](keel::f32 newZoom) {
+    auto applyZoomAnchor = [&](keel::f32 newZoom, keel::f32 anchorRelY = 0.0f) {
         const keel::f32 clampedNew = keel::clamp(newZoom, 0.5f, 3.0f);
         if (state.prevAppliedZoom > 0.001f && keel::abs(clampedNew - state.prevAppliedZoom) > 0.0001f) {
             const keel::f64 ratio = keel::as<keel::f64>(clampedNew) / keel::as<keel::f64>(state.prevAppliedZoom);
-            state.scrollY *= ratio;
+            const keel::f64 relY = keel::max(0.0, keel::as<keel::f64>(anchorRelY));
+            state.scrollY = keel::max(0.0, (state.scrollY + relY) * ratio - relY);
             state.scrollX *= ratio;
         }
         state.zoom = clampedNew;
@@ -903,6 +895,11 @@ TextAreaResponse RunTextAreaCore(
         state.draggingHThumb = false;
         state.draggingMinimap = false;
         state.draggingDebugToolbar = false;
+    } else if (state.draggingVThumb || state.draggingHThumb || state.draggingMinimap || state.draggingDebugToolbar) {
+        ctx.ClaimTouchDrag();
+    } else if (ctx.IsTouchPanning()) {
+        state.draggingText = false;
+        state.draggingWord = false;
     }
 
     const keel::f64 now = ctx.GetCurrentTime();
@@ -1998,18 +1995,42 @@ TextAreaResponse RunTextAreaCore(
         }
     }
 
-    // Handle mouse wheel (f64 precision)
+    // Handle unified zoom (2-finger pinch, Ctrl+Wheel, KeyAction::ZoomIn/Out/Reset), touch scroll, and wheel scroll
+    if (!effectiveDisabled && !consumedByCompPopup) {
+        if (opts.allowZoom) {
+            const ZoomInputResult zr = InteractZoom(ctx, id, res.rect, state.zoom, {
+                .minZoom = 0.5f,
+                .maxZoom = 3.0f,
+                .defaultZoom = 1.0f,
+                .step = 0.10f,
+                .mode = ZoomStepMode::LinearSnap,
+                .hovered = res.hovered,
+                .focused = isFocused
+            });
+            if (zr.zoomChanged) {
+                const keel::f32 relY = keel::clamp(zr.focalPos.y - L.textViewport.y, 0.0f, L.textViewport.h);
+                applyZoomAnchor(zr.zoom, relY);
+                L = computeLayout();
+            }
+        }
+
+        (void)InteractTouchScroll(
+            ctx,
+            id,
+            res.rect,
+            state.scrollX,
+            state.scrollY,
+            L.maxScrollX,
+            L.maxScrollY,
+            !opts.wordWrap,
+            !opts.autoHeight
+        );
+    }
+
     if (res.hovered && !effectiveDisabled && !consumedByCompPopup) {
         const Vec2 wheel = ctx.GetMouseWheel();
         if (keel::abs(wheel.y) > 0.001f || keel::abs(wheel.x) > 0.001f) {
-            if (opts.allowZoom && ctx.GetKeyModifiers().IsPrimary() && keel::abs(wheel.y) > 0.001f) {
-                const keel::f32 prevZoom = state.zoom;
-                applyZoomAnchor(state.zoom + (wheel.y > 0.0f ? 0.10f : -0.10f));
-                if (keel::abs(state.zoom - prevZoom) > 0.001f) {
-                    L = computeLayout();
-                }
-                ctx.ConsumeMouseWheel();
-            } else if (!opts.wordWrap && (ctx.GetKeyModifiers().shift || keel::abs(wheel.x) > keel::abs(wheel.y)) && L.maxScrollX > 0.0) {
+            if (!opts.wordWrap && (ctx.GetKeyModifiers().shift || keel::abs(wheel.x) > keel::abs(wheel.y)) && L.maxScrollX > 0.0) {
                 const keel::f64 delta = keel::as<keel::f64>((keel::abs(wheel.x) > 0.001f) ? wheel.x : wheel.y);
                 state.scrollX = keel::clamp(state.scrollX - delta * keel::as<keel::f64>(L.lineHeight) * 2.5, 0.0, L.maxScrollX);
                 ctx.ConsumeMouseWheel();

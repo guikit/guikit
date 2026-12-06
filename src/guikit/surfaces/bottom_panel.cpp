@@ -201,6 +201,7 @@ BottomPanelScope detail::BottomPanel::Open(
                     state.togglePressed = true;
                 } else {
                     state.draggingSash = true;
+                    ctx.ClaimTouchDrag();
                 }
                 state.dragStartMouseY = mouse.y;
                 state.dragStartMode = state.mode;

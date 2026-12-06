@@ -533,6 +533,7 @@ Response detail::Slider::Run(
 
         if (res.clicked || (res.pressed && !state.dragging)) {
             state.dragging = true;
+            ctx.ClaimTouchDrag();
             ctx.SetActiveId(id);
             ctx.RequestFocus(id);
         }
@@ -544,6 +545,7 @@ Response detail::Slider::Run(
                     ctx.SetActiveId(Id::Null());
                 }
             } else {
+                ctx.ClaimTouchDrag();
                 res.pressed = true;
                 const keel::f32 t = layout.RatioAt(ctx.GetMousePos());
                 keel::f64 rawVal = rangeMin + t * (rangeMax - rangeMin);
@@ -653,6 +655,7 @@ Response detail::Slider::Run(
         data->formattedValue
     );
 
+    node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         const auto* d = n->As<SliderData>();
         return detail::Slider::Measure(d ? d->opts : SliderOptions{},
@@ -860,6 +863,7 @@ Response detail::StepSlider::Run(
 
         if (res.clicked || (res.pressed && !state.dragging)) {
             state.dragging = true;
+            ctx.ClaimTouchDrag();
             ctx.SetActiveId(id);
             ctx.RequestFocus(id);
         }
@@ -871,6 +875,7 @@ Response detail::StepSlider::Run(
                     ctx.SetActiveId(Id::Null());
                 }
             } else {
+                ctx.ClaimTouchDrag();
                 res.pressed = true;
                 const keel::f32 t = layout.RatioAt(ctx.GetMousePos());
                 const keel::usize newIdx = (totalSteps > 1)
@@ -982,6 +987,7 @@ Response detail::StepSlider::Run(
         data->opts.valueText
     );
 
+    node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         const auto* d = n->As<StepSliderData>();
         return detail::StepSlider::Measure(d ? d->opts : StepSliderOptions{},

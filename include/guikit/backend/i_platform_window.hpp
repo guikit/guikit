@@ -52,6 +52,7 @@ struct PlatformWindowDesc {
     bool highDpi{true};
     bool vsync{true};
     bool gpuShaders{true};
+    keel::i32 msaaSamples{0}; ///< Optional multisample anti-aliasing sample count (0 = off, 2, 4, 8)
     GraphicsApi graphicsApi{GraphicsApi::OpenGLES3};
     PixelRef iconPixels{}; ///< Optional initial RGBA8888 window icon (`0xAABBGGRR` / `[R,G,B,A]` bytes)
     bool useDefaultIcon{true}; ///< When `iconPixels` is empty, apply the embedded GuiKit icon if true (`false` disables default icon)

@@ -268,6 +268,7 @@ SidebarScope detail::Sidebar::Open(
                     state.togglePressed = true;
                 } else {
                     state.draggingSash = true;
+                    ctx.ClaimTouchDrag();
                 }
                 state.dragStartMouseX = mouse.x;
                 state.dragStartMode = state.mode;

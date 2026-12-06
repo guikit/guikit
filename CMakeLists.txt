@@ -135,6 +135,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/graphics/image_cache.cpp
     src/guikit/input/drag_drop.cpp
     src/guikit/input/keymap_json.cpp
+    src/guikit/input/viewport_input.cpp
     src/guikit/style/field_frame.cpp
     src/guikit/style/style_painter_bevel.cpp
     src/guikit/style/style_painter_surfaces.cpp
@@ -281,7 +282,7 @@ add_library(guikit::guikit ALIAS guikit)
 target_link_libraries(guikit INTERFACE guikit::core)
 
 # --- Examples ---
-if (GUIKIT_BUILD_EXAMPLES AND NOT EMSCRIPTEN)
+if (GUIKIT_BUILD_EXAMPLES AND NOT EMSCRIPTEN AND NOT ANDROID)
     add_executable(guikit_headless
         examples/headless/main.cpp
     )

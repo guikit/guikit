@@ -167,6 +167,7 @@ Response detail::Switch::Run(
     };
     node->checked = currentChecked;
     node->uiSize = activeSize;
+    node->widthIndependentHeight = 1u;
     node->disabled = effectiveDisabled;
     node->hovered = res.hovered;
     node->pressed = res.pressed;

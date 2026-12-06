@@ -188,6 +188,7 @@ Response detail::Knob::Run(
             state.dragging = true;
             state.dragStartVal = currentVal;
             state.dragStartMouse = ctx.GetMousePos();
+            ctx.ClaimTouchDrag();
             ctx.SetActiveId(id);
         }
 

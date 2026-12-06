@@ -176,9 +176,16 @@ Vec2 MeasureSingleChildNode(
     const keel::f32 childQueryW = (child->widthMode == SizeMode::Fixed && child->fixedWidth > 0.0f)
         ? ((availW > 0.0f) ? keel::min(availW, child->fixedWidth) : child->fixedWidth)
         : availW;
-    Vec2 intr = child->measureFn
-        ? child->measureFn(child, childQueryW, canvas, childTheme)
-        : child->intrinsicSize;
+    const bool canReuseIntrinsic =
+        child->childCount == 0 &&
+        child->measureFn != nullptr &&
+        child->widthIndependentHeight != 0u &&
+        (child->intrinsicSize.x > 0.0f || child->intrinsicSize.y > 0.0f);
+    Vec2 intr = canReuseIntrinsic
+        ? child->intrinsicSize
+        : (child->measureFn
+            ? child->measureFn(child, childQueryW, canvas, childTheme)
+            : child->intrinsicSize);
     if (!child->measureFn && child->childCount > 0 && childQueryW > 0.0f) {
         intr.y = Solver::ResolveHeight(const_cast<Node*>(child), childQueryW, canvas, childTheme);
     }
@@ -432,6 +439,9 @@ void detail::Element::SyncWithChildren(Context& /*ctx*/, Node* elNode) noexcept 
         slotChild != nullptr,
         childrenHash
     );
+    ep->hasMeasureCache = false;
+    ep->hasRawBarCache = false;
+    ep->hasCachedGeom = false;
 }
 
 ElementScope detail::Element::Open(
@@ -479,16 +489,42 @@ ElementScope detail::Element::Open(
         const auto* ep = n->As<ElementPayload>();
         if (!ep) return {0.0f, 0.0f};
         ep->lastCanvas = canvas;
+        if (ep->hasMeasureCache && ep->cachedMeasureCanvas == canvas &&
+            keel::abs(ep->cachedMeasureAvailW - availableWidth) < 0.01f) {
+            return ep->cachedMeasuredSize;
+        }
         const ElementSpec spec = MakeSpecFromPayload(n, *ep, theme);
+        if (ep->hasMeasureCache && ep->cachedMeasureCanvas == canvas &&
+            !spec.label.wrap.IsWordWrap() && !spec.description.wrap.IsWordWrap() &&
+            spec.layout == ElementLayout::Stacked &&
+            ep->controlChildCount == 1u) {
+            const Node* slotChild = FirstFlowChild(n);
+            if (slotChild && slotChild->childCount == 0 && slotChild->widthIndependentHeight != 0u &&
+                !spec.width.IsFixed() && !spec.control.width.IsFixed()) {
+                return ep->cachedMeasuredSize;
+            }
+        }
         Vec2 slotIntrinsic{0.0f, 0.0f};
         if (spec.hasControl) {
             const keel::f32 labelFs = ResolveLabelFontSize(spec, theme);
             const keel::f32 descFs = ResolveDescFontSize(spec, theme);
-            const Vec2 rawBar = HasLabelBar(spec) ? MeasureLabelBar(spec, labelFs, canvas, theme) : Vec2{0.0f, 0.0f};
+            Vec2 rawBar{0.0f, 0.0f};
+            if (HasLabelBar(spec)) {
+                if (!ep->hasRawBarCache || ep->cachedMeasureCanvas != canvas) {
+                    ep->cachedRawBar = MeasureLabelBar(spec, labelFs, canvas, theme);
+                    ep->hasRawBarCache = true;
+                }
+                rawBar = ep->cachedRawBar;
+            }
             const keel::f32 slotAvailW = ResolveSlotAvailableWidth(spec, availableWidth, canvas, theme, descFs, rawBar);
             slotIntrinsic = MeasureControlSlot(n, slotAvailW, canvas, theme);
         }
-        return detail::Element::Measure(slotIntrinsic, spec, canvas, theme, availableWidth);
+        const Vec2 measured = detail::Element::Measure(slotIntrinsic, spec, canvas, theme, availableWidth);
+        ep->cachedMeasureCanvas = canvas;
+        ep->cachedMeasureAvailW = availableWidth;
+        ep->cachedMeasuredSize = measured;
+        ep->hasMeasureCache = true;
+        return measured;
     };
 
     node->arrangeFn = &detail::Element::Arrange;
@@ -514,6 +550,14 @@ ElementScope detail::Element::Open(
                 spec.badge.color = StateColor{pal.accentText};
             }
             spec.active = true;
+        }
+        if (ep->hasCachedGeom &&
+            keel::abs(ep->cachedGeom.bounds.x - n->computedRect.x) < 0.01f &&
+            keel::abs(ep->cachedGeom.bounds.y - n->computedRect.y) < 0.01f &&
+            keel::abs(ep->cachedGeom.bounds.w - n->computedRect.w) < 0.01f &&
+            keel::abs(ep->cachedGeom.bounds.h - n->computedRect.h) < 0.01f) {
+            detail::Element::RenderText(canvas, ep->cachedGeom, spec, theme);
+            return;
         }
         if (!spec.hasControl) {
             detail::Element::Render(canvas, n->computedRect, spec, theme);
@@ -551,15 +595,30 @@ void detail::Element::Arrange(
     if (!ep) return;
     const ElementSpec spec = MakeSpecFromPayload(node, *ep, theme);
     if (!spec.hasControl) {
+        if (bounds.w > 0.0f && bounds.h > 0.0f && ep->lastCanvas != nullptr) {
+            ep->cachedGeom = detail::Element::Resolve(bounds, {0.0f, 0.0f}, spec, ep->lastCanvas, theme);
+            ep->hasCachedGeom = true;
+        }
         return;
     }
 
     const keel::f32 labelFs = ResolveLabelFontSize(spec, theme);
     const keel::f32 descFs = ResolveDescFontSize(spec, theme);
-    const Vec2 rawBar = HasLabelBar(spec) ? MeasureLabelBar(spec, labelFs, ep->lastCanvas, theme) : Vec2{0.0f, 0.0f};
+    Vec2 rawBar{0.0f, 0.0f};
+    if (HasLabelBar(spec)) {
+        if (ep->hasRawBarCache && ep->cachedMeasureCanvas == ep->lastCanvas) {
+            rawBar = ep->cachedRawBar;
+        } else {
+            rawBar = MeasureLabelBar(spec, labelFs, ep->lastCanvas, theme);
+        }
+    }
     const keel::f32 slotAvailW = ResolveSlotAvailableWidth(spec, bounds.w, ep->lastCanvas, theme, descFs, rawBar);
     const Vec2 slotIntrinsic = MeasureControlSlot(node, slotAvailW, ep->lastCanvas, theme);
     const ElementGeometry geom = detail::Element::Resolve(bounds, slotIntrinsic, spec, ep->lastCanvas, theme);
+    if (ep->lastCanvas != nullptr) {
+        ep->cachedGeom = geom;
+        ep->hasCachedGeom = true;
+    }
     ArrangeControlSlot(node, geom.controlRect, ep->lastCanvas, theme);
 }
 

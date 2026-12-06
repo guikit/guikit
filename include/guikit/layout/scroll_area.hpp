@@ -76,6 +76,15 @@ public:
     /// Adjusts scroll offset so the target child node is visible within the viewport.
     static void ScrollToChild(Context& ctx, Node* scrollNode, const Node* targetNode);
 
+    /// Anchors the nearest vertical `ScrollArea` ancestor so the point `focalY` inside `prevChildUnclippedRect`
+    /// remains visually stationary when the child scales vertically by `scaleRatio`.
+    static void AnchorVerticalZoom(
+        Context& ctx,
+        Rect prevChildUnclippedRect,
+        keel::f32 focalY,
+        keel::f32 scaleRatio
+    );
+
     /// Returns static panel lifecycle hooks for solver-managed scroll containers.
     [[nodiscard]] static const PanelHooks* Hooks() noexcept;
 

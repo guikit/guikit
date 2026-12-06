@@ -242,6 +242,7 @@ Response detail::SidebarMenu::Item(
         data->item.badge
     );
 
+    node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 /*availableWidth*/, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         const auto* d = n->As<SidebarItemData>();
         if (!d) return {0.0f, 0.0f};
