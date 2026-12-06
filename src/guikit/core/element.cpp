@@ -390,7 +390,7 @@ void detail::Element::SyncWithChildren(Context& /*ctx*/, Node* elNode) noexcept 
             elNode->widthMode = SizeMode::Stretch;
         } else if (inHorizontalFlow) {
             elNode->widthMode = SizeMode::Fit;
-        } else if (effLayout == ElementLayout::Trailing && ep->opts.align == Align::Start) {
+        } else if (effLayout == ElementLayout::Trailing && ep->opts.align == Alignment::Start) {
             elNode->widthMode = SizeMode::Fit;
         } else {
             elNode->widthMode = SizeMode::Stretch;
@@ -739,7 +739,7 @@ ElementGeometry detail::Element::Resolve(
     geom.hasDesc = spec.description.HasContentOrReserve();
     geom.hasExternal = geom.hasLabel || geom.hasDesc;
 
-    const keel::f32 alignFactor = (spec.align == Align::End) ? 1.0f : ((spec.align == Align::Center) ? 0.5f : 0.0f);
+    const keel::f32 alignFactor = (spec.align == Alignment::End) ? 1.0f : ((spec.align == Alignment::Center) ? 0.5f : 0.0f);
 
     if (!spec.hasControl) {
         const keel::f32 rawDescW = geom.hasDesc
@@ -955,7 +955,7 @@ void detail::Element::RenderText(
     const ElementSpec& spec,
     const UiTheme& theme
 ) noexcept {
-    const keel::f32 alignFactor = (spec.align == Align::End) ? 1.0f : ((spec.align == Align::Center) ? 0.5f : 0.0f);
+    const keel::f32 alignFactor = (spec.align == Alignment::End) ? 1.0f : ((spec.align == Alignment::Center) ? 0.5f : 0.0f);
     const Color labelCol = theme.ResolveTextColor(spec.label, UiVariant::Default, spec.disabled, spec.hovered, spec.active);
     const Color descCol = theme.ResolveTextColor(spec.description, UiVariant::Muted, spec.disabled, spec.hovered, spec.active);
     const UiSize effSize = (spec.widgetSize == UiSize::None) ? UiSize::Md : spec.widgetSize;

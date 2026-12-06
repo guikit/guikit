@@ -117,7 +117,7 @@ HeadingLayoutGeometry ResolveHeadingGeometry(
 
     const keel::f32 rawDescW = g.hasDesc ? TextUtil::MeasureUiTextWidth(opts.description, g.descFontSize, canvas) : 0.0f;
     const keel::f32 inlineGap = m.gap * 1.5f;
-    const keel::f32 alignFactor = (opts.align == Align::End) ? 1.0f : ((opts.align == Align::Center) ? 0.5f : 0.0f);
+    const keel::f32 alignFactor = (opts.align == Alignment::End) ? 1.0f : ((opts.align == Alignment::Center) ? 0.5f : 0.0f);
     const keel::f32 natW = (opts.layout == HeadingLayout::Inline)
         ? (rawBar.x + (g.hasTitleBar && g.hasDesc && rawDescW > 0.0f ? inlineGap + rawDescW : rawDescW))
         : keel::max(rawBar.x, rawDescW);
@@ -385,7 +385,7 @@ void detail::Heading::Render(
     const HeadingLayoutGeometry g = ResolveHeadingGeometry(bounds, opts, &canvas, theme);
     const HeadingMetrics& m = theme.GetHeading(opts.level);
     const auto& pal = theme.palette;
-    const keel::f32 alignFactor = (opts.align == Align::End) ? 1.0f : ((opts.align == Align::Center) ? 0.5f : 0.0f);
+    const keel::f32 alignFactor = (opts.align == Alignment::End) ? 1.0f : ((opts.align == Alignment::Center) ? 0.5f : 0.0f);
 
     const Color titleCol = theme.ResolveTextColor(opts.label, UiVariant::Default, effDisabled, hovered, active);
     const Color descCol = theme.ResolveTextColor(opts.description, UiVariant::Secondary, effDisabled, hovered, active);

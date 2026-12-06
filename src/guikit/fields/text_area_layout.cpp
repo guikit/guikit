@@ -1924,9 +1924,9 @@ EditorLayoutRects ComputeEditorLayout(
         keel::f32 barX = minBarX;
         if (debugToolbarRatio >= 0.0f) {
             barX = minBarX + keel::clamp(debugToolbarRatio, 0.0f, 1.0f) * keel::max(0.0f, maxBarX - minBarX);
-        } else if (opts.debugToolbarAlign == Align::Start) {
+        } else if (opts.debugToolbarAlign == Alignment::Start) {
             barX = minBarX;
-        } else if (opts.debugToolbarAlign == Align::End) {
+        } else if (opts.debugToolbarAlign == Alignment::End) {
             barX = maxBarX;
         } else {
             barX = keel::clamp(L.innerBounds.x + (L.innerBounds.w - barW) * 0.5f, minBarX, maxBarX);

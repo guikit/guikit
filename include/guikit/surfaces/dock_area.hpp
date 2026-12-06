@@ -2,8 +2,9 @@
 
 #include "guikit/context.hpp"
 #include "guikit/core/container_scope.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/types.hpp"
+#include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"

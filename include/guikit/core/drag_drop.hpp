@@ -1,8 +1,8 @@
 #pragma once
 
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/id.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/types.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/tokens.hpp"
 #include "keel/core.h"

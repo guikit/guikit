@@ -104,8 +104,8 @@ void RenderImageBoxImpl(
         canvas.DrawRoundRect(box, rad, bg);
     }
 
-    const keel::f32 ax = (opts.alignX == Align::End) ? 1.0f : ((opts.alignX == Align::Center) ? 0.5f : 0.0f);
-    const keel::f32 ay = (opts.alignY == Align::End) ? 1.0f : ((opts.alignY == Align::Center) ? 0.5f : 0.0f);
+    const keel::f32 ax = (opts.alignX == Alignment::End) ? 1.0f : ((opts.alignX == Alignment::Center) ? 0.5f : 0.0f);
+    const keel::f32 ay = (opts.alignY == Alignment::End) ? 1.0f : ((opts.alignY == Alignment::Center) ? 0.5f : 0.0f);
     const Rect fitted = ComputeBoxFit(opts.fit, naturalSize, box, ax, ay);
 
     const bool needsClip = (opts.fit == ObjectFit::Cover || opts.fit == ObjectFit::Original ||

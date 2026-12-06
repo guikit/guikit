@@ -371,7 +371,7 @@ void TextUtil::DrawUiText(
         const UiTheme& activeTheme = theme ? *theme : defaultTheme;
         const keel::f32 baseLh = canvas.GetLineHeight(fontSize);
         const keel::f32 lhScale = (baseLh > 0.0f) ? (lh / baseLh) : 1.0f;
-        const Align horizAlign = (alignX < 0.25f) ? Align::Start : ((alignX > 0.75f) ? Align::End : Align::Center);
+        const Alignment horizAlign = (alignX < 0.25f) ? Alignment::Start : ((alignX > 0.75f) ? Alignment::End : Alignment::Center);
         const keel::f32 effAvailW = text.wrap.IsWordWrap() ? bounds.w : 100000.0f;
         auto flow = GetOrBuildRichTextFlow(
             &canvas,
@@ -383,14 +383,14 @@ void TextUtil::DrawUiText(
             activeTheme,
             1.0f,
             canvas.GetDefaultFontStyle(),
-            text.wrap.IsWordWrap() ? horizAlign : Align::Start
+            text.wrap.IsWordWrap() ? horizAlign : Alignment::Start
         );
         keel::f32 drawY = bounds.y;
         if (!text.wrap.IsWordWrap() && bounds.h > flow->height + kTextSubpixelTolerance) {
             drawY += (bounds.h - flow->height) * singleLineAlignY;
         }
         keel::f32 drawX = bounds.x;
-        if (!text.wrap.IsWordWrap() && horizAlign != Align::Start) {
+        if (!text.wrap.IsWordWrap() && horizAlign != Alignment::Start) {
             drawX += (bounds.w - flow->width) * alignX;
         }
         const bool needsClip = (!text.wrap.IsWordWrap() && flow->width > bounds.w + kTextSubpixelTolerance) ||

@@ -268,44 +268,44 @@ void RenderSplitView(
 
 } // namespace
 
-BoxScope SplitViewScope::First(
+ContainerScope SplitViewScope::First(
     const BoxOptions& opts,
     keel::SourceLocation loc
 ) {
     if (!m_ctx || !m_node) {
-        return BoxScope(nullptr, nullptr);
+        return ContainerScope(nullptr, nullptr);
     }
     auto* payload = m_node->As<SplitViewPayload>();
     if (payload) {
         payload->usedExplicitSlots = true;
     }
     if (m_collapsible && m_ratio <= 0.001f) {
-        return BoxScope(nullptr, nullptr);
+        return ContainerScope(nullptr, nullptr);
     }
     auto slotId = m_ctx->IdScope(keel::u64(0x53504C545F5031ULL));
-    BoxScope scope = detail::Box::Open(*m_ctx, opts, loc);
+    ContainerScope scope = detail::Box::Open(*m_ctx, opts, loc);
     if (payload) {
         payload->firstPaneNode = scope.GetNode();
     }
     return scope;
 }
 
-BoxScope SplitViewScope::Second(
+ContainerScope SplitViewScope::Second(
     const BoxOptions& opts,
     keel::SourceLocation loc
 ) {
     if (!m_ctx || !m_node) {
-        return BoxScope(nullptr, nullptr);
+        return ContainerScope(nullptr, nullptr);
     }
     auto* payload = m_node->As<SplitViewPayload>();
     if (payload) {
         payload->usedExplicitSlots = true;
     }
     if (m_collapsible && m_ratio >= 0.999f) {
-        return BoxScope(nullptr, nullptr);
+        return ContainerScope(nullptr, nullptr);
     }
     auto slotId = m_ctx->IdScope(keel::u64(0x53504C545F5032ULL));
-    BoxScope scope = detail::Box::Open(*m_ctx, opts, loc);
+    ContainerScope scope = detail::Box::Open(*m_ctx, opts, loc);
     if (payload) {
         payload->secondPaneNode = scope.GetNode();
     }

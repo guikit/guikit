@@ -149,10 +149,10 @@ keel::f32 ResolveTableFontSize(
     return theme.ResolveFontSize(text, defaultRole, widgetSize.IsNone() ? UiSize::Md : widgetSize);
 }
 
-keel::f32 AlignToFactor(Align align) noexcept {
+keel::f32 AlignToFactor(Alignment align) noexcept {
     switch (align) {
-        case Align::Center: return 0.5f;
-        case Align::End:    return 1.0f;
+        case Alignment::Center: return 0.5f;
+        case Alignment::End:    return 1.0f;
         default:            return 0.0f;
     }
 }
@@ -739,7 +739,7 @@ void TableScope::EndTableIfNeeded() noexcept {
                     tc.text,
                     tc.rowDisabled,
                     tc.opts.align.has_value(),
-                    keel::as<keel::u8>(tc.opts.align.value_or(Align::Start))
+                    keel::as<keel::u8>(tc.opts.align.value_or(Alignment::Start))
                 );
             }
             for (keel::usize i = 0; i < m_data->state->selectedRows.size(); ++i) {
@@ -1052,10 +1052,10 @@ ContainerScope TableScope::CellAt(keel::usize colIndex, const TableCellOptions& 
     Node* cellNode = m_ctx->CreateNode(NodeType::Cell, cellId);
     cellNode->direction = FlexDirection::Row;
     cellNode->align = Alignment::Center;
-    const Align effectiveAlign = opts.align.value_or(m_data->columns[colIndex].align);
-    cellNode->justify = (effectiveAlign == Align::Center)
+    const Alignment effectiveAlign = opts.align.value_or(m_data->columns[colIndex].align);
+    cellNode->justify = (effectiveAlign == Alignment::Center)
         ? Justify::Center
-        : ((effectiveAlign == Align::End) ? Justify::End : Justify::Start);
+        : ((effectiveAlign == Alignment::End) ? Justify::End : Justify::Start);
     const keel::f32 cellDensity = m_ctx->GetDensity();
     cellNode->padding = Padding::Symmetric(6.0f * cellDensity, 2.0f * cellDensity);
     cellNode->gap = 4.0f * cellDensity;
@@ -2115,11 +2115,11 @@ void detail::Table::Arrange(
                 : Vec2(child->fixedWidth, child->fixedHeight);
             child->intrinsicSize = m;
 
-            Align effAlign = data->columns[colIdx].align;
+            Alignment effAlign = data->columns[colIdx].align;
             if (child->type == NodeType::Text && child->align != Alignment::Start) {
                 effAlign = child->align;
             } else if (isPlainOrBadgeElement) {
-                if (const auto* ep = child->As<ElementPayload>(); ep && ep->opts.align != Align::Start) {
+                if (const auto* ep = child->As<ElementPayload>(); ep && ep->opts.align != Alignment::Start) {
                     effAlign = ep->opts.align;
                 }
             }
@@ -2404,7 +2404,7 @@ void detail::Table::RenderBody(
                             txtCol = effDis ? pal.accentText.WithAlphaF(theme.disabledOpacity) : pal.accentText;
                         }
                     }
-                    const Align effAlign = tc.opts.align.value_or(data->columns[tc.colIndex].align);
+                    const Alignment effAlign = tc.opts.align.value_or(data->columns[tc.colIndex].align);
                     const auto truncated = TextUtil::TruncateWithEllipsis(tc.text.text, textRect.w, fs, &canvas);
                     canvas.DrawDefaultTextBox(truncated, textRect, fs, txtCol, AlignToFactor(effAlign), 0.5f);
                 }

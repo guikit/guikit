@@ -1,8 +1,8 @@
 #pragma once
 
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/id.hpp"
 #include "guikit/core/node.hpp"
-#include "guikit/core/types.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
 #include "keel/hash_map.h"

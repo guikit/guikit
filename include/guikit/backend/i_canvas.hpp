@@ -1,6 +1,10 @@
 #pragma once
 
-#include "guikit/core/types.hpp"
+#include "guikit/core/geometry.hpp"
+#include "guikit/graphics/color.hpp"
+#include "guikit/graphics/font_style.hpp"
+#include "guikit/graphics/glass.hpp"
+#include "guikit/graphics/pixel_ref.hpp"
 #include "keel/array.h"
 #include "keel/optional.h"
 

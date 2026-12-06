@@ -2,9 +2,14 @@
 
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
+#include "guikit/core/geometry.hpp"
+#include "guikit/core/input_types.hpp"
 #include "guikit/core/response.hpp"
+#include "guikit/core/sinks.hpp"
+#include "guikit/core/sizing.hpp"
 #include "guikit/core/text_document.hpp"
-#include "guikit/core/types.hpp"
+#include "guikit/graphics/color.hpp"
+#include "guikit/graphics/font_style.hpp"
 #include "guikit/style/syntax.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
@@ -350,7 +355,7 @@ struct TextAreaOptions {
     keel::usize executionLine{0};                                ///< Active debugger instruction pointer (1-based line, 0 = none)
     ValueSink<keel::usize> executionLineBinding{};               ///< Optional bound external executionLine shifted automatically on edits
     bool showDebugToolbar{false};                                ///< Show floating debugger toolbar (Continue, Step Over/Into/Out, Stop)
-    Align debugToolbarAlign{Align::Center};                      ///< Horizontal placement of floating debug toolbar (Start=Left, Center, End=Right)
+    Alignment debugToolbarAlign{Alignment::Center};                      ///< Horizontal placement of floating debug toolbar (Start=Left, Center, End=Right)
     keel::Optional<UiSize> toolbarSize{keel::kNullOpt};          ///< Optional UiSize override for floating debug/search/action toolbars (nullopt = inherit editor size)
     keel::ArrayRef<CodeDiagnostic> diagnostics{};                ///< Inline compiler/linter diagnostics (wavy squiggles + tooltips)
     keel::ArrayRef<CodeInlineValue> inlineValues{};              ///< Live debugger inline variable values at end of lines

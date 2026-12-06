@@ -1,7 +1,9 @@
 #pragma once
 
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/i18n.hpp"
-#include "guikit/core/types.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/graphics/color.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "keel/json/error.h"
 #include "keel/optional.h"
@@ -753,8 +755,6 @@ struct TextWrap {
         h.add(w.minLines, w.maxLines, w.rich);
     }
 };
-
-using TextLines = TextWrap;
 
 struct UiText;
 

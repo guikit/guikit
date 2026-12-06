@@ -1,9 +1,8 @@
 #pragma once
 
 #include "guikit/context.hpp"
-#include "guikit/style/theme.hpp"
-#include "guikit/core/types.hpp"
 #include "guikit/graphics/icon.hpp"
+#include "guikit/style/theme.hpp"
 #include "keel/optional.h"
 #include "keel/string.h"
 

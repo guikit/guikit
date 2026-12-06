@@ -1,11 +1,13 @@
 #pragma once
 
 #include "guikit/context.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
+#include "guikit/core/sinks.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/style/syntax.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
-#include "guikit/core/types.hpp"
-#include "guikit/style/syntax.hpp"
 #include "keel/core.h"
 #include "keel/function.h"
 #include "keel/optional.h"
@@ -18,7 +20,7 @@ class ICanvas;
 
 /// Configuration options for the Markdown document viewer widget.
 struct MarkdownOptions {
-    Align align{Align::Start};
+    Alignment align{Alignment::Start};
 
     // --- Smooth Zooming ---
     bool allowZoom{true};                                      ///< Allow Ctrl+MouseWheel & ZoomIn/ZoomOut/ZoomReset actions (0.5x .. 3.0x)

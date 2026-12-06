@@ -61,7 +61,7 @@ struct MarkdownBlock {
     keel::String rawText{};             // Code block content or Image path
     keel::String imageAlt{};            // Image caption / alt
     keel::Array<InlineSpan> spans{};
-    keel::Array<Align> tableAligns{};
+    keel::Array<Alignment> tableAligns{};
     keel::Array<keel::Array<TableCell>> tableRows{}; // row 0 = header
     keel::i32 codeBlockIndex{-1};
 };

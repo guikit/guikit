@@ -3,12 +3,15 @@
 #include "guikit/actions/split_button.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/container_scope.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/style/theme.hpp"
-#include "guikit/style/tokens.hpp"
-#include "guikit/core/types.hpp"
+#include "guikit/core/sinks.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/graphics/color.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/overlays/context_menu.hpp"
+#include "guikit/style/theme.hpp"
+#include "guikit/style/tokens.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
@@ -39,7 +42,7 @@ struct ToolButtonOptions {
     Icon icon{};
     Icon trailingIcon{};
     Placement iconPlacement{Placement::Leading};
-    Align align{Align::Center};                 ///< Content horizontal alignment (Start = left, Center, End = right)
+    Alignment align{Alignment::Center};                 ///< Content horizontal alignment (Start = left, Center, End = right)
     bool active{false};                         ///< Toggle active/selected highlight state
     bool square{false};                         ///< Force square (defaultHeight x defaultHeight) button geometry
     keel::Optional<Color> iconColor{keel::kNullOpt}; ///< Optional custom icon tint override

@@ -207,9 +207,6 @@ enum class KeyAction : keel::u8 {
     Count
 };
 
-/// Type alias for semantic action enum.
-using Action = KeyAction;
-
 namespace detail {
 
 [[nodiscard]] constexpr char AsciiLower(char c) noexcept {

@@ -3,6 +3,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/backend/system_dialogs.hpp"
 #include "guikit/backend/system_theme.hpp"
+#include "guikit/core/input_types.hpp"
 #include "guikit/style/tokens.hpp"
 #include "keel/array.h"
 #include "keel/function.h"

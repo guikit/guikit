@@ -86,8 +86,8 @@ void TestImmediateApiWorkflow() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    WidgetResponse b1;
-    WidgetResponse b2;
+    Response b1;
+    Response b2;
 
     auto renderUI = [&]() {
         if (auto row = guikit::Row(ui)) {
@@ -191,8 +191,8 @@ void TestHeaderRowTextMetricsAndNoOverlap() {
     Vec2 subMetrics = canvas.MeasureText("| Autonomous Vector GUI Engine", 14.0f);
     CHECK(subMetrics.x > 185.0f);
 
-    WidgetResponse bOverview;
-    WidgetResponse bFlex;
+    Response bOverview;
+    Response bFlex;
 
     auto renderRow = [&]() {
         if (auto row = guikit::Row(ui, {.gap = 8.0f})) {
@@ -231,7 +231,7 @@ void TestFooterExitButtonStaysVisibleInNarrowWindow() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    WidgetResponse exitBtn;
+    Response exitBtn;
     auto renderUI = [&]() {
         if (auto col = guikit::Column(ui, {.gap = 16.0f, .padding = Padding::All(24.0f)})) {
             // Wide header (requires ~600px+)
@@ -282,9 +282,9 @@ void TestWrapContainerInContextApi() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    WidgetResponse b1;
-    WidgetResponse b2;
-    WidgetResponse b3;
+    Response b1;
+    Response b2;
+    Response b3;
 
     ui.GetTheme().Spacing().md = 10.0f;
     auto renderUI = [&]() {
@@ -337,7 +337,7 @@ void TestFooterExitButtonPushedToBottomWithCardAndWrap() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    WidgetResponse exitBtn;
+    Response exitBtn;
     auto renderUI = [&]() {
         if (auto mainCol = guikit::Column(ui, {.gap = 16.0f, .padding = Padding::All(24.0f)})) {
             if (auto header = guikit::Row(ui, {.gap = 12.0f})) {
@@ -430,9 +430,9 @@ void TestTwoLevelDisabledWorkflow() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    WidgetResponse btnEnabled;
-    WidgetResponse btnDirectDisabled;
-    WidgetResponse btnScopedDisabled;
+    Response btnEnabled;
+    Response btnDirectDisabled;
+    Response btnScopedDisabled;
 
     auto renderUI = [&]() {
         if (auto row = guikit::Row(ui)) {
@@ -497,8 +497,8 @@ void TestBoxSlotWithUiSizeToken() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    WidgetResponse btnLarge;
-    WidgetResponse btnSquareIcon;
+    Response btnLarge;
+    Response btnSquareIcon;
 
     auto renderUI = [&]() {
         if (auto col = guikit::Column(ui, {.gap = 12.0f})) {
@@ -537,8 +537,8 @@ void TestButtonWidgetRunAndResponseChaining() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    ButtonResponse btn1;
-    ButtonResponse btn2;
+    Response btn1;
+    Response btn2;
 
     auto renderUI = [&]() {
         if (auto row = guikit::Row(ui, {.gap = 8.0f})) {
@@ -664,8 +664,8 @@ void TestBoxContainerGapSpacing() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    WidgetResponse b1;
-    WidgetResponse b2;
+    Response b1;
+    Response b2;
 
     auto renderUI = [&]() {
         if (auto card = guikit::Box(ui, {.gap = 16.0f, .padding = Padding::All(10.0f)})) {
@@ -736,7 +736,7 @@ void TestAutonomousTextWidgetAndTypographyRoles() {
             rBody = guikit::Text(ui, "Standard body text content", {.role = TextRole::BodyMedium});
             rCap = guikit::Text(ui, "Muted caption info", {.role = TextRole::LabelMedium, .variant = UiVariant::Muted});
             rCode = guikit::Text(ui, "auto x = 42;", {.role = TextRole::CodeMedium});
-            rCustom = guikit::Text(ui, "Aligned End", {.role = TextRole::LabelLarge, .variant = UiVariant::Success, .align = Align::End});
+            rCustom = guikit::Text(ui, "Aligned End", {.role = TextRole::LabelLarge, .variant = UiVariant::Success, .align = Alignment::End});
         }
     };
 
@@ -1353,9 +1353,9 @@ void TestSelectWidget() {
     keel::String profile("Standard");
     bool disabledMode = false;
 
-    WidgetResponse rBaud;
-    WidgetResponse rMode;
-    WidgetResponse rProfile;
+    Response rBaud;
+    Response rMode;
+    Response rProfile;
     Response elBaud;
 
     auto renderUI = [&]() {
@@ -1585,7 +1585,7 @@ void TestSelectWidget() {
 
     // 9. Verify maxVisibleItems limits popup height to visibleCount * itemHeight + 8
     keel::usize limIdx = 0;
-    WidgetResponse rLim;
+    Response rLim;
     auto renderLimited = [&]() {
         if (auto el = guikit::Element(ui, {.label = "Limited Dropdown"})) {
             rLim = guikit::Select(ui, limIdx, {"Item 1", "Item 2", "Item 3", "Item 4", "Item 5"}, {
@@ -1681,10 +1681,10 @@ void TestGridAndCardLayout() {
     keel::f32 speedVal = 120.0f;
     keel::String nameVal("Axis-1");
 
-    WidgetResponse sw1Res;
-    WidgetResponse sw2Res;
-    WidgetResponse inp1Res;
-    WidgetResponse inp2Res;
+    Response sw1Res;
+    Response sw2Res;
+    Response inp1Res;
+    Response inp2Res;
 
     auto renderUI = [&]() {
         // 1. Standalone Grid with 12-column slots
@@ -1788,9 +1788,9 @@ void TestScrollAreaImmediateMode() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    WidgetResponse btn1Res;
-    WidgetResponse btn2Res;
-    WidgetResponse btn3Res;
+    Response btn1Res;
+    Response btn2Res;
+    Response btn3Res;
 
     auto renderUI = [&]() {
         if (auto scroll = guikit::ScrollArea(ui)) {
@@ -3185,7 +3185,7 @@ void TestUiStyleAndDensityScaling() {
     using namespace guikit;
 
     // 1. SpacingScale defaults
-    const auto stdStyle = UiStyle::Standard();
+    const auto stdStyle = UiTheme::Standard();
     CHECK(stdStyle.GetGap(UiSize::None) == 0.0f);
     CHECK(stdStyle.GetGap(UiSize::Xs) == 3.0f);
     CHECK(stdStyle.GetGap(UiSize::Sm) == 6.0f);
@@ -3201,7 +3201,7 @@ void TestUiStyleAndDensityScaling() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    WidgetResponse b1, b2, bExplicit1, bExplicit2, bGap1, bGap2;
+    Response b1, b2, bExplicit1, bExplicit2, bGap1, bGap2;
 
     auto render = [&]() {
         if (auto col = guikit::Column(ui)) {
@@ -3288,12 +3288,12 @@ void TestLeafWidgetSizeOverrides() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    WidgetResponse btnInherit, btnXl, btnXs;
-    WidgetResponse swInherit, swXl, swXs;
-    WidgetResponse cbInherit, cbXl, cbXs;
-    WidgetResponse inInherit, inXl, inXs;
-    WidgetResponse selInherit, selXl, selXs;
-    WidgetResponse toolInherit, toolXl, toolXs;
+    Response btnInherit, btnXl, btnXs;
+    Response swInherit, swXl, swXs;
+    Response cbInherit, cbXl, cbXs;
+    Response inInherit, inXl, inXs;
+    Response selInherit, selXl, selXs;
+    Response toolInherit, toolXl, toolXs;
 
     bool swVal = true;
     bool cbVal = true;
@@ -3487,7 +3487,7 @@ void TestHeadingWidgetWorkflow() {
         HeadingOptions optsDecoupled{
             .label = "Section Title",
             .description = "Secondary description text",
-            .align = Align::Center,
+            .align = Alignment::Center,
             .width = 320.0f,
             .separator = HeadingSeparator::Bottom
         };
@@ -3720,7 +3720,7 @@ void TestSdlMouseCoordsMapToLogicalDp() {
         keel::Array<keel::u32> pixels(kW * kH);
         canvas.SetTarget(pixels.data(), kW, kH, kW);
 
-        WidgetResponse btn;
+        Response btn;
         auto renderUI = [&]() {
             if (auto col = guikit::Column(ui, {.padding = Padding::All(200.0f)})) {
                 btn = guikit::Button(ui, {.text = "HiDPI Target"});
@@ -4508,7 +4508,7 @@ void TestCarouselWidgetAndTabBarOverflow() {
     canvas.SetTarget(pixels.data(), width, height, width);
 
     // 1. Standalone Carousel with buttons
-    WidgetResponse b1, b2, b3;
+    Response b1, b2, b3;
     Node* carouselNode = nullptr;
     auto renderCarousel = [&]() {
         if (auto c = guikit::Carousel(ui, {.gap = 8.0f})) {
@@ -5599,8 +5599,8 @@ void TestPixelGeometryAndWidgetUiSizeDecoupling() {
     keel::Array<keel::u32> pixels(width * height);
     canvas.SetTarget(pixels.data(), width, height, width);
 
-    ButtonResponse btnLg;
-    ButtonResponse btnSm;
+    Response btnLg;
+    Response btnSm;
 
     auto render = [&]() {
         // 1. Explicit arbitrary float pixel values for layout containers
@@ -6046,43 +6046,43 @@ void TestButtonAlignmentAndProceduralIcons() {
         guikit::Button(ui, {
             .text = "Button",
             .icon = Icon::Play(),
-            .align = Align::Start,
+            .align = Alignment::Start,
             .width = SizeMode::Stretch
         });
         guikit::Button(ui, {
             .text = "Input",
             .icon = Icon::Edit(),
-            .align = Align::Start,
+            .align = Alignment::Start,
             .width = SizeMode::Stretch
         });
         guikit::Button(ui, {
             .text = "Containers",
             .icon = Icon::Copy(),
-            .align = Align::Start,
+            .align = Alignment::Start,
             .width = SizeMode::Stretch
         });
         guikit::Button(ui, {
             .text = "End-Aligned",
             .icon = Icon::Settings(),
-            .align = Align::End,
+            .align = Alignment::End,
             .width = SizeMode::Stretch
         });
         guikit::Button(ui, {
             .text = "Center-Aligned",
             .icon = Icon::Folder(),
-            .align = Align::Center,
+            .align = Alignment::Center,
             .width = SizeMode::Stretch
         });
         // Label only left-aligned
         guikit::Button(ui, {
             .text = "Label Only Left",
-            .align = Align::Start,
+            .align = Alignment::Start,
             .width = SizeMode::Stretch
         });
         // Icon only left-aligned
         guikit::Button(ui, {
             .icon = Icon::Plus(),
-            .align = Align::Start,
+            .align = Alignment::Start,
             .width = SizeMode::Stretch
         });
     }
@@ -6120,17 +6120,17 @@ void TestButtonAlignmentAndProceduralIcons() {
     };
     ButtonOptions bStart{
         .text = "Click Action",
-        .align = Align::Start,
+        .align = Alignment::Start,
         .width = 150.0f
     };
     ButtonOptions bCenter{
         .text = "Click Action",
-        .align = Align::Center,
+        .align = Alignment::Center,
         .width = 150.0f
     };
     ButtonOptions bEnd{
         .text = "Click Action",
-        .align = Align::End,
+        .align = Alignment::End,
         .width = 150.0f
     };
 
@@ -6661,7 +6661,7 @@ void TestLabelAlignmentGeometryOptionA() {
             .label = "Header Label",
             .description = {"Warning helper", UiVariant::Warning},
             .layout = ElementLayout::Top,
-            .align = Align::Center,
+            .align = Alignment::Center,
             .width = SizeMode::Fit,
             .control = {.width = 150.0f}
         };
@@ -6696,7 +6696,7 @@ void TestLabelAlignmentGeometryOptionA() {
         ElementSpec elSpec{
             .label = "Header Label",
             .layout = ElementLayout::Top,
-            .align = Align::End,
+            .align = Alignment::End,
             .width = SizeMode::Stretch,
             .control = {.width = SizeMode::Stretch}
         };
@@ -6725,7 +6725,7 @@ void TestLabelAlignmentGeometryOptionA() {
         ElementSpec elSpec{
             .label = "Header Label",
             .layout = ElementLayout::Top,
-            .align = Align::End,
+            .align = Alignment::End,
             .width = SizeMode::Stretch,
             .control = {.width = 150.0f}
         };
@@ -6756,7 +6756,7 @@ void TestLabelAlignmentGeometryOptionA() {
         ElementSpec elSpec{
             .label = "Setting Title",
             .layout = ElementLayout::Leading,
-            .align = Align::End,
+            .align = Alignment::End,
             .width = SizeMode::Stretch,
             .control = {.width = 150.0f}
         };
@@ -6788,7 +6788,7 @@ void TestLabelAlignmentGeometryOptionA() {
         ElementSpec elSpec{
             .label = "Header Label",
             .layout = ElementLayout::Top,
-            .align = Align::Center,
+            .align = Alignment::Center,
             .width = SizeMode::Stretch,
             .control = {.width = 400.0f}
         };
@@ -6841,7 +6841,7 @@ void TestLabelAlignmentGeometryOptionA() {
         ElementSpec elSpec{
             .label = "Trailing Field Info",
             .layout = ElementLayout::Trailing,
-            .align = Align::Center,
+            .align = Alignment::Center,
             .width = SizeMode::Stretch,
             .control = {.width = 200.0f}
         };
@@ -6873,7 +6873,7 @@ void TestLabelAlignmentGeometryOptionA() {
             .label = "Endpoint",
             .description = {"Primary host", UiVariant::Warning},
             .layout = ElementLayout::Stacked,
-            .align = Align::End,
+            .align = Alignment::End,
             .width = SizeMode::Stretch,
             .control = {.width = 400.0f}
         };
@@ -6930,7 +6930,7 @@ void TestLabelAlignmentGeometryOptionA() {
         ElementSpec elSpec{
             .label = "Short",
             .layout = ElementLayout::Top,
-            .align = Align::Center,
+            .align = Alignment::Center,
             .width = SizeMode::Fit
         };
         SwitchOptions opts{};
@@ -6956,7 +6956,7 @@ void TestLabelAlignmentGeometryOptionA() {
         ElementSpec elSpec{
             .label = "Power Switch",
             .layout = ElementLayout::Trailing,
-            .align = Align::End,
+            .align = Alignment::End,
             .width = SizeMode::Stretch
         };
         SwitchOptions opts{};
@@ -6982,7 +6982,7 @@ void TestLabelAlignmentGeometryOptionA() {
         ElementSpec elSpec{
             .label = "Enable Feature",
             .layout = ElementLayout::Trailing,
-            .align = Align::End,
+            .align = Alignment::End,
             .width = SizeMode::Stretch
         };
         CheckboxOptions opts{};
@@ -7852,8 +7852,8 @@ void TestSelectPopupScrollingWithMaxVisibleItems() {
         Context ui;
         keel::usize idxA = 0;
         keel::usize idxB = 0;
-        WidgetResponse resNoScroll;
-        WidgetResponse resScroll;
+        Response resNoScroll;
+        Response resScroll;
 
         auto renderPair = [&]() {
             if (auto col = guikit::Column(ui, {.gap = 8.0f})) {
@@ -7884,7 +7884,7 @@ void TestSelectPopupScrollingWithMaxVisibleItems() {
     {
         Context ui;
         keel::usize selectedIdx = 0;
-        WidgetResponse selRes;
+        Response selRes;
 
         auto renderScene = [&]() {
             if (auto sa = guikit::ScrollArea(ui)) {
@@ -8290,18 +8290,18 @@ void TestBaseElementsAllInOneEnhancements() {
                 hLeft = guikit::Heading(ui, {
                     .label = "LeftH",
                     .description = "SubLeft",
-                    .align = Align::Start
+                    .align = Alignment::Start
                 });
                 hCenter = guikit::Heading(ui, {
                     .label = "CenterH",
                     .description = "SubCenter",
-                    .align = Align::Center,
+                    .align = Alignment::Center,
                     .separator = HeadingSeparator::Trailing
                 });
                 hRight = guikit::Heading(ui, {
                     .label = "RightH",
                     .description = "SubRight",
-                    .align = Align::End
+                    .align = Alignment::End
                 });
                 hTop = guikit::Heading(ui, {
                     .label = "TitleBottom",
@@ -8689,13 +8689,13 @@ void TestRangeSliderProgressBarSpinBoxAndRadioButton() {
     keel::i32 spinVal = 10;
     keel::i32 radioMode = 0;
 
-    WidgetResponse rRange;
-    WidgetResponse rProg;
-    WidgetResponse rVu;
-    WidgetResponse rSpin;
-    WidgetResponse rRadio0;
-    WidgetResponse rRadio1;
-    WidgetResponse rRadio2;
+    Response rRange;
+    Response rProg;
+    Response rVu;
+    Response rSpin;
+    Response rRadio0;
+    Response rRadio1;
+    Response rRadio2;
 
     auto renderUI = [&]() {
         if (auto col = guikit::Column(ui, {.gap = 12.0f, .padding = Padding::All(16.0f)})) {
@@ -8877,11 +8877,11 @@ void TestTableVirtualizedDataGridWorkflow() {
     Rect firstProgressRect{};
 
     static const keel::StaticArray<TableColumn, 5> cols = {{
-        {.title = "Track",  .width = 70.0f,  .align = Align::Center, .sortable = true},
+        {.title = "Track",  .width = 70.0f,  .align = Alignment::Center, .sortable = true},
         {.title = "ID",     .width = 100.0f, .sortable = true},
         {.title = "Signal", .flex = 1.5f,    .minWidth = 80.0f,      .sortable = true},
         {.title = "RSSI",   .flex = 1.2f,    .minWidth = 90.0f,      .sortable = true},
-        {.title = "State",  .width = 110.0f, .align = Align::Center, .sortable = true}
+        {.title = "State",  .width = 110.0f, .align = Alignment::Center, .sortable = true}
     }};
 
     auto renderUI = [&]() {
@@ -9326,7 +9326,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     ui.EndFrame(canvas);
 
     // 7. Test Debug Toolbar grip dragging and debugToolbarAlign presets (Start / Center / End)
-    Align dbgAlign = Align::Start;
+    Alignment dbgAlign = Alignment::Start;
     auto renderIdeAligned = [&]() {
         lastResp = guikit::TextArea(ui, code, {
             .autoHeight = false,
@@ -9379,7 +9379,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     CHECK(startBarX > 0.0f);
 
     // Switch alignment to Center and grab the 6-dot grip handle on the left of the centered debug toolbar
-    dbgAlign = Align::Center;
+    dbgAlign = Alignment::Center;
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
     barSpy.Reset();
@@ -9413,7 +9413,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
     CHECK(keel::abs(barSpy.barX - draggedBarX) <= 1.5f);
 
     // Changing debugToolbarAlign to Align::End resets custom ratio back to preset
-    dbgAlign = Align::End;
+    dbgAlign = Alignment::End;
     ui.BeginFrame({keel::as<keel::f32>(width), keel::as<keel::f32>(height)});
     renderIdeAligned();
     barSpy.Reset();
@@ -9725,27 +9725,27 @@ void TestKeymapAndMarkdownTopTierFeatures() {
 
     // 1. Verify centralized Keymap & KeyAction (and Action alias)
     Keymap km = Keymap::Default();
-    CHECK(km.Matches(Action::Copy, Key::C, {.ctrl = true}));
-    CHECK(km.Matches(Action::Cut, Key::X, {.ctrl = true}));
-    CHECK(km.Matches(Action::Paste, Key::V, {.ctrl = true}));
-    CHECK(km.Matches(Action::SelectAll, Key::A, {.ctrl = true}));
-    CHECK(km.Matches(Action::Find, Key::F, {.ctrl = true}));
-    CHECK(km.Matches(Action::MoveLeft, Key::Left, {}));
-    CHECK(km.Matches(Action::SelectRight, Key::Right, {.shift = true}));
-    CHECK(km.Matches(Action::MoveWordLeft, Key::Left, {.ctrl = true}));
-    CHECK(km.Matches(Action::SelectWordRight, Key::Right, {.ctrl = true, .shift = true}));
-    CHECK(km.Matches(Action::ZoomIn, Key::Equal, {.ctrl = true}));
-    CHECK(km.Matches(Action::ZoomIn, Key::Equal, {.ctrl = true, .shift = true}));
-    CHECK(km.Matches(Action::ZoomIn, Key::NumpadAdd, {.ctrl = true}));
-    CHECK(km.Matches(Action::ZoomOut, Key::Minus, {.ctrl = true}));
-    CHECK(km.Matches(Action::ZoomOut, Key::NumpadSubtract, {.ctrl = true}));
-    CHECK(km.Matches(Action::ZoomReset, Key::Digit0, {.ctrl = true}));
-    CHECK(km.Matches(Action::ZoomReset, Key::Numpad0, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::Copy, Key::C, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::Cut, Key::X, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::Paste, Key::V, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::SelectAll, Key::A, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::Find, Key::F, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::MoveLeft, Key::Left, {}));
+    CHECK(km.Matches(KeyAction::SelectRight, Key::Right, {.shift = true}));
+    CHECK(km.Matches(KeyAction::MoveWordLeft, Key::Left, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::SelectWordRight, Key::Right, {.ctrl = true, .shift = true}));
+    CHECK(km.Matches(KeyAction::ZoomIn, Key::Equal, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::ZoomIn, Key::Equal, {.ctrl = true, .shift = true}));
+    CHECK(km.Matches(KeyAction::ZoomIn, Key::NumpadAdd, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::ZoomOut, Key::Minus, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::ZoomOut, Key::NumpadSubtract, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::ZoomReset, Key::Digit0, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::ZoomReset, Key::Numpad0, {.ctrl = true}));
 
     // Verify custom rebinding
-    km.Bind(Action::Copy, KeyChord{Key::K, {.ctrl = true, .alt = true}});
-    CHECK(!km.Matches(Action::Copy, Key::C, {.ctrl = true}));
-    CHECK(km.Matches(Action::Copy, Key::K, {.ctrl = true, .alt = true}));
+    km.Bind(KeyAction::Copy, KeyChord{Key::K, {.ctrl = true, .alt = true}});
+    CHECK(!km.Matches(KeyAction::Copy, Key::C, {.ctrl = true}));
+    CHECK(km.Matches(KeyAction::Copy, Key::K, {.ctrl = true, .alt = true}));
 
     // 2. Verify SyntaxConfig::ForLanguage
     CHECK(SyntaxConfig::ForLanguage("cpp").keywords.size() > 10);
@@ -10557,8 +10557,8 @@ void TestTreeViewAndTreeItemWorkflow() {
     auto renderMultiColTree = [&]() {
         if (auto tree = guikit::TreeView(ui, {
             {.title = "Node",      .flex = 2.0f, .minWidth = 140.0f},
-            {.title = "Status",    .width = 90.0f,  .align = Align::Center},
-            {.title = "Controls",  .width = 160.0f, .align = Align::End},
+            {.title = "Status",    .width = 90.0f,  .align = Alignment::Center},
+            {.title = "Controls",  .width = 160.0f, .align = Alignment::End},
         }, {
             .stickyHeader = true,
             .resizableColumns = true,
@@ -12039,7 +12039,7 @@ void TestReviewP0AndP1Regressions() {
         Context ui;
         bool showBanner = false;
         keel::String query("init");
-        WidgetResponse inputResp{};
+        Response inputResp{};
         Id loopIds[3]{};
 
         auto renderForm = [&]() {
@@ -16249,7 +16249,7 @@ void TestElementHeadingCompositionAndIndependentSizing() {
                 if (auto el = guikit::Element(ui, {
                     .label = "Centered 480dp Element",
                     .description = "Inner button stays 140dp wide",
-                    .align = Align::Center,
+                    .align = Alignment::Center,
                     .width = 480.0f
                 })) {
                     rOuterEl = el.response;
@@ -16310,7 +16310,7 @@ void TestElementHeadingCompositionAndIndependentSizing() {
                 if (auto el = guikit::Element(ui, {
                     .label = "Element Label",
                     .description = "Secondary description text",
-                    .align = Align::End,
+                    .align = Alignment::End,
                     .width = 400.0f
                 })) {
                     rFixedClampEl = el.response;
@@ -20229,8 +20229,8 @@ void TestTableProductionFeatures() {
         LineSpyCanvas canvas;
 
         static const keel::StaticArray<TableColumn, 3> kCols = {{
-            {.title = "Done",     .width = 64.0f,  .align = Align::Center},
-            {.title = "Category", .width = 110.0f, .align = Align::Start},
+            {.title = "Done",     .width = 64.0f,  .align = Alignment::Center},
+            {.title = "Category", .width = 110.0f, .align = Alignment::Start},
             {.title = "Task",     .flex = 1.0f}
         }};
         static const keel::StaticArray<keel::StringRef, 2> kCats = {"UI", "Core"};

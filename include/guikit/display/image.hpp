@@ -2,10 +2,12 @@
 
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/graphics/pixel_ref.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
-#include "guikit/core/types.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
@@ -20,8 +22,8 @@ struct ImageOptions {
     keel::StringRef source{};          ///< Image file path (.svg, .png, .jpg) or inline <svg>
     UiText alt{};                      ///< Fallback text when image is missing or fails to load
     ObjectFit fit{ObjectFit::Contain}; ///< Fitting policy inside the control box
-    Align alignX{Align::Center};       ///< Horizontal alignment of fitted image inside control box
-    Align alignY{Align::Center};       ///< Vertical alignment of fitted image inside control box
+    Alignment alignX{Alignment::Center};       ///< Horizontal alignment of fitted image inside control box
+    Alignment alignY{Alignment::Center};       ///< Vertical alignment of fitted image inside control box
     bool checkerboard{false};          ///< Render transparency checkerboard pattern behind image
     keel::u8 opacity{255};             ///< Image opacity [0..255]
     keel::u64 contentVersion{0};       ///< Optional monotonic version for `Image(ui, PixelRef)` (non-zero skips per-frame pixel hashing)

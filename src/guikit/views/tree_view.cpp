@@ -117,7 +117,7 @@ struct TreeViewPayload {
 
 struct TreeCellPayload {
     TableCellOptions opts{};
-    Align resolvedAlign{Align::Start};
+    Alignment resolvedAlign{Alignment::Start};
 };
 
 struct TreeItemPayload {
@@ -269,11 +269,11 @@ bool ContainsIgnoreCase(keel::StringRef haystack, keel::StringRef needle) noexce
     return TextUtil::FindCaseInsensitive(haystack, needle) != keel::kInvalidIndex;
 }
 
-keel::f32 AlignToFactor(Align align) noexcept {
+keel::f32 AlignToFactor(Alignment align) noexcept {
     switch (align) {
-        case Align::Center: return 0.5f;
-        case Align::End:    return 1.0f;
-        default:            return 0.0f;
+        case Alignment::Center: return 0.5f;
+        case Alignment::End:    return 1.0f;
+        default:                return 0.0f;
     }
 }
 
@@ -1987,7 +1987,7 @@ bool IsInteractiveEmbeddedLeaf(const Node* node) noexcept {
 void ArrangeEmbeddedContainerChildren(
     Node* containerNode,
     const Rect& cellRect,
-    Align colAlign,
+    Alignment colAlign,
     const RowMetrics& rm,
     ICanvas* canvas,
     const UiTheme& theme,
@@ -2005,7 +2005,7 @@ void ArrangeEmbeddedContainerChildren(
     );
     const keel::f32 gap = (containerNode->gap > 0.0f) ? containerNode->gap : rm.gap;
 
-    Align effectiveAlign = colAlign;
+    Alignment effectiveAlign = colAlign;
     if (containerNode->type == NodeType::Cell) {
         if (const auto* cp = containerNode->As<TreeCellPayload>()) {
             if (cp->opts.align.has_value()) {
@@ -2013,9 +2013,9 @@ void ArrangeEmbeddedContainerChildren(
             }
         }
     } else if (containerNode->justify == Justify::Center) {
-        effectiveAlign = Align::Center;
+        effectiveAlign = Alignment::Center;
     } else if (containerNode->justify == Justify::End) {
-        effectiveAlign = Align::End;
+        effectiveAlign = Alignment::End;
     }
 
     keel::f32 totalW = 0.0f;
@@ -2155,7 +2155,7 @@ void detail::TreeView::ArrangeRow(
 
             const keel::f32 colX = bounds.x + p->tree->resolvedColX[colIdx];
             const keel::f32 colW = p->tree->resolvedColW[colIdx];
-            const Align colAlign = p->tree->columns[colIdx].align;
+            const Alignment colAlign = p->tree->columns[colIdx].align;
             const Rect innerRect(
                 colX + rm.padX,
                 bounds.y,
@@ -2197,11 +2197,11 @@ void detail::TreeView::ArrangeRow(
             if (child->type == NodeType::Text || isPlainOrBadgeElement) {
                 const keel::f32 tw = keel::min(innerRect.w, intr.x);
                 const keel::f32 th = keel::min(innerRect.h, intr.y);
-                Align effAlign = colAlign;
+                Alignment effAlign = colAlign;
                 if (child->type == NodeType::Text && child->align != Alignment::Start) {
                     effAlign = child->align;
                 } else if (isPlainOrBadgeElement) {
-                    if (const auto* ep = child->As<ElementPayload>(); ep && ep->opts.align != Align::Start) {
+                    if (const auto* ep = child->As<ElementPayload>(); ep && ep->opts.align != Alignment::Start) {
                         effAlign = ep->opts.align;
                     }
                 }
@@ -2276,12 +2276,12 @@ void detail::TreeView::ArrangeRow(
         if (child->firstChild != nullptr &&
             (child->type == NodeType::Cell || child->type == NodeType::Row ||
              child->type == NodeType::Column || child->type == NodeType::Box)) {
-            ArrangeEmbeddedContainerChildren(child, cRect, Align::End, rm, p->lastCanvas, theme, unionControls);
+            ArrangeEmbeddedContainerChildren(child, cRect, Alignment::End, rm, p->lastCanvas, theme, unionControls);
         } else {
             const UiTheme& childTheme = child->GetTheme(theme);
             if (child->type == NodeType::Cell) {
                 if (auto* cp = child->As<TreeCellPayload>()) {
-                    cp->resolvedAlign = Align::End;
+                    cp->resolvedAlign = Alignment::End;
                 }
             }
             if (child->arrangeFn) {

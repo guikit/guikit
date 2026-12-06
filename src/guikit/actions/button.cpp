@@ -620,9 +620,9 @@ void detail::Button::Render(
         const keel::f32 isz = m.iconSize;
         keel::f32 iconX = contentBounds.x + (contentBounds.w - isz) * 0.5f;
         if (!opts.square) {
-            if (opts.align == Align::Start) {
+            if (opts.align == Alignment::Start) {
                 iconX = contentBounds.x + padX;
-            } else if (opts.align == Align::End) {
+            } else if (opts.align == Alignment::End) {
                 iconX = contentBounds.x + contentBounds.w - padX - isz;
             }
         }
@@ -639,9 +639,9 @@ void detail::Button::Render(
         const Rect textRect(contentBounds.x + padX, contentBounds.y, availW, contentBounds.h);
         keel::f32 alignX = 0.5f;
         if (!opts.square) {
-            if (opts.align == Align::Start) {
+            if (opts.align == Alignment::Start) {
                 alignX = 0.0f;
-            } else if (opts.align == Align::End) {
+            } else if (opts.align == Alignment::End) {
                 alignX = 1.0f;
             }
         }
@@ -657,10 +657,10 @@ void detail::Button::Render(
             const keel::f32 startY = contentBounds.y + (contentBounds.h - totalContentH) * 0.5f;
             keel::f32 iconX = contentBounds.x + (contentBounds.w - m.iconSize) * 0.5f;
             keel::f32 alignX = 0.5f;
-            if (opts.align == Align::Start) {
+            if (opts.align == Alignment::Start) {
                 iconX = contentBounds.x + padX;
                 alignX = 0.0f;
-            } else if (opts.align == Align::End) {
+            } else if (opts.align == Alignment::End) {
                 iconX = contentBounds.x + contentBounds.w - rightPad - m.iconSize;
                 alignX = 1.0f;
             }
@@ -674,10 +674,10 @@ void detail::Button::Render(
             const keel::f32 startY = contentBounds.y + (contentBounds.h - totalContentH) * 0.5f;
             keel::f32 iconX = contentBounds.x + (contentBounds.w - m.iconSize) * 0.5f;
             keel::f32 alignX = 0.5f;
-            if (opts.align == Align::Start) {
+            if (opts.align == Alignment::Start) {
                 iconX = contentBounds.x + padX;
                 alignX = 0.0f;
-            } else if (opts.align == Align::End) {
+            } else if (opts.align == Alignment::End) {
                 iconX = contentBounds.x + contentBounds.w - rightPad - m.iconSize;
                 alignX = 1.0f;
             }
@@ -703,9 +703,9 @@ void detail::Button::Render(
                 const keel::f32 minStartX = contentBounds.x + padX;
                 const keel::f32 maxStartX = contentBounds.x + contentBounds.w - rightPad - totalContentW;
                 keel::f32 startX = centeredStartX;
-                if (opts.align == Align::Start) {
+                if (opts.align == Alignment::Start) {
                     startX = minStartX;
-                } else if (opts.align == Align::End) {
+                } else if (opts.align == Alignment::End) {
                     startX = maxStartX;
                 } else if (!effectiveCapsuleText.variants.empty() || contentBounds.w < totalContentW + padX + rightPad) {
                     startX = minStartX;
@@ -733,9 +733,9 @@ void detail::Button::Render(
                 const keel::f32 minStartX = contentBounds.x + padX;
                 const keel::f32 maxStartX = contentBounds.x + contentBounds.w - rightPad - totalContentW;
                 keel::f32 startX = centeredStartX;
-                if (opts.align == Align::Start) {
+                if (opts.align == Alignment::Start) {
                     startX = minStartX;
-                } else if (opts.align == Align::End) {
+                } else if (opts.align == Alignment::End) {
                     startX = maxStartX;
                 } else if (!effectiveCapsuleText.variants.empty() || contentBounds.w < totalContentW + padX + rightPad) {
                     startX = minStartX;

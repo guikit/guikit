@@ -1,11 +1,13 @@
 #pragma once
 
 #include "guikit/context.hpp"
+#include "guikit/core/keymap.hpp"
 #include "guikit/core/response.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/graphics/color.hpp"
+#include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
-#include "guikit/core/types.hpp"
-#include "guikit/graphics/icon.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"

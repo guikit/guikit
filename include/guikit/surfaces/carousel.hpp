@@ -2,9 +2,10 @@
 
 #include "guikit/context.hpp"
 #include "guikit/core/container_scope.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/id.hpp"
+#include "guikit/core/sizing.hpp"
 #include "guikit/style/theme.hpp"
-#include "guikit/core/types.hpp"
 #include "keel/core.h"
 #include "keel/hash_map.h"
 #include "keel/optional.h"

@@ -1,6 +1,7 @@
 #pragma once
 
-#include "guikit/core/types.hpp"
+#include "guikit/core/geometry.hpp"
+#include "guikit/graphics/color.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"

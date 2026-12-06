@@ -31,7 +31,7 @@ keel::Array<keel::StringRef> SplitTableCells(keel::StringRef rowLine) {
     return cells;
 }
 
-bool IsTableSeparatorRow(keel::StringRef line, keel::Array<Align>& outAligns) {
+bool IsTableSeparatorRow(keel::StringRef line, keel::Array<Alignment>& outAligns) {
     const keel::StringRef t = TrimView(line);
     if (t.find('|') == keel::StringRef::npos || t.find('-') == keel::StringRef::npos) {
         return false;
@@ -39,7 +39,7 @@ bool IsTableSeparatorRow(keel::StringRef line, keel::Array<Align>& outAligns) {
     const auto cells = SplitTableCells(t);
     if (cells.empty()) return false;
 
-    keel::Array<Align> aligns;
+    keel::Array<Alignment> aligns;
     aligns.reserve(cells.size());
     for (keel::StringRef c : cells) {
         if (c.empty()) return false;
@@ -51,9 +51,9 @@ bool IsTableSeparatorRow(keel::StringRef line, keel::Array<Align>& outAligns) {
         if (!hasDash) return false;
         const bool leftColon = (c.front() == ':');
         const bool rightColon = (c.back() == ':');
-        if (leftColon && rightColon) aligns.push_back(Align::Center);
-        else if (rightColon) aligns.push_back(Align::End);
-        else aligns.push_back(Align::Start);
+        if (leftColon && rightColon) aligns.push_back(Alignment::Center);
+        else if (rightColon) aligns.push_back(Alignment::End);
+        else aligns.push_back(Alignment::Start);
     }
     outAligns = keel::move(aligns);
     return true;
@@ -217,7 +217,7 @@ keel::Arc<const ParsedMarkdownDoc> GetOrParseMarkdown(keel::StringRef source) {
         }
 
         // 6. Table: | Header | ... followed by | --- | --- |
-        keel::Array<Align> tableAligns;
+        keel::Array<Alignment> tableAligns;
         if (trimmed.find('|') != keel::StringRef::npos && i + 1 < lines.size() &&
             IsTableSeparatorRow(lines[i + 1], tableAligns)) {
             MarkdownBlock blk{};
@@ -847,7 +847,7 @@ keel::Arc<const MarkdownDocumentLayout> BuildMarkdownDocumentLayout(
                         theme,
                         effZoom,
                         FontStyle::Italic,
-                        Align::Center
+                        Alignment::Center
                     );
                     CommitInlineFlowToDocument(bl.flow, bl.flowLocalOrigin, out.textMap, out.linkRegions);
                     curY += bl.flow.height;
@@ -958,7 +958,7 @@ keel::Arc<const MarkdownDocumentLayout> BuildMarkdownDocumentLayout(
                     const auto& rowCells = blk.tableRows[r];
                     keel::f32 maxCellH = 0.0f;
                     for (keel::usize c = 0; c < numCols && c < rowCells.size(); ++c) {
-                        const Align colAlign = (c < blk.tableAligns.size()) ? blk.tableAligns[c] : Align::Start;
+                        const Alignment colAlign = (c < blk.tableAligns.size()) ? blk.tableAligns[c] : Alignment::Start;
                         const keel::f32 cellInnerW = keel::max(8.0f, bl.colWidths[c] - cellPadX * 2.0f);
                         bl.cellFlows[r][c] = BuildInlineFlowLayout(
                             canvas,

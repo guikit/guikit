@@ -3,8 +3,8 @@
 #include "guikit/actions/button.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/container_scope.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/types.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 

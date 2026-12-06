@@ -3,11 +3,12 @@
 #include "guikit/context.hpp"
 #include "guikit/core/container_scope.hpp"
 #include "guikit/core/control.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
-#include "guikit/core/types.hpp"
-#include "guikit/graphics/icon.hpp"
 #include "keel/core.h"
 
 namespace guikit {
@@ -22,7 +23,7 @@ struct ElementOptions {
     Icon icon{};                                              ///< Optional leading vector icon before label
     UiText badge{};                                           ///< Optional trailing pill badge after label (supports independent StateColor)
     keel::Optional<ElementLayout> layout{keel::kNullOpt};     ///< Text placement relative to control slot: Stacked, Top, Bottom, Leading, Trailing (nullopt = control default)
-    Align align{Align::Start};                                ///< Horizontal alignment (Start, Center, End)
+    Alignment align{Alignment::Start};                                ///< Horizontal alignment (Start, Center, End)
     AxisSize width{};                                         ///< Outer width sizing policy: `Auto` (from child control & layout), `Fit`, `Stretch`, or `Fixed(dp)`
     UiSize size{UiSize::Md};                                  ///< Own form-field typography/icon size
     UiText tooltip{};                                         ///< Optional hover tooltip text
@@ -68,7 +69,7 @@ struct ElementSpec {
     Icon icon{};                                          ///< Optional leading vector icon before label
     UiText badge{};                                       ///< Optional trailing pill badge after label (supports independent StateColor)
     ElementLayout layout{ElementLayout::Stacked};         ///< Placement of text relative to control slot
-    Align align{Align::Start};                            ///< Horizontal alignment (Start, Center, End)
+    Alignment align{Alignment::Start};                            ///< Horizontal alignment (Start, Center, End)
     AxisSize width{SizeMode::Stretch};                    ///< Resolved outer horizontal sizing policy (`Stretch`, `Fit`, or `Fixed(dp)`)
     ControlSpec control{};                                ///< Combined specification for the inner control slot
     UiSize widgetSize{UiSize::Md};                        ///< Active UiSize token

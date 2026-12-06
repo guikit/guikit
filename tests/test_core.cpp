@@ -236,14 +236,29 @@ void TestBumpAllocator() {
 
 void TestWidgetResponse() {
     using namespace guikit;
+    using namespace guikit::literals;
 
-    WidgetResponse res;
+    Response res;
     res.id = MakeId(0);
     res.rect = {10.0f, 20.0f, 80.0f, 30.0f};
 
     CHECK(!res); // clicked is false
     res.clicked = true;
     CHECK(bool(res)); // implicit bool operator true when clicked
+
+    constexpr AxisSize wDp = 180_dp;
+    constexpr AxisSize wFixedDp = AxisSize::Fixed(240_dp);
+    static_assert(wDp.IsFixed() && wDp.Dp() == 180.0f);
+    static_assert(wFixedDp.IsFixed() && wFixedDp.Dp() == 240.0f);
+
+    constexpr Padding pAll = 16_dp;
+    constexpr Padding pAllStatic = Padding::All(12_dp);
+    constexpr Padding pSym = Padding::Symmetric(20_dp, 8_dp);
+    constexpr Padding pQuad(4_dp, 6_dp, 8_dp, 10_dp);
+    static_assert(pAll == Padding::All(16.0f));
+    static_assert(pAllStatic == Padding::All(12.0f));
+    static_assert(pSym == Padding::Symmetric(20.0f, 8.0f));
+    static_assert(pQuad == Padding(4.0f, 6.0f, 8.0f, 10.0f));
 }
 
 void TestFrameMetrics() {

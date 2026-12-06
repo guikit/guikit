@@ -2,9 +2,11 @@
 
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
+#include "guikit/core/sinks.hpp"
+#include "guikit/core/sizing.hpp"
 #include "guikit/style/theme.hpp"
-#include "guikit/core/types.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 

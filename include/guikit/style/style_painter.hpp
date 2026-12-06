@@ -1,8 +1,10 @@
 #pragma once
 
+#include "guikit/core/geometry.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/graphics/color.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
-#include "guikit/core/types.hpp"
 #include "keel/core.h"
 #include "keel/math.h"
 

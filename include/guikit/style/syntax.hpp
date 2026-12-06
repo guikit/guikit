@@ -1,6 +1,6 @@
 #pragma once
 
-#include "guikit/core/types.hpp"
+#include "guikit/graphics/color.hpp"
 #include "guikit/style/theme.hpp"
 #include "keel/array.h"
 #include "keel/core.h"

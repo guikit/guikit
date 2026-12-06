@@ -1,7 +1,7 @@
 #pragma once
 
-#include "id.hpp"
-#include "types.hpp"
+#include "guikit/core/geometry.hpp"
+#include "guikit/core/id.hpp"
 
 namespace guikit {
 
@@ -56,8 +56,5 @@ struct Response {
     /// Imperatively requests the enclosing ScrollArea to bring this widget into visible view.
     void ScrollTo();
 };
-
-/// Type alias for backward compatibility.
-using WidgetResponse = Response;
 
 } // namespace guikit

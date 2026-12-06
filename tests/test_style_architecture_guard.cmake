@@ -47,6 +47,8 @@ set(FORBIDDEN_PATTERNS
     "detail::Hash(Bytes|StringView|Int64|Val|Args)"
     "\\.shortcut[ \t]*=[ \t]*\""
     "ConsumeShortcut\\([^)]*,"
+    "guikit/core/types\\.hpp"
+    "using[ \t]+(Align|Action|WidgetResponse|ButtonResponse|UiStyle|TextLines|BoxScope)[ \t]*="
 )
 
 set(ALL_GUARDED_FILES "")

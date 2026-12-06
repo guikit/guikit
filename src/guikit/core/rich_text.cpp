@@ -552,7 +552,7 @@ InlineFlowLayout BuildInlineFlowLayout(
     const UiTheme& theme,
     keel::f32 zoom,
     FontStyle overrideStyle,
-    Align horizontalAlign
+    Alignment horizontalAlign
 ) {
     InlineFlowLayout res{};
     if (spans.empty()) return res;
@@ -676,7 +676,7 @@ InlineFlowLayout BuildInlineFlowLayout(
     keel::SmallArray<FlowLine, 16> flowLines;
     FlowLine curLine{};
     curLine.firstAtom = 0;
-    curLine.indent = (horizontalAlign == Align::Start) ? keel::max(0.0f, firstLineIndent) : 0.0f;
+    curLine.indent = (horizontalAlign == Alignment::Start) ? keel::max(0.0f, firstLineIndent) : 0.0f;
     keel::f32 curX = curLine.indent;
 
     auto measureAtomSlice = [&](const InlineAtom& proto, keel::StringRef slice) -> keel::f32 {
@@ -851,9 +851,9 @@ InlineFlowLayout BuildInlineFlowLayout(
         maxLineW = keel::max(maxLineW, fl.indent + fl.contentWidth);
 
         keel::f32 drawX = fl.indent;
-        if (horizontalAlign == Align::Center && maxWidth > 0.0f) {
+        if (horizontalAlign == Alignment::Center && maxWidth > 0.0f) {
             drawX = keel::max(0.0f, (maxWidth - fl.contentWidth) * 0.5f);
-        } else if (horizontalAlign == Align::End && maxWidth > 0.0f) {
+        } else if (horizontalAlign == Alignment::End && maxWidth > 0.0f) {
             drawX = keel::max(0.0f, maxWidth - fl.contentWidth);
         }
 
@@ -911,7 +911,7 @@ keel::Arc<const InlineFlowLayout> GetOrBuildRichTextFlow(
     const UiTheme& theme,
     keel::f32 zoom,
     FontStyle overrideStyle,
-    Align horizontalAlign
+    Alignment horizontalAlign
 ) {
     thread_local keel::LruCache<keel::u64, keel::Arc<const InlineFlowLayout>, 64> s_flowCache;
 

@@ -340,7 +340,7 @@ void RenderMultiSelectNode(
         }
     } else if (data.totalSelectedCount == 0 && !opts.placeholder.empty()) {
         const keel::f32 phFont = theme.ResolveFontSize(opts.placeholder, TextRole::LabelMedium, size);
-        const keel::f32 alignX = (opts.align == Align::End) ? 1.0f : ((opts.align == Align::Center) ? 0.5f : 0.0f);
+        const keel::f32 alignX = (opts.align == Alignment::End) ? 1.0f : ((opts.align == Alignment::Center) ? 0.5f : 0.0f);
         TextUtil::DrawUiText(canvas, opts.placeholder, textRect, phFont, boxRect.h, placeholderCol, alignX, 0.5f, &theme);
     }
 

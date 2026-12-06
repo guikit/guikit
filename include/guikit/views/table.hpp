@@ -2,11 +2,13 @@
 
 #include "guikit/context.hpp"
 #include "guikit/core/container_scope.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/id.hpp"
 #include "guikit/core/response.hpp"
+#include "guikit/core/sinks.hpp"
+#include "guikit/core/sizing.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
-#include "guikit/core/types.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
 #include "keel/optional.h"
@@ -36,14 +38,14 @@ struct TableColumn {
     keel::f32 flex{1.0f};                       ///< Proportional flex weight when width <= 0.0f
     keel::f32 minWidth{52.0f};                  ///< Minimum column width in points (enforced during resize and layout)
     keel::f32 maxWidth{0.0f};                   ///< Optional maximum column width in points (0.0f = unlimited)
-    Align align{Align::Start};              ///< Horizontal alignment for header and cells in this column
+    Alignment align{Alignment::Start};              ///< Horizontal alignment for header and cells in this column
     bool sortable{false};                   ///< Whether clicking the column header cycles sort direction
     bool resizable{true};                   ///< Whether the right border of this column can be dragged to resize
 };
 
 /// Per-cell alignment override when using `table.Cell(...)`.
 struct TableCellOptions {
-    keel::Optional<Align> align{keel::kNullOpt}; ///< Override horizontal alignment (nullopt = inherit from TableColumn)
+    keel::Optional<Alignment> align{keel::kNullOpt}; ///< Override horizontal alignment (nullopt = inherit from TableColumn)
 };
 
 /// Per-row visual & interaction options.

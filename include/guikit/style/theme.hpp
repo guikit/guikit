@@ -1,7 +1,9 @@
 #pragma once
 
+#include "guikit/core/sizing.hpp"
+#include "guikit/graphics/color.hpp"
+#include "guikit/graphics/font_style.hpp"
 #include "guikit/style/tokens.hpp"
-#include "guikit/core/types.hpp"
 #include "keel/core.h"
 
 namespace guikit {
@@ -1145,8 +1147,5 @@ struct UiTheme {
     /// Loads a cascading `UiTheme` JSON / JSONC asset from the virtual `guikit::Assets` registry (Desktop & WASM).
     [[nodiscard]] static keel::Optional<UiTheme> LoadJsonAsset(keel::StringRef virtualPath) noexcept;
 };
-
-/// Backward-compatible alias for UiTheme.
-using UiStyle = UiTheme;
 
 } // namespace guikit

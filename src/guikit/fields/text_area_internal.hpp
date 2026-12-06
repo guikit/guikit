@@ -84,7 +84,7 @@ struct TextAreaState {
     keel::f32 dragGrabOffset{0.0f};
     keel::f32 debugToolbarGrabOffset{0.0f};
     keel::f32 debugToolbarRatio{-1.0f};
-    Align lastDebugToolbarAlign{Align::Center};
+    Alignment lastDebugToolbarAlign{Alignment::Center};
     keel::f64 lastClickTime{-10.0};
     Vec2 lastClickPos{-1000.0f, -1000.0f};
     keel::i32 clickCount{0};

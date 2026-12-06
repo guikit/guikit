@@ -1,11 +1,12 @@
 #pragma once
 
 #include "guikit/context.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/graphics/icon.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"
-#include "guikit/core/types.hpp"
-#include "guikit/graphics/icon.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 
@@ -29,7 +30,7 @@ struct HeadingOptions {
     UiText badge{};                                         ///< Optional trailing pill badge after title
     HeadingLevel level{HeadingLevel::H3};                   ///< Semantic heading hierarchy level (`H1`–`H6`, default `H3`; independent of `UiSize`)
     HeadingLayout layout{HeadingLayout::Stacked};           ///< Subtitle placement relative to title bar (Stacked, Overline, Inline)
-    Align align{Align::Start};                              ///< Horizontal alignment (Start, Center, End)
+    Alignment align{Alignment::Start};                              ///< Horizontal alignment (Start, Center, End)
     AxisSize width{};                                       ///< Horizontal sizing policy: `Auto` (`Stretch`, or `Fit` in `Toolbar`), `Fit`, `Stretch`, or `Fixed(dp)`
     HeadingDivider separator{};                             ///< Built-in section divider placement (None, Bottom, Trailing), stroke color, and thickness
     UiText tooltip{};                                       ///< Optional hover tooltip text

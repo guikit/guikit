@@ -1,6 +1,7 @@
 #pragma once
 
-#include "guikit/core/types.hpp"
+#include "guikit/core/geometry.hpp"
+#include "guikit/graphics/color.hpp"
 #include "keel/core.h"
 
 namespace guikit {

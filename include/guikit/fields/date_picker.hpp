@@ -1,14 +1,15 @@
 #pragma once
 
 #include "guikit/context.hpp"
+#include "guikit/core/control.hpp"
+#include "guikit/core/geometry.hpp"
+#include "guikit/core/response.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/style/theme.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
 #include "keel/string.h"
-#include "guikit/core/control.hpp"
-#include "guikit/core/response.hpp"
-#include "guikit/style/theme.hpp"
-#include "guikit/core/types.hpp"
 
 namespace guikit {
 

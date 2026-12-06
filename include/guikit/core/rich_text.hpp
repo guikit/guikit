@@ -1,8 +1,11 @@
 #pragma once
 
 #include "guikit/backend/i_canvas.hpp"
+#include "guikit/core/geometry.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/graphics/color.hpp"
+#include "guikit/graphics/font_style.hpp"
 #include "guikit/style/theme.hpp"
-#include "guikit/core/types.hpp"
 #include "keel/array.h"
 #include "keel/hash_map.h"
 #include "keel/lru_cache.h"
@@ -277,7 +280,7 @@ private:
     const UiTheme& theme,
     keel::f32 zoom = 1.0f,
     FontStyle overrideStyle = FontStyle::Regular,
-    Align horizontalAlign = Align::Start
+    Alignment horizontalAlign = Alignment::Start
 );
 
 /// Retrieves or builds a cached InlineFlowLayout for a rich-text markup string (supports explicit '\n' line breaks).
@@ -291,7 +294,7 @@ private:
     const UiTheme& theme,
     keel::f32 zoom = 1.0f,
     FontStyle overrideStyle = FontStyle::Regular,
-    Align horizontalAlign = Align::Start
+    Alignment horizontalAlign = Alignment::Start
 );
 
 /// Registers all atoms of `flow` into `textMap` and `linkRegions` at document-local offset `flowDocOrigin`.

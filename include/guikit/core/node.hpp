@@ -1,9 +1,11 @@
 #pragma once
 
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/id.hpp"
-#include "guikit/style/tokens.hpp"
-#include "guikit/core/types.hpp"
+#include "guikit/core/sizing.hpp"
 #include "guikit/core/zone.hpp"
+#include "guikit/graphics/color.hpp"
+#include "guikit/style/tokens.hpp"
 #include "keel/core.h"
 
 namespace guikit {

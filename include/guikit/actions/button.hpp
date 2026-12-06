@@ -2,10 +2,12 @@
 
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/style/theme.hpp"
-#include "guikit/core/types.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/graphics/color.hpp"
 #include "guikit/graphics/icon.hpp"
+#include "guikit/style/theme.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 
@@ -20,7 +22,7 @@ struct ButtonOptions {
     UiText badge{};                                 ///< Optional pill badge inside the button capsule
     Icon icon{};                                    ///< Icon inside the button capsule
     Placement iconPlacement{Placement::Leading};
-    Align align{Align::Center};                     ///< Content horizontal alignment inside button capsule (Start, Center, End)
+    Alignment align{Alignment::Center};                     ///< Content horizontal alignment inside button capsule (Start, Center, End)
     bool active{false};
     bool loading{false};                            ///< Renders an animated vector spinner and suppresses click activation
     bool square{false};                             ///< Force square (defaultHeight x defaultHeight) button geometry
@@ -40,9 +42,6 @@ struct ButtonOptions {
     StateColor background{};                        ///< Optional low-level background fill override (`{}` = theme default, `StateColor::None()` = transparent)
     Border border{};                                ///< Optional low-level border width, color, and radius override
 };
-
-/// Type alias for button response.
-using ButtonResponse = Response;
 
 /// Autonomous Button widget logic (execution, measuring, and rendering).
 namespace detail {

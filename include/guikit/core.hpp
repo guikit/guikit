@@ -19,18 +19,22 @@
 #include "guikit/core/drag_drop.hpp"
 #include "guikit/core/element.hpp"
 #include "guikit/core/frame_metrics.hpp"
+#include "guikit/core/geometry.hpp"
 #include "guikit/core/i18n.hpp"
 #include "guikit/core/id.hpp"
 #include "guikit/core/image_cache.hpp"
+#include "guikit/core/input_types.hpp"
+#include "guikit/core/keymap.hpp"
 #include "guikit/core/main_window.hpp"
 #include "guikit/core/pixel_grid.hpp"
 #include "guikit/core/response.hpp"
 #include "guikit/core/rich_text.hpp"
 #include "guikit/core/scrollbar.hpp"
 #include "guikit/core/shell_controls.hpp"
+#include "guikit/core/sinks.hpp"
+#include "guikit/core/sizing.hpp"
 #include "guikit/core/text_document.hpp"
 #include "guikit/core/text_util.hpp"
-#include "guikit/core/types.hpp"
 
 // Design System
 #include "guikit/style/tokens.hpp"
@@ -40,9 +44,13 @@
 #include "guikit/style/field_frame.hpp"
 
 // Low-Level Graphics
+#include "guikit/graphics/color.hpp"
 #include "guikit/graphics/colormap.hpp"
 #include "guikit/graphics/draw_list.hpp"
+#include "guikit/graphics/font_style.hpp"
+#include "guikit/graphics/glass.hpp"
 #include "guikit/graphics/icon.hpp"
+#include "guikit/graphics/pixel_ref.hpp"
 
 // 1. Layout (invisible geometry)
 #include "guikit/layout/row.hpp"

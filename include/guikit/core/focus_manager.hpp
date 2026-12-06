@@ -1,7 +1,7 @@
 #pragma once
 
 #include "guikit/core/id.hpp"
-#include "guikit/core/types.hpp"
+#include "guikit/core/input_types.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
 #include "keel/ref.h"

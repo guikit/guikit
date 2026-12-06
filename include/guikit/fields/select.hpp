@@ -2,10 +2,13 @@
 
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
+#include "guikit/core/geometry.hpp"
+#include "guikit/core/input_types.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/style/theme.hpp"
-#include "guikit/core/types.hpp"
+#include "guikit/core/sinks.hpp"
+#include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
+#include "guikit/style/theme.hpp"
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
@@ -32,7 +35,7 @@ struct SelectOptions {
     UiAffix prefix{};                                          ///< Optional default leading icon/text inside closed field
     UiAffix suffix{};                                          ///< Optional default trailing text/icon inside closed field
     keel::Optional<keel::u32> maxVisibleItems{keel::kNullOpt}; ///< Optional limit on visible items count before scrolling
-    Align align{Align::Start};                                 ///< Content horizontal alignment inside closed select box (Start, Center, End)
+    Alignment align{Alignment::Start};                                 ///< Content horizontal alignment inside closed select box (Start, Center, End)
     bool searchable{false};                                    ///< Enable live keyboard search/filtering of dropdown items (ComboBox mode)
     bool editable{false};                                      ///< Enable free-form text input with dropdown suggestions (Autocomplete mode)
     bool clearable{false};                                     ///< Show interactive clear (X) button when a selection or text is present

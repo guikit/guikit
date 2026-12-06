@@ -2,8 +2,11 @@
 
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
+#include "guikit/core/geometry.hpp"
+#include "guikit/core/input_types.hpp"
 #include "guikit/core/response.hpp"
-#include "guikit/core/types.hpp"
+#include "guikit/core/sizing.hpp"
+#include "guikit/graphics/color.hpp"
 #include "guikit/style/syntax.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/style/tokens.hpp"

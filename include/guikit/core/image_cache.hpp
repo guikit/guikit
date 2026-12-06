@@ -1,6 +1,7 @@
 #pragma once
 
-#include "guikit/core/types.hpp"
+#include "guikit/core/geometry.hpp"
+#include "guikit/graphics/pixel_ref.hpp"
 #include "keel/array.h"
 #include "keel/hash_map.h"
 #include "keel/string.h"

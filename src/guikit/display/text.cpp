@@ -211,9 +211,9 @@ void detail::Text::Render(
     }
 
     keel::f32 alignFactor = 0.0f;
-    if (opts.align == Align::Center) {
+    if (opts.align == Alignment::Center) {
         alignFactor = 0.5f;
-    } else if (opts.align == Align::End) {
+    } else if (opts.align == Alignment::End) {
         alignFactor = 1.0f;
     }
 
@@ -234,14 +234,14 @@ void detail::Text::Render(
             theme,
             1.0f,
             roleFont,
-            label.wrap.IsWordWrap() ? opts.align : Align::Start
+            label.wrap.IsWordWrap() ? opts.align : Alignment::Start
         );
         keel::f32 drawY = bounds.y;
         if (!label.wrap.IsWordWrap() && bounds.h > flow->height + kTextSubpixelTolerance) {
             drawY += (bounds.h - flow->height) * 0.5f;
         }
         keel::f32 drawX = bounds.x;
-        if (!label.wrap.IsWordWrap() && opts.align != Align::Start) {
+        if (!label.wrap.IsWordWrap() && opts.align != Alignment::Start) {
             drawX += (bounds.w - flow->width) * alignFactor;
         }
         const bool needsClip = (!label.wrap.IsWordWrap() && flow->width > bounds.w + kTextSubpixelTolerance) ||

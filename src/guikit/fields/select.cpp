@@ -134,7 +134,7 @@ Rect detail::Select::GetBoxRect(
     const UiTheme& theme
 ) {
     const Vec2 boxDims = detail::Select::Measure(opts, size, canvas, theme, bounds.w);
-    const keel::f32 alignFactor = (opts.align == Align::End) ? 1.0f : ((opts.align == Align::Center) ? 0.5f : 0.0f);
+    const keel::f32 alignFactor = (opts.align == Alignment::End) ? 1.0f : ((opts.align == Alignment::Center) ? 0.5f : 0.0f);
     keel::f32 ctrlW = keel::min(bounds.w, boxDims.x);
     if (opts.width.ResolveMode(SizeMode::Stretch) == SizeMode::Stretch) {
         ctrlW = bounds.w;
@@ -1413,7 +1413,7 @@ void detail::Select::Render(
         const Color mainCol = isPlaceholder
             ? placeholderCol
             : theme.ResolveTextColor(currentText, UiVariant::Default, disabled, hovered, open || focused);
-        const keel::f32 alignX = (opts.align == Align::End) ? 1.0f : ((opts.align == Align::Center) ? 0.5f : 0.0f);
+        const keel::f32 alignX = (opts.align == Alignment::End) ? 1.0f : ((opts.align == Alignment::Center) ? 0.5f : 0.0f);
         TextUtil::DrawUiText(canvas, currentText, textRect, selFont, boxRect.h, mainCol, alignX, 0.5f, &theme);
     }
 
