@@ -406,6 +406,23 @@ public:
         keel::f32 captionLineHeight
     ) const noexcept = 0;
 
+    /// Returns the structural 4-sided frame thickness in logical dp consumed inward from `rect` to the inner client area
+    /// (0 when `role == SurfaceRole::DockEdge && dockSeam != DockSeam::None` because only a 1-sided seam is drawn).
+    [[nodiscard]] virtual keel::f32 GetSurfaceFrameInset(
+        const UiTheme& theme,
+        SurfaceRole role,
+        keel::f32 borderWidth = 1.0f,
+        bool roundedOverride = false,
+        DockSeam dockSeam = DockSeam::None
+    ) const noexcept {
+        (void)theme;
+        (void)roundedOverride;
+        if (role == SurfaceRole::None || (role == SurfaceRole::DockEdge && dockSeam != DockSeam::None) || borderWidth <= 0.0f) {
+            return 0.0f;
+        }
+        return borderWidth;
+    }
+
     /// Convenience helper drawing a self-contained surface (`DrawSurfaceBg` followed by `DrawSurfaceFrame`).
     void DrawSurface(
         ICanvas& canvas,
@@ -688,6 +705,7 @@ public:
     void DrawSurfaceFrame(ICanvas& canvas, const UiTheme& theme, const SurfacePaintParams& p) const override;
     void DrawSurfaceTitle(ICanvas& canvas, const UiTheme& theme, const SurfacePaintParams& p) const override;
     [[nodiscard]] keel::f32 GetSurfaceTitleTopInset(const UiTheme& theme, SurfaceRole role, keel::f32 captionLineHeight) const noexcept override;
+    [[nodiscard]] keel::f32 GetSurfaceFrameInset(const UiTheme& theme, SurfaceRole role, keel::f32 borderWidth = 1.0f, bool roundedOverride = false, DockSeam dockSeam = DockSeam::None) const noexcept override;
     void DrawFrame(ICanvas& canvas, const UiTheme& theme, FrameKind kind, const FramePaintParams& p) const override;
     [[nodiscard]] ChromeMetrics GetChromeMetrics(const UiTheme& theme) const noexcept override;
     [[nodiscard]] keel::f32 DrawFieldButton(ICanvas& canvas, const UiTheme& theme, const FieldButtonPaintParams& p) const override;

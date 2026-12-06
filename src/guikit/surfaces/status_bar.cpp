@@ -408,10 +408,11 @@ void detail::StatusBar::Arrange(Node* node, const Rect& availableRect, const UiT
     if (!node) return;
     node->computedRect = availableRect;
 
-    const keel::f32 sX = availableRect.x + node->padding.left;
-    const keel::f32 sY = availableRect.y + node->padding.top;
-    const keel::f32 availW = keel::max(0.0f, availableRect.w - node->padding.Horizontal());
-    const keel::f32 availH = keel::max(0.0f, availableRect.h - node->padding.Vertical());
+    const Rect innerBorder = GetNodeInnerBorderRect(node, theme);
+    const keel::f32 sX = innerBorder.x + node->padding.left;
+    const keel::f32 sY = innerBorder.y + node->padding.top;
+    const keel::f32 availW = keel::max(0.0f, innerBorder.w - node->padding.Horizontal());
+    const keel::f32 availH = keel::max(0.0f, innerBorder.h - node->padding.Vertical());
 
     const auto* barPayload = node->As<StatusBarPayload>();
     const StatusBarOverflow overflow = barPayload ? barPayload->overflow : StatusBarOverflow::Auto;

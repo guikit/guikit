@@ -832,9 +832,18 @@ Response detail::Select::Run(
         // 2. Scrollbar stepper buttons, thumb drag & track page-jump interaction
         popupState.scrollbarHovered = false;
         if (hasScrollbar && popupRect.h > 10.0f) {
+            const keel::f32 popInset = (theme.Painter().GetChromeMetrics(theme).frameBevelInset > 0.0f)
+                ? 1.0f
+                : theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Popup, 1.0f);
+            const Rect sbViewport(
+                popupRect.x + popInset,
+                popupRect.y + popInset,
+                keel::max(0.0f, popupRect.w - popInset * 2.0f),
+                keel::max(0.0f, popupRect.h - popInset * 2.0f)
+            );
             const ScrollbarGeometry sbGeom = Scrollbar::ComputeAxis(
-                popupRect,
-                popupRect.h + maxScrollY,
+                sbViewport,
+                sbViewport.h + maxScrollY,
                 popupState.scrollY,
                 false,
                 sm,
@@ -1480,13 +1489,17 @@ void detail::Select::RenderPopup(
         return;
     }
 
+    const keel::f32 popInset = (theme.Painter().GetChromeMetrics(theme).frameBevelInset > 0.0f)
+        ? 1.0f
+        : theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Popup, 1.0f);
     const keel::f32 viewportH = keel::max(0.0f, popupRect.h - 8.0f);
     const keel::f32 totalContentH = keel::as<keel::f32>(items.size()) * m.itemHeight;
     const keel::f32 maxScrollY = keel::max(0.0f, totalContentH - viewportH);
     const bool hasScrollbar = (maxScrollY > 0.5f);
     const keel::f32 clampedScrollY = keel::clamp(scrollY, 0.0f, maxScrollY);
-    const keel::f32 itemW = keel::max(0.0f, popupRect.w - 8.0f - (hasScrollbar ? sm.gutter : 0.0f));
-    const Rect itemsClipRect(popupRect.x + 1.0f, popupRect.y + 4.0f, keel::max(0.0f, popupRect.w - 2.0f), viewportH);
+    const keel::f32 rightPad = hasScrollbar ? (keel::max(4.0f, popInset + 1.0f) + sm.gutter) : 4.0f;
+    const keel::f32 itemW = keel::max(0.0f, popupRect.w - 4.0f - rightPad);
+    const Rect itemsClipRect(popupRect.x + popInset, popupRect.y + 4.0f, keel::max(0.0f, popupRect.w - popInset * 2.0f), viewportH);
 
     canvas.PushClip(itemsClipRect);
 
@@ -1588,10 +1601,16 @@ void detail::Select::RenderPopup(
 
     // Render vertical scrollbar when items exceed visible popup height
     if (hasScrollbar && popupRect.h > 10.0f) {
-        canvas.PushClip(popupRect);
+        const Rect sbViewport(
+            popupRect.x + popInset,
+            popupRect.y + popInset,
+            keel::max(0.0f, popupRect.w - popInset * 2.0f),
+            keel::max(0.0f, popupRect.h - popInset * 2.0f)
+        );
+        canvas.PushClip(sbViewport);
         const ScrollbarGeometry sbGeom = Scrollbar::ComputeAxis(
-            popupRect,
-            popupRect.h + maxScrollY,
+            sbViewport,
+            sbViewport.h + maxScrollY,
             clampedScrollY,
             false,
             sm,

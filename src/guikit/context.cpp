@@ -339,6 +339,7 @@ void Context::ApplySurfaceGradients(
         if (const auto resolved = theme.ResolveGradient(border, hovered, active, disabled)) {
             if (auto* copy = m_arena.create<Gradient>(*resolved)) {
                 entry.border = copy;
+                node->hasBorderGradient = 1u;
             }
         }
     }
@@ -2496,10 +2497,7 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
         .title = (node->type == NodeType::Card) ? node->text : keel::StringRef{},
         .active = (node->active != 0)
     };
-    const bool hasContainerBorder = isContainerSurface && resolvedSurfaceRole != SurfaceRole::None &&
-        (((node->borderColor.a > 0 || nodeGrads.border != nullptr) && node->borderWidth > 0.0f) ||
-         resolvedSurfaceRole == SurfaceRole::Sunken ||
-         resolvedSurfaceRole == SurfaceRole::Raised);
+    const bool hasContainerBorder = HasNodeContainerFrame(node);
     if (isContainerSurface && (node->backgroundColor.a > 0 || nodeGrads.bg != nullptr)) {
         activeTheme.Painter().DrawSurfaceBg(canvas, activeTheme, surfParams);
     }
@@ -2515,7 +2513,7 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
 
     keel::f32 borderInset = 0.0f;
     const Rect innerContainerRect = hasContainerBorder
-        ? GetNodeInnerBorderRect(node, &borderInset)
+        ? GetNodeInnerBorderRect(node, activeTheme, &borderInset)
         : node->computedRect;
 
     const bool roundedOverride = (node->explicitRadius != 0) && (node->cornerRadius > 0.01f);

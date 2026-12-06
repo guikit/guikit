@@ -5345,6 +5345,117 @@ void TestTerminalChromeAndCommanderPreset() {
         i18nUi.EndFrame(i18nCanvas);
         CHECK(i18nUi.HasDirtyDamage());
     }
+
+    // Commander (`BoxLine`) surface frame inset prevents double-line borders from overlapping
+    // flush child HeaderBar, ScrollArea scrollbars, StatusBar, or bordered swatch text
+    {
+        CHECK(keel::abs(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::Raised, 1.0f) - 7.0f) < 0.001f);
+        CHECK(keel::abs(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::Flat, 1.0f)   - 7.0f) < 0.001f);
+        CHECK(keel::abs(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::Popup, 1.0f)  - 3.0f) < 0.001f);
+        CHECK(keel::abs(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::Sunken, 1.0f) - 1.0f) < 0.001f);
+        CHECK(keel::abs(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::DockEdge, 1.0f, false, DockSeam::Top)  - 0.0f) < 0.001f);
+        CHECK(keel::abs(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::DockEdge, 1.0f, false, DockSeam::None) - 1.0f) < 0.001f);
+        const UiTheme w98 = UiTheme::Classic98();
+        CHECK(keel::abs(w98.Painter().GetSurfaceFrameInset(w98, SurfaceRole::DockEdge, 1.0f, false, DockSeam::Top)  - 0.0f) < 0.001f);
+        CHECK(keel::abs(w98.Painter().GetSurfaceFrameInset(w98, SurfaceRole::DockEdge, 1.0f, false, DockSeam::None) - 2.0f) < 0.001f);
+
+        Context cmdUi;
+        NullCanvas cmdCanvas;
+        cmdUi.SetTheme(nc);
+
+        Rect winRect{};
+        Rect hbRect{};
+        Rect scrollRect{};
+        Rect sbRect{};
+        Rect swatchRect{};
+        Rect swatchTextRect{};
+        Rect floatTbRect{};
+        Rect floatTbBtnRect{};
+        Rect gradBoxRect{};
+        Rect gradTextRect{};
+        keel::usize selIdx = 0u;
+        const keel::StaticArray<keel::StringRef, 6> selItems{"A", "B", "C", "D", "E", "F"};
+        Rect selRect{};
+
+        for (keel::i32 frame = 0; frame < 2; ++frame) {
+            cmdUi.BeginFrame({400.0f, 300.0f});
+            if (auto win = guikit::Box(cmdUi, {
+                .gap = 0.0f,
+                .padding = Padding::All(0.0f),
+                .width = 400.0f,
+                .height = 300.0f,
+                .border = {.width = 1.0f},
+                .surface = SurfaceRole::Raised,
+                .clipChildren = true
+            })) {
+                winRect = win.GetBounds();
+                if (auto hb = guikit::HeaderBar(cmdUi, {.title = "Commander", .bindToWindow = false})) {
+                    hbRect = hb.response.rect;
+                }
+                if (auto sa = guikit::ScrollArea(cmdUi, {
+                    .scrollbar = VisibilityPolicy::Always,
+                    .width = SizeMode::Stretch,
+                    .height = SizeMode::Stretch
+                })) {
+                    scrollRect = sa.GetBounds();
+                    if (auto tile = guikit::Box(cmdUi, {
+                        .padding = Padding::Symmetric(9.0f, 7.0f),
+                        .width = 114.0f,
+                        .border = {.width = 1.0f}
+                    })) {
+                        swatchRect = tile.GetBounds();
+                        swatchTextRect = guikit::Text(cmdUi, "Overlay Accent").rect;
+                    }
+                    if (auto ftb = guikit::Toolbar(cmdUi, {.style = ToolbarStyle::Floating})) {
+                        floatTbRect = ftb.response.rect;
+                        floatTbBtnRect = ftb.Action({.text = "Run"}).rect;
+                    }
+                    if (auto gbox = guikit::Box(cmdUi, {
+                        .padding = Padding::All(0.0f),
+                        .width = 120.0f,
+                        .border = {.color = StateColor::LinearGradient(Color(255, 0, 0), Color(0, 0, 255)), .width = 1.0f}
+                    })) {
+                        gradBoxRect = gbox.GetBounds();
+                        gradTextRect = guikit::Text(cmdUi, "Grad").rect;
+                    }
+                    selRect = guikit::Select(cmdUi, selIdx, selItems, {.maxVisibleItems = 3}).rect;
+                    for (keel::i32 r = 0; r < 12; ++r) {
+                        auto scope = cmdUi.IdScope(r);
+                        (void)guikit::Text(cmdUi, "Row");
+                    }
+                }
+                if (auto sb = guikit::StatusBar(cmdUi, {})) {
+                    sbRect = sb.response.rect;
+                }
+            }
+            cmdUi.EndFrame(cmdCanvas);
+        }
+
+        // All children (HeaderBar, ScrollArea + its right-edge scrollbar, StatusBar) sit strictly inside the 7dp double frame
+        CHECK(keel::abs(winRect.w - 400.0f) < 0.01f);
+        CHECK(keel::abs(winRect.h - 300.0f) < 0.01f);
+        CHECK(keel::abs(hbRect.x - 7.0f) < 0.01f);
+        CHECK(keel::abs(hbRect.y - 7.0f) < 0.01f);
+        CHECK(keel::abs(hbRect.Right() - 393.0f) < 0.01f);
+        CHECK(keel::abs(scrollRect.x - 7.0f) < 0.01f);
+        CHECK(keel::abs(scrollRect.Right() - 393.0f) < 0.01f);
+        CHECK(keel::abs(sbRect.x - 7.0f) < 0.01f);
+        CHECK(keel::abs(sbRect.Right() - 393.0f) < 0.01f);
+        CHECK(keel::abs(sbRect.Bottom() - 293.0f) < 0.01f);
+
+        // Bordered swatch preserves full user padding (9x7) inside its own 7dp double frame
+        CHECK(keel::abs((swatchTextRect.x - swatchRect.x) - (7.0f + 9.0f)) < 0.01f);
+        CHECK(keel::abs((swatchTextRect.y - swatchRect.y) - (7.0f + 7.0f)) < 0.01f);
+
+        // Floating Toolbar (`SurfaceRole::Raised`) & gradient-border Box also inset children by 7dp on all sides
+        CHECK((floatTbBtnRect.x - floatTbRect.x) >= 7.0f - 0.01f);
+        CHECK((floatTbBtnRect.y - floatTbRect.y) >= 7.0f - 0.01f);
+        CHECK((floatTbRect.Right() - floatTbBtnRect.Right()) >= 7.0f - 0.01f);
+        CHECK((floatTbRect.Bottom() - floatTbBtnRect.Bottom()) >= 7.0f - 0.01f);
+        CHECK(keel::abs((gradTextRect.x - gradBoxRect.x) - 7.0f) < 0.01f);
+        CHECK(keel::abs((gradTextRect.y - gradBoxRect.y) - 7.0f) < 0.01f);
+        CHECK(selRect.w > 0.0f);
+    }
 }
 
 int main() {

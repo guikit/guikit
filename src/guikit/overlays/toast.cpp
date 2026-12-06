@@ -411,10 +411,17 @@ void detail::Toast::RunHost(
                 .shadowScale = s
             });
 
-            c.PushClip(r);
+            const keel::f32 popInset = theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Popup, 1.0f);
+            const Rect innerR(
+                r.x + popInset,
+                r.y + popInset,
+                keel::max(0.0f, r.w - popInset * 2.0f),
+                keel::max(0.0f, r.h - popInset * 2.0f)
+            );
+            c.PushClip(innerR);
 
-            // Leading semantic accent stripe (3px) on left edge
-            c.DrawRect(Rect(r.x, r.y, 3.5f * s, r.h), accentCol);
+            // Leading semantic accent stripe on inner left edge
+            c.DrawRect(Rect(innerR.x, innerR.y, 3.5f * s, innerR.h), accentCol);
 
             // Leading icon badge
             const Icon effIcon = detail::Toast::ResolveDefaultIcon(e.variant, e.icon);
@@ -501,8 +508,8 @@ void detail::Toast::RunHost(
                     1.0f
                 );
                 const keel::f32 barH = 3.0f * s;
-                c.DrawRect(Rect(r.x, r.Bottom() - barH, r.w, barH), pal.borderSubtle.WithAlphaF(0.35f));
-                c.DrawRect(Rect(r.x, r.Bottom() - barH, r.w * ratio, barH), accentCol);
+                c.DrawRect(Rect(innerR.x, innerR.Bottom() - barH, innerR.w, barH), pal.borderSubtle.WithAlphaF(0.35f));
+                c.DrawRect(Rect(innerR.x, innerR.Bottom() - barH, innerR.w * ratio, barH), accentCol);
             }
 
             c.PopClip();

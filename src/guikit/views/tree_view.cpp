@@ -999,9 +999,6 @@ TreeViewScope detail::TreeView::Open(
 
     const ChromeMetrics chromeM = theme.Painter().GetChromeMetrics(theme);
     outerNode->SetSurfaceRole((opts.border.width > 0.0f) ? SurfaceRole::Sunken : SurfaceRole::None);
-    if (opts.border.width > 0.0f && chromeM.frameBevelInset > 0.0f) {
-        outerNode->padding = Padding::All(chromeM.frameBevelInset);
-    }
     outerNode->cornerRadius = opts.border.radius.has_value()
         ? *opts.border.radius
         : theme.GetRadius(activeSize);

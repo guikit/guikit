@@ -3827,7 +3827,7 @@ TextAreaResponse RunTextAreaCore(
                 const ThemePalette& pal = th.palette;
                 th.Painter().DrawSurfaceBg(oc, th, SurfacePaintParams{
                     .rect = popupRect,
-                    .role = SurfaceRole::Raised,
+                    .role = SurfaceRole::Popup,
                     .radius = popRadius,
                     .explicitRadius = true,
                     .bg = pal.surfaceElevated,
@@ -3838,7 +3838,7 @@ TextAreaResponse RunTextAreaCore(
                 });
                 th.Painter().DrawSurfaceFrame(oc, th, SurfacePaintParams{
                     .rect = popupRect,
-                    .role = SurfaceRole::Raised,
+                    .role = SurfaceRole::Popup,
                     .radius = popRadius,
                     .explicitRadius = true,
                     .bg = pal.surfaceElevated,

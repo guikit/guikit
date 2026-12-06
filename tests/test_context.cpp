@@ -2969,8 +2969,9 @@ void TestToolbarWidgetWorkflow() {
         CHECK(tbNode->GetDockSeam() == DockSeam::None);
         CHECK(cardNode->cornerRadius > 0.0f);
         CHECK(cardNode->borderWidth > 0.0f);
-        // Embedded Column inside Card did NOT get extra shell windowPadding (flush with Card inner padding)
-        CHECK(keel::abs(floatEmb.x - (floatCard.x + cardNode->padding.left)) < 0.5f);
+        // Embedded Column inside Card did NOT get extra shell windowPadding (flush with Card inner border + padding)
+        const Rect cardInner = guikit::detail::GetNodeInnerBorderRect(cardNode, t);
+        CHECK(keel::abs(floatEmb.x - (cardInner.x + cardNode->padding.left)) < 0.5f);
         CHECK(embNode->cornerRadius == t.shell.panelRadius);
         CHECK(hdrNode->cornerRadius == 0.0f);
         CHECK(hdrNode->GetDockSeam() == DockSeam::Bottom);

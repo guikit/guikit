@@ -370,6 +370,35 @@ keel::f32 DefaultStylePainter::GetSurfaceTitleTopInset(
     return keel::round(captionLineHeight * 0.5f);
 }
 
+keel::f32 DefaultStylePainter::GetSurfaceFrameInset(
+    const UiTheme& theme,
+    SurfaceRole role,
+    keel::f32 borderWidth,
+    bool roundedOverride,
+    DockSeam dockSeam
+) const noexcept {
+    if (role == SurfaceRole::None || (role == SurfaceRole::DockEdge && dockSeam != DockSeam::None)) {
+        return 0.0f;
+    }
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        return detail::terminal::GetSurfaceFrameInset(role, borderWidth, dockSeam);
+    }
+    if (theme.chrome.frame == FrameTreatment::Bevel3D && !roundedOverride) {
+        if (borderWidth <= 0.0f && role != SurfaceRole::Popup && role != SurfaceRole::Raised && role != SurfaceRole::Sunken) {
+            return 0.0f;
+        }
+        const bool thinBevel = (borderWidth > 0.0f && borderWidth < 1.0f);
+        return thinBevel ? 1.0f : 2.0f;
+    }
+    if (borderWidth <= 0.0f) {
+        return 0.0f;
+    }
+    if (theme.chrome.frame == FrameTreatment::HardShadow) {
+        return keel::max(borderWidth, 1.5f * keel::max(theme.borderScale, 0.5f));
+    }
+    return borderWidth;
+}
+
 void DefaultStylePainter::DrawSurfaceTitle(
     ICanvas& canvas,
     const UiTheme& theme,

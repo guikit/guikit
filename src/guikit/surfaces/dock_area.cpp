@@ -1330,7 +1330,10 @@ void ArrangeDockFloat(Node* node, const Rect& availableRect, const UiTheme& them
     node->computedRect = availableRect;
     auto* fp = node->As<DockFloatPayload>();
     const bool isExpandedFs = (fp && fp->isExpanded && fp->expandedFullscreen);
-    const keel::f32 bw = isExpandedFs ? 0.0f : keel::max(1.0f, node->borderWidth);
+    const bool roundedOverride = (node->explicitRadius != 0) && (node->cornerRadius > 0.01f);
+    const keel::f32 bw = isExpandedFs
+        ? 0.0f
+        : keel::max(1.0f, theme.Painter().GetSurfaceFrameInset(theme, node->GetSurfaceRole(), keel::max(1.0f, node->borderWidth), roundedOverride));
     const keel::f32 titleH = fp ? fp->titleBarHeight : 30.0f;
     const Rect titleR(
         availableRect.x + bw,
@@ -1449,10 +1452,14 @@ void RenderDockFloat(const Node* node, ICanvas& canvas, const UiTheme& theme) no
     const Rect tr = fp->titleRect;
     if (tr.w <= 2.0f || tr.h <= 2.0f) return;
 
+    const bool roundedOverride = (node->explicitRadius != 0) && (node->cornerRadius > 0.01f);
+    const keel::f32 bw = (fp->isExpanded && fp->expandedFullscreen)
+        ? 0.0f
+        : keel::max(1.0f, theme.Painter().GetSurfaceFrameInset(theme, node->GetSurfaceRole(), keel::max(1.0f, node->borderWidth), roundedOverride));
+
     // Subtle title bar fill & bottom divider (clipped cleanly to card's rounded corners when present)
     const bool clipTitleRound = (!fp->expandedFullscreen && node->cornerRadius > 0.5f && canvas.SupportsRoundedClip());
     if (clipTitleRound) {
-        const keel::f32 bw = keel::max(1.0f, node->borderWidth);
         canvas.PushRoundedClip(
             Rect(
                 node->computedRect.x + bw,
@@ -1564,8 +1571,8 @@ void RenderDockFloat(const Node* node, ICanvas& canvas, const UiTheme& theme) no
     // Subtle bottom-right resize grip indicator (normal floating cards only)
     if (!fp->isExpanded && !fp->minimized && fp->contentRect.w > 24.0f && fp->contentRect.h > 24.0f) {
         const Color gripCol = pal.textMuted.WithAlphaF(0.45f);
-        const keel::f32 rx = node->computedRect.Right() - 4.0f;
-        const keel::f32 ry = node->computedRect.Bottom() - 4.0f;
+        const keel::f32 rx = node->computedRect.Right() - bw - 3.0f;
+        const keel::f32 ry = node->computedRect.Bottom() - bw - 3.0f;
         canvas.DrawLine(Vec2(rx - 7.0f, ry), Vec2(rx, ry - 7.0f), gripCol, 1.25f);
         canvas.DrawLine(Vec2(rx - 3.5f, ry), Vec2(rx, ry - 3.5f), gripCol, 1.25f);
     }
@@ -1836,7 +1843,15 @@ void ArrangeDockArea(
         }
 
         const bool showBar = opts.showTabBarForSingle || (dn.panelIds.size() > 1u);
-        const keel::f32 paneBorder = isFloatingShell ? keel::max(1.0f, theme.shell.panelBorderWidth) : 1.0f;
+        const SurfaceRole paneRole = isFloatingShell ? SurfaceRole::Flat : SurfaceRole::DockEdge;
+        const keel::f32 paneBorderW = isFloatingShell ? keel::max(1.0f, theme.shell.panelBorderWidth) : 1.0f;
+        const keel::f32 paneBorder = theme.Painter().GetSurfaceFrameInset(
+            theme,
+            paneRole,
+            paneBorderW,
+            isFloatingShell && (theme.shell.panelRadius > 0.01f),
+            DockSeam::None
+        );
         const keel::f32 barH = showBar ? keel::min(m.defaultHeight, keel::max(0.0f, groupRect.h - paneBorder * 2.0f)) : 0.0f;
 
         const Rect tabBarRect(
@@ -2153,6 +2168,13 @@ void RenderDockArea(
     const keel::f32 paneRadius = isFloatingShell ? theme.shell.panelRadius : 0.0f;
     const SurfaceRole paneRole = isFloatingShell ? SurfaceRole::Flat : SurfaceRole::DockEdge;
     const keel::f32 paneBorderW = isFloatingShell ? keel::max(1.0f, theme.shell.panelBorderWidth) : 1.0f;
+    const keel::f32 paneFrameInset = theme.Painter().GetSurfaceFrameInset(
+        theme,
+        paneRole,
+        paneBorderW,
+        paneRadius > 0.01f,
+        DockSeam::None
+    );
 
     // Empty docked workspace placeholder (when all panels are closed or floating)
     if (payload->groupCount == 0u && payload->innerRect.w > 24.0f && payload->innerRect.h > 24.0f) {
@@ -2198,12 +2220,12 @@ void RenderDockArea(
             if (isFloatingShell && paneRadius > 0.5f && canvas.SupportsRoundedClip()) {
                 canvas.PushRoundedClip(
                     Rect(
-                        grp.groupRect.x + paneBorderW,
-                        grp.groupRect.y + paneBorderW,
-                        keel::max(0.0f, grp.groupRect.w - paneBorderW * 2.0f),
-                        keel::max(0.0f, grp.groupRect.h - paneBorderW * 2.0f)
+                        grp.groupRect.x + paneFrameInset,
+                        grp.groupRect.y + paneFrameInset,
+                        keel::max(0.0f, grp.groupRect.w - paneFrameInset * 2.0f),
+                        keel::max(0.0f, grp.groupRect.h - paneFrameInset * 2.0f)
                     ),
-                    keel::max(0.0f, paneRadius - paneBorderW)
+                    keel::max(0.0f, paneRadius - paneFrameInset)
                 );
             } else {
                 canvas.PushClip(grp.tabBarRect);
@@ -2920,8 +2942,11 @@ void DrawOverflowMenuOverlay(
     const keel::f32 rowH = keel::max(26.0f, m.defaultHeight);
     const keel::f32 fontSize = themeCopy.ResolveFontSize(UiText{}, TextRole::BodySmall, szCopy);
 
+    const keel::f32 popInset = (themeCopy.Painter().GetChromeMetrics(themeCopy).frameBevelInset > 0.0f)
+        ? 1.0f
+        : themeCopy.Painter().GetSurfaceFrameInset(themeCopy, SurfaceRole::Popup, 1.0f);
     themeCopy.Painter().DrawDropdownSurface(c, themeCopy, popRect, m.cornerRadius + 2.0f);
-    c.PushClip(Rect(popRect.x + 1.0f, popRect.y + 1.0f, keel::max(0.0f, popRect.w - 2.0f), keel::max(0.0f, popRect.h - 2.0f)));
+    c.PushClip(Rect(popRect.x + popInset, popRect.y + popInset, keel::max(0.0f, popRect.w - popInset * 2.0f), keel::max(0.0f, popRect.h - popInset * 2.0f)));
     for (keel::usize i = 0; i < dn.panelIds.size(); ++i) {
         const Rect rowR(popRect.x + pad, popRect.y + pad + keel::as<keel::f32>(i) * rowH, popRect.w - pad * 2.0f, rowH);
         if (rowR.Bottom() > popRect.Bottom()) break;

@@ -23,6 +23,9 @@ void DrawFrame(ICanvas& canvas, const UiTheme& theme, FrameKind kind, const Fram
 /// (where a frame caption is centered).
 [[nodiscard]] keel::f32 FrameCaptionLineOffset(const ICanvas& canvas, const UiTheme& theme, SurfaceRole role);
 
+/// Structural inward frame thickness (dp) consumed by `DrawSurfaceFrame` for `role` and `dockSeam`.
+[[nodiscard]] keel::f32 GetSurfaceFrameInset(SurfaceRole role, keel::f32 borderWidth, DockSeam dockSeam = DockSeam::None) noexcept;
+
 // --- Fields & controls ---
 [[nodiscard]] keel::f32 DrawFieldButton(ICanvas& canvas, const UiTheme& theme, const FieldButtonPaintParams& p);
 void DrawCheckbox(ICanvas& canvas, const UiTheme& theme, const CheckboxPaintParams& p);

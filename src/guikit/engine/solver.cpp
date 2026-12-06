@@ -2,13 +2,76 @@
 #include "keel/math.h"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/engine/node.hpp"
+#include "guikit/style/style_painter.hpp"
 #include "guikit/style/theme.hpp"
 
 namespace guikit::detail {
 
+bool HasNodeContainerFrame(const Node* node) noexcept {
+    if (!node || node->IsLeaf() || node->IsOutOfFlow()) {
+        return false;
+    }
+    const bool hasBorderStroke = (node->borderWidth > 0.0f) && (node->borderColor.a > 0u || node->hasBorderGradient != 0u);
+    const SurfaceRole rawRole = node->GetSurfaceRole();
+    const SurfaceRole resolvedRole = (rawRole != SurfaceRole::None)
+        ? rawRole
+        : (hasBorderStroke ? SurfaceRole::Flat : SurfaceRole::None);
+    if (resolvedRole == SurfaceRole::None) {
+        return false;
+    }
+    return hasBorderStroke ||
+           resolvedRole == SurfaceRole::Sunken ||
+           resolvedRole == SurfaceRole::Raised ||
+           resolvedRole == SurfaceRole::Popup;
+}
+
+keel::f32 GetNodeFrameInset(const Node* node, const UiTheme& theme) noexcept {
+    if (!HasNodeContainerFrame(node)) {
+        return 0.0f;
+    }
+    const bool hasBorderStroke = (node->borderWidth > 0.0f) && (node->borderColor.a > 0u || node->hasBorderGradient != 0u);
+    const SurfaceRole rawRole = node->GetSurfaceRole();
+    const SurfaceRole resolvedRole = (rawRole != SurfaceRole::None)
+        ? rawRole
+        : (hasBorderStroke ? SurfaceRole::Flat : SurfaceRole::None);
+    const bool roundedOverride = (node->explicitRadius != 0) && (node->cornerRadius > 0.01f);
+    return theme.Painter().GetSurfaceFrameInset(theme, resolvedRole, node->borderWidth, roundedOverride, node->GetDockSeam());
+}
+
+Rect GetNodeInnerBorderRect(const Node* node, const UiTheme& theme, keel::f32* outInset) noexcept {
+    if (!node) {
+        if (outInset) *outInset = 0.0f;
+        return Rect{};
+    }
+    const keel::f32 inset = GetNodeFrameInset(node, theme);
+    if (outInset) *outInset = inset;
+    if (inset <= 0.0f) {
+        return node->computedRect;
+    }
+    return Rect(
+        node->computedRect.x + inset,
+        node->computedRect.y + inset,
+        keel::max(0.0f, node->computedRect.w - inset * 2.0f),
+        keel::max(0.0f, node->computedRect.h - inset * 2.0f)
+    );
+}
+
 namespace {
 
 static constexpr keel::u32 kMaxLayoutDepth = 128;
+
+[[nodiscard]] Padding EffectiveNodePadding(const Node* node, const UiTheme& activeTheme) noexcept {
+    const keel::f32 inset = GetNodeFrameInset(node, activeTheme);
+    if (inset <= 0.0f) {
+        return node->padding;
+    }
+    return Padding{
+        node->padding.left + inset,
+        node->padding.top + inset,
+        node->padding.right + inset,
+        node->padding.bottom + inset
+    };
+}
 
 [[nodiscard]] constexpr keel::f32 ResolveRunGap(const Node* node) noexcept {
     return (node->runGap >= 0.0f) ? node->runGap : node->gap;
@@ -263,42 +326,46 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                 totalHeight += keel::as<keel::f32>(activeChildren - 1) * node->gap;
             }
             const keel::f32 contentW = maxWidth + node->padding.Horizontal();
+            const keel::f32 frameSpan = GetNodeFrameInset(node, activeTheme) * 2.0f;
             if (node->scroll) {
                 node->scroll->contentSize = {contentW, totalHeight};
             }
             if (node->type == NodeType::Sidebar) {
-                keel::f32 w = (node->widthMode == SizeMode::Fixed) ? node->fixedWidth : contentW;
+                keel::f32 w = (node->widthMode == SizeMode::Fixed) ? node->fixedWidth : (contentW + frameSpan);
                 if (node->minWidth > 0.0f) {
                     w = keel::max(w, node->minWidth);
                 }
-                node->intrinsicSize = {w, totalHeight};
+                node->intrinsicSize = {w, totalHeight + frameSpan};
             } else if (node->type == NodeType::BottomPanel) {
-                keel::f32 h = (node->heightMode == SizeMode::Fixed) ? node->fixedHeight : totalHeight;
+                keel::f32 h = (node->heightMode == SizeMode::Fixed) ? node->fixedHeight : (totalHeight + frameSpan);
                 if (node->minHeight > 0.0f) {
                     h = keel::max(h, node->minHeight);
                 }
-                node->intrinsicSize = {contentW, h};
+                node->intrinsicSize = {contentW + frameSpan, h};
             } else if (node->heightMode == SizeMode::Fixed) {
                 const keel::f32 w = (node->widthMode == SizeMode::Fixed)
                     ? node->fixedWidth
-                    : ((node->widthMode == SizeMode::Fit) ? contentW : 0.0f);
+                    : ((node->widthMode == SizeMode::Fit) ? (contentW + frameSpan) : 0.0f);
                 node->intrinsicSize = {w, node->fixedHeight};
             } else if (node->heightMode == SizeMode::Fit) {
                 const keel::f32 maxH = GetScrollAreaMaxHeight(node);
-                const keel::f32 h = (maxH > 0.0f) ? keel::min(totalHeight, maxH) : totalHeight;
-                const keel::f32 w = (node->widthMode == SizeMode::Fixed) ? node->fixedWidth : contentW;
+                const keel::f32 outerH = totalHeight + frameSpan;
+                const keel::f32 h = (maxH > 0.0f) ? keel::min(outerH, maxH) : outerH;
+                const keel::f32 w = (node->widthMode == SizeMode::Fixed) ? node->fixedWidth : (contentW + frameSpan);
                 node->intrinsicSize = {w, h};
             } else {
                 const keel::f32 w = (node->widthMode == SizeMode::Fixed)
                     ? node->fixedWidth
-                    : ((node->widthMode == SizeMode::Fit) ? contentW : 0.0f);
+                    : ((node->widthMode == SizeMode::Fit) ? (contentW + frameSpan) : 0.0f);
                 node->intrinsicSize = {w, 0.0f};
             }
             return;
         }
 
+        const Padding effPad = EffectiveNodePadding(node, activeTheme);
+
         if (node->direction == FlexDirection::Row || node->direction == FlexDirection::Wrap) {
-            keel::f32 totalWidth = node->padding.Horizontal();
+            keel::f32 totalWidth = effPad.Horizontal();
             keel::f32 maxHeight = 0.0f;
             keel::u32 activeChildren = 0;
 
@@ -344,7 +411,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             if (activeChildren > 1) {
                 totalWidth += keel::as<keel::f32>(activeChildren - 1) * node->gap;
             }
-            node->intrinsicSize = {totalWidth, maxHeight + node->padding.Vertical()};
+            node->intrinsicSize = {totalWidth, maxHeight + effPad.Vertical()};
         } else if (node->direction == FlexDirection::Grid) {
             const keel::i32 totalCols = keel::as<keel::i32>(node->GetGridColumns());
             const keel::f32 gap = node->gap;
@@ -402,11 +469,11 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             }
 
             node->intrinsicSize = {
-                maxLineWidth + node->padding.Horizontal(),
-                totalHeight + node->padding.Vertical()
+                maxLineWidth + effPad.Horizontal(),
+                totalHeight + effPad.Vertical()
             };
         } else { // FlexDirection::Column
-            keel::f32 totalHeight = node->padding.Vertical();
+            keel::f32 totalHeight = effPad.Vertical();
             keel::f32 maxWidth = 0.0f;
             keel::u32 activeChildren = 0;
 
@@ -423,7 +490,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             if (activeChildren > 1) {
                 totalHeight += keel::as<keel::f32>(activeChildren - 1) * node->gap;
             }
-            node->intrinsicSize = {maxWidth + node->padding.Horizontal(), totalHeight};
+            node->intrinsicSize = {maxWidth + effPad.Horizontal(), totalHeight};
         }
 
         if (node->minWidth > 0.0f) {
@@ -521,8 +588,10 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             return resolvedH;
         }
 
+        const Padding effPad = EffectiveNodePadding(node, activeTheme);
+
         if (node->direction == FlexDirection::Wrap) {
-            const keel::f32 maxLineWidth = keel::max(0.0f, availableWidth - node->padding.Horizontal());
+            const keel::f32 maxLineWidth = keel::max(0.0f, availableWidth - effPad.Horizontal());
             const keel::u32 balancedCols = ComputeWrapBalancedCols(node, maxLineWidth);
             Node* lineStart = node->firstChild;
             keel::f32 totalH = 0.0f;
@@ -570,7 +639,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                 lineStart = lineEnd;
             }
 
-            keel::f32 resolvedH = keel::max(node->minHeight, totalH + node->padding.Vertical());
+            keel::f32 resolvedH = keel::max(node->minHeight, totalH + effPad.Vertical());
             if (node->maxHeight > 0.0f) {
                 resolvedH = keel::min(resolvedH, node->maxHeight);
             }
@@ -578,7 +647,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         }
 
         if (node->direction == FlexDirection::Row && node->heightMode == SizeMode::Fit) {
-            const keel::f32 contentW = keel::max(0.0f, availableWidth - node->padding.Horizontal());
+            const keel::f32 contentW = keel::max(0.0f, availableWidth - effPad.Horizontal());
             keel::u32 flowChildCount = 0;
             keel::f32 baseSum = 0.0f;
             keel::f32 totalFlexGrow = 0.0f;
@@ -619,7 +688,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                 const keel::f32 ch = ResolveNodeHeight(child, childW, canvas, activeTheme, depth + 1);
                 maxH = keel::max(maxH, ch);
             }
-            keel::f32 resolvedH = keel::max(node->minHeight, maxH + node->padding.Vertical());
+            keel::f32 resolvedH = keel::max(node->minHeight, maxH + effPad.Vertical());
             const keel::f32 maxAllowedH = GetScrollAreaMaxHeight(node);
             if (maxAllowedH > 0.0f) {
                 resolvedH = keel::min(resolvedH, maxAllowedH);
@@ -631,8 +700,8 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         }
 
         if (node->direction == FlexDirection::Column && node->heightMode == SizeMode::Fit) {
-            const keel::f32 childAvailW = keel::max(0.0f, availableWidth - node->padding.Horizontal());
-            keel::f32 sumH = node->padding.Vertical();
+            const keel::f32 childAvailW = keel::max(0.0f, availableWidth - effPad.Horizontal());
+            keel::f32 sumH = effPad.Vertical();
             keel::u32 activeChildren = 0;
 
             for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
@@ -659,7 +728,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         }
 
         if (node->direction == FlexDirection::Grid) {
-            const keel::f32 availW = keel::max(0.0f, availableWidth - node->padding.Horizontal());
+            const keel::f32 availW = keel::max(0.0f, availableWidth - effPad.Horizontal());
             const keel::i32 totalCols = keel::as<keel::i32>(node->GetGridColumns());
             const keel::f32 minColW = node->GetMinColWidth();
             const keel::f32 gap = node->gap;
@@ -729,7 +798,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                 lineStart = lineEnd;
             }
 
-            keel::f32 resolvedH = keel::max(node->minHeight, totalH + node->padding.Vertical());
+            keel::f32 resolvedH = keel::max(node->minHeight, totalH + effPad.Vertical());
             if (node->maxHeight > 0.0f) {
                 resolvedH = keel::min(resolvedH, node->maxHeight);
             }
@@ -820,8 +889,9 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         if (node->IsSolverScrollable()) {
             ScrollData& sd = *node->scroll;
             const ScrollbarMetrics& sm = activeTheme.GetScrollbar(node->uiSize);
-            const keel::f32 fullW = keel::max(0.0f, node->computedRect.w - node->padding.Horizontal());
-            const keel::f32 fullH = keel::max(0.0f, node->computedRect.h - node->padding.Vertical());
+            const Rect innerBorderRect = GetNodeInnerBorderRect(node, activeTheme);
+            const keel::f32 fullW = keel::max(0.0f, innerBorderRect.w - node->padding.Horizontal());
+            const keel::f32 fullH = keel::max(0.0f, innerBorderRect.h - node->padding.Vertical());
             const bool allowV = (sd.orientation == Orientation::Vertical || sd.orientation == Orientation::Both);
             const bool allowH = (sd.orientation == Orientation::Horizontal || sd.orientation == Orientation::Both);
             const bool definiteScrollViewport = IsDefiniteScrollViewport(node);
@@ -866,7 +936,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             );
             const keel::f32 gutterY = needScrollbarX ? sm.gutter : 0.0f;
             const keel::f32 viewportH = keel::max(0.0f, fullH - gutterY);
-            const keel::f32 totalViewportH = keel::max(0.0f, node->computedRect.h - gutterY);
+            const keel::f32 totalViewportH = keel::max(0.0f, innerBorderRect.h - gutterY);
 
             // 2. Determine if vertical scrollbar is required
             bool needScrollbarY = allowV && (sd.policy == VisibilityPolicy::Always);
@@ -893,7 +963,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             // 3. Reserve gutter so scrollbar never overlays content
             const keel::f32 activeGutterX = (needScrollbarY && allowV) ? sm.gutter : 0.0f;
             const keel::f32 viewportW = keel::max(0.0f, fullW - activeGutterX);
-            const keel::f32 totalViewportW = keel::max(0.0f, node->computedRect.w - activeGutterX);
+            const keel::f32 totalViewportW = keel::max(0.0f, innerBorderRect.w - activeGutterX);
             const keel::f32 effectiveContentW = allowH ? keel::max(viewportW, naturalContentW) : viewportW;
 
             keel::f32 contentH = 0.0f;
@@ -931,8 +1001,8 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             sd.offset.x = keel::clamp(sd.offset.x, 0.0f, maxScrollX);
 
             const Rect scrollContentRect(
-                node->computedRect.x + node->padding.left - sd.offset.x,
-                node->computedRect.y + node->padding.top - sd.offset.y,
+                innerBorderRect.x + node->padding.left - sd.offset.x,
+                innerBorderRect.y + node->padding.top - sd.offset.y,
                 effectiveContentW,
                 effectiveContentH
             );
@@ -947,11 +1017,12 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             return;
         }
 
+        const Padding effPad = EffectiveNodePadding(node, activeTheme);
         Rect contentRect(
-            node->computedRect.x + node->padding.left,
-            node->computedRect.y + node->padding.top,
-            keel::max(0.0f, node->computedRect.w - node->padding.Horizontal()),
-            keel::max(0.0f, node->computedRect.h - node->padding.Vertical())
+            node->computedRect.x + effPad.left,
+            node->computedRect.y + effPad.top,
+            keel::max(0.0f, node->computedRect.w - effPad.Horizontal()),
+            keel::max(0.0f, node->computedRect.h - effPad.Vertical())
         );
 
         // Dock direct NodeType::Sidebar children to Left / Right in call order
@@ -1218,9 +1289,10 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         }
 
         if (node->widthMode == SizeMode::Fit && !(node->type == NodeType::ScrollArea && node->IsSolverScrollable())) {
+            const Padding effPad = EffectiveNodePadding(node, theme);
             node->computedRect.w = (currentX > contentRect.x)
-                ? (currentX - contentRect.x - itemGap) + node->padding.Horizontal()
-                : node->padding.Horizontal();
+                ? (currentX - contentRect.x - itemGap) + effPad.Horizontal()
+                : effPad.Horizontal();
             if (node->minWidth > 0.0f) {
                 node->computedRect.w = keel::max(node->computedRect.w, node->minWidth);
             }
@@ -1341,22 +1413,25 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             lineStart = lineEnd;
         }
 
-        if (node->widthMode == SizeMode::Fit) {
-            node->computedRect.w = keel::max(
-                node->minWidth,
-                maxUsedLineW + node->padding.Horizontal()
-            );
-            if (node->maxWidth > 0.0f) {
-                node->computedRect.w = keel::min(node->computedRect.w, node->maxWidth);
+        if (node->widthMode == SizeMode::Fit || node->heightMode == SizeMode::Fit) {
+            const Padding effPad = EffectiveNodePadding(node, theme);
+            if (node->widthMode == SizeMode::Fit) {
+                node->computedRect.w = keel::max(
+                    node->minWidth,
+                    maxUsedLineW + effPad.Horizontal()
+                );
+                if (node->maxWidth > 0.0f) {
+                    node->computedRect.w = keel::min(node->computedRect.w, node->maxWidth);
+                }
             }
-        }
-        if (node->heightMode == SizeMode::Fit) {
-            node->computedRect.h = keel::max(
-                node->minHeight,
-                (currentY - contentRect.y) + node->padding.Vertical()
-            );
-            if (node->maxHeight > 0.0f) {
-                node->computedRect.h = keel::min(node->computedRect.h, node->maxHeight);
+            if (node->heightMode == SizeMode::Fit) {
+                node->computedRect.h = keel::max(
+                    node->minHeight,
+                    (currentY - contentRect.y) + effPad.Vertical()
+                );
+                if (node->maxHeight > 0.0f) {
+                    node->computedRect.h = keel::min(node->computedRect.h, node->maxHeight);
+                }
             }
         }
     }
@@ -1469,9 +1544,10 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
 
         if (node->heightMode == SizeMode::Fit && !node->IsOutOfFlow() &&
             !(node->type == NodeType::ScrollArea && node->IsSolverScrollable())) {
+            const Padding effPad = EffectiveNodePadding(node, theme);
             node->computedRect.h = (currentY > contentRect.y)
-                ? (currentY - contentRect.y - itemGap) + node->padding.Vertical()
-                : node->padding.Vertical();
+                ? (currentY - contentRect.y - itemGap) + effPad.Vertical()
+                : effPad.Vertical();
             if (node->minHeight > 0.0f) {
                 node->computedRect.h = keel::max(node->computedRect.h, node->minHeight);
             }
@@ -1595,9 +1671,10 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         }
 
         if (node->heightMode == SizeMode::Fit) {
+            const Padding effPad = EffectiveNodePadding(node, theme);
             node->computedRect.h = (currentY > contentRect.y)
-                ? (currentY - contentRect.y) + node->padding.Vertical()
-                : node->padding.Vertical();
+                ? (currentY - contentRect.y) + effPad.Vertical()
+                : effPad.Vertical();
             if (node->minHeight > 0.0f) {
                 node->computedRect.h = keel::max(node->computedRect.h, node->minHeight);
             }

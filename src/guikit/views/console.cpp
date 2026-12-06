@@ -1656,7 +1656,8 @@ void RebuildSearchMatches(
     const UiTheme& theme
 ) noexcept {
     const ComponentMetrics cm = theme.GetMetrics(UiSize::Xs);
-    const keel::f32 barH = keel::max(24.0f, cm.defaultHeight + 6.0f);
+    const keel::f32 popIn = theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Popup, 1.0f, (cm.cornerRadius + 2.0f) > 0.01f);
+    const keel::f32 barH = keel::max(24.0f, cm.defaultHeight + 4.0f + popIn * 2.0f);
     const keel::f32 rightInset = (vscrollVisible ? sbReserve : 6.0f) + 4.0f;
     const keel::f32 availW = bounds.w - rightInset - 12.0f;
     if (availW < 150.0f || bounds.h < barH + 10.0f) {
@@ -2410,9 +2411,11 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
         : Rect{};
     if (searchRect.w > 0.0f) {
         const ComponentMetrics scm = theme.GetMetrics(UiSize::Xs);
+        const keel::f32 popIn = theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Popup, 1.0f, (scm.cornerRadius + 2.0f) > 0.01f);
+        const keel::f32 padIn = popIn + 2.0f;
         theme.Painter().DrawSurfaceBg(canvas, theme, SurfacePaintParams{
             .rect = searchRect,
-            .role = SurfaceRole::Raised,
+            .role = SurfaceRole::Popup,
             .radius = scm.cornerRadius + 2.0f,
             .explicitRadius = true,
             .bg = pal.surfaceElevated,
@@ -2423,7 +2426,7 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
         });
         theme.Painter().DrawSurfaceFrame(canvas, theme, SurfacePaintParams{
             .rect = searchRect,
-            .role = SurfaceRole::Raised,
+            .role = SurfaceRole::Popup,
             .radius = scm.cornerRadius + 2.0f,
             .explicitRadius = true,
             .bg = pal.surfaceElevated,
@@ -2432,9 +2435,9 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
             .explicitBorder = true
         });
 
-        const keel::f32 btnSz = keel::max(18.0f, searchRect.h - 6.0f);
+        const keel::f32 btnSz = keel::max(18.0f, searchRect.h - padIn * 2.0f);
         const keel::f32 btnY = searchRect.y + (searchRect.h - btnSz) * 0.5f;
-        const Rect closeR(searchRect.Right() - 3.0f - btnSz, btnY, btnSz, btnSz);
+        const Rect closeR(searchRect.Right() - padIn - btnSz, btnY, btnSz, btnSz);
         const Rect nextR(closeR.x - 2.0f - btnSz, btnY, btnSz, btnSz);
         const Rect prevR(nextR.x - 2.0f - btnSz, btnY, btnSz, btnSz);
 
@@ -2446,9 +2449,9 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                 : keel::format_buf(cntBuf, "{}/{}", st.searchActiveIdx + 1u, st.searchMatches.size()));
         const keel::f32 cntW = cntTxt.empty() ? 0.0f : (MeasureUiWidth(&canvas, cntTxt, scm.fontSize) + 8.0f);
         const Rect inputR(
-            searchRect.x + 4.0f,
+            searchRect.x + padIn + 1.0f,
             btnY,
-            keel::max(36.0f, prevR.x - cntW - (searchRect.x + 6.0f)),
+            keel::max(36.0f, prevR.x - cntW - (searchRect.x + padIn + 3.0f)),
             btnSz
         );
 
@@ -3056,9 +3059,11 @@ ConsoleResponse RunConsoleImpl(
         : Rect{};
     if (st.lastSearchBarRect.w > 0.0f) {
         const ComponentMetrics scm = theme.GetMetrics(UiSize::Xs);
-        const keel::f32 btnSz = keel::max(18.0f, st.lastSearchBarRect.h - 6.0f);
+        const keel::f32 popIn = theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Popup, 1.0f, (scm.cornerRadius + 2.0f) > 0.01f);
+        const keel::f32 padIn = popIn + 2.0f;
+        const keel::f32 btnSz = keel::max(18.0f, st.lastSearchBarRect.h - padIn * 2.0f);
         const keel::f32 btnY = st.lastSearchBarRect.y + (st.lastSearchBarRect.h - btnSz) * 0.5f;
-        st.lastSearchCloseRect = Rect(st.lastSearchBarRect.Right() - 3.0f - btnSz, btnY, btnSz, btnSz);
+        st.lastSearchCloseRect = Rect(st.lastSearchBarRect.Right() - padIn - btnSz, btnY, btnSz, btnSz);
         st.lastSearchNextRect = Rect(st.lastSearchCloseRect.x - 2.0f - btnSz, btnY, btnSz, btnSz);
         st.lastSearchPrevRect = Rect(st.lastSearchNextRect.x - 2.0f - btnSz, btnY, btnSz, btnSz);
         char cntBuf[32]{};
@@ -3069,9 +3074,9 @@ ConsoleResponse RunConsoleImpl(
                 : keel::format_buf(cntBuf, "{}/{}", st.searchActiveIdx + 1u, st.searchMatches.size()));
         const keel::f32 cntW = cntTxt.empty() ? 0.0f : (MeasureUiWidth(canvas, cntTxt, scm.fontSize) + 8.0f);
         st.lastSearchInputRect = Rect(
-            st.lastSearchBarRect.x + 4.0f,
+            st.lastSearchBarRect.x + padIn + 1.0f,
             btnY,
-            keel::max(36.0f, st.lastSearchPrevRect.x - cntW - (st.lastSearchBarRect.x + 6.0f)),
+            keel::max(36.0f, st.lastSearchPrevRect.x - cntW - (st.lastSearchBarRect.x + padIn + 3.0f)),
             btnSz
         );
     } else {
@@ -4488,7 +4493,7 @@ ConsoleResponse RunConsoleImpl(
                     const ThemePalette& pal = th.palette;
                     th.Painter().DrawSurfaceBg(oc, th, SurfacePaintParams{
                         .rect = popupRect,
-                        .role = SurfaceRole::Raised,
+                        .role = SurfaceRole::Popup,
                         .radius = popRadius,
                         .explicitRadius = true,
                         .bg = pal.surfaceElevated,
@@ -4499,7 +4504,7 @@ ConsoleResponse RunConsoleImpl(
                     });
                     th.Painter().DrawSurfaceFrame(oc, th, SurfacePaintParams{
                         .rect = popupRect,
-                        .role = SurfaceRole::Raised,
+                        .role = SurfaceRole::Popup,
                         .radius = popRadius,
                         .explicitRadius = true,
                         .bg = pal.surfaceElevated,

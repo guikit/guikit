@@ -531,8 +531,9 @@ void ComputeTableRegions(
     const UiTheme& theme
 ) noexcept {
     data.frameRect = outerBounds;
+    const bool roundedOverride = data.opts.border.radius.has_value() && (*data.opts.border.radius > 0.01f);
     const keel::f32 inset = (data.opts.border.width > 0.0f)
-        ? theme.Painter().GetChromeMetrics(theme).frameBevelInset
+        ? theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Sunken, data.opts.border.width, roundedOverride)
         : 0.0f;
     data.bevelInset = inset;
     data.innerFrameRect = (inset > 0.0f)

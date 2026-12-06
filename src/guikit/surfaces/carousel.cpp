@@ -127,28 +127,29 @@ void detail::Carousel::BeginScrollInteraction(
     }
 }
 
-Vec2 detail::Carousel::Measure(const Node* node, keel::f32 /*availableWidth*/, ICanvas* /*canvas*/, const UiTheme& /*theme*/) {
+Vec2 detail::Carousel::Measure(const Node* node, keel::f32 /*availableWidth*/, ICanvas* /*canvas*/, const UiTheme& theme) {
     if (!node) return {0.0f, 0.0f};
 
-    keel::f32 totalWidth = node->padding.Horizontal();
+    keel::f32 contentWidth = 0.0f;
     keel::f32 maxHeight = 0.0f;
     keel::u32 activeChildren = 0;
 
     for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
         const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
         const keel::f32 ch = (child->heightMode == SizeMode::Fixed) ? child->fixedHeight : child->intrinsicSize.y;
-        totalWidth += cw;
+        contentWidth += cw;
         maxHeight = keel::max(maxHeight, ch);
         ++activeChildren;
     }
 
     if (activeChildren > 1) {
-        totalWidth += keel::as<keel::f32>(activeChildren - 1) * node->gap;
+        contentWidth += keel::as<keel::f32>(activeChildren - 1) * node->gap;
     }
-    const Vec2 size = {totalWidth, maxHeight + node->padding.Vertical()};
+    const keel::f32 frameSpan = GetNodeFrameInset(node, theme) * 2.0f;
     if (node->scroll) {
-        node->scroll->contentSize = size;
+        node->scroll->contentSize = {contentWidth + node->padding.Horizontal(), maxHeight + node->padding.Vertical()};
     }
+    const Vec2 size = {contentWidth + node->padding.Horizontal() + frameSpan, maxHeight + node->padding.Vertical() + frameSpan};
     if (node->widthMode == SizeMode::Fit) {
         return size;
     } else if (node->widthMode == SizeMode::Fixed) {
@@ -191,10 +192,11 @@ void detail::Carousel::Arrange(Node* node, const Rect& availableRect, const UiTh
     node->computedRect = Rect(availableRect.x, availableRect.y, w, h);
     if (node->childCount == 0) return;
 
-    const keel::f32 startX = node->computedRect.x + node->padding.left;
-    const keel::f32 startY = node->computedRect.y + node->padding.top;
-    const keel::f32 fullW = keel::max(0.0f, node->computedRect.w - node->padding.Horizontal());
-    const keel::f32 fullH = keel::max(0.0f, node->computedRect.h - node->padding.Vertical());
+    const Rect innerBorder = GetNodeInnerBorderRect(node, theme);
+    const keel::f32 startX = innerBorder.x + node->padding.left;
+    const keel::f32 startY = innerBorder.y + node->padding.top;
+    const keel::f32 fullW = keel::max(0.0f, innerBorder.w - node->padding.Horizontal());
+    const keel::f32 fullH = keel::max(0.0f, innerBorder.h - node->padding.Vertical());
 
     // 1. Calculate total width of all children
     keel::f32 totalChildrenW = 0.0f;
@@ -541,7 +543,8 @@ void detail::Carousel::Update(Context& ctx, Node* node) {
     ScrollData& sd = *node->scroll;
     auto& state = ctx.GetOrCreatePersistentState<ScrollState>(node->id);
     auto* cData = node->As<CarouselData>();
-    const keel::f32 fullW = keel::max(0.0f, node->computedRect.w - node->padding.Horizontal());
+    const Rect innerBorder = GetNodeInnerBorderRect(node, node->GetTheme(ctx.GetTheme()));
+    const keel::f32 fullW = keel::max(0.0f, innerBorder.w - node->padding.Horizontal());
     const keel::f32 maxScrollX = keel::max(0.0f, sd.contentSize.x - fullW);
 
     if (maxScrollX <= 0.5f) {

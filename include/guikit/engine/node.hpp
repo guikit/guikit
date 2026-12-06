@@ -185,9 +185,10 @@ struct Node {
 
     // Layout configuration & ambient state
     NodeType type{NodeType::Box};
-    keel::u16 colSpan : 7 {12u};         ///< Grid cell column span (1..24)
-    keel::u16 cellTextRoleBits : 5 {0u}; ///< Ambient cell/row `TextRole` (`0` = none, `1 + to_underlying(role)`)
-    keel::u16 surfaceRoleBits : 4 {0u};  ///< Packed `SurfaceRole` enum (rendered by IStylePainter)
+    keel::u16 colSpan : 6 {12u};           ///< Grid cell column span (1..24)
+    keel::u16 cellTextRoleBits : 5 {0u};   ///< Ambient cell/row `TextRole` (`0` = none, `1 + to_underlying(role)`)
+    keel::u16 surfaceRoleBits : 4 {0u};    ///< Packed `SurfaceRole` enum (rendered by IStylePainter)
+    keel::u16 hasBorderGradient : 1 {0u};  ///< Non-zero when `Context::ApplySurfaceGradients` attached a border gradient
     UiSize uiSize{UiSize::Md};         ///< Control size token or custom size (does not inherit across containers)
     FlexDirection direction{FlexDirection::Column};
     SizeMode widthMode{SizeMode::Stretch};
@@ -539,29 +540,15 @@ static_assert(sizeof(Node) <= 256, "Node must remain compact (<= 256 bytes / 4 c
     return local.IsIdentity() ? parentSpace : parentSpace.Then(local);
 }
 
-/// Resolves the inner container rectangle inset by `borderWidth` when `node` draws a full non-dock border.
-[[nodiscard]] inline Rect GetNodeInnerBorderRect(const Node* node, keel::f32* outInset = nullptr) noexcept {
-    if (!node) {
-        if (outInset) *outInset = 0.0f;
-        return Rect{};
-    }
-    const bool hasFullBorder =
-        node->borderWidth > 0.0f &&
-        node->borderColor.a > 0u &&
-        node->GetSurfaceRole() != SurfaceRole::DockEdge;
-    if (!hasFullBorder) {
-        if (outInset) *outInset = 0.0f;
-        return node->computedRect;
-    }
-    const keel::f32 bw = node->borderWidth;
-    if (outInset) *outInset = bw;
-    return Rect(
-        node->computedRect.x + bw,
-        node->computedRect.y + bw,
-        keel::max(0.0f, node->computedRect.w - bw * 2.0f),
-        keel::max(0.0f, node->computedRect.h - bw * 2.0f)
-    );
-}
+/// Returns true when `node` renders a container surface frame (`DrawSurfaceFrame` / `GetNodeFrameInset`).
+[[nodiscard]] bool HasNodeContainerFrame(const Node* node) noexcept;
+
+/// Resolves the structural inward frame inset in logical dp for `node` under `theme`
+/// (0 when `node` has no 4-sided surface frame, otherwise `theme.Painter().GetSurfaceFrameInset(...)`).
+[[nodiscard]] keel::f32 GetNodeFrameInset(const Node* node, const UiTheme& theme) noexcept;
+
+/// Resolves the inner container rectangle inset by `GetNodeFrameInset(node, theme)`.
+[[nodiscard]] Rect GetNodeInnerBorderRect(const Node* node, const UiTheme& theme, keel::f32* outInset = nullptr) noexcept;
 
 /// Resolves the content clip rect of `node` via its `PanelHooks::contentClip` delegate (or `node->computedRect`).
 [[nodiscard]] inline Rect GetNodeContentClipRect(const Node* node, const UiTheme& theme) {

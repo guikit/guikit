@@ -220,6 +220,32 @@ keel::f32 FrameCaptionLineOffset(const ICanvas& canvas, const UiTheme& /*theme*/
     return pg.PxToDp(g.step) * 0.5f;
 }
 
+keel::f32 GetSurfaceFrameInset(SurfaceRole role, keel::f32 borderWidth, DockSeam dockSeam) noexcept {
+    if (role == SurfaceRole::None || (role == SurfaceRole::DockEdge && dockSeam != DockSeam::None)) {
+        return 0.0f;
+    }
+    if (borderWidth <= 0.0f && role != SurfaceRole::Popup && role != SurfaceRole::Raised && role != SurfaceRole::Sunken) {
+        return 0.0f;
+    }
+    // Nominal logical-dp counterparts of `ResolveBoxGeom`: step = 1, gap = 2, inset = 3.
+    constexpr keel::f32 kStepDp  = 1.0f;
+    constexpr keel::f32 kGapDp   = 2.0f;
+    constexpr keel::f32 kInsetDp = 3.0f;
+    switch (role) {
+        case SurfaceRole::Flat:
+        case SurfaceRole::Raised:
+            return kInsetDp + kStepDp + kGapDp + kStepDp; // 7 dp (`╔═╗` double box with apron)
+        case SurfaceRole::Popup:
+            return kStepDp * 2.0f + kStepDp;              // 3 dp (`┌─┐` single box with 2dp apron)
+        case SurfaceRole::Sunken:
+        case SurfaceRole::DockEdge:
+            return kStepDp;                               // 1 dp (`┌─┐` flush single box)
+        case SurfaceRole::None:
+            break;
+    }
+    return 0.0f;
+}
+
 void DrawFrame(ICanvas& canvas, const UiTheme& theme, FrameKind kind, const FramePaintParams& p) {
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
     const auto& pal = theme.palette;

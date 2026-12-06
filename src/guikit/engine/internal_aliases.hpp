@@ -7,8 +7,10 @@ namespace guikit {
 
 using detail::ArrangeFunc;
 using detail::GetNodeContentClipRect;
+using detail::GetNodeFrameInset;
 using detail::GetNodeInnerBorderRect;
 using detail::GridData;
+using detail::HasNodeContainerFrame;
 using detail::MeasureFunc;
 using detail::Node;
 using detail::NodeCategory;

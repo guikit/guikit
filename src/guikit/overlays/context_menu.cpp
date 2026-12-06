@@ -646,9 +646,21 @@ void FinalizeMenuSession(detail::MenuTreeFrameSession& sess) {
             : Color::Transparent();
         const keel::f32 borderW = (opts.border.width > 0.0f) ? opts.border.width : 1.0f;
         const Color borderCol = theme.ResolveColor(opts.border.color, false, false, false, pal.border);
+        const keel::f32 popInset = theme.Painter().GetSurfaceFrameInset(
+            theme,
+            SurfaceRole::Popup,
+            borderW,
+            opts.border.radius.has_value() && (*opts.border.radius > 0.01f)
+        );
 
         for (const auto& panel : drawPanels) {
             const Rect& pr = panel.popupRect;
+            const Rect innerPr(
+                pr.x + popInset,
+                pr.y + popInset,
+                keel::max(0.0f, pr.w - popInset * 2.0f),
+                keel::max(0.0f, pr.h - popInset * 2.0f)
+            );
 
             theme.Painter().DrawSurface(c, theme, SurfacePaintParams{
                 .rect = pr,
@@ -663,7 +675,7 @@ void FinalizeMenuSession(detail::MenuTreeFrameSession& sess) {
                 .shadowScale = s
             });
 
-            c.PushClip(pr);
+            c.PushClip(innerPr);
 
             if (!panel.title.empty()) {
                 const Rect titleRect(pr.x + padX, pr.y + padY, keel::max(10.0f, pr.w - padX * 2.0f), panel.titleH);
@@ -812,7 +824,7 @@ void FinalizeMenuSession(detail::MenuTreeFrameSession& sess) {
                 const keel::f32 thumbH = keel::clamp(trackH * (panel.contentRect.h / panel.contentTotalH), 18.0f, trackH);
                 const keel::f32 ratio = panel.scrollY / panel.maxScrollY;
                 const keel::f32 thumbY = panel.contentRect.y + 2.0f + ratio * (trackH - thumbH);
-                const Rect thumbRect(pr.Right() - 5.5f * s, thumbY, 3.5f * s, thumbH);
+                const Rect thumbRect(innerPr.Right() - 4.5f * s, thumbY, 3.5f * s, thumbH);
                 c.DrawRoundRect(thumbRect, 1.75f * s, pal.textMuted.WithAlphaF(0.45f));
             }
 

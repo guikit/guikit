@@ -153,7 +153,8 @@ PaletteLayout ComputePaletteLayout(
 
     l.recessed = chrome.recessedRegions;
     const keel::f32 bevelIn = chrome.frameBevelInset;
-    const keel::f32 outerPad = l.recessed ? (bevelIn + 6.0f) : 0.0f;
+    const keel::f32 popupIn = theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Popup, 1.0f);
+    const keel::f32 outerPad = l.recessed ? (bevelIn + 6.0f) : ((popupIn > 1.0f) ? popupIn : 0.0f);
     const keel::f32 wellIn = l.recessed ? bevelIn : 0.0f;
     const keel::f32 sectionGap = l.recessed ? 6.0f : 1.0f;
 

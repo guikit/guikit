@@ -283,21 +283,21 @@ void detail::ScrollArea::RenderScrollbar(
 ) {
     if (!node || !node->scroll) return;
     const ScrollData& sd = *node->scroll;
+    const Rect sbViewport = GetNodeInnerBorderRect(node, theme);
     const bool allowV = (sd.orientation == Orientation::Vertical || sd.orientation == Orientation::Both);
     const bool allowH = (sd.orientation == Orientation::Horizontal || sd.orientation == Orientation::Both);
 
     const bool showV = allowV && (
         sd.policy == VisibilityPolicy::Always ||
-        (sd.policy == VisibilityPolicy::Auto && sd.contentSize.y > node->computedRect.h + 0.5f)
+        (sd.policy == VisibilityPolicy::Auto && sd.contentSize.y > sbViewport.h + 0.5f)
     );
     const bool showH = allowH && (
         sd.policy == VisibilityPolicy::Always ||
-        (sd.policy == VisibilityPolicy::Auto && sd.contentSize.x > node->computedRect.w + 0.5f)
+        (sd.policy == VisibilityPolicy::Auto && sd.contentSize.x > sbViewport.w + 0.5f)
     );
 
     const ScrollbarMetrics& m = theme.GetScrollbar(node->uiSize);
     const keel::f32 cornerReserve = (showV && showH) ? (m.trackWidth + m.margin) : 0.0f;
-    const Rect sbViewport = GetNodeInnerBorderRect(node);
 
     if (showV) {
         RenderAxisScrollbar(
@@ -344,6 +344,7 @@ void detail::ScrollArea::RenderScrollbar(
 
 Rect detail::ScrollArea::GetContentClipRect(const Node* node, const UiTheme& theme) {
     if (!node) return Rect();
+    const Rect innerRect = GetNodeInnerBorderRect(node, theme);
     const ScrollbarMetrics& sm = theme.GetScrollbar(node->uiSize);
     bool showV = false;
     bool showH = false;
@@ -353,21 +354,21 @@ Rect detail::ScrollArea::GetContentClipRect(const Node* node, const UiTheme& the
 
         showV = allowV && (
             sd->policy == VisibilityPolicy::Always ||
-            (sd->policy == VisibilityPolicy::Auto && sd->contentSize.y > node->computedRect.h + 0.5f)
+            (sd->policy == VisibilityPolicy::Auto && sd->contentSize.y > innerRect.h + 0.5f)
         );
         showH = allowH && (
             sd->policy == VisibilityPolicy::Always ||
-            (sd->policy == VisibilityPolicy::Auto && sd->contentSize.x > node->computedRect.w + 0.5f)
+            (sd->policy == VisibilityPolicy::Auto && sd->contentSize.x > innerRect.w + 0.5f)
         );
     }
 
     const keel::f32 gutterX = showV ? sm.gutter : 0.0f;
     const keel::f32 gutterY = showH ? sm.gutter : 0.0f;
     return Rect(
-        node->computedRect.x + node->padding.left,
-        node->computedRect.y + node->padding.top,
-        keel::max(0.0f, node->computedRect.w - node->padding.Horizontal() - gutterX),
-        keel::max(0.0f, node->computedRect.h - node->padding.Vertical() - gutterY)
+        innerRect.x + node->padding.left,
+        innerRect.y + node->padding.top,
+        keel::max(0.0f, innerRect.w - node->padding.Horizontal() - gutterX),
+        keel::max(0.0f, innerRect.h - node->padding.Vertical() - gutterY)
     );
 }
 
@@ -394,29 +395,30 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
     }
 
     const UiTheme* resolvedTheme = &node->GetTheme(ctx.GetTheme());
+    const Rect sbViewport = GetNodeInnerBorderRect(node, *resolvedTheme);
 
     const bool allowV = (sd.orientation == Orientation::Vertical || sd.orientation == Orientation::Both);
     const bool allowH = (sd.orientation == Orientation::Horizontal || sd.orientation == Orientation::Both);
     const bool showV = allowV && (
         sd.policy == VisibilityPolicy::Always ||
-        (sd.policy == VisibilityPolicy::Auto && sd.contentSize.y > node->computedRect.h + 0.5f)
+        (sd.policy == VisibilityPolicy::Auto && sd.contentSize.y > sbViewport.h + 0.5f)
     );
     const bool showH = allowH && (
         sd.policy == VisibilityPolicy::Always ||
-        (sd.policy == VisibilityPolicy::Auto && sd.contentSize.x > node->computedRect.w + 0.5f)
+        (sd.policy == VisibilityPolicy::Auto && sd.contentSize.x > sbViewport.w + 0.5f)
     );
     const ScrollbarMetrics& m = resolvedTheme->GetScrollbar(node->uiSize);
     const keel::f32 cornerReserve = (showV && showH) ? (m.trackWidth + m.margin) : 0.0f;
 
-    if (node->computedRect.w > 0.0f && node->computedRect.h > 0.0f) {
+    if (sbViewport.w > 0.0f && sbViewport.h > 0.0f) {
         const Vec2 wheel = ctx.GetMouseWheel();
         const Vec2 mousePos = ctx.GetMousePos();
         if ((wheel.x != 0.0f || wheel.y != 0.0f) &&
             node->computedRect.Contains(mousePos) &&
             !ctx.IsMouseOccluded(node->id, mousePos) &&
             !ctx.GetKeyModifiers().IsPrimary()) {
-            const keel::f32 maxScrollY = allowV ? keel::max(0.0f, sd.contentSize.y - node->computedRect.h) : 0.0f;
-            const keel::f32 maxScrollX = allowH ? keel::max(0.0f, sd.contentSize.x - node->computedRect.w) : 0.0f;
+            const keel::f32 maxScrollY = allowV ? keel::max(0.0f, sd.contentSize.y - sbViewport.h) : 0.0f;
+            const keel::f32 maxScrollX = allowH ? keel::max(0.0f, sd.contentSize.x - sbViewport.w) : 0.0f;
             const Vec2 prevOffset = state.offset;
 
             if (sd.orientation == Orientation::Horizontal ||
@@ -441,8 +443,6 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
             }
         }
     }
-
-    const Rect sbViewport = GetNodeInnerBorderRect(node);
 
     bool hovY = false, actY = false;
     keel::u8 hovPartY = 0u;
@@ -506,7 +506,7 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
             &state.nextRepeatSecX
         );
     } else if (allowH) {
-        const keel::f32 maxScrollX = keel::max(0.0f, sd.contentSize.x - node->computedRect.w);
+        const keel::f32 maxScrollX = keel::max(0.0f, sd.contentSize.x - sbViewport.w);
         state.offset.x = keel::clamp(state.offset.x, 0.0f, maxScrollX);
         state.draggingX = false;
         state.pressedButtonX = 0u;
@@ -528,10 +528,11 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
 void detail::ScrollArea::ScrollToChild(Context& ctx, Node* scrollNode, const Node* targetNode) {
     if (!scrollNode || !targetNode || !scrollNode->id.IsValid() || !scrollNode->scroll) return;
     auto& state = ctx.GetOrCreatePersistentState<ScrollState>(scrollNode->id);
+    const Rect innerRect = GetNodeInnerBorderRect(scrollNode, scrollNode->GetTheme(ctx.GetTheme()));
     const keel::f32 targetTop = targetNode->computedRect.y;
     const keel::f32 targetBottom = targetNode->computedRect.Bottom();
-    const keel::f32 viewTop = scrollNode->computedRect.y + scrollNode->padding.top;
-    const keel::f32 viewBottom = scrollNode->computedRect.Bottom() - scrollNode->padding.bottom;
+    const keel::f32 viewTop = innerRect.y + scrollNode->padding.top;
+    const keel::f32 viewBottom = innerRect.Bottom() - scrollNode->padding.bottom;
 
     if (targetTop < viewTop) {
         state.offset.y -= (viewTop - targetTop);

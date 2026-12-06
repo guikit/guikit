@@ -397,9 +397,23 @@ ToolbarScope detail::Toolbar::Open(
     const keel::f32 density = node->GetDensity();
     const UiSize activeSize = opts.size;
     const bool effectiveDisabled = node->disabled;
-    const ComponentMetrics& m = theme.GetMetrics(activeSize);
-    const keel::f32 barExtent = m.defaultHeight + 8.0f;
     const bool isVertical = (opts.orientation == Orientation::Vertical);
+    const SurfaceRole toolbarRole = (opts.style == ToolbarStyle::Floating) ? SurfaceRole::Raised : SurfaceRole::DockEdge;
+    const bool isFloatingPanel = (opts.style == ToolbarStyle::Floating) ||
+        (opts.style == ToolbarStyle::Surface && theme.shellStyle == ShellStyle::Floating);
+    const DockSeam toolbarSeam = isFloatingPanel
+        ? DockSeam::None
+        : (isVertical ? DockSeam::Right : DockSeam::Bottom);
+    const keel::f32 toolbarBorderW = (opts.border.width > 0.0f) ? opts.border.width : theme.shell.panelBorderWidth;
+    const keel::f32 toolbarFrameInset = theme.Painter().GetSurfaceFrameInset(
+        theme,
+        toolbarRole,
+        toolbarBorderW,
+        opts.border.radius.has_value() && (*opts.border.radius > 0.01f),
+        toolbarSeam
+    );
+    const ComponentMetrics& m = theme.GetMetrics(activeSize);
+    const keel::f32 barExtent = m.defaultHeight + 8.0f + keel::max(0.0f, toolbarFrameInset - 1.0f) * 2.0f;
 
     Response res{};
     res.id = id;
@@ -519,13 +533,9 @@ ToolbarScope detail::Toolbar::Open(
         false,
         effectiveDisabled
     );
-    node->SetSurfaceRole((opts.style == ToolbarStyle::Floating) ? SurfaceRole::Raised : SurfaceRole::DockEdge);
-    const bool isFloatingPanel = (opts.style == ToolbarStyle::Floating) ||
-        (opts.style == ToolbarStyle::Surface && theme.shellStyle == ShellStyle::Floating);
-    node->SetDockSeam(isFloatingPanel
-        ? DockSeam::None
-        : (isVertical ? DockSeam::Right : DockSeam::Bottom));
-    node->borderWidth = (opts.border.width > 0.0f) ? opts.border.width : theme.shell.panelBorderWidth;
+    node->SetSurfaceRole(toolbarRole);
+    node->SetDockSeam(toolbarSeam);
+    node->borderWidth = toolbarBorderW;
 
     if (opts.border.radius.has_value()) {
         node->cornerRadius = *opts.border.radius;
@@ -892,11 +902,19 @@ void detail::Toolbar::Arrange(
     node->computedRect = Rect(availableRect.x, availableRect.y, w, h);
     if (node->childCount == 0) return;
 
+    const keel::f32 frameInset = GetNodeFrameInset(node, theme);
+    const Padding effPad{
+        node->padding.left + frameInset,
+        node->padding.top + frameInset,
+        node->padding.right + frameInset,
+        node->padding.bottom + frameInset
+    };
+
     auto arrangeFittingRow = [&](keel::f32 contentTotalW) {
         keel::f32 boxW = w;
         keel::f32 boxX = availableRect.x;
         if (node->widthMode == SizeMode::Fit) {
-            boxW = keel::min(w, contentTotalW + node->padding.Horizontal());
+            boxW = keel::min(w, contentTotalW + effPad.Horizontal());
             if (node->parent != nullptr) {
                 const bool centerInCol = (node->parent->direction == FlexDirection::Column && node->parent->align == Alignment::Center);
                 const bool centerInRow = (node->parent->direction == FlexDirection::Row && node->parent->justify == Justify::Center);
@@ -911,10 +929,10 @@ void detail::Toolbar::Arrange(
         }
         node->computedRect.x = boxX;
         node->computedRect.w = boxW;
-        const keel::f32 sX = boxX + node->padding.left;
-        const keel::f32 sY = node->computedRect.y + node->padding.top;
-        const keel::f32 fW = keel::max(0.0f, boxW - node->padding.Horizontal());
-        const keel::f32 fH = keel::max(0.0f, node->computedRect.h - node->padding.Vertical());
+        const keel::f32 sX = boxX + effPad.left;
+        const keel::f32 sY = node->computedRect.y + effPad.top;
+        const keel::f32 fW = keel::max(0.0f, boxW - effPad.Horizontal());
+        const keel::f32 fH = keel::max(0.0f, node->computedRect.h - effPad.Vertical());
 
         if (auto* cData = node->As<CarouselData>()) {
             cData->showLeftArrow = false;
@@ -1007,7 +1025,7 @@ void detail::Toolbar::Arrange(
         }
     };
 
-    const keel::f32 availContentW = keel::max(0.0f, w - node->padding.Horizontal());
+    const keel::f32 availContentW = keel::max(0.0f, w - effPad.Horizontal());
     keel::f32 expandedTotalW = 0.0f;
     keel::u32 flowCount = 0;
 
