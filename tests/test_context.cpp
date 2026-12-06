@@ -15,10 +15,10 @@
 #include "guikit/backend/thor_canvas.hpp"
 #endif
 #include "guikit/core/assets.hpp"
-#include "guikit/core/node.hpp"
-#include "guikit/core/rich_text.hpp"
-#include "guikit/core/solver.hpp"
-#include "guikit/core/text_util.hpp"
+#include "guikit/engine/node.hpp"
+#include "guikit/text/rich_text.hpp"
+#include "guikit/engine/solver.hpp"
+#include "guikit/text/text_util.hpp"
 #include "keel/keel.h"
 #include "keel/math.h"
 #if defined(GUIKIT_HAS_BACKEND_SDL3) && GUIKIT_HAS_BACKEND_SDL3 && __has_include(<SDL3/SDL.h>)

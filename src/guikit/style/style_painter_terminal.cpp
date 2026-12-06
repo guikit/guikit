@@ -1,7 +1,7 @@
 #include "style_painter_terminal.hpp"
 
 #include "guikit/backend/i_canvas.hpp"
-#include "guikit/core/pixel_grid.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "keel/math.h"
 

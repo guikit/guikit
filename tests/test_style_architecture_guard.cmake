@@ -20,7 +20,7 @@ set(WIDGET_DIRS
 
 set(EXTRA_GUARDED_FILES
     "${GUIKIT_ROOT}/src/guikit/style/field_frame.cpp"
-    "${GUIKIT_ROOT}/src/guikit/core/scrollbar.cpp"
+    "${GUIKIT_ROOT}/src/guikit/engine/scrollbar.cpp"
 )
 
 set(FORBIDDEN_PATTERNS
@@ -47,7 +47,7 @@ set(FORBIDDEN_PATTERNS
     "detail::Hash(Bytes|StringView|Int64|Val|Args)"
     "\\.shortcut[ \t]*=[ \t]*\""
     "ConsumeShortcut\\([^)]*,"
-    "guikit/core/(types|sinks)\\.hpp"
+    "guikit/core/(types|sinks|input_types|keymap|drag_drop|text_document|text_buffer|rich_text|text_util|node|solver|damage_tracker|hit_test_tree|focus_manager|overlay_manager|state_store|debug_inspector|control|scrollbar|main_window|shell_controls|element|image_cache|pixel_grid|zone)\\.hpp"
     "guikit/style/(tokens|chrome_tokens)\\.hpp"
     "using[ \t]+(Align|Action|WidgetResponse|ButtonResponse|UiStyle|TextLines|BoxScope)[ \t]*="
     "(^|[^A-Za-z0-9_])(GUIKIT_LIFETIME_POINTER|StringTagListSink|TagItemListSink|TreeFilterSink|FromIndexLike)([^A-Za-z0-9_]|$)"

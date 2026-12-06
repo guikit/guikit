@@ -1,6 +1,6 @@
 #include "guikit/core.hpp"
-#include "guikit/core/node.hpp"
-#include "guikit/core/solver.hpp"
+#include "guikit/engine/node.hpp"
+#include "guikit/engine/solver.hpp"
 #include "guikit/style/theme.hpp"
 #include "guikit/surfaces/carousel.hpp"
 #include "guikit/layout/scroll_area.hpp"

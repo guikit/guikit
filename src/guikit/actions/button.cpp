@@ -1,9 +1,10 @@
 #include "guikit/actions/button.hpp"
+#include "guikit/engine/control.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
 #include "guikit/style/style_painter.hpp"
-#include "guikit/core/internal_aliases.hpp"
-#include "guikit/core/text_util.hpp"
+#include "guikit/engine/internal_aliases.hpp"
+#include "guikit/text/text_util.hpp"
 #include "keel/math.h"
 
 namespace guikit {

@@ -2,9 +2,9 @@
 #include "keel/math.h"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
-#include "guikit/core/pixel_grid.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/style/style_painter.hpp"
-#include "guikit/core/internal_aliases.hpp"
+#include "guikit/engine/internal_aliases.hpp"
 
 namespace guikit {
 

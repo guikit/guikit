@@ -1,7 +1,7 @@
 #include "guikit/surfaces/box.hpp"
 #include "guikit/context.hpp"
-#include "guikit/core/control.hpp"
-#include "guikit/core/internal_aliases.hpp"
+#include "guikit/engine/control.hpp"
+#include "guikit/engine/internal_aliases.hpp"
 
 namespace guikit {
 

@@ -5,36 +5,35 @@
 // Zero External OS / Windowing / GPU Dependencies (Pure C++20 + ICanvas / IPlatformWindow)
 // ==============================================================================
 
-// Engine Core
+// Engine Core & Primitives
 #include "guikit/context.hpp"
+#include "guikit/core/assets.hpp"
+#include "guikit/core/container_scope.hpp"
+#include "guikit/core/frame_metrics.hpp"
+#include "guikit/core/geometry.hpp"
+#include "guikit/core/i18n.hpp"
+#include "guikit/core/id.hpp"
+#include "guikit/core/response.hpp"
+#include "guikit/core/sizing.hpp"
+#include "keel/sink.h"
+
+// Input, Shortcuts & Drag-and-Drop
+#include "guikit/input/drag_drop.hpp"
+#include "guikit/input/input_types.hpp"
+#include "guikit/input/keymap.hpp"
+
+// Text Model & Formatting
+#include "guikit/text/rich_text.hpp"
+#include "guikit/text/text_document.hpp"
+#include "guikit/text/text_util.hpp"
+
+// Backend Contracts & Utilities
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/backend/i_platform_window.hpp"
 #include "guikit/backend/null_canvas.hpp"
 #include "guikit/backend/system_dialogs.hpp"
 #include "guikit/backend/system_theme.hpp"
 #include "guikit/backend/vector_backend.hpp"
-#include "guikit/core/assets.hpp"
-#include "guikit/core/container_scope.hpp"
-#include "guikit/core/control.hpp"
-#include "guikit/core/drag_drop.hpp"
-#include "guikit/core/element.hpp"
-#include "guikit/core/frame_metrics.hpp"
-#include "guikit/core/geometry.hpp"
-#include "guikit/core/i18n.hpp"
-#include "guikit/core/id.hpp"
-#include "guikit/core/image_cache.hpp"
-#include "guikit/core/input_types.hpp"
-#include "guikit/core/keymap.hpp"
-#include "guikit/core/main_window.hpp"
-#include "guikit/core/pixel_grid.hpp"
-#include "guikit/core/response.hpp"
-#include "guikit/core/rich_text.hpp"
-#include "guikit/core/scrollbar.hpp"
-#include "guikit/core/shell_controls.hpp"
-#include "guikit/core/sizing.hpp"
-#include "guikit/core/text_document.hpp"
-#include "guikit/core/text_util.hpp"
-#include "keel/sink.h"
 
 // Design System
 #include "guikit/style/chrome_tokens.hpp"
@@ -47,6 +46,7 @@
 #include "guikit/style/theme.hpp"
 #include "guikit/style/theme_spec.hpp"
 #include "guikit/style/ui_text.hpp"
+#include "guikit/style/zone.hpp"
 
 // Low-Level Graphics
 #include "guikit/graphics/color.hpp"
@@ -55,9 +55,12 @@
 #include "guikit/graphics/font_style.hpp"
 #include "guikit/graphics/glass.hpp"
 #include "guikit/graphics/icon.hpp"
+#include "guikit/graphics/image_cache.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/graphics/pixel_ref.hpp"
 
-// 1. Layout (invisible geometry)
+// 1. Layout (invisible geometry & form-field wrappers)
+#include "guikit/layout/element.hpp"
 #include "guikit/layout/row.hpp"
 #include "guikit/layout/column.hpp"
 #include "guikit/layout/wrap.hpp"
@@ -133,5 +136,9 @@
 #include "guikit/views/scene.hpp"
 #include "guikit/views/console.hpp"
 
-// 9. Headless Testing & UI Automation
+// 9. Application Window Host & Shell Controls
+#include "guikit/app/main_window.hpp"
+#include "guikit/app/shell_controls.hpp"
+
+// 10. Headless Testing & UI Automation
 #include "guikit/testing/test_driver.hpp"

@@ -1,10 +1,9 @@
 #pragma once
 
 #include "guikit/context.hpp"
-#include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/i18n.hpp"
-#include "guikit/core/input_types.hpp"
+#include "guikit/input/input_types.hpp"
 #include "guikit/core/response.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
@@ -118,6 +117,12 @@ public:
 };
 
 } // namespace detail
+
+template <typename T>
+concept SpinBoxNumeric =
+    !keel::IsConst<keel::RemoveReference<T>> &&
+    !keel::IsSame<keel::Decay<T>, bool> &&
+    (keel::IsIntegral<keel::Decay<T>> || keel::IsFloatingPoint<keel::Decay<T>>);
 
 template <SpinBoxNumeric T>
 Response SpinBox(

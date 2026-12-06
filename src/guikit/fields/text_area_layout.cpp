@@ -1,4 +1,5 @@
 #include "text_area_internal.hpp"
+#include "guikit/engine/control.hpp"
 
 namespace guikit::detail::ta_impl {
 

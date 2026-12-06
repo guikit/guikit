@@ -3,7 +3,7 @@
 #include "guikit/display/separator.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
-#include "guikit/core/internal_aliases.hpp"
+#include "guikit/engine/internal_aliases.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "keel/math.h"
 

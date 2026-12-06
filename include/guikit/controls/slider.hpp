@@ -1,7 +1,6 @@
 #pragma once
 
 #include "guikit/context.hpp"
-#include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
 #include "guikit/core/sizing.hpp"
@@ -365,6 +364,12 @@ public:
 };
 
 } // namespace detail
+
+template <typename T>
+concept SliderNumeric =
+    !keel::IsConst<keel::RemoveReference<T>> &&
+    !keel::IsSame<keel::Decay<T>, bool> &&
+    (keel::IsIntegral<keel::Decay<T>> || keel::IsFloatingPoint<keel::Decay<T>>);
 
 template <SliderNumeric T>
 Response Slider(

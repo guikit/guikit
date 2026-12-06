@@ -1,13 +1,14 @@
 #pragma once
 
 #include "guikit/fields/select.hpp"
+#include "guikit/engine/control.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
-#include "guikit/core/internal_aliases.hpp"
-#include "guikit/core/scrollbar.hpp"
+#include "guikit/engine/internal_aliases.hpp"
+#include "guikit/engine/scrollbar.hpp"
 #include "guikit/style/field_frame.hpp"
 #include "guikit/style/style_painter.hpp"
-#include "guikit/core/text_util.hpp"
+#include "guikit/text/text_util.hpp"
 #include "keel/core.h"
 #include "keel/format.h"
 #include "keel/small_array.h"

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "guikit/context.hpp"
-#include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
 #include "guikit/core/sizing.hpp"
@@ -84,7 +83,13 @@ public:
 
 } // namespace detail
 
-template <SliderNumeric T>
+template <typename T>
+concept KnobNumeric =
+    !keel::IsConst<keel::RemoveReference<T>> &&
+    !keel::IsSame<keel::Decay<T>, bool> &&
+    (keel::IsIntegral<keel::Decay<T>> || keel::IsFloatingPoint<keel::Decay<T>>);
+
+template <KnobNumeric T>
 Response Knob(
     Context& ui,
     T& value,

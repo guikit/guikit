@@ -1,9 +1,8 @@
 #pragma once
 
 #include "guikit/context.hpp"
-#include "guikit/core/control.hpp"
 #include "guikit/core/geometry.hpp"
-#include "guikit/core/input_types.hpp"
+#include "guikit/input/input_types.hpp"
 #include "guikit/core/response.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"

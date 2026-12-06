@@ -1,5 +1,6 @@
 #include "guikit/display/canvas_widget.hpp"
-#include "guikit/core/internal_aliases.hpp"
+#include "guikit/engine/control.hpp"
+#include "guikit/engine/internal_aliases.hpp"
 #include "keel/math.h"
 
 namespace guikit {

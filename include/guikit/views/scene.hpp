@@ -5,7 +5,7 @@
 #include "guikit/core/container_scope.hpp"
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/id.hpp"
-#include "guikit/core/input_types.hpp"
+#include "guikit/input/input_types.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/color.hpp"
 #include "guikit/graphics/font_style.hpp"

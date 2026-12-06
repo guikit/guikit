@@ -1,4 +1,5 @@
 #include "guikit/display/progress_bar.hpp"
+#include "guikit/engine/control.hpp"
 #include "../controls/slider_internal.hpp"
 
 namespace guikit {

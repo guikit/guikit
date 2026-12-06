@@ -1,9 +1,10 @@
 #include "guikit/views/console.hpp"
+#include "guikit/engine/control.hpp"
 
 #include "guikit/backend/i_canvas.hpp"
-#include "guikit/core/internal_aliases.hpp"
-#include "guikit/core/scrollbar.hpp"
-#include "guikit/core/text_util.hpp"
+#include "guikit/engine/internal_aliases.hpp"
+#include "guikit/engine/scrollbar.hpp"
+#include "guikit/text/text_util.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/overlays/context_menu.hpp"
 #include "guikit/style/field_frame.hpp"

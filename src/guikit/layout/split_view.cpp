@@ -1,9 +1,9 @@
 #include "guikit/layout/split_view.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
-#include "guikit/core/control.hpp"
-#include "guikit/core/internal_aliases.hpp"
-#include "guikit/core/solver.hpp"
+#include "guikit/engine/control.hpp"
+#include "guikit/engine/internal_aliases.hpp"
+#include "guikit/engine/solver.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "keel/math.h"
 

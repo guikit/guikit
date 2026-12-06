@@ -2,7 +2,7 @@
 #include "guikit/style/style_painter.hpp"
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
-#include "guikit/core/text_util.hpp"
+#include "guikit/text/text_util.hpp"
 #include "keel/math.h"
 #include "keel/small_array.h"
 

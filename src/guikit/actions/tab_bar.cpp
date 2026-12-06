@@ -3,8 +3,8 @@
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/style/style_painter.hpp"
-#include "guikit/core/internal_aliases.hpp"
-#include "guikit/core/text_util.hpp"
+#include "guikit/engine/internal_aliases.hpp"
+#include "guikit/text/text_util.hpp"
 #include "guikit/surfaces/carousel.hpp"
 
 namespace guikit {

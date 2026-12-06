@@ -3,7 +3,7 @@
 #include "guikit/context.hpp"
 #include "guikit/core/container_scope.hpp"
 #include "guikit/core/geometry.hpp"
-#include "guikit/core/keymap.hpp"
+#include "guikit/input/keymap.hpp"
 #include "guikit/core/response.hpp"
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"

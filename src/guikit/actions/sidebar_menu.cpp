@@ -2,9 +2,9 @@
 #include "guikit/display/separator.hpp"
 #include "guikit/context.hpp"
 #include "guikit/backend/i_canvas.hpp"
-#include "guikit/core/internal_aliases.hpp"
+#include "guikit/engine/internal_aliases.hpp"
 #include "guikit/style/style_painter.hpp"
-#include "guikit/core/text_util.hpp"
+#include "guikit/text/text_util.hpp"
 #include "guikit/display/heading.hpp"
 
 namespace guikit {

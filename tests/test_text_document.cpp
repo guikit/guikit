@@ -1,5 +1,5 @@
 #include "guikit/core.hpp"
-#include "guikit/core/text_document.hpp"
+#include "guikit/text/text_document.hpp"
 #include "keel/keel.h"
 #include "keel/time.h"
 #include "keel/utf8.h"

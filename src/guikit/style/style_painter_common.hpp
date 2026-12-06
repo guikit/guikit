@@ -4,7 +4,7 @@
 // (`style_painter_bevel.cpp`, `style_painter_surfaces.cpp`, `style_painter_controls.cpp`, `style_painter_navigation.cpp`).
 
 #include "guikit/backend/i_canvas.hpp"
-#include "guikit/core/pixel_grid.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "keel/math.h"
 

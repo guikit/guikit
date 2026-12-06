@@ -108,44 +108,47 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/GuiKitGuidelines.cmake")
 # ==============================================================================
 set(GUIKIT_CORE_SOURCES
     src/guikit/context.cpp
+    src/guikit/app/main_window.cpp
+    src/guikit/app/shell_controls.cpp
+    src/guikit/backend/null_canvas.cpp
+    src/guikit/backend/system_theme.cpp
+    src/guikit/backend/text_compositor.cpp
+    src/guikit/backend/vector_backend.cpp
+    src/guikit/core/assets.cpp
     src/guikit/core/container_scope.cpp
-    src/guikit/core/damage_tracker.cpp
-    src/guikit/core/debug_inspector.cpp
-    src/guikit/core/drag_drop.cpp
-    src/guikit/core/focus_manager.cpp
     src/guikit/core/frame_metrics.cpp
-    src/guikit/core/hit_test_tree.cpp
     src/guikit/core/i18n.cpp
     src/guikit/core/i18n_locales.cpp
-    src/guikit/core/image_cache.cpp
-    src/guikit/core/keymap_json.cpp
-    src/guikit/core/main_window.cpp
-    src/guikit/core/overlay_manager.cpp
     src/guikit/core/response.cpp
-    src/guikit/core/state_store.cpp
+    src/guikit/engine/control.cpp
+    src/guikit/engine/damage_tracker.cpp
+    src/guikit/engine/debug_inspector.cpp
+    src/guikit/engine/focus_manager.cpp
+    src/guikit/engine/hit_test_tree.cpp
+    src/guikit/engine/overlay_manager.cpp
+    src/guikit/engine/scrollbar.cpp
+    src/guikit/engine/solver.cpp
+    src/guikit/engine/state_store.cpp
+    src/guikit/graphics/colormap.cpp
+    src/guikit/graphics/draw_list.cpp
+    src/guikit/graphics/icon.cpp
+    src/guikit/graphics/image_cache.cpp
+    src/guikit/input/drag_drop.cpp
+    src/guikit/input/keymap_json.cpp
     src/guikit/style/field_frame.cpp
     src/guikit/style/style_painter_bevel.cpp
     src/guikit/style/style_painter_surfaces.cpp
     src/guikit/style/style_painter_controls.cpp
     src/guikit/style/style_painter_navigation.cpp
     src/guikit/style/style_painter_terminal.cpp
-    src/guikit/core/text_buffer.cpp
-    src/guikit/core/text_document.cpp
     src/guikit/style/theme.cpp
     src/guikit/style/theme_json.cpp
-    src/guikit/core/assets.cpp
-    src/guikit/core/text_util.cpp
-    src/guikit/core/rich_text.cpp
-    src/guikit/core/scrollbar.cpp
-    src/guikit/core/shell_controls.cpp
-    src/guikit/core/vector_backend.cpp
-    src/guikit/core/control.cpp
-    src/guikit/core/element.cpp
-    src/guikit/core/solver.cpp
-    src/guikit/core/zone.cpp
-    src/guikit/graphics/colormap.cpp
-    src/guikit/graphics/draw_list.cpp
-    src/guikit/graphics/icon.cpp
+    src/guikit/style/zone.cpp
+    src/guikit/text/rich_text.cpp
+    src/guikit/text/text_buffer.cpp
+    src/guikit/text/text_document.cpp
+    src/guikit/text/text_util.cpp
+    src/guikit/layout/element.cpp
     src/guikit/layout/row.cpp
     src/guikit/layout/column.cpp
     src/guikit/layout/wrap.cpp
@@ -164,9 +167,6 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/layout/split_view.cpp
     src/guikit/actions/breadcrumb.cpp
     src/guikit/fields/date_picker.cpp
-    src/guikit/backend/null_canvas.cpp
-    src/guikit/backend/system_theme.cpp
-    src/guikit/backend/text_compositor.cpp
     src/guikit/display/level_meter.cpp
     src/guikit/display/canvas_widget.cpp
     src/guikit/actions/pagination.cpp

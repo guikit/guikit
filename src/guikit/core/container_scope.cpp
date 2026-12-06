@@ -1,6 +1,6 @@
 #include "guikit/core/container_scope.hpp"
 #include "guikit/context.hpp"
-#include "guikit/core/internal_aliases.hpp"
+#include "guikit/engine/internal_aliases.hpp"
 
 namespace guikit {
 

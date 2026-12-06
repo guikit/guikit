@@ -1,4 +1,5 @@
 #include "markdown_internal.hpp"
+#include "guikit/engine/control.hpp"
 
 namespace guikit {
 
