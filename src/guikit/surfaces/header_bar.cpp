@@ -172,7 +172,10 @@ void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme&
             }
             if (!drawSub.empty() && cx < clipR.Right() - 4.0f) {
                 const keel::f32 avail = keel::max(0.0f, clipR.Right() - cx);
-                canvas.DrawTextBox(drawSub, Rect(cx, r.y, avail, r.h), subFont, subCol, 0.0f, 0.5f);
+                const keel::f32 subYShift = !drawTitle.empty()
+                    ? keel::max(0.0f, (titleFont - subFont) * 0.36f)
+                    : 0.0f;
+                canvas.DrawTextBox(drawSub, Rect(cx, r.y + subYShift, avail, r.h), subFont, subCol, 0.0f, 0.5f);
             }
             canvas.PopClip();
         }
@@ -241,13 +244,17 @@ void RenderHeaderTitleBlock(const Node* node, ICanvas& canvas, const UiTheme& th
     if (!titleTruncated && !payload->subtitle.empty() && cx < r.Right() - 24.0f) {
         const keel::f32 sw = canvas.MeasureText(payload->subtitle.text, subFont).x;
         const keel::f32 avail = keel::max(0.0f, r.Right() - cx - 4.0f);
+        const keel::f32 subYShift = !payload->title.empty()
+            ? keel::max(0.0f, (titleFont - subFont) * 0.36f)
+            : 0.0f;
+        const Rect subRect(cx, r.y + subYShift, avail, r.h);
         if (sw > avail + 0.5f) {
             const auto trunc = TextUtil::TruncateWithEllipsis(payload->subtitle.text, avail, subFont, &canvas);
             if (!trunc.empty()) {
-                canvas.DrawTextBox(keel::StringRef(trunc), Rect(cx, r.y, avail, r.h), subFont, subCol, 0.0f, 0.5f);
+                canvas.DrawTextBox(keel::StringRef(trunc), subRect, subFont, subCol, 0.0f, 0.5f);
             }
         } else {
-            canvas.DrawTextBox(payload->subtitle.text, Rect(cx, r.y, avail, r.h), subFont, subCol, 0.0f, 0.5f);
+            canvas.DrawTextBox(payload->subtitle.text, subRect, subFont, subCol, 0.0f, 0.5f);
         }
     }
     canvas.PopClip();
