@@ -798,7 +798,7 @@ ImageViewResponse RunViewportNode(
                 st.lastClickTimeSec = nowSec;
                 st.lastClickPos = mouse;
 
-                if (opts.enableCtrlWlDrag && mods.ctrl) {
+                if (opts.enableCtrlWlDrag && mods.IsPrimary()) {
                     const keel::usize chIdx = keel::as<keel::usize>(params.activeHistChannel);
                     st.wlDragging = true;
                     st.wlGrabMouse = mouse;

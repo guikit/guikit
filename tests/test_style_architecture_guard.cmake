@@ -45,6 +45,8 @@ set(FORBIDDEN_PATTERNS
     "14695981039346656037"
     "1099511628211"
     "detail::Hash(Bytes|StringView|Int64|Val|Args)"
+    "\\.shortcut[ \t]*=[ \t]*\""
+    "ConsumeShortcut\\([^)]*,"
 )
 
 set(ALL_GUARDED_FILES "")

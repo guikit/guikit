@@ -833,24 +833,40 @@ MenuScope::~MenuScope() noexcept {
 
 MenuScope::MenuScope(MenuScope&& other) noexcept
     : m_session(other.m_session)
+    , m_probeCtx(other.m_probeCtx)
+    , m_probePanelId(other.m_probePanelId)
     , m_panelIdx(other.m_panelIdx)
+    , m_probeOrdinal(other.m_probeOrdinal)
     , m_isRoot(other.m_isRoot)
-    , m_active(other.m_active) {
+    , m_active(other.m_active)
+    , m_probeActivated(other.m_probeActivated) {
     other.m_session = nullptr;
+    other.m_probeCtx = nullptr;
+    other.m_probePanelId = Id::Null();
+    other.m_probeOrdinal = 0;
     other.m_active = false;
     other.m_isRoot = false;
+    other.m_probeActivated = false;
 }
 
 MenuScope& MenuScope::operator=(MenuScope&& other) noexcept {
     if (this != &other) {
         FinalizeIfNeeded();
         m_session = other.m_session;
+        m_probeCtx = other.m_probeCtx;
+        m_probePanelId = other.m_probePanelId;
         m_panelIdx = other.m_panelIdx;
+        m_probeOrdinal = other.m_probeOrdinal;
         m_isRoot = other.m_isRoot;
         m_active = other.m_active;
+        m_probeActivated = other.m_probeActivated;
         other.m_session = nullptr;
+        other.m_probeCtx = nullptr;
+        other.m_probePanelId = Id::Null();
+        other.m_probeOrdinal = 0;
         other.m_active = false;
         other.m_isRoot = false;
+        other.m_probeActivated = false;
     }
     return *this;
 }
@@ -860,12 +876,49 @@ void MenuScope::FinalizeIfNeeded() noexcept {
         FinalizeMenuSession(*m_session);
     }
     m_session = nullptr;
+    m_probeCtx = nullptr;
+    m_probePanelId = Id::Null();
+    m_probeOrdinal = 0;
     m_active = false;
     m_isRoot = false;
+    m_probeActivated = false;
 }
+
+namespace {
+
+[[nodiscard]] keel::StringRef ResolveMenuItemShortcut(Context& ctx, const MenuItemOptions& opts) {
+    if (!opts.shortcut.empty()) {
+        return ctx.AllocString(opts.shortcut.text);
+    }
+    if (opts.action != KeyAction::None) {
+        return ctx.ActionShortcut(opts.action);
+    }
+    if (opts.chord.IsValid()) {
+        return ctx.ChordShortcut(opts.chord);
+    }
+    return {};
+}
+
+} // namespace
 
 Response MenuScope::Item(UiText label, const MenuItemOptions& opts, keel::SourceLocation /*loc*/) {
     Response res{};
+    if (m_probeCtx != nullptr && m_active) {
+        const keel::u32 ordinal = m_probeOrdinal++;
+        const Id itemId = MakeMenuItemId(m_probePanelId, ordinal, label.text);
+        res.id = itemId;
+        res.ctx = m_probeCtx;
+        if (!opts.disabled) {
+            if (m_probeCtx->ConsumeLatchedAccelerator(itemId)) {
+                res.clicked = true;
+                res.changed = true;
+                m_probeActivated = true;
+            } else {
+                m_probeCtx->RegisterDeferredAccelerator(itemId, opts.action, opts.chord);
+            }
+        }
+        return res;
+    }
     if (!m_session || !m_active || m_panelIdx >= m_session->panels.size()) {
         return res;
     }
@@ -877,7 +930,7 @@ Response MenuScope::Item(UiText label, const MenuItemOptions& opts, keel::Source
     RecordedMenuItem rec{};
     rec.id = itemId;
     rec.label = ctx.AllocString(label.text);
-    rec.shortcut = ctx.AllocString(opts.shortcut.text);
+    rec.shortcut = ResolveMenuItemShortcut(ctx, opts);
     rec.icon = ctx.AllocIcon(opts.icon);
     rec.variant = opts.variant;
     rec.checked = opts.checked;
@@ -889,7 +942,12 @@ Response MenuScope::Item(UiText label, const MenuItemOptions& opts, keel::Source
 
     res.id = itemId;
     res.ctx = &ctx;
-    if (!opts.disabled && m_session->activatedItemId.IsValid() && m_session->activatedItemId == itemId) {
+    const bool accelHit = !opts.disabled && (
+        ctx.ConsumeLatchedAccelerator(itemId) ||
+        (opts.action != KeyAction::None && ctx.ConsumeAction(opts.action)) ||
+        (opts.chord.IsValid() && ctx.ConsumeShortcut(opts.chord))
+    );
+    if (!opts.disabled && ((m_session->activatedItemId.IsValid() && m_session->activatedItemId == itemId) || accelHit)) {
         res.clicked = true;
         res.changed = true;
         m_session->anyActivated = true;
@@ -913,6 +971,14 @@ Response MenuScope::Checkbox(UiText label, bool& value, MenuItemOptions opts, ke
 }
 
 MenuScope MenuScope::SubMenu(UiText label, const MenuItemOptions& opts, keel::SourceLocation /*loc*/) {
+    if (m_probeCtx != nullptr && m_active) {
+        const keel::u32 ordinal = m_probeOrdinal++;
+        const Id subId = MakeMenuItemId(m_probePanelId, ordinal, label.text);
+        if (opts.disabled) {
+            return MenuScope{};
+        }
+        return MenuScope(m_probeCtx, subId, true);
+    }
     if (!m_session || !m_active || m_panelIdx >= m_session->panels.size()) {
         return MenuScope{};
     }
@@ -925,7 +991,7 @@ MenuScope MenuScope::SubMenu(UiText label, const MenuItemOptions& opts, keel::So
     RecordedMenuItem rec{};
     rec.id = subId;
     rec.label = ctx.AllocString(label.text);
-    rec.shortcut = ctx.AllocString(opts.shortcut.text);
+    rec.shortcut = ResolveMenuItemShortcut(ctx, opts);
     rec.icon = ctx.AllocIcon(opts.icon);
     rec.variant = opts.variant;
     rec.disabled = opts.disabled;
@@ -958,11 +1024,22 @@ MenuScope MenuScope::SubMenu(UiText label, const MenuItemOptions& opts, keel::So
         return MenuScope(m_session, childPanelIdx, false, true);
     }
 
+    if (!opts.disabled && ctx.ShouldProbeAccelerators()) {
+        return MenuScope(&ctx, subId, true);
+    }
+
     return MenuScope{};
 }
 
 void MenuScope::Section(UiText label, keel::SourceLocation /*loc*/) {
-    if (!m_session || !m_active || m_panelIdx >= m_session->panels.size() || label.empty()) {
+    if (label.empty()) {
+        return;
+    }
+    if (m_probeCtx != nullptr && m_active) {
+        ++m_probeOrdinal;
+        return;
+    }
+    if (!m_session || !m_active || m_panelIdx >= m_session->panels.size()) {
         return;
     }
     Context& ctx = *m_session->ctx;
@@ -976,6 +1053,10 @@ void MenuScope::Section(UiText label, keel::SourceLocation /*loc*/) {
 }
 
 void MenuScope::Separator(keel::SourceLocation /*loc*/) {
+    if (m_probeCtx != nullptr && m_active) {
+        ++m_probeOrdinal;
+        return;
+    }
     if (!m_session || !m_active || m_panelIdx >= m_session->panels.size()) {
         return;
     }
@@ -998,7 +1079,7 @@ keel::i32 MenuScope::GetHorizontalNavRequest() const noexcept {
 }
 
 bool MenuScope::AnyActivated() const noexcept {
-    return m_session != nullptr && m_session->anyActivated;
+    return (m_session != nullptr && m_session->anyActivated) || m_probeActivated;
 }
 
 // ============================================================================
@@ -1310,7 +1391,7 @@ MenuScope detail::ContextMenu::OpenWithId(
         const auto& activePanel = persist.prevPanels[activeDepth];
         const Id curHl = (activeDepth < persist.highlightPath.size()) ? persist.highlightPath[activeDepth] : Id::Null();
 
-        if (ctx.ConsumeKey(Key::Down)) {
+        if (ctx.ConsumeAction(KeyAction::MoveDown)) {
             const keel::i32 nextIdx = StepSelectable(activePanel, curHl, 1);
             if (nextIdx >= 0) {
                 const Id nextId = activePanel.items[keel::as<keel::usize>(nextIdx)].id;
@@ -1318,7 +1399,7 @@ MenuScope detail::ContextMenu::OpenWithId(
                 EnsureHighlightVisible(persist, activeDepth, activePanel, nextId);
                 ctx.InvalidateAll();
             }
-        } else if (ctx.ConsumeKey(Key::Up)) {
+        } else if (ctx.ConsumeAction(KeyAction::MoveUp)) {
             const keel::i32 prevIdx = StepSelectable(activePanel, curHl, -1);
             if (prevIdx >= 0) {
                 const Id prevId = activePanel.items[keel::as<keel::usize>(prevIdx)].id;
@@ -1326,7 +1407,7 @@ MenuScope detail::ContextMenu::OpenWithId(
                 EnsureHighlightVisible(persist, activeDepth, activePanel, prevId);
                 ctx.InvalidateAll();
             }
-        } else if (ctx.ConsumeKey(Key::Home)) {
+        } else if (ctx.ConsumeAction(KeyAction::MoveLineStart)) {
             const keel::i32 firstIdx = FindFirstSelectable(activePanel);
             if (firstIdx >= 0) {
                 const Id firstId = activePanel.items[keel::as<keel::usize>(firstIdx)].id;
@@ -1334,7 +1415,7 @@ MenuScope detail::ContextMenu::OpenWithId(
                 EnsureHighlightVisible(persist, activeDepth, activePanel, firstId);
                 ctx.InvalidateAll();
             }
-        } else if (ctx.ConsumeKey(Key::End)) {
+        } else if (ctx.ConsumeAction(KeyAction::MoveLineEnd)) {
             const keel::i32 lastIdx = FindLastSelectable(activePanel);
             if (lastIdx >= 0) {
                 const Id lastId = activePanel.items[keel::as<keel::usize>(lastIdx)].id;
@@ -1342,7 +1423,7 @@ MenuScope detail::ContextMenu::OpenWithId(
                 EnsureHighlightVisible(persist, activeDepth, activePanel, lastId);
                 ctx.InvalidateAll();
             }
-        } else if (ctx.ConsumeKey(Key::Right)) {
+        } else if (ctx.ConsumeAction(KeyAction::MoveRight)) {
             const keel::i32 curIdx = FindPrevItemIndex(activePanel, curHl);
             if (curIdx >= 0 && activePanel.items[keel::as<keel::usize>(curIdx)].isSubMenu &&
                 !activePanel.items[keel::as<keel::usize>(curIdx)].disabled && activeDepth + 1 < kMaxMenuDepth) {
@@ -1356,21 +1437,21 @@ MenuScope detail::ContextMenu::OpenWithId(
             } else {
                 sess->horizontalNavRequest = 1;
             }
-        } else if (ctx.ConsumeKey(Key::Left)) {
+        } else if (ctx.ConsumeAction(KeyAction::MoveLeft)) {
             if (activeDepth > 0) {
                 TruncateOpenPathToDepth(persist, activeDepth);
                 ctx.InvalidateAll();
             } else {
                 sess->horizontalNavRequest = -1;
             }
-        } else if (ctx.ConsumeKey(Key::Escape)) {
+        } else if (ctx.ConsumeAction(KeyAction::Cancel)) {
             if (activeDepth > 0) {
                 TruncateOpenPathToDepth(persist, activeDepth);
                 ctx.InvalidateAll();
             } else {
                 sess->closeRequested = true;
             }
-        } else if (ctx.ConsumeKey(Key::Enter) || ctx.ConsumeKey(Key::Space)) {
+        } else if (ctx.ConsumeAction(KeyAction::Confirm) || ctx.ConsumeKey(Key::Space)) {
             const keel::i32 curIdx = FindPrevItemIndex(activePanel, curHl);
             if (curIdx >= 0) {
                 const auto& act = activePanel.items[keel::as<keel::usize>(curIdx)];
@@ -1508,6 +1589,8 @@ ContextMenuResponse detail::ContextMenu::Run(
                     }
                     MenuItemOptions mo{};
                     mo.shortcut = item.shortcut;
+                    mo.action = item.action;
+                    mo.chord = item.chord;
                     mo.icon = item.icon;
                     mo.variant = item.variant;
                     mo.checked = item.checked;

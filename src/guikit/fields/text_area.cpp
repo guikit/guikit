@@ -2001,7 +2001,7 @@ TextAreaResponse RunTextAreaCore(
     if (res.hovered && !effectiveDisabled && !consumedByCompPopup) {
         const Vec2 wheel = ctx.GetMouseWheel();
         if (keel::abs(wheel.y) > 0.001f || keel::abs(wheel.x) > 0.001f) {
-            if (opts.allowZoom && ctx.GetKeyModifiers().ctrl && keel::abs(wheel.y) > 0.001f) {
+            if (opts.allowZoom && ctx.GetKeyModifiers().IsPrimary() && keel::abs(wheel.y) > 0.001f) {
                 const keel::f32 prevZoom = state.zoom;
                 applyZoomAnchor(state.zoom + (wheel.y > 0.0f ? 0.10f : -0.10f));
                 if (keel::abs(state.zoom - prevZoom) > 0.001f) {
@@ -2278,11 +2278,10 @@ TextAreaResponse RunTextAreaCore(
             }
         }
 
-        // Caret Autocomplete keyboard handling (`Ctrl+Space` trigger + popup navigation/accept)
+        // Caret Autocomplete keyboard handling (`KeyAction::TriggerSuggest` + popup navigation/accept)
         if (isFocused && !effectiveReadOnly && opts.enableCompletions && state.overlayFocus == 0) {
             ctx.ProcessPendingKeys([&](Key key, KeyModifiers mods) -> bool {
-                const bool ctrlMod = mods.ctrl || mods.super;
-                if (key == Key::Space && ctrlMod && !mods.alt && !mods.shift) {
+                if (ctx.MatchesAction(KeyAction::TriggerSuggest, key, mods)) {
                     const keel::usize safeOff = keel::min(state.cursor, source.ByteLength());
                     const TextLineCol lc = source.OffsetToLineCol(safeOff);
                     const TextLineRange lr = source.LineByteRange(lc.line);
@@ -2318,45 +2317,51 @@ TextAreaResponse RunTextAreaCore(
                         state.compScrollY = keel::clamp(state.compScrollY, 0.0f, state.lastMaxCompScroll);
                     };
 
-                    if (!ctrlMod && !mods.alt) {
-                        if (key == Key::Down) {
+                    static constexpr KeyAction kCompNavActions[] = {
+                        KeyAction::MoveDown,
+                        KeyAction::MoveUp,
+                        KeyAction::MovePageDown,
+                        KeyAction::MovePageUp,
+                        KeyAction::MoveLineStart,
+                        KeyAction::MoveLineEnd,
+                        KeyAction::Confirm,
+                        KeyAction::Indent,
+                        KeyAction::Cancel
+                    };
+                    switch (ctx.ResolveActionIn(key, mods, kCompNavActions)) {
+                        case KeyAction::MoveDown:
                             state.compSelectedIdx = (state.compSelectedIdx + 1u) % candCnt;
                             ensureCompRowVisible();
                             ctx.RequestRepaint(2);
                             return true;
-                        }
-                        if (key == Key::Up) {
+                        case KeyAction::MoveUp:
                             state.compSelectedIdx = (state.compSelectedIdx + candCnt - 1u) % candCnt;
                             ensureCompRowVisible();
                             ctx.RequestRepaint(2);
                             return true;
-                        }
-                        if (key == Key::PageDown) {
+                        case KeyAction::MovePageDown:
                             state.compSelectedIdx = keel::min(candCnt - 1u, state.compSelectedIdx + kMaxVisibleEditorCompletions);
                             ensureCompRowVisible();
                             ctx.RequestRepaint(2);
                             return true;
-                        }
-                        if (key == Key::PageUp) {
+                        case KeyAction::MovePageUp:
                             state.compSelectedIdx = (state.compSelectedIdx > kMaxVisibleEditorCompletions)
                                 ? (state.compSelectedIdx - kMaxVisibleEditorCompletions) : 0u;
                             ensureCompRowVisible();
                             ctx.RequestRepaint(2);
                             return true;
-                        }
-                        if (key == Key::Home) {
+                        case KeyAction::MoveLineStart:
                             state.compSelectedIdx = 0u;
                             ensureCompRowVisible();
                             ctx.RequestRepaint(2);
                             return true;
-                        }
-                        if (key == Key::End) {
+                        case KeyAction::MoveLineEnd:
                             state.compSelectedIdx = candCnt - 1u;
                             ensureCompRowVisible();
                             ctx.RequestRepaint(2);
                             return true;
-                        }
-                        if (!mods.shift && (key == Key::Enter || key == Key::NumpadEnter || key == Key::Tab)) {
+                        case KeyAction::Confirm:
+                        case KeyAction::Indent: {
                             const CodeCompletionItem chosen = ctrl->Completions()[state.compSelectedIdx];
                             applyCompletionCandidate(
                                 chosen,
@@ -2366,12 +2371,13 @@ TextAreaResponse RunTextAreaCore(
                             acceptedCompletionNow = true;
                             return true;
                         }
-                        if (key == Key::Escape) {
+                        case KeyAction::Cancel:
                             ctrl->ClearCompletions();
                             state.seenCompRev = TextAreaControllerAccess::CompRevision(*ctrl);
                             ctx.RequestRepaint(2);
                             return true;
-                        }
+                        default:
+                            break;
                     }
                 }
                 return false;
@@ -2473,7 +2479,20 @@ TextAreaResponse RunTextAreaCore(
                     // Read-only TextDocument: allow navigation, SelectAll, and Copy via a lightweight const handler.
                     // Consume navigation/copy actions without mutating the document.
                     ctx.ProcessPendingKeys([&](Key key, KeyModifiers mods) -> bool {
-                        const KeyAction action = ctx.ResolveAction(key, mods);
+                        static constexpr KeyAction kReadOnlyActions[] = {
+                            KeyAction::SelectAll,
+                            KeyAction::Copy,
+                            KeyAction::MoveLeft,
+                            KeyAction::SelectLeft,
+                            KeyAction::MoveRight,
+                            KeyAction::SelectRight,
+                            KeyAction::MoveDocStart,
+                            KeyAction::SelectDocStart,
+                            KeyAction::MoveDocEnd,
+                            KeyAction::SelectDocEnd,
+                            KeyAction::Cancel
+                        };
+                        const KeyAction action = ctx.ResolveActionIn(key, mods, kReadOnlyActions);
                         switch (action) {
                             case KeyAction::SelectAll:
                                 setCursorAndAnchor(docPtr->ByteLength(), 0u);
@@ -2769,7 +2788,7 @@ TextAreaResponse RunTextAreaCore(
                 if (!effectiveReadOnly) {
                     const bool canUndo = isDocMode ? (mutDoc && mutDoc->CanUndo()) : ctx.CanUndoTextEdit(id);
                     const bool canRedo = isDocMode ? (mutDoc && mutDoc->CanRedo()) : ctx.CanRedoTextEdit(id);
-                    if (menu.Item(uiStr.undo, {.shortcut = "Ctrl+Z", .disabled = !canUndo})) {
+                    if (menu.Item(uiStr.undo, {.action = KeyAction::Undo, .disabled = !canUndo})) {
                         if (mutDoc) {
                             const TextUndoResult ur = mutDoc->Undo();
                             if (ur.changed) {
@@ -2799,7 +2818,7 @@ TextAreaResponse RunTextAreaCore(
                             }
                         }
                     }
-                    if (menu.Item(uiStr.redo, {.shortcut = "Ctrl+Y", .disabled = !canRedo})) {
+                    if (menu.Item(uiStr.redo, {.action = KeyAction::Redo, .disabled = !canRedo})) {
                         if (mutDoc) {
                             const TextUndoResult rr = mutDoc->Redo();
                             if (rr.changed) {
@@ -2830,18 +2849,18 @@ TextAreaResponse RunTextAreaCore(
                         }
                     }
                     menu.Separator();
-                    if (menu.Item(uiStr.cut, {.shortcut = "Ctrl+X", .disabled = !hasSel})) {
+                    if (menu.Item(uiStr.cut, {.action = KeyAction::Cut, .disabled = !hasSel})) {
                         copyActiveSelection();
                         replaceActiveRangeFromMenu(state.selectionStart, state.selectionEnd, {});
                     }
                 }
 
-                if (menu.Item(uiStr.copy, {.shortcut = "Ctrl+C", .icon = Icon::Copy(), .disabled = !hasSel})) {
+                if (menu.Item(uiStr.copy, {.action = KeyAction::Copy, .icon = Icon::Copy(), .disabled = !hasSel})) {
                     copyActiveSelection();
                 }
 
                 if (!effectiveReadOnly) {
-                    if (menu.Item(uiStr.paste, {.shortcut = "Ctrl+V"})) {
+                    if (menu.Item(uiStr.paste, {.action = KeyAction::Paste})) {
                         const keel::String clip = ctx.GetClipboardText();
                         keel::String normClip;
                         normClip.reserve(clip.size());
@@ -2859,7 +2878,7 @@ TextAreaResponse RunTextAreaCore(
                     }
                 }
 
-                if (menu.Item(uiStr.selectAll, {.shortcut = "Ctrl+A", .disabled = source.Empty()})) {
+                if (menu.Item(uiStr.selectAll, {.action = KeyAction::SelectAll, .disabled = source.Empty()})) {
                     if (!isDocMode) {
                         ctx.EnsureTextEdit(id, displayText, true, effectiveReadOnly);
                     }
@@ -2892,7 +2911,7 @@ TextAreaResponse RunTextAreaCore(
                 if (canToggleComment || foldHeaderForLine.has_value()) {
                     menu.Separator();
                     if (canToggleComment) {
-                        if (menu.Item(ctx.Tr("guikit.editor.toggle_comment", "Toggle Comment"), {.shortcut = "Ctrl+/"})) {
+                        if (menu.Item(ctx.Tr("guikit.editor.toggle_comment", "Toggle Comment"), {.action = KeyAction::ToggleComment})) {
                             toggleCommentSelection();
                             if (!isDocMode && stringValue.has_value()) {
                                 stringValue->assign(valStr);
@@ -2916,7 +2935,7 @@ TextAreaResponse RunTextAreaCore(
 
                 if (opts.enableSearch) {
                     menu.Separator();
-                    if (menu.Item(uiStr.findPlaceholder, {.shortcut = "Ctrl+F", .icon = Icon::Search()})) {
+                    if (menu.Item(uiStr.findPlaceholder, {.action = KeyAction::Find, .icon = Icon::Search()})) {
                         state.searchOpen = true;
                         state.gotoOpen = false;
                         state.overlayFocus = 1;
@@ -2925,7 +2944,7 @@ TextAreaResponse RunTextAreaCore(
                         ctx.RequestRepaint(2);
                     }
                     if (!effectiveReadOnly) {
-                        if (menu.Item(uiStr.replacePlaceholder, {.shortcut = "Ctrl+H", .icon = Icon::Replace()})) {
+                        if (menu.Item(uiStr.replacePlaceholder, {.action = KeyAction::Replace, .icon = Icon::Replace()})) {
                             state.searchOpen = true;
                             state.replaceOpen = true;
                             state.gotoOpen = false;
@@ -2935,7 +2954,7 @@ TextAreaResponse RunTextAreaCore(
                             ctx.RequestRepaint(2);
                         }
                     }
-                    if (menu.Item(ctx.Tr("guikit.editor.go_to_line", "Go to Line..."), {.shortcut = "Ctrl+G"})) {
+                    if (menu.Item(ctx.Tr("guikit.editor.go_to_line", "Go to Line..."), {.action = KeyAction::GoToLine})) {
                         state.gotoOpen = true;
                         state.searchOpen = false;
                         state.overlayFocus = 3;
@@ -2948,17 +2967,17 @@ TextAreaResponse RunTextAreaCore(
 
                 if (opts.allowZoom) {
                     menu.Separator();
-                    if (menu.Item(ctx.Tr("guikit.console.zoom_in", "Zoom In"), {.shortcut = "Ctrl+=", .disabled = state.zoom >= 2.995f})) {
+                    if (menu.Item(ctx.Tr("guikit.console.zoom_in", "Zoom In"), {.action = KeyAction::ZoomIn, .disabled = state.zoom >= 2.995f})) {
                         applyZoomAnchor(state.zoom + 0.10f);
                         menuLayoutDirty = true;
                         ctx.RequestRepaint(2);
                     }
-                    if (menu.Item(ctx.Tr("guikit.console.zoom_out", "Zoom Out"), {.shortcut = "Ctrl+-", .disabled = state.zoom <= 0.505f})) {
+                    if (menu.Item(ctx.Tr("guikit.console.zoom_out", "Zoom Out"), {.action = KeyAction::ZoomOut, .disabled = state.zoom <= 0.505f})) {
                         applyZoomAnchor(state.zoom - 0.10f);
                         menuLayoutDirty = true;
                         ctx.RequestRepaint(2);
                     }
-                    if (menu.Item(uiStr.reset, {.shortcut = "Ctrl+0", .disabled = keel::abs(state.zoom - 1.0f) <= 0.005f})) {
+                    if (menu.Item(uiStr.reset, {.action = KeyAction::ZoomReset, .disabled = keel::abs(state.zoom - 1.0f) <= 0.005f})) {
                         applyZoomAnchor(1.0f);
                         menuLayoutDirty = true;
                         ctx.RequestRepaint(2);
@@ -3009,20 +3028,33 @@ TextAreaResponse RunTextAreaCore(
 
     // Tooltips for Debug Toolbar & Search/Replace overlay buttons
     if (hoveredDebugBtn >= 0 && hoveredDebugBtn < 6) {
-        static constexpr keel::StaticArray<keel::StringRef, 6> kDbgTips = {
-            "Continue (F5)", "Step Over (F10)", "Step Into (F11)",
-            "Step Out (Shift+F11)", "Restart Debugger", "Stop Debugging (Shift+F5)"
-        };
-        ctx.SetTooltip(kDbgTips[keel::as<keel::usize>(hoveredDebugBtn)], L.debugToolbar.btnRects[keel::as<keel::usize>(hoveredDebugBtn)]);
+        keel::StringRef tip{};
+        switch (hoveredDebugBtn) {
+            case 0: tip = ctx.FormatTooltip("Continue", KeyAction::DebugContinue); break;
+            case 1: tip = ctx.FormatTooltip("Step Over", KeyAction::DebugStepOver); break;
+            case 2: tip = ctx.FormatTooltip("Step Into", KeyAction::DebugStepInto); break;
+            case 3: tip = ctx.FormatTooltip("Step Out", KeyAction::DebugStepOut); break;
+            case 4: tip = "Restart Debugger"; break;
+            case 5: tip = ctx.FormatTooltip("Stop Debugging", KeyAction::DebugStop); break;
+            default: break;
+        }
+        ctx.SetTooltip(tip, L.debugToolbar.btnRects[keel::as<keel::usize>(hoveredDebugBtn)]);
     } else if (hoveredDebugBtn == 98 && !state.draggingDebugToolbar) {
         ctx.SetTooltip("Drag to move Debug Toolbar (Double-click to reset)", L.debugToolbar.gripRect);
     } else if (hoveredOverlayBtn >= 0 && hoveredOverlayBtn < 8) {
-        static constexpr keel::StaticArray<keel::StringRef, 8> kOverlayTips = {
-            "Toggle Replace (Ctrl+H)", "Match Case", "Match Whole Word",
-            "Previous Match (Shift+Enter)", "Next Match (Enter / F3)",
-            "Close (Escape)", "Replace Next Match", "Replace All Matches"
-        };
-        ctx.SetTooltip(kOverlayTips[keel::as<keel::usize>(hoveredOverlayBtn)], Rect(mousePos.x - 4.0f, mousePos.y - 4.0f, 8.0f, 8.0f));
+        keel::StringRef tip{};
+        switch (hoveredOverlayBtn) {
+            case 0: tip = ctx.FormatTooltip("Toggle Replace", KeyAction::Replace); break;
+            case 1: tip = "Match Case"; break;
+            case 2: tip = "Match Whole Word"; break;
+            case 3: tip = ctx.FormatTooltip("Previous Match", KeyAction::FindPrev); break;
+            case 4: tip = ctx.FormatTooltip("Next Match", KeyAction::FindNext); break;
+            case 5: tip = ctx.FormatTooltip("Close", KeyAction::Cancel); break;
+            case 6: tip = "Replace Next Match"; break;
+            case 7: tip = "Replace All Matches"; break;
+            default: break;
+        }
+        ctx.SetTooltip(tip, Rect(mousePos.x - 4.0f, mousePos.y - 4.0f, 8.0f, 8.0f));
     }
 
     // Detect hovered word & diagnostic tooltip in textViewport (bounded O(visibleCols)!)

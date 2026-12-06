@@ -582,7 +582,7 @@ Response detail::InputField::Run(
 
             if (opts.enableContextMenu) {
                 if (!opts.readOnly) {
-                    if (menu.Item(uiStr.undo, {.shortcut = "Ctrl+Z", .disabled = !ctx.CanUndoTextEdit(id)})) {
+                    if (menu.Item(uiStr.undo, {.action = KeyAction::Undo, .disabled = !ctx.CanUndoTextEdit(id)})) {
                         ctx.EnsureTextEdit(id, displayText, /*multiline=*/false, false);
                         if (ctx.UndoTextEdit(id)) {
                             bool dummyChg = false;
@@ -599,7 +599,7 @@ Response detail::InputField::Run(
                             ctx.RequestRepaint(2);
                         }
                     }
-                    if (menu.Item(uiStr.redo, {.shortcut = "Ctrl+Y", .disabled = !ctx.CanRedoTextEdit(id)})) {
+                    if (menu.Item(uiStr.redo, {.action = KeyAction::Redo, .disabled = !ctx.CanRedoTextEdit(id)})) {
                         ctx.EnsureTextEdit(id, displayText, /*multiline=*/false, false);
                         if (ctx.RedoTextEdit(id)) {
                             bool dummyChg = false;
@@ -617,18 +617,18 @@ Response detail::InputField::Run(
                         }
                     }
                     menu.Separator();
-                    if (menu.Item(uiStr.cut, {.shortcut = "Ctrl+X", .disabled = !hasSel || maskNow})) {
+                    if (menu.Item(uiStr.cut, {.action = KeyAction::Cut, .disabled = !hasSel || maskNow})) {
                         ctx.SetClipboardText(displayText.substr(curSelS, curSelE - curSelS));
                         keel::String next = keel::String::from(displayText.substr(0, curSelS));
                         next.append(displayText.substr(curSelE));
                         commitMenuEdit(ctx.AllocString(next.as_ref()), curSelS, curSelS);
                     }
                 }
-                if (menu.Item(uiStr.copy, {.shortcut = "Ctrl+C", .icon = Icon::Copy(), .disabled = !hasSel || maskNow})) {
+                if (menu.Item(uiStr.copy, {.action = KeyAction::Copy, .icon = Icon::Copy(), .disabled = !hasSel || maskNow})) {
                     ctx.SetClipboardText(displayText.substr(curSelS, curSelE - curSelS));
                 }
                 if (!opts.readOnly) {
-                    if (menu.Item(uiStr.paste, {.shortcut = "Ctrl+V"})) {
+                    if (menu.Item(uiStr.paste, {.action = KeyAction::Paste})) {
                         const keel::String clip = ctx.GetClipboardText();
                         keel::String singleLine;
                         singleLine.reserve(clip.size());
@@ -649,7 +649,7 @@ Response detail::InputField::Run(
                         commitMenuEdit(ctx.AllocString(next.as_ref()), newCur, newCur);
                     }
                 }
-                if (menu.Item(uiStr.selectAll, {.shortcut = "Ctrl+A", .disabled = displayText.empty()})) {
+                if (menu.Item(uiStr.selectAll, {.action = KeyAction::SelectAll, .disabled = displayText.empty()})) {
                     ctx.EnsureTextEdit(id, displayText, /*multiline=*/false, opts.readOnly);
                     cursor = displayText.size();
                     selAnchor = 0;

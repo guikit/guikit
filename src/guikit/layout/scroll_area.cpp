@@ -414,7 +414,7 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
         if ((wheel.x != 0.0f || wheel.y != 0.0f) &&
             node->computedRect.Contains(mousePos) &&
             !ctx.IsMouseOccluded(node->id, mousePos) &&
-            !ctx.GetKeyModifiers().ctrl) {
+            !ctx.GetKeyModifiers().IsPrimary()) {
             const keel::f32 maxScrollY = allowV ? keel::max(0.0f, sd.contentSize.y - node->computedRect.h) : 0.0f;
             const keel::f32 maxScrollX = allowH ? keel::max(0.0f, sd.contentSize.x - node->computedRect.w) : 0.0f;
             const Vec2 prevOffset = state.offset;

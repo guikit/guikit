@@ -878,12 +878,12 @@ Response detail::DatePicker::Run(
             }
 
             if (isOpen && wasOpen) {
-                if (ctx.ConsumeKey(Key::Escape)) {
+                if (ctx.ConsumeAction(KeyAction::Cancel)) {
                     pop.Close();
                     ctx.ClosePopup();
                     isOpen = false;
                     ctx.RequestFocus(id);
-                } else if (ctx.ConsumeKey(Key::Enter)) {
+                } else if (ctx.ConsumeAction(KeyAction::Confirm)) {
                     res.submitted = true;
                     pop.Close();
                     ctx.ClosePopup();

@@ -357,6 +357,9 @@ void MenuBarScope::EnsureOverflowSlot(const ContextMenuOptions& sampleOpts, keel
 
     if (!isOpen) {
         detail::ContextMenu::ResetState(ctx, popupId);
+        if (!effDisabled && ctx.ShouldProbeAccelerators()) {
+            m_overflowMenu = detail::ContextMenu::OpenAcceleratorProbe(ctx, popupId);
+        }
         return;
     }
 
@@ -481,17 +484,22 @@ MenuScope MenuBarScope::Menu(
         const keel::i32 idx = m_menuCount++;
         RecordOverflowMenuWidth(idx, label);
         EnsureOverflowSlot(menuOpts, loc);
+        const bool effDis = m_opts.disabled || menuOpts.disabled || ctx.IsDisabled();
         if (!m_overflowMenu) {
             return MenuScope{};
         }
         MenuItemOptions subOpts{};
-        subOpts.disabled = m_opts.disabled || menuOpts.disabled || ctx.IsDisabled();
+        subOpts.disabled = effDis;
         return m_overflowMenu.SubMenu(label, subOpts, loc);
     }
 
     const TriggerResult tr = RunMenuTrigger(label, menuOpts.disabled, loc);
     if (!tr.isOpen) {
         detail::ContextMenu::ResetState(*m_ctx, tr.popupId);
+        const bool effDis = m_opts.disabled || menuOpts.disabled || m_ctx->IsDisabled();
+        if (!effDis && m_ctx->ShouldProbeAccelerators()) {
+            return detail::ContextMenu::OpenAcceleratorProbe(*m_ctx, tr.popupId);
+        }
         return MenuScope{};
     }
 
@@ -541,6 +549,8 @@ ContextMenuResponse MenuBarScope::Menu(
             }
             MenuItemOptions mo{};
             mo.shortcut = item.shortcut;
+            mo.action = item.action;
+            mo.chord = item.chord;
             mo.icon = item.icon;
             mo.variant = item.variant;
             mo.checked = item.checked;

@@ -935,7 +935,7 @@ Response detail::Select::Run(
 
         // 4. Keyboard navigation when popup is open (skipping disabled items + auto scroll-into-view)
         if (isOpen) {
-            if (ctx.ConsumeKey(Key::Escape)) {
+            if (ctx.ConsumeAction(KeyAction::Cancel)) {
                 ctx.ClosePopup();
                 isOpen = false;
                 popupState.draggingScrollbar = false;
@@ -947,7 +947,7 @@ Response detail::Select::Run(
                     ctx.SetTextEditBuffer(id, "");
                 }
                 ctx.RequestFocus(id);
-            } else if (editSubmitted || ctx.ConsumeKey(Key::Enter)) {
+            } else if (editSubmitted || ctx.ConsumeAction(KeyAction::Confirm)) {
                 if (isSearchable &&
                     popupState.highlightedFilteredIdx >= 0 &&
                     popupState.highlightedFilteredIdx < keel::as<keel::i32>(filteredIndices.size())) {

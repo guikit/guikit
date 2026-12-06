@@ -152,7 +152,7 @@ ScrollbarGeometry Scrollbar::UpdateAxis(
     const ScrollbarPart prevHovPart = ioState.hoveredPart;
     const ScrollbarPart prevPressPart = ioState.pressedPart;
 
-    if (wheelBounds.Contains(mouse) && !ctx.GetKeyModifiers().ctrl) {
+    if (wheelBounds.Contains(mouse) && !ctx.GetKeyModifiers().IsPrimary()) {
         const Vec2 wheel = ctx.GetMouseWheel();
         if (wheel.y != 0.0f || wheel.x != 0.0f) {
             if (isHorizontal) {

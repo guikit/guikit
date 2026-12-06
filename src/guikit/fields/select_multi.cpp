@@ -1089,7 +1089,7 @@ Response detail::Select::RunMulti(
             popupState.highlightFromMouse = false;
         }
 
-        if (ctx.ConsumeKey(Key::Escape)) {
+        if (ctx.ConsumeAction(KeyAction::Cancel)) {
             ctx.ClosePopup();
             isOpen = false;
             popupState.draggingScrollbar = false;
@@ -1100,7 +1100,7 @@ Response detail::Select::RunMulti(
                 ctx.SetTextEditBuffer(id, "");
             }
             ctx.RequestFocus(id);
-        } else if (editSubmitted || ctx.ConsumeKey(Key::Enter) || (popupState.filterText.empty() && ctx.ConsumeKey(Key::Space))) {
+        } else if (editSubmitted || ctx.ConsumeAction(KeyAction::Confirm) || (popupState.filterText.empty() && ctx.ConsumeKey(Key::Space))) {
             if (popupState.highlightedFilteredIdx >= 0 &&
                 popupState.highlightedFilteredIdx < keel::as<keel::i32>(filteredIndices.size())) {
                 const keel::usize chosen = filteredIndices[keel::as<keel::usize>(popupState.highlightedFilteredIdx)];

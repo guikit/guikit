@@ -12345,6 +12345,7 @@ void TestPhase6EncapsulationAndDamageTracking();
 void TestV1OverhaulReviewRegressions();
 void TestFullI18nSubsystemAndRegionalWidgets();
 void TestSceneDeferredPaintAndCenteredToolbar();
+void TestKeymapSystemAndAccelerators();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15398,6 +15399,7 @@ int main() {
     TestV1OverhaulReviewRegressions();
     TestFullI18nSubsystemAndRegionalWidgets();
     TestSceneDeferredPaintAndCenteredToolbar();
+    TestKeymapSystemAndAccelerators();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -22165,7 +22167,7 @@ void TestPhase1InputAndWindowStack() {
 
     ui.OnKeyDown(Key::S, {.super = true});
     ui.BeginFrame({400.0f, 300.0f});
-    CHECK(!ui.ConsumeShortcut(Key::S, /*ctrl=*/true)); // Super != Ctrl on non-Apple
+    CHECK(!ui.ConsumeShortcut(KeyChord(Key::S, /*ctrl=*/true))); // Super != Ctrl on non-Apple
     CHECK(ui.ConsumeShortcut(KeyChord(Key::S, KeyModifiers{.super = true})));
     ui.SetCursor(CursorType::Grabbing);
     CHECK(ui.GetCursor() == CursorType::Grabbing);
@@ -26490,6 +26492,381 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
     }
 
     keel::println("  [PASS] TestSceneDeferredPaintAndCenteredToolbar completed");
+}
+
+void TestKeymapSystemAndAccelerators() {
+    using namespace guikit;
+    keel::println("  -> TestKeymapSystemAndAccelerators...");
+
+    // 1. KeyName / ParseKey / KeyActionName / ParseKeyAction / KeyChord::Parse & Format & ToCanonicalString
+    {
+        for (keel::usize i = 1u; i < Keymap::kActionCount; ++i) {
+            const KeyAction act = keel::from_underlying<KeyAction>(i);
+            const keel::StringRef name = KeyActionName(act);
+            const keel::StringRef label = KeyActionLabel(act);
+            const keel::StringRef cat = KeyActionCategory(act);
+            CHECK(!name.empty());
+            CHECK(!label.empty());
+            CHECK(!cat.empty());
+            CHECK(ParseKeyAction(name) == act);
+        }
+        CHECK(ParseKeyAction("BogusAction") == KeyAction::None);
+
+        const auto pCmdP = KeyChord::Parse("Primary+Shift+P");
+        CHECK(pCmdP.has_value());
+        CHECK(*pCmdP == KeyChord::Primary(Key::P, /*shift=*/true));
+        CHECK(pCmdP->ToCanonicalString().as_ref() == "Primary+Shift+P");
+#if KEEL_OS_MACOS || KEEL_OS_IOS
+        CHECK(pCmdP->Format().as_ref() == "Cmd+Shift+P");
+#else
+        CHECK(pCmdP->Format().as_ref() == "Ctrl+Shift+P");
+#endif
+
+        // '+' key disambiguation ("Ctrl++", "Ctrl+Num+", "Alt+F4", "None", invalid)
+        const auto pPlus = KeyChord::Parse("Ctrl++");
+        CHECK(pPlus.has_value());
+        CHECK(pPlus->key == Key::Equal);
+        CHECK(pPlus->mods.ctrl && !pPlus->mods.shift && !pPlus->mods.alt);
+
+        const auto pNumPlus = KeyChord::Parse("Ctrl+Num+");
+        CHECK(pNumPlus.has_value());
+        CHECK(pNumPlus->key == Key::NumpadAdd);
+        CHECK(pNumPlus->mods.ctrl && !pNumPlus->mods.shift);
+
+        const auto pWordPlus = KeyChord::Parse("Ctrl+Plus");
+        CHECK(pWordPlus.has_value() && pWordPlus->key == Key::Equal && pWordPlus->mods.ctrl);
+        const auto pWordNumPlus = KeyChord::Parse("Ctrl+NumPlus");
+        CHECK(pWordNumPlus.has_value() && pWordNumPlus->key == Key::NumpadAdd && pWordNumPlus->mods.ctrl);
+        const auto pWordNumMinus = KeyChord::Parse("Ctrl+NumMinus");
+        CHECK(pWordNumMinus.has_value() && pWordNumMinus->key == Key::NumpadSubtract && pWordNumMinus->mods.ctrl);
+
+        const auto pAltF4 = KeyChord::Parse("Alt+F4");
+        CHECK(pAltF4.has_value());
+        CHECK(*pAltF4 == KeyChord(Key::F4, /*ctrl=*/false, /*shift=*/false, /*alt=*/true));
+        CHECK(pAltF4->Format().as_ref() == "Alt+F4");
+
+        const auto pNone = KeyChord::Parse("None");
+        CHECK(pNone.has_value());
+        CHECK(!pNone->IsValid());
+        CHECK(!KeyChord::Parse("Ctrl+BogusKey").has_value());
+        CHECK(!KeyChord::Parse("UnknownMod+S").has_value());
+    }
+
+    // 2. Keymap JSON / JSONC serialization, cascading overrides, unbinding, diff round-trip & file I/O
+    {
+        Keymap custom = Keymap::Default();
+        custom.Bind(KeyAction::Save, KeyChord(Key::S, /*ctrl=*/true, /*shift=*/false, /*alt=*/true));
+        custom.Bind(
+            KeyAction::CommandPalette,
+            KeyChord(Key::F1),
+            KeyChord::Primary(Key::P, /*shift=*/true)
+        );
+        custom.Unbind(KeyAction::QuickOpen);
+
+        const keel::String diffJson = custom.ToJsonDiff(true);
+        CHECK(diffJson.as_ref().find("\"Save\"") != keel::StringRef::npos);
+        CHECK(diffJson.as_ref().find("\"QuickOpen\": null") != keel::StringRef::npos);
+        CHECK(diffJson.as_ref().find("\"Copy\"") == keel::StringRef::npos); // unchanged action omitted from diff!
+
+        const auto roundTripped = Keymap::FromJson(diffJson.as_ref());
+        CHECK(roundTripped.has_value());
+        CHECK(*roundTripped == custom);
+
+        // JSONC comments, trailing commas, "base": "empty"
+        const keel::StringRef jsoncText = R"({
+            // Minimal keymap from scratch
+            "base": "empty",
+            "bindings": {
+                /* Multi-chord array + single chord */
+                "Undo": ["Primary+Z", "Alt+Backspace",],
+                "TriggerSuggest": "Alt+Space",
+                "Cancel": "Esc",
+            },
+        })";
+        auto parsedRes = Keymap::FromJsonWithError(jsoncText);
+        CHECK(parsedRes.is_ok());
+        if (parsedRes.is_ok()) {
+            const Keymap& emptyBaseKm = parsedRes.value();
+            CHECK(!emptyBaseKm.GetBinding(KeyAction::Save).primary.IsValid()); // empty base!
+            CHECK(emptyBaseKm.Matches(KeyAction::Undo, KeyChord::Primary(Key::Z).key, KeyChord::Primary(Key::Z).mods));
+            CHECK(emptyBaseKm.Matches(KeyAction::Undo, Key::Backspace, {.alt = true}));
+            CHECK(emptyBaseKm.Matches(KeyAction::TriggerSuggest, Key::Space, {.alt = true}));
+            CHECK(emptyBaseKm.Matches(KeyAction::Cancel, Key::Escape, {}));
+        }
+
+        // Line/column error reporting on invalid chord
+        auto badRes = Keymap::FromJsonWithError("{\n  \"Save\": \"Ctrl+NotAKey\"\n}");
+        CHECK(badRes.is_err());
+        if (badRes.is_err()) {
+            CHECK(badRes.error().line == 2u);
+        }
+
+        // Disk save & load round-trip
+        const keel::String tmpPath = keel::String::from("/tmp/guikit_test_keymap_diff.json");
+        CHECK(custom.SaveJsonFile(tmpPath.as_ref(), /*pretty=*/true, /*minimalDiff=*/true).is_ok());
+        auto diskRes = Keymap::LoadJsonFile(tmpPath.as_ref());
+        CHECK(diskRes.is_ok());
+        if (diskRes.is_ok()) {
+            CHECK(diskRes.value() == custom);
+        }
+        (void)keel::fs_remove(tmpPath.as_ref());
+    }
+
+    // 3. Keymap::ResolveIn contextual isolation & FindConflict
+    {
+        Keymap km = Keymap::Default();
+        // Suppose user binds Global Save to F3, colliding with FindNext in search bars
+        km.Bind(KeyAction::Save, KeyChord(Key::F3));
+        CHECK(km.FindConflict(KeyChord(Key::F3), KeyAction::Save) == KeyAction::FindNext);
+        CHECK(km.FindConflict(KeyChord(Key::F3), KeyAction::FindNext) == KeyAction::Save);
+
+        // Global Resolve() returns KeyAction::Save (lower enum ordinal),
+        // whereas widget-scoped ResolveIn({FindNext, FindPrev}) resolves KeyAction::FindNext without shadowing!
+        CHECK(km.Resolve(Key::F3, {}) == KeyAction::Save);
+        static constexpr KeyAction kSearchActions[] = {KeyAction::FindNext, KeyAction::FindPrev};
+        CHECK(km.ResolveIn(Key::F3, {}, kSearchActions) == KeyAction::FindNext);
+    }
+
+    // 4. Live BindAction propagation to ActionShortcut, FormatTooltip, ContextMenu & CommandPalette badges
+    {
+        TestDriver drv({640.0f, 420.0f});
+        bool paletteOpen = true;
+        keel::String observedTooltip;
+        keel::String observedBadge;
+
+        drv.Ui().BindAction(KeyAction::Save, KeyChord(Key::F6, /*ctrl=*/false, /*shift=*/true));
+        drv.Mount([&](Context& ui) {
+            observedBadge.assign(ui.ActionShortcut(KeyAction::Save));
+            observedTooltip.assign(ui.FormatTooltip("Save Project", KeyAction::Save));
+            static const CommandPaletteItem items[] = {
+                {.text = "Save Project", .category = "File", .action = KeyAction::Save}
+            };
+            (void)CommandPalette(ui, paletteOpen, items);
+        });
+        drv.Settle(2u);
+
+        CHECK(observedBadge.as_ref() == "Shift+F6");
+        CHECK(observedTooltip.as_ref() == "Save Project (Shift+F6)");
+        CHECK(drv.Exists("Shift+F6")); // Rendered inside CommandPalette shortcut badge!
+    }
+
+    // 5. Closed MenuBar deferred accelerators, submenu chords, focus priority over InputField, and Modal isolation
+    {
+        TestDriver drv({720.0f, 440.0f});
+        keel::i32 saveHits = 0;
+        keel::i32 subChordHits = 0;
+        keel::i32 menuUndoHits = 0;
+        bool modalOpen = false;
+        keel::String inputVal = keel::String::from("alpha");
+        Rect inputRect{};
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                if (auto mb = MenuBar(ui)) {
+                    if (auto file = mb.Menu("File")) {
+                        if (file.Item("Save", {.action = KeyAction::Save})) {
+                            ++saveHits;
+                        }
+                        if (auto sub = file.SubMenu("Advanced")) {
+                            if (sub.Item("Rebuild Cache", {.chord = KeyChord::Primary(Key::R, /*shift=*/true)})) {
+                                ++subChordHits;
+                            }
+                        }
+                    }
+                    if (auto edit = mb.Menu("Edit")) {
+                        if (edit.Item("Global Undo", {.action = KeyAction::Undo})) {
+                            ++menuUndoHits;
+                        }
+                    }
+                }
+                inputRect = InputField(ui, inputVal).rect;
+                if (auto m = Modal(ui, modalOpen)) {
+                    Text(ui, "Modal active");
+                }
+            }
+        });
+        drv.Settle(2u);
+
+        // Closed MenuBar fires KeyAction::Save and nested submenu .chord via PressChord!
+        drv.PressChord(KeyChord::Primary(Key::S));
+        CHECK(saveHits == 1);
+
+        drv.PressChord(KeyChord::Primary(Key::R, /*shift=*/true));
+        CHECK(subChordHits == 1);
+
+        // Focus InputField, type '!', then press Primary+Z -> InputField consumes Undo; MenuBar "Global Undo" MUST NOT fire!
+        drv.Click(inputRect.Center());
+        drv.TypeText("!");
+        CHECK(inputVal.as_ref() == "alpha!");
+        drv.PressChord(KeyChord::Primary(Key::Z));
+        CHECK(inputVal.as_ref() == "alpha");
+        CHECK(menuUndoHits == 0);
+
+        // Unfocus InputField -> Primary+Z now dispatches to MenuBar "Global Undo"!
+        drv.Ui().ClearFocus();
+        drv.StepFrame();
+        drv.PressChord(KeyChord::Primary(Key::Z));
+        CHECK(menuUndoHits == 1);
+
+        // Open Modal -> background MenuBar accelerators are blocked while modal is active!
+        modalOpen = true;
+        drv.Settle(2u);
+        drv.PressChord(KeyChord::Primary(Key::S));
+        CHECK(saveHits == 1);
+        modalOpen = false;
+        drv.Settle(2u);
+    }
+
+    // 6. Custom-rebound KeyAction::Find in Console & KeyAction::TriggerSuggest in CodeEditor + closed CommandPalette accelerator
+    {
+        TestDriver drv({720.0f, 520.0f});
+        ConsoleBuffer conBuf;
+        conBuf.AppendInfo("Telemetry packet 42 received");
+        ConsoleResponse conResp{};
+
+        TextDocument doc("int main() {\n    Sig\n}\n");
+        CodeEditorController edCtrl;
+        CodeEditorResponse edResp{};
+
+        bool paletteOpen = false;
+        keel::i32 quickExportHits = 0;
+
+        // Rebind Find -> Alt+F and TriggerSuggest -> Alt+Space
+        drv.Ui().BindAction(KeyAction::Find, KeyChord(Key::F, /*ctrl=*/false, /*shift=*/false, /*alt=*/true));
+        drv.Ui().BindAction(KeyAction::TriggerSuggest, KeyChord(Key::Space, /*ctrl=*/false, /*shift=*/false, /*alt=*/true));
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 6.0f, .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                conResp = Console(ui, conBuf, {.height = 180.0f});
+                edResp = CodeEditor(ui, doc, {
+                    .syntax = SyntaxConfig::Cpp(),
+                    .height = 180.0f,
+                    .controller = &edCtrl
+                });
+                if (edResp.completionRequested && edResp.completionPrefix == "Sig") {
+                    const CodeCompletionItem items[] = {
+                        {.label = "SignalView",    .insertText = "SignalView()",    .kind = CodeCompletionKind::Function},
+                        {.label = "SignalChannel", .insertText = "SignalChannel()", .kind = CodeCompletionKind::Function}
+                    };
+                    edCtrl.SetCompletions(items, edResp.completionCursor - edResp.completionPrefix.size(), edResp.completionCursor);
+                }
+            }
+            static const CommandPaletteItem palItems[] = {
+                {.text = "Quick Export CSV", .chord = KeyChord(Key::F8)}
+            };
+            const CommandPaletteResponse palRes = CommandPalette(ui, paletteOpen, palItems);
+            if (palRes.selectedIndex == 0) {
+                ++quickExportHits;
+            }
+        });
+        drv.Settle(2u);
+
+        // Closed CommandPalette item with .chord = F8 fires when paletteOpen == false!
+        drv.PressChord(KeyChord(Key::F8));
+        CHECK(quickExportHits == 1);
+        CHECK(!paletteOpen);
+
+        // Focus Console and press custom Alt+F -> opens Console inline search bar!
+        conBuf.RequestFocus();
+        drv.StepFrame();
+        CHECK(!conResp.searchOpen);
+        drv.PressChord(KeyChord(Key::F, /*ctrl=*/false, /*shift=*/false, /*alt=*/true));
+        CHECK(conResp.searchOpen);
+
+        // Focus CodeEditor after "Sig" and press custom Alt+Space -> triggers completions popup!
+        edCtrl.NavigateTo(2u, 8u);
+        edCtrl.RequestFocus();
+        drv.StepFrame();
+        drv.PressKey(Key::Space, {.alt = true});
+        CHECK(edCtrl.Completions().size() == 2u);
+    }
+
+    // 7. DispatchDeferredAccelerators priority over MainWindow shell-level fallback shortcuts
+    {
+        TestDriver drv({640.0f, 360.0f});
+        keel::i32 menuBoundsHits = 0;
+        keel::i32 shellBoundsHits = 0;
+        keel::i32 shellZoomHits = 0;
+
+        drv.Mount([&](Context& ui) {
+            if (auto mb = MenuBar(ui)) {
+                if (auto view = mb.Menu("View")) {
+                    if (view.Item("Custom Bounds Handler", {.action = KeyAction::ToggleDebugBounds})) {
+                        ++menuBoundsHits;
+                    }
+                }
+            }
+            // Simulate MainWindow::RenderSingleFrame dispatching MenuBar accelerators BEFORE shell fallbacks
+            ui.DispatchDeferredAccelerators();
+            if (ui.ConsumeAction(KeyAction::ToggleDebugBounds)) {
+                ++shellBoundsHits;
+            }
+            if (ui.ConsumeAction(KeyAction::ZoomIn)) {
+                ++shellZoomHits;
+            }
+        });
+        drv.Settle(2u);
+
+        // ToggleDebugBounds is claimed by closed MenuBar item, NOT stolen by shell fallback!
+        drv.PressChord(KeyChord::Primary(Key::B));
+        CHECK(menuBoundsHits == 1);
+        CHECK(shellBoundsHits == 0);
+
+        // ZoomIn is NOT in MenuBar, so shell fallback receives it cleanly!
+        drv.PressChord(KeyChord::Primary(Key::Equal));
+        CHECK(shellZoomHits == 1);
+    }
+
+    // 8. RequestKeyCapture captures Tab / Shift+Tab without focus cycling and suppresses printable text input
+    {
+        TestDriver drv({640.0f, 360.0f});
+        bool recording = false;
+        KeyChord captured{};
+        keel::String searchText = keel::String::from("init");
+        Rect btnARect{};
+
+        drv.Mount([&](Context& ui) {
+            if (recording) {
+                ui.RequestKeyCapture();
+                ui.ProcessPendingKeys([&](Key k, KeyModifiers m) -> bool {
+                    if (k != Key::None) {
+                        captured = KeyChord(k, m);
+                        recording = false;
+                        return true;
+                    }
+                    return false;
+                });
+            }
+            if (auto col = Column(ui, {.gap = 6.0f})) {
+                (void)InputField(ui, searchText);
+                btnARect = Button(ui, "Focus Target A").rect;
+                (void)Button(ui, "Focus Target B");
+            }
+        });
+        drv.Settle(2u);
+
+        // Arm key capture and press Shift+Tab -> captured cleanly instead of cycling focus!
+        recording = true;
+        drv.StepFrame();
+        drv.PressKey(Key::Tab, {.shift = true});
+        CHECK(!recording);
+        CHECK(captured == KeyChord(Key::Tab, /*ctrl=*/false, /*shift=*/true));
+
+        // Arm key capture while sending printable key + text input -> text input suppressed!
+        drv.Click(btnARect.Center());
+        recording = true;
+        drv.StepFrame();
+        drv.Ui().OnKeyDown(Key::S, {});
+        drv.Ui().OnTextInput("s");
+        drv.StepFrame();
+        drv.Ui().OnKeyUp(Key::S, {});
+        drv.StepFrame();
+        CHECK(!recording);
+        CHECK(captured == KeyChord(Key::S));
+        CHECK(searchText.as_ref() == "init");
+    }
+
+    keel::println("  [PASS] TestKeymapSystemAndAccelerators completed");
 }
 
 

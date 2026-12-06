@@ -290,7 +290,51 @@ void TextBuffer::Insert(keel::StringRef utf8Text) {
 }
 
 bool TextBuffer::HandleKey(Context& ctx, Key key, KeyModifiers mods, bool& outLostFocus) {
-    const KeyAction action = ctx.ResolveAction(key, mods);
+    static constexpr KeyAction kBufferActions[] = {
+        KeyAction::MoveLineUp,
+        KeyAction::MoveLineDown,
+        KeyAction::SelectAll,
+        KeyAction::Copy,
+        KeyAction::Cut,
+        KeyAction::Paste,
+        KeyAction::Undo,
+        KeyAction::Redo,
+        KeyAction::DuplicateLine,
+        KeyAction::DeleteLine,
+        KeyAction::DeletePrevChar,
+        KeyAction::DeletePrevWord,
+        KeyAction::DeleteNextChar,
+        KeyAction::DeleteNextWord,
+        KeyAction::MoveLeft,
+        KeyAction::SelectLeft,
+        KeyAction::MoveWordLeft,
+        KeyAction::SelectWordLeft,
+        KeyAction::MoveRight,
+        KeyAction::SelectRight,
+        KeyAction::MoveWordRight,
+        KeyAction::SelectWordRight,
+        KeyAction::MoveUp,
+        KeyAction::SelectUp,
+        KeyAction::MoveDown,
+        KeyAction::SelectDown,
+        KeyAction::MovePageUp,
+        KeyAction::SelectPageUp,
+        KeyAction::MovePageDown,
+        KeyAction::SelectPageDown,
+        KeyAction::MoveLineStart,
+        KeyAction::SelectLineStart,
+        KeyAction::MoveDocStart,
+        KeyAction::SelectDocStart,
+        KeyAction::MoveLineEnd,
+        KeyAction::SelectLineEnd,
+        KeyAction::MoveDocEnd,
+        KeyAction::SelectDocEnd,
+        KeyAction::Indent,
+        KeyAction::Unindent,
+        KeyAction::Confirm,
+        KeyAction::Cancel
+    };
+    const KeyAction action = ctx.ResolveActionIn(key, mods, kBufferActions);
     const bool isVerticalMove =
         action == KeyAction::MoveUp || action == KeyAction::SelectUp ||
         action == KeyAction::MoveDown || action == KeyAction::SelectDown ||

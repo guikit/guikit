@@ -685,11 +685,11 @@ Response detail::Breadcrumb::Run(
         }
 
         if (isOpen) {
-            if (ctx.ConsumeKey(Key::Escape)) {
+            if (ctx.ConsumeAction(KeyAction::Cancel)) {
                 ctx.ClosePopup();
                 isOpen = false;
                 ctx.RequestFocus(id);
-            } else if (ctx.ConsumeKey(Key::Enter) || ctx.ConsumeKey(Key::Space)) {
+            } else if (ctx.ConsumeAction(KeyAction::Confirm) || ctx.ConsumeKey(Key::Space)) {
                 if (state.highlightedPopupRow >= 0 &&
                     keel::as<keel::usize>(state.highlightedPopupRow) < collapsedIndices.size()) {
                     const keel::usize chosenIdx = collapsedIndices[keel::as<keel::usize>(state.highlightedPopupRow)];

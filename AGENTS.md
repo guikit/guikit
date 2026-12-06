@@ -183,6 +183,11 @@ drv.Click("Save");
 CHECK(saved);
 ```
 
+### Rule 10: Semantic `KeyAction`, `Keymap` JSONC, & Closed-Menu Accelerators
+- **Never hardcode shortcut strings or raw physical key checks** in widgets, menus, or application screens (`.shortcut = "..."` literals and direct `ConsumeShortcut(...)` calls are forbidden across the ecosystem by `guikit_style_architecture_guard` and `guikit_ecosystem_encapsulation_guard`).
+- Attach `.action = KeyAction::Save` (or `.chord = KeyChord::Primary(Key::R)` for custom one-off chords) on `MenuItemOptions`, `ContextMenuItem`, and `CommandPaletteItem` — shortcut badges update automatically from `ui.GetKeymap()`, and closed `MenuBar` / `CommandPalette` items dispatch deferred accelerators without stealing keys from focused editors (`InputField`, `TextArea`, `CodeEditor`, `Console`).
+- Inside custom widgets, resolve keys against a scoped candidate set via `ui.ResolveActionIn(key, mods, kAllowedActions)` (or `ui.ConsumeAction(...)`), check platform primary modifiers via `mods.IsPrimary()`, format dynamic tooltips via `ui.FormatTooltip(label, KeyAction::...)`, use `ui.RequestKeyCapture()` for interactive shortcut recorders, and persist user keymaps via `Keymap::ToJsonDiff()` / `Keymap::FromJsonWithError()` (JSON/JSONC).
+
 ---
 
 ## 2. Layout & Bar Scope Quick Reference

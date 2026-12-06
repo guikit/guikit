@@ -1,3 +1,4 @@
+#include "guikit/core/keymap.hpp"
 #include "guikit/core.hpp"
 #include "guikit/guikit.hpp"
 #include "guikit/backend/i_platform_window.hpp"

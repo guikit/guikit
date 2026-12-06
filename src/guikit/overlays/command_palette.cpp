@@ -133,6 +133,7 @@ keel::SmallArray<FilteredCommandEntry, 64> FilterItems(
 
 PaletteLayout ComputePaletteLayout(
     const UiTheme& theme,
+    const Keymap& keymap,
     const CommandPaletteOptions& opts,
     Rect backdropRect,
     keel::ArrayRef<CommandPaletteItem> items,
@@ -212,6 +213,15 @@ PaletteLayout ComputePaletteLayout(
         if (!it.shortcut.empty()) {
             const keel::f32 sw = TextUtil::MeasureWidth(it.shortcut, l.badgeFont, measureCanvas);
             rowW += 12.0f + keel::ceil(sw + 12.0f);
+        } else {
+            const KeyChord effChord = (it.action != KeyAction::None)
+                ? keymap.GetBinding(it.action).primary
+                : it.chord;
+            if (effChord.IsValid()) {
+                const auto badge = effChord.Format();
+                const keel::f32 sw = TextUtil::MeasureWidth(badge.as_ref(), l.badgeFont, measureCanvas);
+                rowW += 12.0f + keel::ceil(sw + 12.0f);
+            }
         }
         rowW += 22.0f; // right breathing room + scrollbar gutter reserve
         maxNaturalW = keel::max(maxNaturalW, rowW);
@@ -690,6 +700,22 @@ CommandPaletteResponse detail::CommandPalette::Run(
             st.scrollbar = {};
             ctx.InvalidateAll();
         }
+        if (ctx.ShouldProbeAccelerators()) {
+            for (keel::usize i = 0; i < items.size(); ++i) {
+                const auto& it = items[i];
+                if (it.disabled || (it.action == KeyAction::None && !it.chord.IsValid())) {
+                    continue;
+                }
+                const Id itemId{keel::hash_args(id.value, keel::as<keel::u64>(i), it.text.text)};
+                if (ctx.ConsumeLatchedAccelerator(itemId)) {
+                    res.clicked = true;
+                    res.changed = true;
+                    res.selectedIndex = keel::as<keel::i32>(i);
+                    return res;
+                }
+                ctx.RegisterDeferredAccelerator(itemId, it.action, it.chord);
+            }
+        }
         return res;
     }
 
@@ -776,7 +802,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
         effOpts.placeholder.text = ctx.GetStrings().commandPalettePlaceholder;
     }
     const PaletteLayout layout = ComputePaletteLayout(
-        theme, effOpts, backdropRect, items, filteredCount, ctx.GetCanvas(), sbm
+        theme, ctx.GetKeymap(), effOpts, backdropRect, items, filteredCount, ctx.GetCanvas(), sbm
     );
     sbm.scrollStep = keel::max(sbm.scrollStep, layout.rowH * 1.25f);
 
@@ -805,36 +831,36 @@ CommandPaletteResponse detail::CommandPalette::Run(
     };
 
     if (!deferKeysToPopup) {
-        if (ctx.ConsumeKey(Key::Down)) {
+        if (ctx.ConsumeAction(KeyAction::MoveDown)) {
             if (filteredCount > 0) {
                 st.highlightedPos = (st.highlightedPos + 1) % filteredCount;
                 scrollHighlightedIntoView();
                 ctx.InvalidateAll();
             }
-        } else if (ctx.ConsumeKey(Key::Up)) {
+        } else if (ctx.ConsumeAction(KeyAction::MoveUp)) {
             if (filteredCount > 0) {
                 st.highlightedPos = (st.highlightedPos - 1 + filteredCount) % filteredCount;
                 scrollHighlightedIntoView();
                 ctx.InvalidateAll();
             }
-        } else if (ctx.ConsumeKey(Key::Home)) {
+        } else if (ctx.ConsumeAction(KeyAction::MoveLineStart)) {
             moveHighlight(-filteredCount);
-        } else if (ctx.ConsumeKey(Key::End)) {
+        } else if (ctx.ConsumeAction(KeyAction::MoveLineEnd)) {
             moveHighlight(filteredCount);
-        } else if (ctx.ConsumeKey(Key::PageUp)) {
+        } else if (ctx.ConsumeAction(KeyAction::MovePageUp)) {
             moveHighlight(-keel::as<keel::i32>(layout.maxVis));
-        } else if (ctx.ConsumeKey(Key::PageDown)) {
+        } else if (ctx.ConsumeAction(KeyAction::MovePageDown)) {
             moveHighlight(keel::as<keel::i32>(layout.maxVis));
         }
 
-        if (opts.closeOnEscape && ctx.ConsumeKey(Key::Escape)) {
+        if (opts.closeOnEscape && ctx.ConsumeAction(KeyAction::Cancel)) {
             isOpen = false;
             st.wasOpen = false;
             ctx.InvalidateAll();
             return res;
         }
 
-        if (ctx.ConsumeKey(Key::Enter)) {
+        if (ctx.ConsumeAction(KeyAction::Confirm)) {
             if (st.highlightedPos >= 0 && st.highlightedPos < filteredCount) {
                 const keel::i32 origIdx = filtered[st.highlightedPos].origIndex;
                 if (origIdx >= 0 && keel::as<keel::usize>(origIdx) < items.size() && !items[keel::as<keel::usize>(origIdx)].disabled) {
@@ -981,11 +1007,16 @@ CommandPaletteResponse detail::CommandPalette::Run(
         if (rowY + layout.rowH < layout.listRect.y || rowY > layout.listRect.Bottom()) {
             continue;
         }
+        const keel::StringRef effShortcut = !src.shortcut.empty()
+            ? ctx.AllocString(src.shortcut)
+            : (src.action != KeyAction::None
+                ? ctx.ActionShortcut(src.action)
+                : ctx.ChordShortcut(src.chord));
         arenaRows[drawRowCount++] = DrawRowItem{
             .label = ctx.AllocString(src.text.text),
             .category = ctx.AllocString(src.category),
             .description = ctx.AllocString(src.description),
-            .shortcut = ctx.AllocString(src.shortcut),
+            .shortcut = effShortcut,
             .icon = ctx.AllocIcon(src.icon),
             .disabled = src.disabled,
             .highlighted = (keel::as<keel::i32>(i) == st.highlightedPos),

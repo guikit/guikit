@@ -636,7 +636,7 @@ MarkdownResponse detail::Markdown::Run(
     // 1. Handle Smooth Zoom (Ctrl+Wheel & KeyAction::ZoomIn/ZoomOut/ZoomReset)
     if (optsCopy.allowZoom && !effectiveDisabled) {
         bool zoomChanged = false;
-        if (baseRes.hovered && ctx.GetKeyModifiers().ctrl && keel::abs(ctx.GetMouseWheel().y) > 0.01f) {
+        if (baseRes.hovered && ctx.GetKeyModifiers().IsPrimary() && keel::abs(ctx.GetMouseWheel().y) > 0.01f) {
             const keel::f32 step = (ctx.GetMouseWheel().y > 0.0f) ? 0.1f : -0.1f;
             const keel::f32 nextZoom = keel::clamp(keel::round((state.zoom + step) * 10.0f) / 10.0f, 0.5f, 3.0f);
             if (keel::abs(nextZoom - state.zoom) > 0.001f) {

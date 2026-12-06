@@ -958,15 +958,15 @@ public:
     bool ConsumeKey(Key key, KeyModifiers& outMods);
     bool ConsumeNextKey(Key& outKey, KeyModifiers& outMods) noexcept;
     void ProcessPendingKeys(keel::FunctionRef<bool(Key, KeyModifiers)> handler);
-    bool ConsumeShortcut(Key key, bool ctrl, bool shift = false, bool alt = false);
     bool ConsumeShortcut(KeyChord chord);
 
     // --- Semantic Keymap & Action Routing ---
     [[nodiscard]] Keymap& GetKeymap() noexcept { return m_keymap; }
     [[nodiscard]] const Keymap& GetKeymap() const noexcept { return m_keymap; }
-    void SetKeymap(const Keymap& keymap) noexcept { m_keymap = keymap; }
-    void BindAction(KeyAction action, KeyChord primary, KeyChord secondary = {}) noexcept {
-        m_keymap.Bind(action, primary, secondary);
+    void SetKeymap(const Keymap& keymap) noexcept { m_keymap = keymap; InvalidateAll(); }
+    void BindAction(KeyAction action, KeyChord primary, KeyChord secondary = {}, KeyChord tertiary = {}) noexcept {
+        m_keymap.Bind(action, primary, secondary, tertiary);
+        InvalidateAll();
     }
     [[nodiscard]] bool MatchesAction(KeyAction action, Key key, KeyModifiers mods) const noexcept {
         return m_keymap.Matches(action, key, mods);
@@ -974,7 +974,35 @@ public:
     [[nodiscard]] KeyAction ResolveAction(Key key, KeyModifiers mods) const noexcept {
         return m_keymap.Resolve(key, mods);
     }
+    [[nodiscard]] KeyAction ResolveActionIn(
+        Key key,
+        KeyModifiers mods,
+        keel::ArrayRef<const KeyAction> candidates
+    ) const noexcept {
+        return m_keymap.ResolveIn(key, mods, candidates);
+    }
     bool ConsumeAction(KeyAction action);
+
+    /// Formats `chord` as a platform UI badge string (`"Ctrl+S"` / `"Cmd+S"`) in the per-frame arena (`""` if invalid).
+    [[nodiscard]] keel::StringRef ChordShortcut(KeyChord chord);
+
+    /// Formats the active primary binding for `action` from `GetKeymap()` in the per-frame arena (`""` if unbound).
+    [[nodiscard]] keel::StringRef ActionShortcut(KeyAction action);
+
+    /// Appends `" (<shortcut>)"` to `label` in the per-frame arena when `action` has a bound chord (or returns `label` if unbound).
+    [[nodiscard]] keel::StringRef FormatTooltip(keel::StringRef label, KeyAction action);
+
+    /// Appends `" (<shortcut>)"` to `label` in the per-frame arena when `chord` is valid (or returns `label` if invalid).
+    [[nodiscard]] keel::StringRef FormatTooltip(keel::StringRef label, KeyChord chord);
+
+    // --- Deferred Menu & Command Accelerators (Focus-Priority Aware) ---
+    [[nodiscard]] bool ShouldProbeAccelerators() const noexcept;
+    void RegisterDeferredAccelerator(Id itemId, KeyAction action, KeyChord chord);
+    [[nodiscard]] bool ConsumeLatchedAccelerator(Id itemId) noexcept;
+    void DispatchDeferredAccelerators();
+
+    /// Suppresses `Tab` / `Shift+Tab` focus traversal and clears pending character text input for interactive key-chord recorders.
+    void RequestKeyCapture() noexcept;
 
     [[nodiscard]] keel::Array<keel::String> ConsumePendingTextInput();
     void ScrollToId(Id id);
@@ -1147,8 +1175,18 @@ private:
         Key key;
         KeyModifiers mods;
     };
+    struct DeferredAccelerator {
+        Id itemId{Id::Null()};
+        KeyAction action{KeyAction::None};
+        KeyChord chord{};
+    };
     keel::Array<keel::String> m_pendingTextInput;
     keel::Array<QueuedKeyEvent> m_pendingKeyEvents;
+    keel::SmallArray<DeferredAccelerator, 32> m_registeredAccelerators;
+    Id m_latchedAcceleratorId{Id::Null()};
+    bool m_latchedAcceleratorConsumed{false};
+    bool m_acceleratorsDispatchedThisFrame{false};
+    bool m_captureKeysNextFrame{false};
 
     // Active overlay hit-builder / scope tracking
     const Transform2D* m_spaceOverride{nullptr};

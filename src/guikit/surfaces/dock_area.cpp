@@ -2328,7 +2328,7 @@ void UpdateOverflowPopup(
 
     auto popHit = ctx.ScopedOverlayHitCheck(idOverflowPopup, OverlayLayer::Popup);
     const Vec2 mouse = ctx.GetMousePos();
-    if (ctx.ConsumeKey(Key::Escape)) {
+    if (ctx.ConsumeAction(KeyAction::Cancel)) {
         st.openOverflowNode = kDockInvalidNode;
         ctx.ClosePopup();
         ctx.InvalidateAll();
@@ -3009,7 +3009,7 @@ void UpdateExpandedModalInteraction(
     const bool isTopModal = ctx.IsTopModal(idExpandedModal);
     const bool hasPopoverAbove = ctx.HasPrevFramePopoverOver(idExpandedModal);
 
-    if (opts.expandCloseOnEscape && !popupOpen && isTopModal && !hasPopoverAbove && ctx.ConsumeKey(Key::Escape)) {
+    if (opts.expandCloseOnEscape && !popupOpen && isTopModal && !hasPopoverAbove && ctx.ConsumeAction(KeyAction::Cancel)) {
         layout.RestoreExpanded();
         ctx.ClearModalBlock(idExpandedModal);
         out.layoutChanged = true;
@@ -3172,7 +3172,7 @@ DockAreaScope OpenDockAreaImpl(
     }
 
     // Handle Escape to cancel in-progress tab/float drag
-    if (!hadExpandedAtStart && (st.tabDragPending || st.tabDragging) && ctx.ConsumeKey(Key::Escape)) {
+    if (!hadExpandedAtStart && (st.tabDragPending || st.tabDragging) && ctx.ConsumeAction(KeyAction::Cancel)) {
         st.tabDragPending = false;
         st.tabDragging = false;
         st.dragFromFloat = false;

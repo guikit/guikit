@@ -72,8 +72,14 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
     m_idStack.clear();
     m_cursor = CursorType::Default;
 
+    const bool capturingKeys = m_captureKeysNextFrame;
+    m_captureKeysNextFrame = false;
+    if (capturingKeys) {
+        m_pendingTextInput.clear();
+    }
+
     const Id topModalId = m_overlays.GetPrevFrameModalId();
-    if (!m_overlays.GetOpenPopupId().IsValid()) {
+    if (!capturingKeys && !m_overlays.GetOpenPopupId().IsValid()) {
         const Id curFocused = m_focus.GetFocusedId();
         const bool multilineEditorFocused =
             curFocused.IsValid() && (
@@ -156,6 +162,9 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
     m_currWindowDragNodes.clear();
     m_currWindowControlRects.clear();
     m_currWindowControlNodes.clear();
+    m_registeredAccelerators.clear();
+    m_latchedAcceleratorConsumed = false;
+    m_acceleratorsDispatchedThisFrame = false;
     m_containerStack.clear();
     m_zoneStack.clear();
     m_runningOverlayHitBuilder = false;
@@ -1553,10 +1562,6 @@ void Context::RegisterCustomTextEdit(Id id, bool multiline, bool readOnly) noexc
     m_customTextEditReadOnly = readOnly;
 }
 
-bool Context::ConsumeShortcut(Key key, bool ctrl, bool shift, bool alt) {
-    return ConsumeShortcut(KeyChord(key, ctrl, shift, alt, false));
-}
-
 bool Context::ConsumeShortcut(KeyChord chord) {
     if (!chord.IsValid()) {
         return false;
@@ -1583,6 +1588,104 @@ bool Context::ConsumeAction(KeyAction action) {
         }
     }
     return false;
+}
+
+keel::StringRef Context::ChordShortcut(KeyChord chord) {
+    if (!chord.IsValid()) {
+        return {};
+    }
+    const auto formatted = chord.Format();
+    return AllocString(formatted.as_ref());
+}
+
+keel::StringRef Context::ActionShortcut(KeyAction action) {
+    return ChordShortcut(m_keymap.GetBinding(action).primary);
+}
+
+keel::StringRef Context::FormatTooltip(keel::StringRef label, KeyAction action) {
+    return FormatTooltip(label, m_keymap.GetBinding(action).primary);
+}
+
+keel::StringRef Context::FormatTooltip(keel::StringRef label, KeyChord chord) {
+    const auto formatted = chord.Format();
+    if (formatted.empty()) {
+        return AllocString(label);
+    }
+    return Format("{0} ({1})", label, formatted.as_ref());
+}
+
+bool Context::ShouldProbeAccelerators() const noexcept {
+    if (HasModalAboveCurrentScope()) {
+        return false;
+    }
+    if (m_latchedAcceleratorId.IsValid() && !m_latchedAcceleratorConsumed) {
+        return true;
+    }
+    return !m_pendingKeyEvents.empty();
+}
+
+void Context::RegisterDeferredAccelerator(Id itemId, KeyAction action, KeyChord chord) {
+    if (!itemId.IsValid() || HasModalAboveCurrentScope()) {
+        return;
+    }
+    if (action == KeyAction::None && !chord.IsValid()) {
+        return;
+    }
+    m_registeredAccelerators.push_back(DeferredAccelerator{
+        .itemId = itemId,
+        .action = action,
+        .chord = chord
+    });
+}
+
+bool Context::ConsumeLatchedAccelerator(Id itemId) noexcept {
+    if (!itemId.IsValid() || HasModalAboveCurrentScope()) {
+        return false;
+    }
+    if (m_latchedAcceleratorId == itemId && !m_latchedAcceleratorConsumed) {
+        m_latchedAcceleratorId = Id::Null();
+        m_latchedAcceleratorConsumed = true;
+        return true;
+    }
+    return false;
+}
+
+void Context::DispatchDeferredAccelerators() {
+    if (m_acceleratorsDispatchedThisFrame) {
+        m_registeredAccelerators.clear();
+        return;
+    }
+    m_acceleratorsDispatchedThisFrame = true;
+    if (!m_latchedAcceleratorConsumed) {
+        m_latchedAcceleratorId = Id::Null();
+    }
+    if (!m_pendingKeyEvents.empty() && !m_registeredAccelerators.empty() && !m_overlays.HasCurrFrameModals()) {
+        bool matched = false;
+        for (keel::usize evIdx = 0u; evIdx < m_pendingKeyEvents.size() && !matched; ++evIdx) {
+            const auto& ev = m_pendingKeyEvents[evIdx];
+            for (const auto& acc : m_registeredAccelerators) {
+                const bool hit = (acc.action != KeyAction::None && m_keymap.Matches(acc.action, ev.key, ev.mods)) ||
+                                 (acc.chord.IsValid() && acc.chord.Matches(ev.key, ev.mods));
+                if (hit) {
+                    m_pendingKeyEvents.remove_at(evIdx);
+                    m_latchedAcceleratorId = acc.itemId;
+                    if (m_overlays.GetOpenPopupId().IsValid()) {
+                        ClosePopup();
+                    }
+                    InvalidateAll();
+                    RequestRepaint(2);
+                    matched = true;
+                    break;
+                }
+            }
+        }
+    }
+    m_registeredAccelerators.clear();
+}
+
+void Context::RequestKeyCapture() noexcept {
+    m_captureKeysNextFrame = true;
+    m_pendingTextInput.clear();
 }
 
 keel::Array<keel::String> Context::ConsumePendingTextInput() {
@@ -2100,6 +2203,8 @@ void Context::EndFrame(ICanvas& canvas) {
     if (!AnyMouseDownRaw()) {
         m_focus.SetActiveId(Id::Null());
     }
+
+    DispatchDeferredAccelerators();
 
     // Evaluate overlay state transitions and compute minimal disjoint dirty damage rectangles
     const OverlayDamageSummary ovSummary = m_overlays.FinalizeFrameState(*this, m_mousePos);

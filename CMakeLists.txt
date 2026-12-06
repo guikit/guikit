@@ -118,6 +118,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/core/i18n.cpp
     src/guikit/core/i18n_locales.cpp
     src/guikit/core/image_cache.cpp
+    src/guikit/core/keymap_json.cpp
     src/guikit/core/main_window.cpp
     src/guikit/core/overlay_manager.cpp
     src/guikit/core/response.cpp

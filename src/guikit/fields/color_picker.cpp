@@ -489,7 +489,7 @@ Response detail::ColorPicker::Run(
             }
         }
 
-        if (!optsCopy.inlinePanel && isOpen && (ctx.ConsumeKey(Key::Escape) || ctx.ConsumeKey(Key::Enter))) {
+        if (!optsCopy.inlinePanel && isOpen && (ctx.ConsumeAction(KeyAction::Cancel) || ctx.ConsumeAction(KeyAction::Confirm))) {
             ctx.ClosePopup();
             isOpen = false;
             state.dragTarget = 0;

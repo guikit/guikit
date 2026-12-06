@@ -15,11 +15,13 @@ namespace guikit {
 class Context;
 
 struct CommandPaletteItem {
-    UiText text{};                 ///< Primary command title
-    keel::StringRef category{};    ///< Optional category group/prefix (e.g. "Navigation", "View", "DSP")
-    keel::StringRef description{}; ///< Optional secondary description
-    keel::StringRef shortcut{};    ///< Optional keyboard shortcut badge (e.g. "Ctrl+K", "F5")
-    Icon icon{};                   ///< Optional leading icon
+    UiText text{};                      ///< Primary command title
+    keel::StringRef category{};         ///< Optional category group/prefix (e.g. "Navigation", "View", "DSP")
+    keel::StringRef description{};      ///< Optional secondary description
+    keel::StringRef shortcut{};         ///< Optional explicit shortcut label override (when empty, resolved from `action` or `chord`)
+    KeyAction action{KeyAction::None};  ///< Semantic action bound to `Context::GetKeymap()` (auto-renders badge & acts as accelerator)
+    KeyChord chord{};                   ///< Custom app shortcut chord (auto-renders badge & acts as accelerator)
+    Icon icon{};                        ///< Optional leading icon
     bool disabled{false};
 };
 

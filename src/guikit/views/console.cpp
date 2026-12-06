@@ -2941,8 +2941,8 @@ ConsoleResponse RunConsoleImpl(
     }
     const keel::f32 contentH = keel::as<keel::f32>(exactRowCount) * lineHeight + pad.Vertical();
 
-    // Ctrl + Mouse Wheel Zoom (consumed before 2D scrollbars)
-    if (!effectiveDisabled && opts.enableZoom && res.hovered && ctx.GetKeyModifiers().ctrl) {
+    // Primary + Mouse Wheel Zoom (consumed before 2D scrollbars)
+    if (!effectiveDisabled && opts.enableZoom && res.hovered && ctx.GetKeyModifiers().IsPrimary()) {
         const Vec2 wheel = ctx.GetMouseWheel();
         if (keel::abs(wheel.y) > 0.001f) {
             applyZoomChange(
@@ -3551,7 +3551,7 @@ ConsoleResponse RunConsoleImpl(
                 NormalizedConsoleSelection(st, sa, sb);
                 const bool canCutPrompt = interactivePrompt && hasSelNow &&
                                           sa.line == promptLineIdx && sb.line == promptLineIdx;
-                if (menu.Item(uiStr.cut, {.shortcut = "Ctrl+X", .disabled = !canCutPrompt})) {
+                if (menu.Item(uiStr.cut, {.action = KeyAction::Cut, .disabled = !canCutPrompt})) {
                     const keel::String sel = extractSelection();
                     if (!sel.empty()) {
                         ctx.SetClipboardText(sel.as_ref());
@@ -3564,19 +3564,19 @@ ConsoleResponse RunConsoleImpl(
                     ctx.RequestFocus(id, FocusReason::Pointer);
                 }
             }
-            if (menu.Item(uiStr.copy, {.shortcut = "Ctrl+C", .icon = Icon::Copy(), .disabled = !hasSelNow})) {
+            if (menu.Item(uiStr.copy, {.action = KeyAction::Copy, .icon = Icon::Copy(), .disabled = !hasSelNow})) {
                 const keel::String sel = extractSelection();
                 if (!sel.empty()) {
                     ctx.SetClipboardText(sel.as_ref());
                 }
             }
             if (!forceReadOnly && !opts.readOnly) {
-                if (menu.Item(uiStr.paste, {.shortcut = "Ctrl+V", .disabled = !interactivePrompt})) {
+                if (menu.Item(uiStr.paste, {.action = KeyAction::Paste, .disabled = !interactivePrompt})) {
                     pasteClipboard();
                     ctx.RequestFocus(id, FocusReason::Pointer);
                 }
             }
-            if (menu.Item(uiStr.selectAll, {.shortcut = "Ctrl+A", .disabled = totalVisLines == 0u})) {
+            if (menu.Item(uiStr.selectAll, {.action = KeyAction::SelectAll, .disabled = totalVisLines == 0u})) {
                 const keel::usize lastLen = VisibleLineByteLength(
                     buffer, st, totalVisLines - 1u, interactivePrompt, livePrompt, opts.showPrefixes
                 );
@@ -3587,7 +3587,7 @@ ConsoleResponse RunConsoleImpl(
             }
             if (opts.enableSearch) {
                 menu.Separator();
-                if (menu.Item(uiStr.findPlaceholder, {.shortcut = "Ctrl+F", .icon = Icon::Search()})) {
+                if (menu.Item(uiStr.findPlaceholder, {.action = KeyAction::Find, .icon = Icon::Search()})) {
                     st.searchOpen = true;
                     st.searchInputFocused = true;
                     st.searchSelectAll = !st.searchQuery.empty();
@@ -3599,15 +3599,15 @@ ConsoleResponse RunConsoleImpl(
             if (opts.enableZoom) {
                 menu.Separator();
                 const keel::f32 zNow = forceReadOnly ? st.readOnlyZoom : buffer.Zoom();
-                if (menu.Item(ctx.Tr("guikit.console.zoom_in", "Zoom In"), {.shortcut = "Ctrl+=", .disabled = zNow >= ConsoleBuffer::kMaxZoom - 0.005f})) {
+                if (menu.Item(ctx.Tr("guikit.console.zoom_in", "Zoom In"), {.action = KeyAction::ZoomIn, .disabled = zNow >= ConsoleBuffer::kMaxZoom - 0.005f})) {
                     applyZoomChange(zNow + ConsoleBuffer::kZoomStep, vgeom.maxScroll);
                     ctx.RequestRepaint(2);
                 }
-                if (menu.Item(ctx.Tr("guikit.console.zoom_out", "Zoom Out"), {.shortcut = "Ctrl+-", .disabled = zNow <= ConsoleBuffer::kMinZoom + 0.005f})) {
+                if (menu.Item(ctx.Tr("guikit.console.zoom_out", "Zoom Out"), {.action = KeyAction::ZoomOut, .disabled = zNow <= ConsoleBuffer::kMinZoom + 0.005f})) {
                     applyZoomChange(zNow - ConsoleBuffer::kZoomStep, vgeom.maxScroll);
                     ctx.RequestRepaint(2);
                 }
-                if (menu.Item(uiStr.reset, {.shortcut = "Ctrl+0", .disabled = keel::abs(zNow - 1.0f) <= 0.005f})) {
+                if (menu.Item(uiStr.reset, {.action = KeyAction::ZoomReset, .disabled = keel::abs(zNow - 1.0f) <= 0.005f})) {
                     applyZoomChange(1.0f, vgeom.maxScroll);
                     ctx.RequestRepaint(2);
                 }
@@ -3679,10 +3679,8 @@ ConsoleResponse RunConsoleImpl(
         }
 
         ctx.ProcessPendingKeys([&](Key key, KeyModifiers mods) -> bool {
-            const bool ctrl = mods.ctrl || mods.super;
-
-            // `Ctrl + F`: open / focus inline search bar
-            if (opts.enableSearch && ctrl && !mods.alt && key == Key::F) {
+            // `KeyAction::Find`: open / focus inline search bar
+            if (opts.enableSearch && ctx.MatchesAction(KeyAction::Find, key, mods)) {
                 st.searchOpen = true;
                 st.searchInputFocused = true;
                 if (HasConsoleSelection(st)) {
@@ -3700,23 +3698,23 @@ ConsoleResponse RunConsoleImpl(
 
             // Search bar keyboard controls when search input is focused
             if (st.searchOpen && st.searchInputFocused) {
-                if (key == Key::Escape) {
+                if (ctx.MatchesAction(KeyAction::Cancel, key, mods)) {
                     st.searchOpen = false;
                     st.searchInputFocused = false;
                     st.searchSelectAll = false;
                     ctx.RequestRepaint(2);
                     return true;
                 }
-                if (ctrl && !mods.alt && key == Key::A) {
+                if (ctx.MatchesAction(KeyAction::SelectAll, key, mods)) {
                     st.searchSelectAll = !st.searchQuery.empty();
                     ctx.RequestRepaint(2);
                     return true;
                 }
-                if (ctrl && !mods.alt && key == Key::C && st.searchSelectAll && !st.searchQuery.empty()) {
+                if (ctx.MatchesAction(KeyAction::Copy, key, mods) && st.searchSelectAll && !st.searchQuery.empty()) {
                     ctx.SetClipboardText(st.searchQuery.as_ref());
                     return true;
                 }
-                if (ctrl && !mods.alt && key == Key::V) {
+                if (ctx.MatchesAction(KeyAction::Paste, key, mods)) {
                     const keel::String clip = ctx.GetClipboardText();
                     if (!clip.empty()) {
                         if (st.searchSelectAll) {
@@ -3737,10 +3735,16 @@ ConsoleResponse RunConsoleImpl(
                     }
                     return true;
                 }
-                if (key == Key::Enter || key == Key::NumpadEnter || key == Key::F3) {
+                const bool searchPrev = ctx.MatchesAction(KeyAction::FindPrev, key, mods) ||
+                    ((key == Key::Enter || key == Key::NumpadEnter) && mods.shift && !mods.ctrl && !mods.alt && !mods.super);
+                const bool searchNext = !searchPrev && (
+                    ctx.MatchesAction(KeyAction::FindNext, key, mods) ||
+                    ctx.MatchesAction(KeyAction::Confirm, key, mods)
+                );
+                if (searchNext || searchPrev) {
                     st.searchSelectAll = false;
                     if (!st.searchMatches.empty()) {
-                        if (mods.shift) {
+                        if (searchPrev) {
                             st.searchActiveIdx = (st.searchActiveIdx == 0u)
                                 ? (st.searchMatches.size() - 1u)
                                 : (st.searchActiveIdx - 1u);
@@ -3751,12 +3755,16 @@ ConsoleResponse RunConsoleImpl(
                     }
                     return true;
                 }
-                if (key == Key::Backspace || key == Key::Delete) {
+                const bool delWord = ctx.MatchesAction(KeyAction::DeletePrevWord, key, mods) ||
+                                     ctx.MatchesAction(KeyAction::DeleteNextWord, key, mods);
+                const bool delPrev = ctx.MatchesAction(KeyAction::DeletePrevChar, key, mods);
+                const bool delNext = ctx.MatchesAction(KeyAction::DeleteNextChar, key, mods);
+                if (delWord || delPrev || delNext) {
                     if (!st.searchQuery.empty()) {
-                        if (ctrl || st.searchSelectAll) {
+                        if (delWord || st.searchSelectAll) {
                             st.searchQuery.clear();
                             st.searchSelectAll = false;
-                        } else if (key == Key::Backspace) {
+                        } else if (delPrev) {
                             const keel::usize prev = PrevUtf8Pos(st.searchQuery.as_ref(), st.searchQuery.size());
                             st.searchQuery = keel::String::from(st.searchQuery.as_ref().substr(0u, prev));
                         }
@@ -3772,7 +3780,7 @@ ConsoleResponse RunConsoleImpl(
                 }
             }
 
-            // Tab-completion popup keyboard navigation (`Up`, `Down`, `Tab`, `Enter`, `Escape`)
+            // Tab-completion popup keyboard navigation
             if (interactivePrompt && buffer.Completions().size() > 1u) {
                 const keel::usize nComp = buffer.Completions().size();
                 const keel::f32 compFont = keel::max(11.0f, theme.ResolveFontSize(UiText{}, TextRole::CodeMedium, activeSize));
@@ -3786,19 +3794,20 @@ ConsoleResponse RunConsoleImpl(
                         st.compScrollY = top + compRowH - visH;
                     }
                 };
-                if (key == Key::Down) {
+                if (ctx.MatchesAction(KeyAction::MoveDown, key, mods)) {
                     st.compSelectedIdx = (st.compSelectedIdx + 1u) % nComp;
                     ensureCompVisible();
                     ctx.RequestRepaint(2);
                     return true;
                 }
-                if (key == Key::Up) {
+                if (ctx.MatchesAction(KeyAction::MoveUp, key, mods)) {
                     st.compSelectedIdx = (st.compSelectedIdx == 0u) ? (nComp - 1u) : (st.compSelectedIdx - 1u);
                     ensureCompVisible();
                     ctx.RequestRepaint(2);
                     return true;
                 }
-                if (key == Key::Tab || key == Key::Enter || key == Key::NumpadEnter) {
+                if (ctx.MatchesAction(KeyAction::Indent, key, mods) ||
+                    ctx.MatchesAction(KeyAction::Confirm, key, mods)) {
                     ConsoleInternalAccess::AcceptCompletion(buffer, st.compSelectedIdx);
                     st.wasCompPopupOpen = false;
                     if (ctx.IsPopupOpen(id)) ctx.ClosePopup();
@@ -3808,7 +3817,7 @@ ConsoleResponse RunConsoleImpl(
                     ctx.RequestRepaint(2);
                     return true;
                 }
-                if (key == Key::Escape) {
+                if (ctx.MatchesAction(KeyAction::Cancel, key, mods)) {
                     buffer.ClearCompletions();
                     st.wasCompPopupOpen = false;
                     if (ctx.IsPopupOpen(id)) ctx.ClosePopup();
@@ -3817,44 +3826,48 @@ ConsoleResponse RunConsoleImpl(
                 }
             }
 
-            // Keyboard Zoom (`Ctrl + =/+`, `Ctrl + -`, `Ctrl + 0`)
-            if (opts.enableZoom && ctrl && !mods.alt) {
+            // Keyboard Zoom (`KeyAction::ZoomIn`, `ZoomOut`, `ZoomReset`)
+            if (opts.enableZoom) {
                 const keel::f32 zNow = forceReadOnly ? st.readOnlyZoom : buffer.Zoom();
-                if (key == Key::Equal || key == Key::NumpadAdd) {
+                if (ctx.MatchesAction(KeyAction::ZoomIn, key, mods)) {
                     applyZoomChange(zNow + ConsoleBuffer::kZoomStep, vgeom.maxScroll);
                     ctx.RequestRepaint(2);
                     return true;
                 }
-                if (key == Key::Minus || key == Key::NumpadSubtract) {
+                if (ctx.MatchesAction(KeyAction::ZoomOut, key, mods)) {
                     applyZoomChange(zNow - ConsoleBuffer::kZoomStep, vgeom.maxScroll);
                     ctx.RequestRepaint(2);
                     return true;
                 }
-                if (key == Key::Digit0 || key == Key::Numpad0) {
+                if (ctx.MatchesAction(KeyAction::ZoomReset, key, mods)) {
                     applyZoomChange(1.0f, vgeom.maxScroll);
                     ctx.RequestRepaint(2);
                     return true;
                 }
             }
 
-            // Smart `Ctrl + C`: copy selection if non-empty, otherwise cancel pending paste queue / request execution interrupt
-            if (ctrl && !mods.alt && key == Key::C) {
-                if (HasConsoleSelection(st)) {
+            // Smart `KeyAction::Copy` / POSIX `Ctrl+C`: copy selection if non-empty, otherwise cancel paste queue / request interrupt
+            const bool isCopyAction = ctx.MatchesAction(KeyAction::Copy, key, mods);
+            const bool isPosixInterrupt = mods.ctrl && !mods.alt && !mods.shift && key == Key::C;
+            if (isCopyAction || isPosixInterrupt) {
+                if (HasConsoleSelection(st) && isCopyAction) {
                     const keel::String sel = extractSelection();
                     if (!sel.empty()) {
                         ctx.SetClipboardText(sel.as_ref());
                     }
-                } else {
+                    return true;
+                }
+                if (!HasConsoleSelection(st)) {
                     ClearPendingPasteQueue(st);
                     if (opts.busy) {
                         res.interruptRequested = true;
                     }
+                    return true;
                 }
-                return true;
             }
 
-            // `Ctrl + A`: first selects current prompt command, second selects entire console transcript
-            if (ctrl && !mods.alt && key == Key::A) {
+            // `KeyAction::SelectAll`: first selects current prompt command, second selects entire console transcript
+            if (ctx.MatchesAction(KeyAction::SelectAll, key, mods)) {
                 const bool promptAllSelected =
                     interactivePrompt && !buffer.Input().empty() && HasConsoleSelection(st) &&
                     st.selAnchor.line == promptLineIdx && st.selActive.line == promptLineIdx &&
@@ -3883,12 +3896,12 @@ ConsoleResponse RunConsoleImpl(
             }
 
             // Page scrolling
-            if (key == Key::PageUp) {
+            if (ctx.MatchesAction(KeyAction::MovePageUp, key, mods)) {
                 st.scrollY = keel::max(0.0f, st.scrollY - keel::max(lineHeight, textRect.h - lineHeight));
                 ctx.RequestRepaint(2);
                 return true;
             }
-            if (key == Key::PageDown) {
+            if (ctx.MatchesAction(KeyAction::MovePageDown, key, mods)) {
                 st.scrollY = keel::min(vgeom.maxScroll, st.scrollY + keel::max(lineHeight, textRect.h - lineHeight));
                 if (st.scrollY >= vgeom.maxScroll - 6.0f) {
                     st.unreadBelow = false;
@@ -3898,7 +3911,7 @@ ConsoleResponse RunConsoleImpl(
             }
 
             if (!interactivePrompt) {
-                if (key == Key::Escape && st.searchOpen) {
+                if (st.searchOpen && ctx.MatchesAction(KeyAction::Cancel, key, mods)) {
                     st.searchOpen = false;
                     st.searchInputFocused = false;
                     ctx.RequestRepaint(2);
@@ -3907,14 +3920,14 @@ ConsoleResponse RunConsoleImpl(
                 return false;
             }
 
-            // Clipboard Paste (`Ctrl + V`)
-            if (ctrl && !mods.alt && key == Key::V) {
+            // Clipboard Paste (`KeyAction::Paste`)
+            if (ctx.MatchesAction(KeyAction::Paste, key, mods)) {
                 pasteClipboard();
                 return true;
             }
 
-            // Clipboard Cut (`Ctrl + X`)
-            if (ctrl && !mods.alt && key == Key::X) {
+            // Clipboard Cut (`KeyAction::Cut`)
+            if (ctx.MatchesAction(KeyAction::Cut, key, mods)) {
                 if (HasConsoleSelection(st)) {
                     const keel::String sel = extractSelection();
                     if (!sel.empty()) {
@@ -3929,13 +3942,36 @@ ConsoleResponse RunConsoleImpl(
                 return true;
             }
 
-            switch (key) {
-                case Key::Enter:
-                case Key::NumpadEnter:
+            static constexpr KeyAction kPromptActions[] = {
+                KeyAction::Confirm,
+                KeyAction::Cancel,
+                KeyAction::DeletePrevWord,
+                KeyAction::DeletePrevChar,
+                KeyAction::DeleteNextWord,
+                KeyAction::DeleteNextChar,
+                KeyAction::MoveWordLeft,
+                KeyAction::SelectWordLeft,
+                KeyAction::MoveLeft,
+                KeyAction::SelectLeft,
+                KeyAction::MoveWordRight,
+                KeyAction::SelectWordRight,
+                KeyAction::MoveRight,
+                KeyAction::SelectRight,
+                KeyAction::MoveLineStart,
+                KeyAction::SelectLineStart,
+                KeyAction::MoveLineEnd,
+                KeyAction::SelectLineEnd,
+                KeyAction::MoveUp,
+                KeyAction::MoveDown,
+                KeyAction::Indent
+            };
+            const KeyAction promptAct = ctx.ResolveActionIn(key, mods, kPromptActions);
+            switch (promptAct) {
+                case KeyAction::Confirm:
                     submitPromptCommand();
                     return true;
 
-                case Key::Escape:
+                case KeyAction::Cancel:
                     if (st.searchOpen) {
                         st.searchOpen = false;
                         st.searchInputFocused = false;
@@ -3951,7 +3987,8 @@ ConsoleResponse RunConsoleImpl(
                     }
                     return true;
 
-                case Key::Backspace: {
+                case KeyAction::DeletePrevChar:
+                case KeyAction::DeletePrevWord: {
                     if (HasConsoleSelection(st)) {
                         if (deletePromptSelectionIfAny()) {
                             buffer.ClearCompletions();
@@ -3963,7 +4000,7 @@ ConsoleResponse RunConsoleImpl(
                     }
                     const keel::StringRef curIn = buffer.Input();
                     if (buffer.Cursor() > 0u) {
-                        const keel::usize delFrom = ctrl
+                        const keel::usize delFrom = (promptAct == KeyAction::DeletePrevWord)
                             ? PrevWordPos(curIn, buffer.Cursor())
                             : PrevUtf8Pos(curIn, buffer.Cursor());
                         keel::String next = keel::String::from(curIn.substr(0u, delFrom));
@@ -3978,7 +4015,8 @@ ConsoleResponse RunConsoleImpl(
                     return true;
                 }
 
-                case Key::Delete: {
+                case KeyAction::DeleteNextChar:
+                case KeyAction::DeleteNextWord: {
                     if (HasConsoleSelection(st)) {
                         if (deletePromptSelectionIfAny()) {
                             buffer.ClearCompletions();
@@ -3990,7 +4028,7 @@ ConsoleResponse RunConsoleImpl(
                     }
                     const keel::StringRef curIn = buffer.Input();
                     if (buffer.Cursor() < curIn.size()) {
-                        const keel::usize delTo = ctrl
+                        const keel::usize delTo = (promptAct == KeyAction::DeleteNextWord)
                             ? NextWordPos(curIn, buffer.Cursor())
                             : NextUtf8Pos(curIn, buffer.Cursor());
                         keel::String next = keel::String::from(curIn.substr(0u, buffer.Cursor()));
@@ -4005,35 +4043,47 @@ ConsoleResponse RunConsoleImpl(
                     return true;
                 }
 
-                case Key::Left: {
-                    const keel::usize target = ctrl
+                case KeyAction::MoveLeft:
+                case KeyAction::SelectLeft:
+                case KeyAction::MoveWordLeft:
+                case KeyAction::SelectWordLeft: {
+                    const bool byWord = (promptAct == KeyAction::MoveWordLeft || promptAct == KeyAction::SelectWordLeft);
+                    const bool extSel = (promptAct == KeyAction::SelectLeft || promptAct == KeyAction::SelectWordLeft);
+                    const keel::usize target = byWord
                         ? PrevWordPos(buffer.Input(), buffer.Cursor())
                         : PrevUtf8Pos(buffer.Input(), buffer.Cursor());
-                    setPromptCaret(target, mods.shift);
+                    setPromptCaret(target, extSel);
                     scrollToPromptNow = true;
                     return true;
                 }
 
-                case Key::Right: {
-                    const keel::usize target = ctrl
+                case KeyAction::MoveRight:
+                case KeyAction::SelectRight:
+                case KeyAction::MoveWordRight:
+                case KeyAction::SelectWordRight: {
+                    const bool byWord = (promptAct == KeyAction::MoveWordRight || promptAct == KeyAction::SelectWordRight);
+                    const bool extSel = (promptAct == KeyAction::SelectRight || promptAct == KeyAction::SelectWordRight);
+                    const keel::usize target = byWord
                         ? NextWordPos(buffer.Input(), buffer.Cursor())
                         : NextUtf8Pos(buffer.Input(), buffer.Cursor());
-                    setPromptCaret(target, mods.shift);
+                    setPromptCaret(target, extSel);
                     scrollToPromptNow = true;
                     return true;
                 }
 
-                case Key::Home:
-                    setPromptCaret(0u, mods.shift);
+                case KeyAction::MoveLineStart:
+                case KeyAction::SelectLineStart:
+                    setPromptCaret(0u, promptAct == KeyAction::SelectLineStart);
                     scrollToPromptNow = true;
                     return true;
 
-                case Key::End:
-                    setPromptCaret(buffer.Input().size(), mods.shift);
+                case KeyAction::MoveLineEnd:
+                case KeyAction::SelectLineEnd:
+                    setPromptCaret(buffer.Input().size(), promptAct == KeyAction::SelectLineEnd);
                     scrollToPromptNow = true;
                     return true;
 
-                case Key::Up: {
+                case KeyAction::MoveUp: {
                     const keel::ArrayRef<keel::String> hist = buffer.History();
                     if (!hist.empty()) {
                         if (!st.browsingHistory) {
@@ -4064,7 +4114,7 @@ ConsoleResponse RunConsoleImpl(
                     return true;
                 }
 
-                case Key::Down: {
+                case KeyAction::MoveDown: {
                     if (st.browsingHistory) {
                         const keel::ArrayRef<keel::String> hist = buffer.History();
                         keel::usize idx = st.historyIdx + 1u;
@@ -4101,7 +4151,7 @@ ConsoleResponse RunConsoleImpl(
                     return true;
                 }
 
-                case Key::Tab:
+                case KeyAction::Indent:
                     res.completionRequested = true;
                     res.completionInput = ctx.AllocString(buffer.Input());
                     res.completionCursor = buffer.Cursor();

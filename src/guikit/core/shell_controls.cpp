@@ -156,7 +156,10 @@ void ShellControls::RenderDebugControls(MainWindow& win, ToolbarScope& tb) {
     if (tb.Toggle(boundsActive, {
         .text = ui.TrOr("guikit.shell.bounds", "Bounds"),
         .icon = boundsActive ? Icon::Eye() : Icon::EyeOff(),
-        .tooltip = ui.TrOr("guikit.shell.bounds_tooltip", "Show Layout Bounding Boxes (Ctrl+B)"),
+        .tooltip = ui.FormatTooltip(
+            ui.TrOr("guikit.shell.bounds_tooltip", "Show Layout Bounding Boxes"),
+            KeyAction::ToggleDebugBounds
+        ),
         .variant = UiVariant::Info
     }).changed) {
         ui.SetDebugBounds(boundsActive);
@@ -166,7 +169,10 @@ void ShellControls::RenderDebugControls(MainWindow& win, ToolbarScope& tb) {
     if (tb.Toggle(inspectActive, {
         .text = ui.TrOr("guikit.shell.inspect", "Inspect"),
         .icon = Icon::Search(),
-        .tooltip = ui.TrOr("guikit.shell.inspect_tooltip", "Interactive Widget Inspector (Ctrl+I)"),
+        .tooltip = ui.FormatTooltip(
+            ui.TrOr("guikit.shell.inspect_tooltip", "Interactive Widget Inspector"),
+            KeyAction::ToggleInspector
+        ),
         .variant = UiVariant::Warning
     }).changed) {
         ui.SetInspectMode(inspectActive);
@@ -454,14 +460,17 @@ CommandPaletteResponse ShellControls::RenderCommandPalette(
     UiText placeholder
 ) {
     Context& ui = win.GetUi();
-    if (ui.ConsumeShortcut(Key::K, true)) {
+    if (!ui.HasModalAboveCurrentScope() && ui.ConsumeAction(KeyAction::CommandPalette)) {
         m_commandPaletteOpen = !m_commandPaletteOpen;
         ui.InvalidateAll();
     }
     if (sb.Action({
         .text = ui.TrOr("guikit.shell.command_palette", "Command Palette"),
         .icon = Icon::Search(),
-        .tooltip = ui.TrOr("guikit.shell.command_palette_tooltip", "Open Global Command Palette (Ctrl+K)"),
+        .tooltip = ui.FormatTooltip(
+            ui.TrOr("guikit.shell.command_palette_tooltip", "Open Global Command Palette"),
+            KeyAction::CommandPalette
+        ),
         .active = m_commandPaletteOpen
     }).clicked) {
         m_commandPaletteOpen = true;

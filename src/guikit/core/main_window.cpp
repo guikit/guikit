@@ -499,6 +499,9 @@ void MainWindow::RenderFrame() {
             OnRender(m_ui);
         }
 
+        // Resolve closed MenuBar / CommandPalette deferred accelerators before shell-level fallback shortcuts
+        m_ui.DispatchDeferredAccelerators();
+
         if (m_config.scaleShortcuts) {
             if (m_ui.ConsumeAction(KeyAction::ZoomIn)) {
                 StepShellScale(+1);

@@ -26,7 +26,9 @@ struct MenuTreeFrameSession;
 /// Single entry inside a declarative `ContextMenu` (or `MenuBar`) popup.
 struct ContextMenuItem {
     UiText text{};
-    UiText shortcut{};                         ///< Right-aligned keyboard shortcut hint (e.g. "Ctrl+C")
+    UiText shortcut{};                         ///< Optional explicit shortcut label override (when empty, resolved from `action` or `chord`)
+    KeyAction action{KeyAction::None};         ///< Semantic action bound to `Context::GetKeymap()` (auto-renders badge & acts as MenuBar accelerator)
+    KeyChord chord{};                          ///< Custom app shortcut chord (auto-renders badge & acts as MenuBar accelerator)
     Icon icon{};                               ///< Optional leading icon
     UiVariant variant{UiVariant::Default};     ///< Semantic variant (e.g. UiVariant::Danger for "Delete")
     bool separatorAfter{false};                ///< Draw a 1px horizontal divider below this item
@@ -56,7 +58,9 @@ struct ContextMenuItem {
 
 /// Ergonomic options for items added through `MenuScope::Item`, `Checkbox`, `Radio`, or `SubMenu`.
 struct MenuItemOptions {
-    UiText shortcut{};                     ///< Right-aligned keyboard shortcut hint (e.g. "Ctrl+S")
+    UiText shortcut{};                     ///< Optional explicit shortcut label override (when empty, resolved from `action` or `chord`)
+    KeyAction action{KeyAction::None};     ///< Semantic action bound to `Context::GetKeymap()` (auto-renders badge & acts as MenuBar accelerator)
+    KeyChord chord{};                      ///< Custom app shortcut chord (auto-renders badge & acts as MenuBar accelerator)
     Icon icon{};                           ///< Optional leading icon
     UiVariant variant{UiVariant::Default}; ///< Semantic variant (e.g. UiVariant::Danger)
     bool checked{false};                   ///< Checked state (set automatically by Checkbox/Radio)
@@ -102,12 +106,12 @@ public:
     MenuScope(MenuScope&& other) noexcept;
     MenuScope& operator=(MenuScope&& other) noexcept;
 
-    /// Evaluates to true when this menu panel (or submenu) is currently open.
+    /// Evaluates to true when this menu panel (or submenu / headless accelerator probe) is active.
     [[nodiscard]] explicit constexpr operator bool() const noexcept {
-        return m_session != nullptr && m_active;
+        return (m_session != nullptr || m_probeCtx != nullptr) && m_active;
     }
 
-    /// Adds a clickable command entry. Returns a `Response` (`if (menu.Item("Save", {.shortcut = "Ctrl+S"}))`).
+    /// Adds a clickable command entry. Returns a `Response` (`if (menu.Item("Save", {.action = KeyAction::Save}))`).
     Response Item(
         UiText label,
         const MenuItemOptions& opts = {},
@@ -196,13 +200,19 @@ private:
 
     MenuScope(detail::MenuTreeFrameSession* session, keel::u32 panelIdx, bool isRoot, bool active) noexcept
         : m_session(session), m_panelIdx(panelIdx), m_isRoot(isRoot), m_active(active) {}
+    MenuScope(Context* probeCtx, Id probePanelId, bool active) noexcept
+        : m_probeCtx(probeCtx), m_probePanelId(probePanelId), m_active(active) {}
 
     void FinalizeIfNeeded() noexcept;
 
     detail::MenuTreeFrameSession* m_session{nullptr};
+    Context* m_probeCtx{nullptr};
+    Id m_probePanelId{Id::Null()};
     keel::u32 m_panelIdx{0};
+    keel::u32 m_probeOrdinal{0};
     bool m_isRoot{false};
     bool m_active{false};
+    bool m_probeActivated{false};
 };
 
 /// Floating ContextMenu / Cascading Dropdown Menu component.
@@ -241,6 +251,11 @@ public:
         const ContextMenuOptions& opts = {},
         keel::i32* outHorizontalNav = nullptr
     );
+
+    /// Opens a headless accelerator-only `MenuScope` for closed `MenuBar` menus when shortcut events are pending.
+    [[nodiscard]] static MenuScope OpenAcceleratorProbe(Context& ctx, Id rootId) noexcept {
+        return MenuScope(&ctx, rootId, rootId.IsValid());
+    }
 
     /// Resets cached open/hover state for a menu root ID when closed externally (e.g. MenuBar hover-scrub switch).
     static void ResetState(Context& ctx, Id rootId) noexcept;

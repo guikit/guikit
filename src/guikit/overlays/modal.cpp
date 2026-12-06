@@ -136,7 +136,7 @@ ModalScope detail::Modal::Open(
         }
     }
 
-    if (wasOpenPrevFrame && opts.closeOnEscape && !popupOpen && isTopModal && !hasPopoverAbove && ctx.ConsumeKey(Key::Escape)) {
+    if (wasOpenPrevFrame && opts.closeOnEscape && !popupOpen && isTopModal && !hasPopoverAbove && ctx.ConsumeAction(KeyAction::Cancel)) {
         open = false;
         state.contentRect = {};
         res.changed = true;

@@ -1674,7 +1674,7 @@ TreeItemScope detail::TreeView::OpenItem(
             } else {
                 if (treePayload && treePayload->state) {
                     const KeyModifiers mods = ctx.GetKeyModifiers();
-                    const bool primaryMod = mods.ctrl || mods.super;
+                    const bool primaryMod = mods.IsPrimary();
                     if (treePayload->opts.multiSelect) {
                         if (mods.shift && treePayload->state->selectionAnchor >= 0) {
                             SetRangeTreeSel(*treePayload->state, keel::as<keel::usize>(treePayload->state->selectionAnchor), uRowIdx, primaryMod);

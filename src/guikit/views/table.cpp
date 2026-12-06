@@ -1687,7 +1687,7 @@ TableScope detail::Table::Open(
                         }
 
                         const KeyModifiers mods = ctx.GetKeyModifiers();
-                        const bool ctrlOrCmd = mods.ctrl;
+                        const bool ctrlOrCmd = mods.IsPrimary();
                         bool selMutated = false;
 
                         if (optsCopy.multiSelect) {

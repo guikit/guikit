@@ -1218,7 +1218,7 @@ void UpdateSceneCameraTransform(
     state.dragEndedKey = 0;
     state.dragCanceled = false;
     if (state.draggedItemKey != 0) {
-        const bool canceled = ctx.ConsumeKey(Key::Escape);
+        const bool canceled = ctx.ConsumeAction(KeyAction::Cancel);
         if (canceled || !mouseDown) {
             const Vec2 moved = mousePos - state.dragStartMouse;
             if (!canceled && keel::abs(moved.x) < 3.5f && keel::abs(moved.y) < 3.5f) {
@@ -1641,7 +1641,7 @@ void detail::Scene::Update(Context& ctx, Node* node) {
         if (opts.selectableItems) {
             for (const SceneItemInfo& item : payload->items) {
                 if (item.key == state.dragClickKey && item.selectable) {
-                    if (!mods.ctrl) state.selectedItemKeys.clear();
+                    if (!mods.IsPrimary()) state.selectedItemKeys.clear();
                     if (!state.IsSelected(item.key)) state.selectedItemKeys.push_back(item.key);
                 }
             }
@@ -1673,7 +1673,7 @@ void detail::Scene::Update(Context& ctx, Node* node) {
         const keel::f32 y2 = keel::max(state.boxSelectStartWorld.y, state.boxSelectCurrentWorld.y);
         const Rect marquee(x1, y1, x2 - x1, y2 - y1);
 
-        if (!mods.ctrl) {
+        if (!mods.IsPrimary()) {
             state.selectedItemKeys.clear();
         }
         if (marquee.w > 1.0f || marquee.h > 1.0f) {
@@ -1694,7 +1694,7 @@ void detail::Scene::Update(Context& ctx, Node* node) {
         if (!state.panning && opts.selectableItems) {
             if (state.hoveredItemKey != 0) {
                 state.clickedItemKey = state.hoveredItemKey;
-                if (mods.ctrl) {
+                if (mods.IsPrimary()) {
                     bool removed = false;
                     for (keel::usize i = 0; i < state.selectedItemKeys.size(); ++i) {
                         if (state.selectedItemKeys[i] == state.hoveredItemKey) {
@@ -1710,12 +1710,12 @@ void detail::Scene::Update(Context& ctx, Node* node) {
                     state.selectedItemKeys.clear();
                     state.selectedItemKeys.push_back(state.hoveredItemKey);
                 }
-            } else if (!mods.ctrl) {
+            } else if (!mods.IsPrimary()) {
                 state.selectedItemKeys.clear();
                 state.backgroundClicked = true;
             }
             ctx.RequestRepaint(2);
-        } else if (!state.panning && state.hoveredItemKey == 0 && !mods.ctrl) {
+        } else if (!state.panning && state.hoveredItemKey == 0 && !mods.IsPrimary()) {
             state.backgroundClicked = true;
             ctx.RequestRepaint(2);
         }
