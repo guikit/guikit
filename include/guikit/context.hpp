@@ -363,7 +363,7 @@ public:
     [[nodiscard]] const UiStrings& GetStrings() const noexcept { return GetLocale().strings; }
 
     // --- Environment Zone & Identity Scope Wrappers ---
-    /// Opens a transparent environment scope overriding `theme`, `locale`, `scale`, `density`, `debugBounds`, or `inspectMode`.
+    /// Opens a transparent environment scope overriding `theme`, `locale`, `scale`, `density`, `slotHeight`, `debugBounds`, or `inspectMode`.
     [[nodiscard]] ZoneScope Zone(const ZoneOptions& opts = {});
     /// Convenience overload opening a transparent environment scope with an inline `Locale` (safe with temporaries).
     [[nodiscard]] ZoneScope Zone(const Locale& locale);

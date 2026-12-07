@@ -17,6 +17,23 @@ bool HasLabelBar(const ElementSpec& spec) noexcept {
     return spec.icon.IsValid() || spec.label.HasContentOrReserve() || spec.badge.HasContentOrReserve();
 }
 
+keel::f32 ResolveMinSlotHeight(const ElementSpec& spec, const UiTheme& theme) noexcept {
+    if (!spec.hasControl) return 0.0f;
+    switch (spec.slotHeight.GetKind()) {
+        case SlotHeight::Kind::Auto:
+        case SlotHeight::Kind::Fit:
+            return 0.0f;
+        case SlotHeight::Kind::Field: {
+            const UiSize rawSize = !spec.slotSize.IsNone() ? spec.slotSize : spec.widgetSize;
+            const UiSize effSize = rawSize.IsNone() ? UiSize::Md : rawSize;
+            return theme.GetInputField(effSize).defaultHeight;
+        }
+        case SlotHeight::Kind::Fixed:
+            return spec.slotHeight.ValueDp();
+    }
+    return 0.0f;
+}
+
 Node* FirstFlowChild(Node* elNode) noexcept {
     for (Node* c = elNode ? elNode->firstChild : nullptr; c != nullptr; c = c->nextSibling) {
         if (c->IsOutOfFlow()) continue;
@@ -49,6 +66,7 @@ void AccumulateSlotSubtree(
         ioHash,
         sub->type,
         sub->visualHash,
+        sub->uiSize,
         sub->widthMode,
         sub->heightMode,
         sub->fixedWidth,
@@ -62,6 +80,21 @@ void AccumulateSlotSubtree(
     }
 }
 
+UiSize ResolveSlotControlSize(const Node* elNode, const Node* slotChild) noexcept {
+    if (slotChild != nullptr) {
+        if (slotChild->GetCategory() == NodeCategory::Widget && !slotChild->uiSize.IsNone()) {
+            return slotChild->uiSize;
+        }
+        for (const Node* gc = slotChild->firstChild; gc != nullptr; gc = gc->nextSibling) {
+            if (gc->IsOutOfFlow()) continue;
+            if (gc->GetCategory() == NodeCategory::Widget && !gc->uiSize.IsNone()) {
+                return gc->uiSize;
+            }
+        }
+    }
+    return (elNode != nullptr && !elNode->uiSize.IsNone()) ? elNode->uiSize : UiSize::Md;
+}
+
 ElementSpec MakeSpecFromPayload(
     const Node* n,
     const ElementPayload& ep,
@@ -69,9 +102,12 @@ ElementSpec MakeSpecFromPayload(
 ) noexcept {
     const bool isHovered = n->hovered;
     const bool isActive = n->pressed || n->focused || n->active;
+    const SlotHeight inheritedSlotH = (n->zone != nullptr) ? n->zone->slotHeight : SlotHeight::Fit();
+    const SlotHeight effSlotH = ep.opts.slotHeight.Resolve(inheritedSlotH);
     const Node* slotChild = FirstFlowChild(n);
     if (slotChild == nullptr) {
         ElementSpec s = detail::Element::MakeSpec(ep.opts, n->uiSize, n->disabled, theme, isHovered, isActive);
+        s.slotHeight = effSlotH;
         if (!s.width.IsFixed()) {
             s.width = n->widthMode;
         }
@@ -128,7 +164,9 @@ ElementSpec MakeSpecFromPayload(
         .hasControl = true,
         .disabled = n->disabled,
         .hovered = isHovered,
-        .active = isActive
+        .active = isActive,
+        .slotHeight = effSlotH,
+        .slotSize = ResolveSlotControlSize(n, slotChild)
     };
 }
 
@@ -327,7 +365,8 @@ ElementSpec detail::Element::MakeSpec(
         .hasControl = false,
         .disabled = isDisabled,
         .hovered = isHovered,
-        .active = isActive
+        .active = isActive,
+        .slotHeight = opts.slotHeight.Resolve(SlotHeight::Fit())
     };
 }
 
@@ -422,6 +461,8 @@ void detail::Element::SyncWithChildren(Context& /*ctx*/, Node* elNode) noexcept 
         elNode->flexGrow = 1.0f;
     }
 
+    const SlotHeight inheritedSlotH = (elNode->zone != nullptr) ? elNode->zone->slotHeight : SlotHeight::Fit();
+    const SlotHeight effSlotH = ep->opts.slotHeight.Resolve(inheritedSlotH);
     elNode->visualHash = keel::hash_args(
         keel::as<keel::u8>(ep->opts.layout.value_or(ElementLayout::Stacked)),
         ep->opts.layout.has_value(),
@@ -429,6 +470,7 @@ void detail::Element::SyncWithChildren(Context& /*ctx*/, Node* elNode) noexcept 
         keel::as<keel::u8>(elNode->widthMode),
         keel::as<keel::u8>(elNode->heightMode),
         ep->opts.width,
+        effSlotH,
         ep->opts.label,
         ep->opts.description,
         ep->opts.badge,
@@ -637,6 +679,7 @@ Vec2 detail::Element::Measure(
     } else {
         intrinsicControlSize = Control::Measure(intrinsicControlSize, spec.control, theme);
     }
+    const keel::f32 slotIntrinsicH = keel::max(intrinsicControlSize.y, ResolveMinSlotHeight(spec, theme));
 
     const bool hasOuterDpW = spec.width.IsFixed();
     const bool outerIsFit = spec.width.IsFit();
@@ -673,7 +716,7 @@ Vec2 detail::Element::Measure(
     };
 
     if (!hasExternal) {
-        return applyOuterFixedWidth(intrinsicControlSize);
+        return applyOuterFixedWidth({intrinsicControlSize.x, slotIntrinsicH});
     }
 
     const Vec2 rawLabelBar = hasLabel ? MeasureLabelBar(spec, labelFontSize, canvas, theme) : Vec2{0.0f, 0.0f};
@@ -729,7 +772,7 @@ Vec2 detail::Element::Measure(
 
     if (spec.layout == ElementLayout::Stacked) {
         const keel::f32 totalW = keel::max(intrinsicControlSize.x, keel::max(labelDims.x, descDims.x));
-        keel::f32 totalH = intrinsicControlSize.y;
+        keel::f32 totalH = slotIntrinsicH;
         if (hasLabel) totalH += labelDims.y + spec.labelGap;
         if (hasDesc)  totalH += spec.descGap + descDims.y;
         return applyOuterFixedWidth({totalW, totalH});
@@ -743,7 +786,7 @@ Vec2 detail::Element::Measure(
         keel::f32 textH = 0.0f;
         if (hasLabel) textH += labelDims.y;
         if (hasDesc)  textH += (hasLabel ? adjacentTextGap : 0.0f) + descDims.y;
-        return applyOuterFixedWidth({totalW, textH + spec.labelGap + intrinsicControlSize.y});
+        return applyOuterFixedWidth({totalW, textH + spec.labelGap + slotIntrinsicH});
     }
 
     if (spec.layout == ElementLayout::Bottom) {
@@ -751,7 +794,7 @@ Vec2 detail::Element::Measure(
         keel::f32 textH = 0.0f;
         if (hasLabel) textH += labelDims.y;
         if (hasDesc)  textH += (hasLabel ? adjacentTextGap : 0.0f) + descDims.y;
-        return applyOuterFixedWidth({totalW, intrinsicControlSize.y + spec.descGap + textH});
+        return applyOuterFixedWidth({totalW, slotIntrinsicH + spec.descGap + textH});
     }
 
     // ElementLayout::Leading / ElementLayout::Trailing
@@ -766,7 +809,7 @@ Vec2 detail::Element::Measure(
         textH = descDims.y;
     }
     const keel::f32 totalW = intrinsicControlSize.x + (hasAnyText && textW > 0.0f ? spec.inlineGap + textW : 0.0f);
-    const keel::f32 totalH = keel::max(intrinsicControlSize.y, textH);
+    const keel::f32 totalH = keel::max(slotIntrinsicH, textH);
     return applyOuterFixedWidth({totalW, totalH});
 }
 
@@ -787,6 +830,7 @@ ElementGeometry detail::Element::Resolve(
     } else {
         intrinsicControlSize = Control::Measure(intrinsicControlSize, spec.control, theme);
     }
+    const keel::f32 slotIntrinsicH = keel::max(intrinsicControlSize.y, ResolveMinSlotHeight(spec, theme));
 
     const bool hasOuterDpW = spec.width.IsFixed();
     const bool outerIsFit = spec.width.IsFit();
@@ -884,8 +928,9 @@ ElementGeometry detail::Element::Resolve(
             ? TextUtil::MeasureUiTextHeight(spec.description, blockW, geom.descFontSize, descLineH, canvas, &theme)
             : 0.0f;
         const keel::f32 nonCtrlH = (geom.hasLabel ? labelH + spec.labelGap : 0.0f) + (geom.hasDesc ? descH + spec.descGap : 0.0f);
-        const keel::f32 availCtrlH = keel::max(0.0f, bounds.h - nonCtrlH);
-        const keel::f32 ctrlH = ctrlStretchesH ? availCtrlH : keel::min(intrinsicControlSize.y, availCtrlH);
+        const keel::f32 availSlotH = keel::max(0.0f, bounds.h - nonCtrlH);
+        const keel::f32 slotH = ctrlStretchesH ? availSlotH : keel::min(slotIntrinsicH, availSlotH);
+        const keel::f32 ctrlH = ctrlStretchesH ? slotH : keel::min(intrinsicControlSize.y, slotH);
         const keel::f32 blockX = bounds.x;
         const keel::f32 ctrlX = blockX + (blockW - ctrlW) * alignFactor;
 
@@ -894,8 +939,8 @@ ElementGeometry detail::Element::Resolve(
             geom.labelRect = Rect(blockX, curY, blockW, labelH);
             curY += labelH + spec.labelGap;
         }
-        geom.controlRect = Rect(ctrlX, curY, ctrlW, ctrlH);
-        curY += geom.controlRect.h + spec.descGap;
+        geom.controlRect = Rect(ctrlX, curY + (slotH - ctrlH) * 0.5f, ctrlW, ctrlH);
+        curY += slotH + spec.descGap;
         if (geom.hasDesc) {
             geom.descRect = Rect(blockX, curY, blockW, descH);
         }
@@ -909,8 +954,9 @@ ElementGeometry detail::Element::Resolve(
             ? TextUtil::MeasureUiTextHeight(spec.description, blockW, geom.descFontSize, descLineH, canvas, &theme)
             : 0.0f;
         const keel::f32 textTotalH = (geom.hasLabel ? labelH : 0.0f) + (geom.hasDesc ? (geom.hasLabel ? adjacentTextGap : 0.0f) + descH : 0.0f) + spec.labelGap;
-        const keel::f32 availCtrlH = keel::max(0.0f, bounds.h - textTotalH);
-        const keel::f32 ctrlH = ctrlStretchesH ? availCtrlH : keel::min(intrinsicControlSize.y, availCtrlH);
+        const keel::f32 availSlotH = keel::max(0.0f, bounds.h - textTotalH);
+        const keel::f32 slotH = ctrlStretchesH ? availSlotH : keel::min(slotIntrinsicH, availSlotH);
+        const keel::f32 ctrlH = ctrlStretchesH ? slotH : keel::min(intrinsicControlSize.y, slotH);
         const keel::f32 blockX = bounds.x;
         const keel::f32 ctrlX = blockX + (blockW - ctrlW) * alignFactor;
 
@@ -924,7 +970,7 @@ ElementGeometry detail::Element::Resolve(
             curY += descH;
         }
         curY += spec.labelGap;
-        geom.controlRect = Rect(ctrlX, curY, ctrlW, ctrlH);
+        geom.controlRect = Rect(ctrlX, curY + (slotH - ctrlH) * 0.5f, ctrlW, ctrlH);
     } else if (spec.layout == ElementLayout::Bottom) {
         const keel::f32 blockW = compactOuter ? keel::min(bounds.w, keel::max(ctrlW, measuredTextW)) : bounds.w;
         if (compactOuter && ctrlStretchesW) {
@@ -935,14 +981,15 @@ ElementGeometry detail::Element::Resolve(
             ? TextUtil::MeasureUiTextHeight(spec.description, blockW, geom.descFontSize, descLineH, canvas, &theme)
             : 0.0f;
         const keel::f32 textTotalH = spec.descGap + (geom.hasLabel ? labelH : 0.0f) + (geom.hasDesc ? (geom.hasLabel ? adjacentTextGap : 0.0f) + descH : 0.0f);
-        const keel::f32 availCtrlH = keel::max(0.0f, bounds.h - textTotalH);
-        const keel::f32 ctrlH = ctrlStretchesH ? availCtrlH : keel::min(intrinsicControlSize.y, availCtrlH);
+        const keel::f32 availSlotH = keel::max(0.0f, bounds.h - textTotalH);
+        const keel::f32 slotH = ctrlStretchesH ? availSlotH : keel::min(slotIntrinsicH, availSlotH);
+        const keel::f32 ctrlH = ctrlStretchesH ? slotH : keel::min(intrinsicControlSize.y, slotH);
         const keel::f32 blockX = bounds.x;
         const keel::f32 ctrlX = blockX + (blockW - ctrlW) * alignFactor;
 
         keel::f32 curY = bounds.y;
-        geom.controlRect = Rect(ctrlX, curY, ctrlW, ctrlH);
-        curY += geom.controlRect.h + spec.descGap;
+        geom.controlRect = Rect(ctrlX, curY + (slotH - ctrlH) * 0.5f, ctrlW, ctrlH);
+        curY += slotH + spec.descGap;
         if (geom.hasLabel) {
             geom.labelRect = Rect(blockX, curY, blockW, labelH);
             curY += labelH + (geom.hasDesc ? adjacentTextGap : 0.0f);

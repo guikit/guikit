@@ -12354,6 +12354,7 @@ void TestFullI18nSubsystemAndRegionalWidgets();
 void TestSceneDeferredPaintAndCenteredToolbar();
 void TestKeymapSystemAndAccelerators();
 void TestMobileTouchUxAndSafeArea();
+void TestElementSlotHeightAndZoneCascade();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15409,6 +15410,7 @@ int main() {
     TestSceneDeferredPaintAndCenteredToolbar();
     TestKeymapSystemAndAccelerators();
     TestMobileTouchUxAndSafeArea();
+    TestElementSlotHeightAndZoneCascade();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -26612,7 +26614,7 @@ void TestKeymapSystemAndAccelerators() {
         }
 
         // Disk save & load round-trip
-        const keel::String tmpPath = keel::String::from("/tmp/guikit_test_keymap_diff.json");
+        const keel::String tmpPath = keel::String::from("guikit_test_keymap_diff.json");
         CHECK(custom.SaveJsonFile(tmpPath.as_ref(), /*pretty=*/true, /*minimalDiff=*/true).is_ok());
         auto diskRes = Keymap::LoadJsonFile(tmpPath.as_ref());
         CHECK(diskRes.is_ok());
@@ -27185,6 +27187,167 @@ void TestMobileTouchUxAndSafeArea() {
     }
 
     keel::println("  [PASS] TestMobileTouchUxAndSafeArea completed");
+}
+
+void TestElementSlotHeightAndZoneCascade() {
+    using namespace guikit;
+    keel::println("  -> TestElementSlotHeightAndZoneCascade...");
+
+    // 1. Leading form rhythm & Zone cascade + local Fit/Dp overrides
+    {
+        TestDriver drv({420.0f, 520.0f});
+        keel::FixedString<32> txt{"1.5"};
+        bool swCompact = true;
+        bool swField = true;
+        bool swZoneField = false;
+        bool swOptOutFit = true;
+        bool swCustomDp = true;
+
+        Rect rElInput{}, rElCompact{}, rElField{}, rElZoneField{}, rElOptOutFit{}, rElCustomDp{};
+        Rect rCtrlInput{}, rCtrlCompact{}, rCtrlField{}, rCtrlZoneField{};
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 6.0f, .width = SizeMode::Stretch})) {
+                if (auto el = Element(ui, {.label = "Cap", .layout = ElementLayout::Leading})) {
+                    rElInput = el->rect;
+                    rCtrlInput = InputField(ui, txt, {.width = 140.0f}).rect;
+                }
+                if (auto el = Element(ui, {.label = "Compact Switch", .layout = ElementLayout::Leading})) {
+                    rElCompact = el->rect;
+                    rCtrlCompact = Switch(ui, swCompact).rect;
+                }
+                if (auto el = Element(ui, {.label = "Field Switch", .layout = ElementLayout::Leading, .slotHeight = SlotHeight::Field()})) {
+                    rElField = el->rect;
+                    rCtrlField = Switch(ui, swField).rect;
+                }
+                if (auto z = ui.Zone({.slotHeight = SlotHeight::Field()})) {
+                    if (auto el = Element(ui, {.label = "Zone Switch", .layout = ElementLayout::Leading})) {
+                        rElZoneField = el->rect;
+                        rCtrlZoneField = Switch(ui, swZoneField).rect;
+                    }
+                    if (auto el = Element(ui, {.label = "Opt-Out Switch", .layout = ElementLayout::Leading, .slotHeight = SlotHeight::Fit()})) {
+                        rElOptOutFit = el->rect;
+                        Switch(ui, swOptOutFit);
+                    }
+                }
+                if (auto el = Element(ui, {.label = "Custom Dp", .layout = ElementLayout::Leading, .slotHeight = SlotHeight::Dp(44.0f)})) {
+                    rElCustomDp = el->rect;
+                    Switch(ui, swCustomDp);
+                }
+            }
+        });
+        drv.Settle(2u);
+
+        const keel::f32 expectedFieldH = drv.Ui().GetTheme().GetInputField(UiSize::Md).defaultHeight;
+        CHECK_NEAR(rElInput.h, expectedFieldH, 0.5f);
+        CHECK(rElCompact.h < expectedFieldH - 4.0f);
+        CHECK_NEAR(rElField.h, expectedFieldH, 0.5f);
+        CHECK_NEAR(rElZoneField.h, expectedFieldH, 0.5f);
+        CHECK_NEAR(rElOptOutFit.h, rElCompact.h, 0.5f);
+        CHECK_NEAR(rElCustomDp.h, 44.0f, 0.5f);
+
+        // Switch control itself keeps its natural intrinsic height and is vertically centered inside the Field row
+        CHECK_NEAR(rCtrlField.h, rCtrlCompact.h, 0.5f);
+        CHECK_NEAR(rCtrlField.Center().y, rElField.Center().y, 0.5f);
+        CHECK_NEAR(rCtrlZoneField.Center().y, rElZoneField.Center().y, 0.5f);
+    }
+
+    // 2. Stacked horizontal form Row: Switch vertically centers against adjacent Input box
+    {
+        TestDriver drv({500.0f, 200.0f});
+        keel::FixedString<32> name{"Fill 3 US"};
+        bool active = true;
+        Rect rElA{}, rElB{}, rInput{}, rSwitch{};
+
+        drv.Mount([&](Context& ui) {
+            if (auto z = ui.Zone({.slotHeight = SlotHeight::Field()})) {
+                if (auto row = Row(ui, {.gap = 12.0f, .width = SizeMode::Stretch})) {
+                    if (auto e1 = Element(ui, {.label = "Channel", .description = "Zone name"})) {
+                        rElA = e1->rect;
+                        rInput = InputField(ui, name).rect;
+                    }
+                    if (auto e2 = Element(ui, {.label = "Active", .description = "Enable beam", .layout = ElementLayout::Stacked})) {
+                        rElB = e2->rect;
+                        rSwitch = Switch(ui, active).rect;
+                    }
+                }
+            }
+        });
+        drv.Settle(2u);
+
+        CHECK_NEAR(rElA.h, rElB.h, 0.5f);
+        CHECK_NEAR(rSwitch.Center().y, rInput.Center().y, 0.5f);
+    }
+
+    // 3. Nested Zone Auto() preserves parent Field(), and child UiSize::Sm / Lg drives Field() height
+    {
+        TestDriver drv({460.0f, 400.0f});
+        keel::FixedString<32> smTxt{"12"};
+        keel::FixedString<32> lgTxt{"24"};
+        bool swNestedAuto = true;
+        bool swNestedFit = true;
+        bool swSm = true;
+        bool swSmLeading = true;
+        bool swLg = false;
+        Rect rNestedAuto{}, rNestedFit{}, rInSm{}, rSwSm{}, rElInSmLead{}, rElSwSmLead{}, rInLg{}, rSwLg{};
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 6.0f, .width = SizeMode::Stretch})) {
+                if (auto zOuter = ui.Zone({.slotHeight = SlotHeight::Field()})) {
+                    if (auto zInnerAuto = ui.Zone({.density = 1.0f, .slotHeight = SlotHeight::Auto()})) {
+                        if (auto el = Element(ui, {.label = "Nested Auto", .layout = ElementLayout::Leading})) {
+                            rNestedAuto = el->rect;
+                            Switch(ui, swNestedAuto);
+                        }
+                    }
+                    if (auto zInnerFit = ui.Zone({.slotHeight = SlotHeight::Fit()})) {
+                        if (auto el = Element(ui, {.label = "Nested Fit", .layout = ElementLayout::Leading})) {
+                            rNestedFit = el->rect;
+                            Switch(ui, swNestedFit);
+                        }
+                    }
+                    if (auto rowSm = Row(ui, {.gap = 8.0f, .width = SizeMode::Stretch})) {
+                        if (auto e1 = Element(ui, {.label = "Sm In"})) {
+                            rInSm = InputField(ui, smTxt, {.size = UiSize::Sm}).rect;
+                        }
+                        if (auto e2 = Element(ui, {.label = "Sm Sw", .layout = ElementLayout::Stacked})) {
+                            rSwSm = Switch(ui, swSm, {.size = UiSize::Sm}).rect;
+                        }
+                    }
+                    if (auto elInSm = Element(ui, {.label = "Sm In Lead", .layout = ElementLayout::Leading})) {
+                        rElInSmLead = elInSm->rect;
+                        InputField(ui, smTxt, {.size = UiSize::Sm, .width = 120.0f});
+                    }
+                    if (auto elSwSm = Element(ui, {.label = "Sm Sw Lead", .layout = ElementLayout::Leading})) {
+                        rElSwSmLead = elSwSm->rect;
+                        Switch(ui, swSmLeading, {.size = UiSize::Sm});
+                    }
+                    if (auto elInLg = Element(ui, {.label = "Lg In", .layout = ElementLayout::Leading})) {
+                        rInLg = elInLg->rect;
+                        InputField(ui, lgTxt, {.size = UiSize::Lg, .width = 120.0f});
+                    }
+                    if (auto elSwLg = Element(ui, {.label = "Lg Sw", .layout = ElementLayout::Leading})) {
+                        rSwLg = elSwLg->rect;
+                        Switch(ui, swLg, {.size = UiSize::Lg});
+                    }
+                }
+            }
+        });
+        drv.Settle(2u);
+
+        const keel::f32 smFieldH = drv.Ui().GetTheme().GetInputField(UiSize::Sm).defaultHeight;
+        const keel::f32 mdFieldH = drv.Ui().GetTheme().GetInputField(UiSize::Md).defaultHeight;
+        const keel::f32 lgFieldH = drv.Ui().GetTheme().GetInputField(UiSize::Lg).defaultHeight;
+        CHECK_NEAR(rNestedAuto.h, mdFieldH, 0.5f);
+        CHECK(rNestedFit.h < mdFieldH - 4.0f);
+        CHECK_NEAR(rSwSm.Center().y, rInSm.Center().y, 0.5f);
+        CHECK_NEAR(rElInSmLead.h, smFieldH, 0.5f);
+        CHECK_NEAR(rElSwSmLead.h, smFieldH, 0.5f);
+        CHECK_NEAR(rInLg.h, lgFieldH, 0.5f);
+        CHECK_NEAR(rSwLg.h, lgFieldH, 0.5f);
+    }
+
+    keel::println("  [PASS] TestElementSlotHeightAndZoneCascade completed");
 }
 
 

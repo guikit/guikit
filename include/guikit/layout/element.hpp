@@ -29,6 +29,7 @@ struct ElementOptions {
     UiSize size{UiSize::Md};                                  ///< Own form-field typography/icon size
     UiText tooltip{};                                         ///< Optional hover tooltip text
     bool disabled{false};                                     ///< Whether the element and its child control(s) are rendered in a disabled state
+    SlotHeight slotHeight{};                                  ///< Control-slot height floor (`Auto` = inherit from Zone, `Fit`, `Field`, or `Dp`)
 };
 
 /// RAII scope returned by `guikit::Element(...)`.
@@ -104,6 +105,8 @@ struct ElementSpec {
     bool disabled{false};                                 ///< Whether the element is disabled (dims text, icon, and badge)
     bool hovered{false};                                  ///< Whether the element is currently hovered
     bool active{false};                                   ///< Whether the element/control is currently active (pressed or focused)
+    SlotHeight slotHeight{SlotHeight::Fit()};             ///< Resolved control-slot height floor (`Fit`, `Field`, or `Dp`)
+    UiSize slotSize{UiSize::None};                        ///< Hosted control size token for `SlotHeight::Field()` (`None` = use `widgetSize`)
 };
 
 /// Semantic Form-Field `Element` (`Label + [Control Slot] + Description`).

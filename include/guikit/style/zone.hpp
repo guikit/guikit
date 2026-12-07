@@ -1,6 +1,7 @@
 #pragma once
 
 #include "guikit/core/i18n.hpp"
+#include "guikit/core/sizing.hpp"
 #include "guikit/style/chrome_tokens.hpp"
 #include "guikit/style/palette.hpp"
 #include "keel/core.h"
@@ -22,6 +23,7 @@ struct Zone {
     keel::f32 density{1.0f};                              ///< Accumulated spacing/gap/padding multiplier
     keel::Optional<bool> debugBounds{keel::kNullOpt}; ///< Debug bounding boxes (`kNullOpt` = the context setting)
     keel::Optional<bool> inspectMode{keel::kNullOpt}; ///< DevTools inspector (`kNullOpt` = the context setting)
+    SlotHeight slotHeight{SlotHeight::Auto()};        ///< Default `Element` control-slot height policy (`Auto`/`Fit`/`Field`/`Dp`)
 };
 
 /// Default fallback zone used when constructing standalone nodes outside a `Context`.
@@ -50,6 +52,7 @@ struct ZoneOptions {
     keel::Optional<keel::f32> density{keel::kNullOpt};        ///< Spacing/gap/padding multiplier for container layouts
     keel::Optional<bool> debugBounds{keel::kNullOpt};     ///< Shows (or hides) debug bounding boxes inside the subtree
     keel::Optional<bool> inspectMode{keel::kNullOpt};     ///< Enables (or disables) the DevTools inspector inside the subtree
+    keel::Optional<SlotHeight> slotHeight{keel::kNullOpt};///< Default `Element` control-slot height floor for form fields in the subtree
 
     [[nodiscard]] constexpr bool HasThemeOverride() const noexcept {
         return theme.has_value()
@@ -79,12 +82,13 @@ struct ZoneOptions {
             && !scale.has_value()
             && !density.has_value()
             && !debugBounds.has_value()
-            && !inspectMode.has_value();
+            && !inspectMode.has_value()
+            && !slotHeight.has_value();
     }
 };
 
 /// Transparent RAII scope guard returned by `ui.Zone(...)` that applies environment overrides
-/// (`theme`, `scale`, `density`, `debugBounds`, `inspectMode`) to widgets and containers in its lexical block
+/// (`theme`, `locale`, `scale`, `density`, `slotHeight`, `debugBounds`, `inspectMode`) to widgets and containers in its lexical block
 /// without creating a layout node.
 class [[nodiscard]] ZoneScope {
 public:

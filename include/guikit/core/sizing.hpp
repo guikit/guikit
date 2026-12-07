@@ -275,6 +275,68 @@ public:
 };
 static_assert(sizeof(AxisSize) == 8, "AxisSize must remain compact (8 bytes)");
 
+/// Control-slot vertical sizing floor for `Element` form fields (`Auto`, `Fit`, `Field`, or explicit `Dp`).
+///
+/// - `SlotHeight::Auto()` / `{}`: inherits from the enclosing `Zone::slotHeight` (defaults to `Fit`)
+/// - `SlotHeight::Fit()`: uses the hosted control's natural intrinsic height (e.g. ~20dp for `Switch`/`Checkbox`)
+/// - `SlotHeight::Field()`: enforces a minimum slot height equal to `theme.GetInputField(size).defaultHeight`,
+///   giving uniform vertical row rhythm in `Leading`/`Trailing` inspectors and vertically centering compact controls
+///   against adjacent inputs in horizontal `Stacked` form rows
+/// - `SlotHeight::Dp(val)`: explicit minimum control-slot height in logical `dp`
+struct SlotHeight {
+    enum class Kind : keel::u8 {
+        Auto = 0,
+        Fit,
+        Field,
+        Fixed
+    };
+
+private:
+    keel::f32 m_dp{0.0f};
+    Kind m_kind{Kind::Auto};
+
+    constexpr SlotHeight(Kind kind, keel::f32 dp = 0.0f) noexcept : m_dp(dp), m_kind(kind) {}
+
+public:
+    constexpr SlotHeight() noexcept = default;
+
+    constexpr SlotHeight(::guikit::Dp dp) noexcept
+        : m_dp(dp.value > 0.0f ? dp.value : 0.0f),
+          m_kind(dp.value > 0.0f ? Kind::Fixed : Kind::Auto) {}
+
+    [[nodiscard]] static constexpr SlotHeight Auto() noexcept { return {}; }
+    [[nodiscard]] static constexpr SlotHeight Fit() noexcept { return SlotHeight(Kind::Fit); }
+    [[nodiscard]] static constexpr SlotHeight Field() noexcept { return SlotHeight(Kind::Field); }
+    [[nodiscard]] static constexpr SlotHeight Dp(keel::f32 dp) noexcept {
+        return (dp > 0.0f) ? SlotHeight(Kind::Fixed, dp) : SlotHeight{};
+    }
+    [[nodiscard]] static constexpr SlotHeight Dp(::guikit::Dp dp) noexcept {
+        return Dp(dp.value);
+    }
+
+    [[nodiscard]] constexpr Kind GetKind() const noexcept { return m_kind; }
+    [[nodiscard]] constexpr bool IsAuto() const noexcept { return m_kind == Kind::Auto; }
+    [[nodiscard]] constexpr bool IsFit() const noexcept { return m_kind == Kind::Fit; }
+    [[nodiscard]] constexpr bool IsField() const noexcept { return m_kind == Kind::Field; }
+    [[nodiscard]] constexpr bool IsFixed() const noexcept { return m_kind == Kind::Fixed; }
+    [[nodiscard]] constexpr keel::f32 ValueDp() const noexcept { return (m_kind == Kind::Fixed) ? m_dp : 0.0f; }
+
+    [[nodiscard]] constexpr SlotHeight Resolve(SlotHeight inherited) const noexcept {
+        if (m_kind != Kind::Auto) return *this;
+        return inherited.IsAuto() ? Fit() : inherited;
+    }
+
+    [[nodiscard]] constexpr bool operator==(const SlotHeight& other) const noexcept {
+        return m_kind == other.m_kind && m_dp == other.m_dp;
+    }
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, SlotHeight s) noexcept {
+        h.add(s.m_kind, s.ValueDp());
+    }
+};
+static_assert(sizeof(SlotHeight) == 8, "SlotHeight must remain compact (8 bytes)");
+
 /// Alignment along the cross axis (perpendicular to FlexDirection) or horizontal content axis.
 enum class Alignment : keel::u8 {
     Start,      ///< Align to start of axis (Top in Row, Left in Column)

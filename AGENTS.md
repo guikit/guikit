@@ -53,7 +53,7 @@ Never manually nest `Column` + `Row` + `Text` just to attach a label, descriptio
     - `.text`: All interactive items, buttons, tabs, bars, menus, breadcrumbs, command palette items, and tree items (`ButtonOptions`, `TabItem`, `BreadcrumbItem`, `ActivityBarItem`, `ContextMenuItem`, `CommandPaletteItem`, `TreeItemOptions`, `ToolButtonOptions`, `SidebarMenuItemOptions`, `SegmentedOption`).
     - `.label`: External form-field / section / channel wrappers (`ElementOptions`, `HeadingOptions`, `AccordionOptions`, `ReadoutChannel`, `ReadoutUnit`).
     - `.title`: Windows, modals, panels, toasts, and table columns (`MainWindowConfig`, `ModalOptions`, `DockPanelOptions`, `TableColumn`, `ToastOptions`, `TextAreaOptions`).
-- **`guikit::Element(ui, ...)` & `guikit::FieldLabel(ui, ...)`**: `Element` is a `[[nodiscard]]` single-slot form-field wrapper (`Label + [Control Slot] + Description`) with 5 `ElementLayout` placements (`Stacked`, `Top`, `Bottom`, `Leading`, `Trailing`). For standalone control-less labels, call `guikit::FieldLabel(ui, opts)`.
+- **`guikit::Element(ui, ...)` & `guikit::FieldLabel(ui, ...)`**: `Element` is a `[[nodiscard]]` single-slot form-field wrapper (`Label + [Control Slot] + Description`) with 5 `ElementLayout` placements (`Stacked`, `Top`, `Bottom`, `Leading`, `Trailing`) and `.slotHeight` (`SlotHeight::Auto()` / `Fit()` / `Field()` / `Dp(val)`). For standalone control-less labels, call `guikit::FieldLabel(ui, opts)`.
 - **`guikit::Heading(ui, ...)`**: Standalone section header leaf widget (`HeadingLevel::H1`–`H6`, default `H3`, `HeadingLayout::Stacked`/`Overline`/`Inline`, `HeadingSeparator::None`/`Bottom`/`Trailing`).
 - **Orthogonal Design System (`style/` layer) — Zero Ad-Hoc Styling**:
   - `ThemeSpec = ThemePreset/ThemePalette (Colors only) × ChromeStyle/ChromeTokens (16 structural tokens, 0 colors) × FillStyle (Solid | Soft | Outline | Gradient)`.
@@ -81,7 +81,7 @@ if (auto el = guikit::Element(ui, {
 
 ### Rule 3: Flat Top-Level `.size` (`UiSize`), `.width`/`.height` (`AxisSize`), & `ui.Zone(...)`
 - `UiSize` (`Xs`, `Sm`, `Md`, `Lg`, `Xl`, `UiSize::Dp(dp)`, `UiSize::Factor(f)`) is a direct property on controls (`Md` by default), NOT an ambient zone property.
-- Ambient environment (`theme`, `scale`, `density`, `typeface`, `stylePainter`, `debugBounds`, `inspectMode`) flows through `ui.Zone(ZoneOptions)`. `DamageTracker` automatically fingerprints active `Zone` themes, custom `IStylePainter::Fingerprint()`, typefaces, overlay palettes, scales, densities, radii, and borders — do NOT sprinkle defensive `ui.InvalidateAll()` calls after form controls!
+- Ambient environment (`theme`, `locale`, `scale`, `density`, `slotHeight`, `typeface`, `stylePainter`, `debugBounds`, `inspectMode`) flows through `ui.Zone(ZoneOptions)` (e.g. `ui.Zone({.slotHeight = SlotHeight::Field()})` aligns compact `Switch`/`Checkbox` form rows to `InputField` height). `DamageTracker` automatically fingerprints active `Zone` themes, custom `IStylePainter::Fingerprint()`, typefaces, overlay palettes, scales, densities, radii, and borders — do NOT sprinkle defensive `ui.InvalidateAll()` calls after form controls!
 
 ```cpp
 if (auto zone = ui.Zone({

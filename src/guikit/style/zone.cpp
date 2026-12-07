@@ -99,6 +99,9 @@ const Zone* ResolveZone(
     if (opts.inspectMode.has_value()) {
         resolved->inspectMode = opts.inspectMode;
     }
+    if (opts.slotHeight.has_value() && !opts.slotHeight->IsAuto()) {
+        resolved->slotHeight = *opts.slotHeight;
+    }
     return resolved;
 }
 
