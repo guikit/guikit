@@ -142,6 +142,12 @@ public:
         keel::f32 cornerRadius = 0.0f,
         keel::u8 opacity = 255
     ) override;
+    bool DrawImageMask(
+        keel::StringRef source,
+        Rect destRect,
+        Color tint,
+        keel::f32 cornerRadius = 0.0f
+    ) override;
     bool DrawPixels(
         PixelRef pixels,
         Rect destRect,

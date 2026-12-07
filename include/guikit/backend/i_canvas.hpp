@@ -627,6 +627,17 @@ public:
         return false;
     }
 
+    /// Draws a vector or raster image as a monochrome alpha mask filled with `tint`
+    /// (the image's alpha channel defines the silhouette; source RGB channels are ignored).
+    virtual bool DrawImageMask(
+        keel::StringRef source,
+        Rect destRect,
+        Color tint,
+        keel::f32 cornerRadius = 0.0f
+    ) {
+        return DrawImage(source, destRect, cornerRadius, tint.a);
+    }
+
     /// Draws an in-memory 32-bit ABGR8888 2D raster view (`width x height`) stretched to `destRect`.
     virtual bool DrawPixels(
         PixelRef pixels,

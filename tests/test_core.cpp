@@ -2710,11 +2710,14 @@ void TestDrawListAndImageCache() {
         vp.Close();
         rec.DrawPath(vp, PathPaint{.fillColor = Color(80, 160, 240, 255), .renderFill = true});
         (void)rec.DrawImage("assets/guikit-icon-inter850-1024.png", Rect(200.0f, 10.0f, 48.0f, 48.0f));
+        Icon::Mask("assets/guikit-icon-inter850-1024.png").Draw(rec, Rect(200.0f, 64.0f, 24.0f, 24.0f), Color(20, 30, 40, 255));
+        CHECK(Icon::Mask("a.png") != Icon::File("a.png"));
+        CHECK(Icon::Mask("a.png") == Icon::Mask("a.png"));
         rec.DrawTexture(7u, Rect(260.0f, 10.0f, 32.0f, 32.0f));
         rec.PopTransform();
         rec.PopClip();
 
-        CHECK(list.CommandCount() == 16u);
+        CHECK(list.CommandCount() == 17u);
         target.Begin(640, 480, 1.0f);
         target.Submit(list);
         target.End();
@@ -2727,7 +2730,7 @@ void TestDrawListAndImageCache() {
         CHECK(st.drawLineCount == 1u);
         CHECK(st.drawTriangleCount == 1u);
         CHECK(st.drawPathCount == 2u);      // DrawArc + DrawPath
-        CHECK(st.drawImageCount == 1u);
+        CHECK(st.drawImageCount == 2u);
         CHECK(st.drawTextureCount == 1u);
     }
 }
@@ -2864,6 +2867,19 @@ void TestDesignSystemOrthogonalityAndCrossCombos() {
                 t, false, false, false, false
             );
             CHECK(Color::ContrastRatio(softAct.textCol, softAct.bg) >= 4.5f);
+        }
+
+        // Verify disabled ButtonStyle::Solid ink polarity adapts to the composited surface background
+        for (ThemePreset preset : {ThemePreset::Dark, ThemePreset::Nord, ThemePreset::Light}) {
+            const UiTheme t = UiTheme::FromPreset(preset);
+            const auto disDanger = detail::Button::ResolveColors(
+                ButtonOptions{.style = ButtonStyle::Solid, .variant = UiVariant::Danger},
+                t, false, false, true, false
+            );
+            const Color compBg = Color::Lerp(
+                t.palette.surface, disDanger.bg.WithAlpha(255u), keel::as<keel::f32>(disDanger.bg.a) / 255.0f
+            ).WithAlpha(255u);
+            CHECK(Color::ContrastRatio(disDanger.textCol.WithAlpha(255u), compBg) >= 4.5f);
         }
     }
 }

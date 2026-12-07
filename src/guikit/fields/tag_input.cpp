@@ -575,7 +575,7 @@ Response RunTagInputImpl(
         for (keel::usize i = 0; i < chipCount; ++i) {
             TagChipView cv = getChip(i, optsCopy.tagVariant);
             if (!cv.icon.GetPath().empty()) {
-                cv.icon = Icon::File(ctx.AllocString(cv.icon.GetPath()));
+                cv.icon = cv.icon.WithPath(ctx.AllocString(cv.icon.GetPath()));
             }
             cv.text = ctx.AllocString(cv.text);
             arenaChips[i] = cv;

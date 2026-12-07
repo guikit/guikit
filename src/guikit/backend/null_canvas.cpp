@@ -274,6 +274,17 @@ bool NullCanvas::DrawImage(
     return true;
 }
 
+bool NullCanvas::DrawImageMask(
+    keel::StringRef source,
+    Rect destRect,
+    Color tint,
+    keel::f32 /*cornerRadius*/
+) {
+    if (source.empty() || tint.a == 0u || destRect.w <= 0.0f || destRect.h <= 0.0f) return false;
+    ++m_stats.drawImageCount;
+    return true;
+}
+
 bool NullCanvas::DrawPixels(
     PixelRef pixels,
     Rect destRect,

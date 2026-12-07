@@ -513,6 +513,8 @@ void Icon::Draw(ICanvas& canvas, Rect bounds, Color tint) const {
         }
     } else if (m_type == SourceType::Asset && !m_path.empty()) {
         canvas.DrawImage(m_path, bounds, 0.0f, tint.a);
+    } else if (m_type == SourceType::AssetMask && !m_path.empty()) {
+        canvas.DrawImageMask(m_path, bounds, tint);
     } else if (m_type == SourceType::Texture && m_textureId != 0) {
         canvas.DrawTexture(m_textureId, bounds, keel::kNullOpt, tint);
     }

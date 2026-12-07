@@ -466,7 +466,7 @@ public:
 
     [[nodiscard]] Icon AllocIcon(Icon ic) {
         if (!ic.GetPath().empty()) {
-            return Icon::File(AllocString(ic.GetPath()));
+            return ic.WithPath(AllocString(ic.GetPath()));
         }
         return ic;
     }

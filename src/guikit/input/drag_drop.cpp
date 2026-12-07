@@ -216,7 +216,7 @@ DragSourceScope DragDropManager::BeginSource(Context& ctx, const DragSourceOptio
             m_previewIcon = opts.icon;
             if (!opts.icon.GetPath().empty()) {
                 m_previewIconPath.assign(opts.icon.GetPath());
-                m_previewIcon = Icon::File(m_previewIconPath.as_ref());
+                m_previewIcon = opts.icon.WithPath(m_previewIconPath.as_ref());
             }
         }
         return DragSourceScope(&ctx, true);

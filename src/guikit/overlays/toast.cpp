@@ -343,7 +343,7 @@ void detail::Toast::RunHost(
 
         Icon safeIcon = ent.icon;
         if (!ent.iconPath.empty()) {
-            safeIcon = Icon::File(ent.iconPath.as_ref());
+            safeIcon = ent.icon.WithPath(ent.iconPath.as_ref());
         }
         drawList.push_back(DrawToastData{
             .title = ctx.AllocString(ent.title.as_ref()),

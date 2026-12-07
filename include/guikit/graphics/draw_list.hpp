@@ -28,6 +28,7 @@ enum class DrawCommandType : keel::u8 {
     DrawTriangle,
     DrawPath,
     DrawImage,
+    DrawImageMask,
     DrawPixels,
     DrawTexture,
     DrawGpuShaderPass
@@ -112,6 +113,7 @@ public:
     void PushTriangle(Vec2 p1, Vec2 p2, Vec2 p3, Color fill, Color stroke = Color(0, 0, 0, 0), keel::f32 strokeWidth = 0.0f);
     void PushPath(const VectorPath& path, const PathPaint& paint);
     void PushImage(keel::StringRef source, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255);
+    void PushImageMask(keel::StringRef source, Rect destRect, Color tint, keel::f32 cornerRadius = 0.0f);
     void PushPixels(PixelRef pixels, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255, bool copyPixels = false);
     void PushTexture(keel::u64 textureId, Rect destRect, keel::Optional<Rect> srcRect = keel::kNullOpt, Color tint = Color(255, 255, 255, 255));
     void PushGpuShaderPass(const GpuShaderPassDesc& pass, bool punchHole = true);
@@ -218,6 +220,7 @@ public:
 
     Vec2 GetImageSize(keel::StringRef source) override;
     bool DrawImage(keel::StringRef source, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255) override;
+    bool DrawImageMask(keel::StringRef source, Rect destRect, Color tint, keel::f32 cornerRadius = 0.0f) override;
     bool DrawPixels(PixelRef pixels, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255) override;
     void DrawTexture(keel::u64 textureId, Rect destRect, keel::Optional<Rect> srcRect = keel::kNullOpt, Color tint = Color(255, 255, 255, 255)) override;
 

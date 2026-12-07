@@ -1799,16 +1799,24 @@ void detail::Scene::RenderBackgroundAndWorld(
     const Rect vp = node->computedRect;
     if (vp.w <= 0.0f || vp.h <= 0.0f) return;
 
+    const bool isSunken = (opts.border.width > 0.0f);
+    const Color defaultBg = isSunken ? theme.palette.inputBackground : theme.palette.surface;
     const keel::f32 rad = opts.border.radius.has_value() ? *opts.border.radius : 0.0f;
     const Color bgCol = opts.background.IsBackgroundEnabled(true)
-        ? theme.ResolveColor(opts.background, false, false, node->disabled, theme.palette.surface)
+        ? theme.ResolveColor(opts.background, false, false, node->disabled, defaultBg)
         : Color::Transparent();
 
     // 1. Render Background Pattern
     if (opts.backgroundStyle == SceneBackground::Checkerboard) {
         detail::Image::DrawCheckerboard(canvas, vp, rad, theme, 12.0f);
     } else if (bgCol.a > 0) {
-        canvas.DrawRoundRect(vp, rad, bgCol);
+        theme.Painter().DrawSurfaceBg(canvas, theme, SurfacePaintParams{
+            .rect = vp,
+            .role = isSunken ? SurfaceRole::Sunken : SurfaceRole::None,
+            .radius = rad,
+            .explicitRadius = opts.border.radius.has_value(),
+            .bg = bgCol
+        });
     }
 
     canvas.PushClip(vp.Inset(1.0f));
@@ -2305,8 +2313,15 @@ void detail::Scene::RenderOverlays(
         const keel::f32 rad = opts.border.radius.has_value() ? *opts.border.radius : 0.0f;
         const Color bCol = theme.ResolveColor(opts.border.color, false, false, node->disabled, theme.palette.borderSubtle);
         if (bCol.a > 0) {
-            const PixelGrid pg = PixelGrid::From(canvas);
-            canvas.DrawRoundRect(pg.SnapRect(vp), rad, Color::Transparent(), bCol, pg.StrokeDp(opts.border.width));
+            theme.Painter().DrawSurfaceFrame(canvas, theme, SurfacePaintParams{
+                .rect = vp,
+                .role = SurfaceRole::Sunken,
+                .radius = rad,
+                .explicitRadius = opts.border.radius.has_value(),
+                .border = bCol,
+                .borderWidth = opts.border.width,
+                .explicitBorder = opts.border.HasExplicitStroke()
+            });
         }
     }
 }

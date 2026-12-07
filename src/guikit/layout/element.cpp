@@ -473,7 +473,7 @@ ElementScope detail::Element::Open(
     payload->opts.badge = ctx.AllocText(opts.badge);
     payload->opts.tooltip = ctx.AllocText(opts.tooltip);
     if (!opts.icon.GetPath().empty()) {
-        payload->opts.icon = Icon::File(ctx.AllocString(opts.icon.GetPath()));
+        payload->opts.icon = opts.icon.WithPath(ctx.AllocString(opts.icon.GetPath()));
     }
     payload->interactionRes = res;
 

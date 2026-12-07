@@ -277,7 +277,7 @@ SplitPrepared RunSplitButtonShell(
     optsCopy.badge = ctx.AllocText(opts.badge);
     optsCopy.tooltip = ctx.AllocText(opts.tooltip);
     if (!opts.icon.GetPath().empty()) {
-        optsCopy.icon = Icon::File(ctx.AllocString(opts.icon.GetPath()));
+        optsCopy.icon = opts.icon.WithPath(ctx.AllocString(opts.icon.GetPath()));
     }
 
     const bool visualOpen = dropState.open && dropState.popupId.IsValid() && ctx.IsPopupOpen(dropState.popupId);

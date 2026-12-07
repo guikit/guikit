@@ -195,10 +195,10 @@ Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::Sour
     optsCopy.badge = ctx.AllocText(opts.badge);
     optsCopy.tooltip = ctx.AllocText(opts.tooltip);
     if (!opts.icon.GetPath().empty()) {
-        optsCopy.icon = Icon::File(ctx.AllocString(opts.icon.GetPath()));
+        optsCopy.icon = opts.icon.WithPath(ctx.AllocString(opts.icon.GetPath()));
     }
     if (!opts.trailingIcon.GetPath().empty()) {
-        optsCopy.trailingIcon = Icon::File(ctx.AllocString(opts.trailingIcon.GetPath()));
+        optsCopy.trailingIcon = opts.trailingIcon.WithPath(ctx.AllocString(opts.trailingIcon.GetPath()));
     }
 
     Node* node = ctx.CreateNode(NodeType::Button, id);
@@ -465,6 +465,13 @@ detail::ButtonResolvedColors detail::Button::ResolveColors(
         out.activeBg = out.restBg;
         out.bg = out.restBg;
         out.borderCol = out.borderCol.WithAlphaF(theme.disabledOpacity);
+        if (!isGhostBtn && restBg.a >= 180u && !opts.text.color.HasAny()) {
+            const keel::f32 bgAlpha = keel::as<keel::f32>(out.bg.a) / 255.0f;
+            const Color compBg = Color::Lerp(pal.surface, restBg, bgAlpha).WithAlpha(255u);
+            if (Color::ContrastRatio(defaultText, compBg) < 4.5f) {
+                defaultText = Color::BestTextColor(compBg);
+            }
+        }
     } else {
         out.restBg = restBg;
         out.hoverBg = hovBg;

@@ -622,9 +622,10 @@ void TestUiStringAndContextFormatting() {
         CHECK(persistedView.size() > 130);
         CHECK(persistedView.ends_with(" 0.02 %"));
 
-        // Verify temporary Icon::File paths are arena-copied via AllocIcon across widgets before EndFrame
+        // Verify temporary Icon::File and Icon::Mask paths are arena-copied via AllocIcon across widgets before EndFrame
         keel::String tempIconPath("assets/icons/custom_dynamic.svg");
         Icon arenaIcon = ui.AllocIcon(Icon::File(tempIconPath));
+        Icon arenaMask = ui.AllocIcon(Icon::Mask(tempIconPath));
         keel::i32 segIdx = 0;
         const SegmentedItem segItems[] = {
             {.text = "Seg", .icon = Icon::File(tempIconPath)}
@@ -644,6 +645,9 @@ void TestUiStringAndContextFormatting() {
         // Clobber stack buffer before EndFrame to catch any dangling string_view
         std::memset(tempIconPath.data(), 'X', tempIconPath.size());
         CHECK(arenaIcon.GetPath() == "assets/icons/custom_dynamic.svg");
+        CHECK(arenaIcon.GetType() == Icon::SourceType::Asset);
+        CHECK(arenaMask.GetPath() == "assets/icons/custom_dynamic.svg");
+        CHECK(arenaMask.GetType() == Icon::SourceType::AssetMask);
     }
     ui.EndFrame(canvas);
 

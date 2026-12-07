@@ -1818,10 +1818,10 @@ TreeItemScope detail::TreeView::OpenItem(
     payload->opts.badge = ctx.AllocText(opts.badge);
     payload->opts.tooltip = ctx.AllocText(opts.tooltip);
     if (!opts.icon.GetPath().empty()) {
-        payload->opts.icon = Icon::File(ctx.AllocString(opts.icon.GetPath()));
+        payload->opts.icon = opts.icon.WithPath(ctx.AllocString(opts.icon.GetPath()));
     }
     if (!opts.openIcon.GetPath().empty()) {
-        payload->opts.openIcon = Icon::File(ctx.AllocString(opts.openIcon.GetPath()));
+        payload->opts.openIcon = opts.openIcon.WithPath(ctx.AllocString(opts.openIcon.GetPath()));
     }
     payload->idOuter = idOuter;
     payload->idRow = idRow;

@@ -229,7 +229,7 @@ Response detail::Heading::Run(
     hOpts->badge = ctx.AllocText(opts.badge);
     hOpts->tooltip = ctx.AllocText(opts.tooltip);
     if (!opts.icon.GetPath().empty()) {
-        hOpts->icon = Icon::File(ctx.AllocString(opts.icon.GetPath()));
+        hOpts->icon = opts.icon.WithPath(ctx.AllocString(opts.icon.GetPath()));
     }
     node->text = hOpts->label.text;
     node->SetPayload(hOpts);

@@ -765,7 +765,7 @@ Response detail::Breadcrumb::Run(
         arenaItems[i].text = ctx.AllocText(items[i].text);
         arenaItems[i].badge = ctx.AllocText(items[i].badge);
         if (!arenaItems[i].icon.GetPath().empty()) {
-            arenaItems[i].icon = Icon::File(ctx.AllocString(arenaItems[i].icon.GetPath()));
+            arenaItems[i].icon = arenaItems[i].icon.WithPath(ctx.AllocString(arenaItems[i].icon.GetPath()));
         }
         keel::hash_append(itemsHash,
             arenaItems[i].text,

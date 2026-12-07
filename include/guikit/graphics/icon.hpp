@@ -70,9 +70,10 @@ class Icon {
 public:
     enum class SourceType : keel::u8 {
         None = 0,
-        Builtin,  ///< Procedural vector shape drawn directly via ICanvas
-        Asset,    ///< SVG / file path
-        Texture   ///< Loaded GPU texture handle
+        Builtin,    ///< Procedural vector shape drawn directly via ICanvas
+        Asset,      ///< Full-color SVG / raster file path (preserves RGB, uses tint.a)
+        AssetMask,  ///< Monochrome alpha-mask SVG / raster file path (tinted with widget ink)
+        Texture     ///< Loaded GPU texture handle
     };
 
     constexpr Icon() noexcept = default;
@@ -87,6 +88,15 @@ public:
         Icon ic;
         if (!path.empty()) {
             ic.m_type = SourceType::Asset;
+            ic.m_path = path;
+        }
+        return ic;
+    }
+
+    [[nodiscard]] static Icon Mask(keel::StringRef path) noexcept {
+        Icon ic;
+        if (!path.empty()) {
+            ic.m_type = SourceType::AssetMask;
             ic.m_path = path;
         }
         return ic;
@@ -155,11 +165,18 @@ public:
     [[nodiscard]] constexpr IconId GetId() const noexcept { return m_id; }
     [[nodiscard]] constexpr keel::StringRef GetPath() const noexcept { return m_path; }
 
+    /// Returns a copy with its asset path replaced (preserving Asset vs AssetMask).
+    [[nodiscard]] constexpr Icon WithPath(keel::StringRef path) const noexcept {
+        if (m_type == SourceType::AssetMask) return Mask(path);
+        if (m_type == SourceType::Asset) return File(path);
+        return *this;
+    }
+
     [[nodiscard]] constexpr bool operator==(const Icon& other) const noexcept {
         if (m_type != other.m_type) return false;
         if (m_type == SourceType::None) return true;
         if (m_type == SourceType::Builtin) return m_id == other.m_id;
-        if (m_type == SourceType::Asset) return m_path == other.m_path;
+        if (m_type == SourceType::Asset || m_type == SourceType::AssetMask) return m_path == other.m_path;
         return m_textureId == other.m_textureId;
     }
 

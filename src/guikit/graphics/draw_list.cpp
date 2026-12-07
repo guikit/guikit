@@ -267,6 +267,17 @@ void DrawList::PushImage(keel::StringRef source, Rect destRect, keel::f32 corner
     m_commands.push_back(cmd);
 }
 
+void DrawList::PushImageMask(keel::StringRef source, Rect destRect, Color tint, keel::f32 cornerRadius) {
+    if (source.empty() || tint.a == 0u || destRect.w <= 0.0f || destRect.h <= 0.0f) return;
+    DrawCommand cmd{};
+    cmd.type = DrawCommandType::DrawImageMask;
+    cmd.text = CopyString(source);
+    cmd.rect = destRect;
+    cmd.color = tint;
+    cmd.p0 = cornerRadius;
+    m_commands.push_back(cmd);
+}
+
 void DrawList::PushPixels(PixelRef pixels, Rect destRect, keel::f32 cornerRadius, keel::u8 opacity, bool copyPixels) {
     if (pixels.Empty() || opacity == 0u || destRect.w <= 0.0f || destRect.h <= 0.0f) return;
     PixelRef stored = pixels;
@@ -416,6 +427,9 @@ void DrawList::Replay(ICanvas& target) const {
             case DrawCommandType::DrawImage:
                 (void)target.DrawImage(cmd.text, cmd.rect, cmd.p0, cmd.opacity);
                 break;
+            case DrawCommandType::DrawImageMask:
+                (void)target.DrawImageMask(cmd.text, cmd.rect, cmd.color, cmd.p0);
+                break;
             case DrawCommandType::DrawPixels:
                 (void)target.DrawPixels(cmd.pixels, cmd.rect, cmd.p0, cmd.opacity);
                 break;
@@ -545,6 +559,9 @@ void DrawListRecorder::FlushToTarget() {
                 break;
             case DrawCommandType::DrawImage:
                 (void)m_target->DrawImage(cmd.text, cmd.rect, cmd.p0, cmd.opacity);
+                break;
+            case DrawCommandType::DrawImageMask:
+                (void)m_target->DrawImageMask(cmd.text, cmd.rect, cmd.color, cmd.p0);
                 break;
             case DrawCommandType::DrawPixels:
                 (void)m_target->DrawPixels(cmd.pixels, cmd.rect, cmd.p0, cmd.opacity);
@@ -777,6 +794,20 @@ bool DrawListRecorder::DrawImage(keel::StringRef source, Rect destRect, keel::f3
         }
     }
     m_list.PushImage(source, destRect, cornerRadius, opacity);
+    return true;
+}
+
+bool DrawListRecorder::DrawImageMask(keel::StringRef source, Rect destRect, Color tint, keel::f32 cornerRadius) {
+    if (source.empty() || tint.a == 0u || destRect.w <= 0.0f || destRect.h <= 0.0f) {
+        return false;
+    }
+    if (m_target && m_target->GetBackendName() != "NullCanvas (Headless)") {
+        const Vec2 sz = m_target->GetImageSize(source);
+        if (sz.x <= 0.0f || sz.y <= 0.0f) {
+            return false;
+        }
+    }
+    m_list.PushImageMask(source, destRect, tint, cornerRadius);
     return true;
 }
 

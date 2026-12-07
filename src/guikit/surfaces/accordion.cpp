@@ -81,7 +81,7 @@ AccordionScope detail::Accordion::Open(
     hData->opts.badge = ctx.AllocText(opts.badge);
     hData->opts.tooltip = ctx.AllocText(opts.tooltip);
     if (!opts.icon.GetPath().empty()) {
-        hData->opts.icon = Icon::File(ctx.AllocString(opts.icon.GetPath()));
+        hData->opts.icon = opts.icon.WithPath(ctx.AllocString(opts.icon.GetPath()));
     }
     hData->open = isOpen;
 
