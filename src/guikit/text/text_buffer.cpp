@@ -829,13 +829,16 @@ bool TextBuffer::HandleKey(Context& ctx, Key key, KeyModifiers mods, bool& outLo
                 return true;
             }
             submitted = true;
-            outLostFocus = true;
+            outLostFocus = blurOnSubmit;
             return true;
 
         case KeyAction::Cancel:
             if (multiline && HasSelection()) {
                 selectionAnchor = cursor;
                 return true;
+            }
+            if (!multiline && !blurOnCancel) {
+                return false;
             }
             ctx.FlushActiveEditHistory();
             outLostFocus = true;

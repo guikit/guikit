@@ -23,7 +23,8 @@ enum class InputFilter : keel::u8 {
     Any = 0,  ///< Accept all characters (default)
     Integer,  ///< Accept optional leading +/- and ASCII digits [0..9]
     Decimal,  ///< Accept optional leading +/-, digits, decimal '.', and optional 'e'/'E' exponent
-    Hex       ///< Accept optional leading '#' or '0x'/'0X' prefix and hexadecimal digits [0-9a-fA-F]
+    Hex,      ///< Accept optional leading '#' or '0x'/'0X' prefix and hexadecimal digits [0-9a-fA-F]
+    Digits    ///< Accept only unsigned ASCII digits [0..9]
 };
 
 /// Clean configuration options for text InputField widget.
@@ -37,6 +38,8 @@ struct InputFieldOptions {
     InputFilter filter{InputFilter::Any};                      ///< Optional live character filter (Integer, Decimal, Hex)
     bool numericOnly{false};                                   ///< Convenience alias for filter = InputFilter::Decimal when filter == InputFilter::Any
     bool selectAllOnFocus{false};                              ///< Automatically select the entire text buffer when the field gains focus
+    bool blurOnSubmit{true};                                   ///< Relinquish focus when Enter/Confirm submits the field (set false for search bars)
+    bool blurOnCancel{true};                                   ///< Relinquish focus on Escape/Cancel instead of propagating Cancel to enclosing overlays
     bool password{false};                                      ///< Masks input characters with '*'
     bool passwordReveal{true};                                 ///< Shows an interactive eye/eye-off toggle button when password is true
     bool clearable{false};                                     ///< Shows an interactive clear ('X') button when non-empty and editable

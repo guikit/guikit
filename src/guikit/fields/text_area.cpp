@@ -1,6 +1,10 @@
 #include "text_area_internal.hpp"
+#include "guikit/display/text.hpp"
+#include "guikit/engine/anchored_overlay.hpp"
 #include "guikit/engine/control.hpp"
+#include "guikit/fields/input_field.hpp"
 #include "guikit/input/viewport_input.hpp"
+#include "guikit/layout/row.hpp"
 
 namespace guikit {
 
@@ -628,7 +632,6 @@ struct ArenaCompletionRow {
         d.searchOpen,
         d.replaceOpen,
         d.gotoOpen,
-        d.overlayFocus,
         d.searchQuery,
         d.replaceQuery,
         d.gotoQuery,
@@ -636,7 +639,6 @@ struct ArenaCompletionRow {
         d.wholeWord,
         d.activeMatchIdx,
         d.searchMatchCount,
-        d.hoveredOverlayBtn,
         d.hoveredDebugBtn,
         d.hoveredGutterLine,
         d.hoveredFoldLine,
@@ -702,7 +704,8 @@ TextAreaResponse RunTextAreaCore(
         ctx.RequestFocus(id);
     }
 
-    bool isFocused = ctx.IsFocused(id) && !effectiveDisabled;
+    bool editorDirectFocused = ctx.IsFocused(id) && !effectiveDisabled;
+    bool isFocused = ctx.IsFocusWithin(id) && !effectiveDisabled;
     res.focused = isFocused;
 
     if (res.hovered && !opts.tooltip.empty()) {
@@ -781,14 +784,43 @@ TextAreaResponse RunTextAreaCore(
             state.seenFocusEpoch = focEp;
             ctx.RequestFocus(id);
             ctx.ResetCursorBlink();
-            isFocused = ctx.IsFocused(id);
+            editorDirectFocused = ctx.IsFocused(id);
+            isFocused = ctx.IsFocusWithin(id);
             res.focused = isFocused;
         }
     }
 
-    if (!isFocused) {
-        state.overlayFocus = 0;
-        ctx.SetSuspendDirectEditInput(false);
+    // Preserve active overlay InputField focus when clicking auxiliary buttons (Aa, ab, Prev, Next, Toggle Replace)
+    // or empty padding inside the AnchoredOverlay panel (where Context::BeginFrame cleared m_focusedId).
+    if (!effectiveDisabled && (state.searchOpen || state.gotoOpen) && state.lastOverlayPanelId.IsValid() &&
+        ctx.IsMouseClicked() && !ctx.GetFocusedId().IsValid() && !ctx.GetOpenPopupId().IsValid()) {
+        const Rect prevOvRect = ctx.GetPrevFrameBounds(state.lastOverlayPanelId);
+        const Vec2 mp = ctx.GetMousePos();
+        if (prevOvRect.w > 0.0f && prevOvRect.Contains(mp)) {
+            const Rect prevFindR = state.lastFindInputId.IsValid() ? ctx.GetPrevFrameBounds(state.lastFindInputId) : Rect{};
+            const Rect prevRepR  = state.lastReplaceInputId.IsValid() ? ctx.GetPrevFrameBounds(state.lastReplaceInputId) : Rect{};
+            const Rect prevGoToR = state.lastGoToInputId.IsValid() ? ctx.GetPrevFrameBounds(state.lastGoToInputId) : Rect{};
+            if (!prevFindR.Contains(mp) && !prevRepR.Contains(mp) && !prevGoToR.Contains(mp)) {
+                Id keepId = Id::Null();
+                if (state.gotoOpen) {
+                    keepId = state.lastGoToInputId;
+                } else if (state.replaceOpen && !effectiveReadOnly &&
+                           state.lastOverlayInput == detail::TextAreaOverlayTarget::Replace &&
+                           state.lastReplaceInputId.IsValid()) {
+                    keepId = state.lastReplaceInputId;
+                } else {
+                    keepId = state.lastFindInputId;
+                }
+                if (keepId.IsValid()) {
+                    ctx.BindFocusOwner(id, keepId, /*trapTab=*/false);
+                    ctx.BindFocusOwner(state.lastOverlayPanelId, keepId, /*trapTab=*/true);
+                    ctx.RequestFocus(keepId, FocusReason::Pointer);
+                    editorDirectFocused = ctx.IsFocused(id);
+                    isFocused = ctx.IsFocusWithin(id);
+                    res.focused = isFocused;
+                }
+            }
+        }
     }
 
     // Active breakpoints sink (external or internal)
@@ -912,13 +944,13 @@ TextAreaResponse RunTextAreaCore(
     ICanvas* canvas = ctx.GetCanvas();
     const FontStyle textStyle = optsCopy.monospace ? FontStyle::Monospace : FontStyle::Regular;
 
-    // Synchronize active edit backend
+    // Synchronize active edit backend (only when the editor body itself holds direct focus)
     if (isDocMode) {
-        if (isFocused) {
+        if (editorDirectFocused) {
             ctx.RegisterCustomTextEdit(id, /*multiline=*/true, effectiveReadOnly);
         }
-    } else if (isFocused || ctx.HasActiveTextEdit(id)) {
-        valStr = ctx.EnsureTextEdit(id, valStr, /*multiline=*/true, effectiveReadOnly);
+    } else if (editorDirectFocused || ctx.HasActiveTextEdit(id)) {
+        valStr = ctx.AllocString(ctx.EnsureTextEdit(id, valStr, /*multiline=*/true, effectiveReadOnly));
         ctx.SetTextEditAutoClose(id, opts.autoCloseBrackets);
         ctx.SetTextEditIndentation(id, opts.tabSize, opts.insertSpaces);
     }
@@ -1412,7 +1444,7 @@ TextAreaResponse RunTextAreaCore(
 
             ctx.EnsureTextEdit(id, valStr, true, effectiveReadOnly);
             ctx.ApplyTextEditChange(id, newDoc, newCur, newAnc);
-            valStr = ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly);
+            valStr = ctx.AllocString(ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly));
             SplitLogicalLines(valStr, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
             state.cachedDocHash = keel::hash_args(valStr);
             state.cachedDocSize = valStr.size();
@@ -1474,10 +1506,12 @@ TextAreaResponse RunTextAreaCore(
                     if (opts.enableSearch) {
                         state.searchOpen = true;
                         state.gotoOpen = false;
-                        state.overlayFocus = 1;
+                        state.pendingOverlayFocus = detail::TextAreaOverlayTarget::Find;
+                        state.lastOverlayInput = detail::TextAreaOverlayTarget::Find;
                         if (!TextAreaControllerAccess::OverlayQuery(*ctrl).empty()) {
                             state.searchQuery.assign(TextAreaControllerAccess::OverlayQuery(*ctrl));
                         }
+                        state.syncFindEditBuffer = true;
                         layoutDirty = true;
                     }
                     break;
@@ -1488,11 +1522,16 @@ TextAreaResponse RunTextAreaCore(
                         state.gotoOpen = false;
                         if (!TextAreaControllerAccess::OverlayQuery(*ctrl).empty()) {
                             state.searchQuery.assign(TextAreaControllerAccess::OverlayQuery(*ctrl));
+                            state.syncFindEditBuffer = true;
                         }
                         if (!TextAreaControllerAccess::OverlayReplace(*ctrl).empty()) {
                             state.replaceQuery.assign(TextAreaControllerAccess::OverlayReplace(*ctrl));
                         }
-                        state.overlayFocus = state.searchQuery.empty() ? 1 : 2;
+                        state.pendingOverlayFocus = state.searchQuery.empty()
+                            ? detail::TextAreaOverlayTarget::Find
+                            : detail::TextAreaOverlayTarget::Replace;
+                        state.lastOverlayInput = state.pendingOverlayFocus;
+                        state.syncReplaceEditBuffer = true;
                         layoutDirty = true;
                     }
                     break;
@@ -1500,8 +1539,10 @@ TextAreaResponse RunTextAreaCore(
                     if (opts.enableSearch) {
                         state.gotoOpen = true;
                         state.searchOpen = false;
-                        state.overlayFocus = 3;
+                        state.pendingOverlayFocus = detail::TextAreaOverlayTarget::GoTo;
+                        state.lastOverlayInput = detail::TextAreaOverlayTarget::GoTo;
                         state.gotoQuery.clear();
+                        state.syncGoToEditBuffer = true;
                         layoutDirty = true;
                     }
                     break;
@@ -1509,7 +1550,13 @@ TextAreaResponse RunTextAreaCore(
                     state.searchOpen = false;
                     state.replaceOpen = false;
                     state.gotoOpen = false;
-                    state.overlayFocus = 0;
+                    state.pendingOverlayFocus = detail::TextAreaOverlayTarget::None;
+                    if (isFocused && !editorDirectFocused) {
+                        ctx.RequestFocus(id);
+                        editorDirectFocused = ctx.IsFocused(id);
+                        isFocused = ctx.IsFocusWithin(id);
+                        res.focused = isFocused;
+                    }
                     layoutDirty = true;
                     break;
                 case TextAreaControllerAccess::OverlayCmd::None:
@@ -1599,35 +1646,13 @@ TextAreaResponse RunTextAreaCore(
         if (opts.enableSearch && ctx.ConsumeAction(KeyAction::Find)) {
             state.searchOpen = true;
             state.gotoOpen = false;
-            state.overlayFocus = 1;
+            state.pendingOverlayFocus = detail::TextAreaOverlayTarget::Find;
+            state.lastOverlayInput = detail::TextAreaOverlayTarget::Find;
+            state.syncFindEditBuffer = true;
             layoutDirty = true;
-            keel::usize s0 = 0u, s1 = 0u;
-            bool hasSelForFind = false;
-            if (isDocMode) {
-                s0 = state.selectionStart;
-                s1 = state.selectionEnd;
-                hasSelForFind = (s1 > s0);
-            } else {
-                hasSelForFind = ctx.GetTextEditSelection(id, s0, s1) && s1 > s0;
-            }
-            if (hasSelForFind && (s1 - s0) <= 64u) {
-                keel::String selScratch;
-                const keel::StringRef sel = source.ReadSliceRef(s0, s1 - s0, selScratch);
-                if (sel.find('\n') == keel::StringRef::npos) {
-                    state.searchQuery.assign(sel);
-                }
-            }
-        }
-        // KeyAction::Replace (Ctrl+H)
-        if (opts.enableSearch && !effectiveReadOnly && ctx.ConsumeAction(KeyAction::Replace)) {
-            state.searchOpen = true;
-            state.replaceOpen = true;
-            state.gotoOpen = false;
-            state.overlayFocus = state.searchQuery.empty() ? 1 : 2;
-            layoutDirty = true;
-            keel::usize s0 = 0u, s1 = 0u;
-            bool hasSelForFind = false;
-            if (state.searchQuery.empty()) {
+            if (editorDirectFocused) {
+                keel::usize s0 = 0u, s1 = 0u;
+                bool hasSelForFind = false;
                 if (isDocMode) {
                     s0 = state.selectionStart;
                     s1 = state.selectionEnd;
@@ -1644,16 +1669,53 @@ TextAreaResponse RunTextAreaCore(
                 }
             }
         }
+        // KeyAction::Replace (Ctrl+H)
+        if (opts.enableSearch && !effectiveReadOnly && ctx.ConsumeAction(KeyAction::Replace)) {
+            state.searchOpen = true;
+            state.replaceOpen = true;
+            state.gotoOpen = false;
+            layoutDirty = true;
+            if (state.searchQuery.empty() && editorDirectFocused) {
+                keel::usize s0 = 0u, s1 = 0u;
+                bool hasSelForFind = false;
+                if (isDocMode) {
+                    s0 = state.selectionStart;
+                    s1 = state.selectionEnd;
+                    hasSelForFind = (s1 > s0);
+                } else {
+                    hasSelForFind = ctx.GetTextEditSelection(id, s0, s1) && s1 > s0;
+                }
+                if (hasSelForFind && (s1 - s0) <= 64u) {
+                    keel::String selScratch;
+                    const keel::StringRef sel = source.ReadSliceRef(s0, s1 - s0, selScratch);
+                    if (sel.find('\n') == keel::StringRef::npos) {
+                        state.searchQuery.assign(sel);
+                        state.syncFindEditBuffer = true;
+                    }
+                }
+            }
+            state.pendingOverlayFocus = state.searchQuery.empty()
+                ? detail::TextAreaOverlayTarget::Find
+                : detail::TextAreaOverlayTarget::Replace;
+            state.lastOverlayInput = state.pendingOverlayFocus;
+            if (state.pendingOverlayFocus == detail::TextAreaOverlayTarget::Find) {
+                state.syncFindEditBuffer = true;
+            } else {
+                state.syncReplaceEditBuffer = true;
+            }
+        }
         // KeyAction::GoToLine (Ctrl+G)
         if (opts.enableSearch && ctx.ConsumeAction(KeyAction::GoToLine)) {
             state.gotoOpen = true;
             state.searchOpen = false;
-            state.overlayFocus = 3;
+            state.pendingOverlayFocus = detail::TextAreaOverlayTarget::GoTo;
+            state.lastOverlayInput = detail::TextAreaOverlayTarget::GoTo;
             state.gotoQuery.clear();
+            state.syncGoToEditBuffer = true;
             layoutDirty = true;
         }
         // KeyAction::ToggleComment (Ctrl+/)
-        if (!effectiveReadOnly && ctx.ConsumeAction(KeyAction::ToggleComment)) {
+        if (editorDirectFocused && !effectiveReadOnly && ctx.ConsumeAction(KeyAction::ToggleComment)) {
             toggleCommentSelection();
         }
 
@@ -1696,8 +1758,12 @@ TextAreaResponse RunTextAreaCore(
             newDoc.append(valStr.substr(0u, m.startOffset));
             newDoc.append(state.replaceQuery);
             newDoc.append(valStr.substr(m.endOffset));
-            ctx.ApplyTextEditChange(id, newDoc, newCur, newCur);
-            valStr = ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly);
+            if (ctx.HasActiveTextEdit(id)) {
+                ctx.ApplyTextEditChange(id, newDoc, newCur, newCur);
+                valStr = ctx.AllocString(ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly));
+            } else {
+                valStr = ctx.AllocString(newDoc.as_ref());
+            }
             SplitLogicalLines(valStr, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
             state.cachedDocHash = keel::hash_args(valStr);
             state.cachedDocSize = valStr.size();
@@ -1743,8 +1809,13 @@ TextAreaResponse RunTextAreaCore(
             }
             newDoc.append(valStr.substr(lastPos));
             const keel::usize newCur = keel::min(state.cursor, newDoc.size());
-            ctx.ApplyTextEditChange(id, newDoc, newCur, newCur);
-            valStr = ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly);
+            if (ctx.HasActiveTextEdit(id)) {
+                ctx.ApplyTextEditChange(id, newDoc, newCur, newCur);
+                valStr = ctx.AllocString(ctx.EnsureTextEdit(id, newDoc, true, effectiveReadOnly));
+            } else {
+                valStr = ctx.AllocString(newDoc.as_ref());
+            }
+            setCursorAndAnchor(newCur, newCur);
             SplitLogicalLines(valStr, logicalLines, &state.cachedMaxLineBytes, &state.cachedPureAsciiNoTabs);
             state.cachedDocHash = keel::hash_args(valStr);
             state.cachedDocSize = valStr.size();
@@ -1774,99 +1845,464 @@ TextAreaResponse RunTextAreaCore(
         }
     }
 
-    // Handle keyboard input inside Find / Replace / GoToLine overlay when overlayFocus != 0
-    if (isFocused && state.overlayFocus != 0) {
-        keel::String* targetStr = (state.overlayFocus == 1) ? &state.searchQuery
-                                : (state.overlayFocus == 2) ? &state.replaceQuery
-                                : &state.gotoQuery;
+    // Allocate host Node upfront so composite child overlays (Find / Replace / Go to Line)
+    // can attach real child widgets (`InputField`, `Button`, `Text`) with zero frame lag!
+    Node* node = ctx.CreateNode(NodeType::TextArea, id);
+    node->clipChildren = (state.searchOpen || state.gotoOpen);
 
-        const auto typedList = ctx.ConsumePendingTextInput();
+    // Composite Find / Replace / Go to Line child AnchoredOverlay
+    if (state.searchOpen || state.gotoOpen) {
+        if (layoutDirty) {
+            L = computeLayout();
+            layoutDirty = false;
+        }
+
+        const UiSize tbSize = L.toolbarSize;
+        const ComponentMetrics& tbCm = theme.GetMetrics(tbSize);
+        const keel::f32 pad = keel::max(4.0f, tbCm.itemGap * 0.65f);
+        const keel::f32 gap = keel::max(3.0f, tbCm.itemGap * 0.50f);
+        const keel::f32 overlayMargin = keel::max(4.0f, tbCm.itemGap * 0.75f);
+        const keel::f32 vBarReserve = L.needVScroll ? theme.GetScrollbar(activeSize).trackWidth : 0.0f;
+        const keel::f32 rightInset = keel::max(0.0f, L.editorBox.Right() - L.innerBounds.Right()) +
+                                     vBarReserve + L.minimapWidth + overlayMargin;
+        const keel::f32 topInset = keel::max(0.0f, L.innerBounds.y - L.editorBox.y) + overlayMargin;
+        const keel::f32 leftInset = keel::max(0.0f, L.innerBounds.x - L.editorBox.x) + overlayMargin;
+        const keel::f32 bottomInset = keel::max(0.0f, L.editorBox.Bottom() - L.innerBounds.Bottom()) + L.statusBarHeight + overlayMargin;
+        const keel::f32 overlayRad = theme.ResolveRadius(keel::kNullOpt, tbSize);
+
+        ButtonOptions sqMeasureOpts{};
+        sqMeasureOpts.icon = Icon::Close();
+        sqMeasureOpts.square = true;
+        const keel::f32 sqBtn = detail::Button::Measure(sqMeasureOpts, tbSize, canvas, theme).x;
+        const keel::f32 countW = keel::round(tbCm.defaultHeight * 2.5f);
+        const keel::f32 maxPanelW = tbCm.defaultHeight * 14.5f;
+        const keel::f32 availPanelW = (L.textViewport.w > 1.0f)
+            ? keel::min(maxPanelW, keel::max(tbCm.defaultHeight * 6.5f, L.textViewport.w - tbCm.itemGap))
+            : maxPanelW;
+        const keel::f32 leadW = (state.searchOpen && !effectiveReadOnly) ? (sqBtn + gap) : 0.0f;
+        const keel::f32 trailW = state.searchOpen
+            ? (sqBtn * 5.0f + countW + gap * 6.0f)
+            : (sqBtn + gap);
+        const keel::f32 findInputW = keel::max(
+            tbCm.defaultHeight * 2.2f,
+            availPanelW - pad * 2.0f - leadW - trailW
+        );
+
+        const UiStrings& uiStrings = ctx.GetStrings();
         bool queryEdited = false;
-        for (const keel::String& t : typedList) {
-            for (char c : t) {
-                if (keel::as<keel::u8>(c) >= 32u && c != 127) {
-                    if (state.overlayFocus == 3 && !keel::is_ascii_digit(c)) continue;
-                    targetStr->push_back(c);
-                    queryEdited = true;
-                }
-            }
-        }
+        bool matchOptsToggled = false;
+        bool findEnterSubmitted = false;
+        bool replaceEnterSubmitted = false;
+        bool gotoEnterSubmitted = false;
+        bool closeOverlayRequested = false;
+        Node* overlayNode = nullptr;
 
-        while (ctx.ConsumeAction(KeyAction::DeletePrevWord)) {
-            if (!targetStr->empty()) {
-                targetStr->clear();
-                queryEdited = true;
-            }
-        }
-        while (ctx.ConsumeAction(KeyAction::DeletePrevChar)) {
-            if (!targetStr->empty()) {
-                targetStr->pop_back();
-                queryEdited = true;
-            }
-        }
-        while (ctx.ConsumeAction(KeyAction::DeleteNextChar) || ctx.ConsumeAction(KeyAction::DeleteNextWord)) {
-            targetStr->clear();
-            queryEdited = true;
-        }
-        if (ctx.ConsumeAction(KeyAction::Indent) || ctx.ConsumeAction(KeyAction::Unindent)) {
-            if (state.searchOpen) {
-                if (!state.replaceOpen && !effectiveReadOnly) {
-                    state.replaceOpen = true;
-                    layoutDirty = true;
+        ctx.PushContainer(node);
+        {
+            auto idScope = ctx.IdScope(id.value);
+            auto ownerScope = ctx.ScopedFocusOwner(id, /*trapTab=*/false);
+
+            const Id overlayPanelId = ctx.MakeChildId(keel::SourceLocation::current());
+            state.lastOverlayPanelId = overlayPanelId;
+
+            if (auto ov = detail::BeginAnchoredOverlay(ctx, overlayPanelId, {
+                .align = detail::AnchoredOverlayAlign::TopRight,
+                .hostMargin = Padding(leftInset, topInset, rightInset, bottomInset),
+                .padding = Padding::All(pad),
+                .gap = gap,
+                .cornerRadius = overlayRad,
+                .size = tbSize,
+                .direction = FlexDirection::Column
+            })) {
+                overlayNode = ov.GetNode();
+
+                if (state.searchOpen) {
+                    if (auto row1 = guikit::Row(ctx, {
+                        .gap = gap,
+                        .padding = Padding::All(0.0f),
+                        .align = Alignment::Center,
+                        .width = SizeMode::Fit,
+                        .height = SizeMode::Fit
+                    })) {
+                        if (!effectiveReadOnly) {
+                            if (guikit::Button(ctx, {
+                                .icon = state.replaceOpen ? Icon::ChevronDown() : Icon::ChevronRight(),
+                                .active = state.replaceOpen,
+                                .square = true,
+                                .focusable = false,
+                                .tooltip = ctx.FormatTooltip("Toggle Replace", KeyAction::Replace),
+                                .disabled = effectiveDisabled,
+                                .size = tbSize,
+                                .style = state.replaceOpen ? ButtonStyle::Solid : ButtonStyle::Ghost,
+                                .variant = state.replaceOpen ? UiVariant::Primary : UiVariant::Default
+                            })) {
+                                state.replaceOpen = !state.replaceOpen;
+                                layoutDirty = true;
+                            }
+                        }
+
+                        {
+                            auto trapScope = ctx.ScopedFocusOwner(overlayPanelId, /*trapTab=*/true);
+                            constexpr keel::SourceLocation kFindLoc = keel::SourceLocation::current();
+                            const Id findInputId = ctx.PeekNextChildId(kFindLoc);
+                            state.lastFindInputId = findInputId;
+                            if (state.pendingOverlayFocus == detail::TextAreaOverlayTarget::Find) {
+                                ctx.BindFocusOwner(id, findInputId, /*trapTab=*/false);
+                                ctx.BindFocusOwner(overlayPanelId, findInputId, /*trapTab=*/true);
+                                ctx.RequestFocus(findInputId, FocusReason::Keyboard);
+                                state.pendingOverlayFocus = detail::TextAreaOverlayTarget::None;
+                                state.lastOverlayInput = detail::TextAreaOverlayTarget::Find;
+                            }
+                            if (state.syncFindEditBuffer) {
+                                state.syncFindEditBuffer = false;
+                                if (ctx.IsFocused(findInputId) || ctx.HasActiveTextEdit(findInputId)) {
+                                    ctx.EnsureTextEdit(findInputId, state.searchQuery.as_ref(), /*multiline=*/false, effectiveDisabled);
+                                    ctx.SetTextEditBuffer(findInputId, state.searchQuery.as_ref());
+                                    ctx.SetTextEditCursor(findInputId, state.searchQuery.size(), 0u);
+                                }
+                            }
+                            const Response findRes = guikit::InputField(ctx, state.searchQuery, {
+                                .placeholder = uiStrings.findPlaceholder,
+                                .selectAllOnFocus = true,
+                                .blurOnSubmit = false,
+                                .blurOnCancel = false,
+                                .disabled = effectiveDisabled,
+                                .size = tbSize,
+                                .width = AxisSize::Fixed(findInputW)
+                            }, kFindLoc);
+                            if (findRes.focused) {
+                                state.lastOverlayInput = detail::TextAreaOverlayTarget::Find;
+                            }
+                            if (findRes.changed) {
+                                queryEdited = true;
+                            }
+                            if (findRes.submitted) {
+                                findEnterSubmitted = true;
+                            }
+                        }
+
+                        if (guikit::Button(ctx, {
+                            .text = "Aa",
+                            .active = state.matchCase,
+                            .square = true,
+                            .focusable = false,
+                            .tooltip = "Match Case",
+                            .disabled = effectiveDisabled,
+                            .size = tbSize,
+                            .style = state.matchCase ? ButtonStyle::Solid : ButtonStyle::Ghost,
+                            .variant = state.matchCase ? UiVariant::Primary : UiVariant::Default
+                        })) {
+                            state.matchCase = !state.matchCase;
+                            matchOptsToggled = true;
+                        }
+
+                        if (guikit::Button(ctx, {
+                            .text = "ab",
+                            .active = state.wholeWord,
+                            .square = true,
+                            .focusable = false,
+                            .tooltip = "Match Whole Word",
+                            .disabled = effectiveDisabled,
+                            .size = tbSize,
+                            .style = state.wholeWord ? ButtonStyle::Solid : ButtonStyle::Ghost,
+                            .variant = state.wholeWord ? UiVariant::Primary : UiVariant::Default
+                        })) {
+                            state.wholeWord = !state.wholeWord;
+                            matchOptsToggled = true;
+                        }
+
+                        if (queryEdited || matchOptsToggled) {
+                            ensureSearchCache();
+                            if (queryEdited) {
+                                state.activeMatchIdx = 0u;
+                                if (!searchMatches.empty()) {
+                                    const keel::usize idx = FindFirstSearchMatchAtOrAfter(searchMatches, state.cursor);
+                                    state.activeMatchIdx = (idx < searchMatches.size()) ? idx : 0u;
+                                    scrollLogicalLineIntoView(searchMatches[state.activeMatchIdx].logicalLine);
+                                }
+                            }
+                        }
+
+                        char cntBuf[32]{};
+                        keel::StringRef cntStr{};
+                        if (state.searchQuery.empty()) {
+                            cntStr = "0/0";
+                        } else if (searchMatches.empty()) {
+                            cntStr = "0 res";
+                        } else if (state.searchMatchesCapped) {
+                            cntStr = keel::format_buf(cntBuf, "{}/{}+", state.activeMatchIdx + 1u, searchMatches.size());
+                        } else {
+                            cntStr = keel::format_buf(cntBuf, "{}/{}", state.activeMatchIdx + 1u, searchMatches.size());
+                        }
+                        const UiVariant cntVar = (!state.searchQuery.empty() && searchMatches.empty())
+                            ? UiVariant::Danger
+                            : UiVariant::Secondary;
+                        if (auto cntBox = guikit::Row(ctx, {
+                            .padding = Padding::All(0.0f),
+                            .align = Alignment::Center,
+                            .justify = Justify::Center,
+                            .width = AxisSize::Fixed(countW),
+                            .height = SizeMode::Fit
+                        })) {
+                            guikit::Text(ctx, cntStr, {
+                                .role = TextRole::LabelSmall,
+                                .variant = cntVar
+                            });
+                        }
+
+                        if (guikit::Button(ctx, {
+                            .icon = Icon::ArrowUp(),
+                            .square = true,
+                            .focusable = false,
+                            .tooltip = ctx.FormatTooltip("Previous Match", KeyAction::FindPrev),
+                            .disabled = effectiveDisabled || searchMatches.empty(),
+                            .size = tbSize,
+                            .style = ButtonStyle::Ghost
+                        })) {
+                            if (!searchMatches.empty()) {
+                                const keel::usize n = searchMatches.size();
+                                jumpToSearchMatch((state.activeMatchIdx + n - 1u) % n);
+                            }
+                        }
+
+                        if (guikit::Button(ctx, {
+                            .icon = Icon::ArrowDown(),
+                            .square = true,
+                            .focusable = false,
+                            .tooltip = ctx.FormatTooltip("Next Match", KeyAction::FindNext),
+                            .disabled = effectiveDisabled || searchMatches.empty(),
+                            .size = tbSize,
+                            .style = ButtonStyle::Ghost
+                        })) {
+                            if (!searchMatches.empty()) {
+                                jumpToSearchMatch((state.activeMatchIdx + 1u) % searchMatches.size());
+                            }
+                        }
+
+                        if (guikit::Button(ctx, {
+                            .icon = Icon::Close(),
+                            .square = true,
+                            .focusable = false,
+                            .tooltip = ctx.FormatTooltip("Close", KeyAction::Cancel),
+                            .disabled = effectiveDisabled,
+                            .size = tbSize,
+                            .style = ButtonStyle::Ghost
+                        })) {
+                            closeOverlayRequested = true;
+                        }
+                    }
+
+                    if (state.replaceOpen && !effectiveReadOnly) {
+                        if (auto row2 = guikit::Row(ctx, {
+                            .gap = gap,
+                            .padding = Padding(leadW, 0.0f, 0.0f, 0.0f),
+                            .align = Alignment::Center,
+                            .width = SizeMode::Fit,
+                            .height = SizeMode::Fit
+                        })) {
+                            {
+                                auto trapScope = ctx.ScopedFocusOwner(overlayPanelId, /*trapTab=*/true);
+                                constexpr keel::SourceLocation kRepLoc = keel::SourceLocation::current();
+                                const Id repInputId = ctx.PeekNextChildId(kRepLoc);
+                                state.lastReplaceInputId = repInputId;
+                                if (state.pendingOverlayFocus == detail::TextAreaOverlayTarget::Replace) {
+                                    ctx.BindFocusOwner(id, repInputId, /*trapTab=*/false);
+                                    ctx.BindFocusOwner(overlayPanelId, repInputId, /*trapTab=*/true);
+                                    ctx.RequestFocus(repInputId, FocusReason::Keyboard);
+                                    state.pendingOverlayFocus = detail::TextAreaOverlayTarget::None;
+                                    state.lastOverlayInput = detail::TextAreaOverlayTarget::Replace;
+                                }
+                                if (state.syncReplaceEditBuffer) {
+                                    state.syncReplaceEditBuffer = false;
+                                    if (ctx.IsFocused(repInputId) || ctx.HasActiveTextEdit(repInputId)) {
+                                        ctx.EnsureTextEdit(repInputId, state.replaceQuery.as_ref(), /*multiline=*/false, effectiveDisabled);
+                                        ctx.SetTextEditBuffer(repInputId, state.replaceQuery.as_ref());
+                                        ctx.SetTextEditCursor(repInputId, state.replaceQuery.size(), 0u);
+                                    }
+                                }
+                                const keel::f32 repInputW = findInputW + sqBtn * 2.0f + gap * 2.0f;
+                                const Response repRes = guikit::InputField(ctx, state.replaceQuery, {
+                                    .placeholder = uiStrings.replacePlaceholder,
+                                    .selectAllOnFocus = true,
+                                    .blurOnSubmit = false,
+                                    .blurOnCancel = false,
+                                    .disabled = effectiveDisabled,
+                                    .size = tbSize,
+                                    .width = AxisSize::Fixed(repInputW)
+                                }, kRepLoc);
+                                if (repRes.focused) {
+                                    state.lastOverlayInput = detail::TextAreaOverlayTarget::Replace;
+                                }
+                                if (repRes.submitted) {
+                                    replaceEnterSubmitted = true;
+                                }
+                            }
+
+                            if (guikit::Button(ctx, {
+                                .text = "1",
+                                .icon = Icon::Replace(),
+                                .focusable = false,
+                                .tooltip = "Replace Next Match",
+                                .disabled = effectiveDisabled || searchMatches.empty(),
+                                .size = tbSize,
+                                .style = ButtonStyle::Ghost
+                            })) {
+                                performReplaceOne();
+                            }
+
+                            if (guikit::Button(ctx, {
+                                .text = uiStrings.replaceAll,
+                                .icon = Icon::ReplaceAll(),
+                                .focusable = false,
+                                .tooltip = "Replace All Matches",
+                                .disabled = effectiveDisabled || searchMatches.empty(),
+                                .size = tbSize,
+                                .style = ButtonStyle::Ghost
+                            })) {
+                                performReplaceAll();
+                            }
+                        }
+                    } else {
+                        state.lastReplaceInputId = Id::Null();
+                    }
+                    state.lastGoToInputId = Id::Null();
+                } else if (state.gotoOpen) {
+                    state.lastFindInputId = Id::Null();
+                    state.lastReplaceInputId = Id::Null();
+                    char ph[96]{};
+                    const keel::usize phLen = keel::format_buf(ph, sizeof(ph), uiStrings.goToLineFormat, source.LineCount());
+                    const keel::StringRef goToPh = ctx.AllocString(keel::StringRef(ph, phLen));
+
+                    if (auto rowG = guikit::Row(ctx, {
+                        .gap = gap,
+                        .padding = Padding::All(0.0f),
+                        .align = Alignment::Center,
+                        .width = SizeMode::Fit,
+                        .height = SizeMode::Fit
+                    })) {
+                        guikit::Text(ctx, goToPh, {
+                            .role = TextRole::LabelSmall,
+                            .variant = UiVariant::Secondary
+                        });
+                        {
+                            auto trapScope = ctx.ScopedFocusOwner(overlayPanelId, /*trapTab=*/true);
+                            constexpr keel::SourceLocation kGoToLoc = keel::SourceLocation::current();
+                            const Id gotoInputId = ctx.PeekNextChildId(kGoToLoc);
+                            state.lastGoToInputId = gotoInputId;
+                            if (state.pendingOverlayFocus == detail::TextAreaOverlayTarget::GoTo) {
+                                ctx.BindFocusOwner(id, gotoInputId, /*trapTab=*/false);
+                                ctx.BindFocusOwner(overlayPanelId, gotoInputId, /*trapTab=*/true);
+                                ctx.RequestFocus(gotoInputId, FocusReason::Keyboard);
+                                state.pendingOverlayFocus = detail::TextAreaOverlayTarget::None;
+                                state.lastOverlayInput = detail::TextAreaOverlayTarget::GoTo;
+                            }
+                            if (state.syncGoToEditBuffer) {
+                                state.syncGoToEditBuffer = false;
+                                if (ctx.IsFocused(gotoInputId) || ctx.HasActiveTextEdit(gotoInputId)) {
+                                    ctx.EnsureTextEdit(gotoInputId, state.gotoQuery.as_ref(), /*multiline=*/false, effectiveDisabled);
+                                    ctx.SetTextEditBuffer(gotoInputId, state.gotoQuery.as_ref());
+                                    ctx.SetTextEditCursor(gotoInputId, state.gotoQuery.size(), 0u);
+                                }
+                            }
+                            const keel::f32 goToW = keel::clamp(
+                                tbCm.defaultHeight * 3.6f,
+                                52.0f,
+                                keel::max(52.0f, availPanelW - pad * 2.0f - sqBtn - gap * 2.0f)
+                            );
+                            const Response gotoRes = guikit::InputField(ctx, state.gotoQuery, {
+                                .filter = InputFilter::Digits,
+                                .selectAllOnFocus = true,
+                                .blurOnSubmit = false,
+                                .blurOnCancel = false,
+                                .disabled = effectiveDisabled,
+                                .size = tbSize,
+                                .width = AxisSize::Fixed(goToW)
+                            }, kGoToLoc);
+                            if (gotoRes.focused) {
+                                state.lastOverlayInput = detail::TextAreaOverlayTarget::GoTo;
+                            }
+                            if (gotoRes.submitted) {
+                                gotoEnterSubmitted = true;
+                            }
+                        }
+
+                        if (guikit::Button(ctx, {
+                            .icon = Icon::Close(),
+                            .square = true,
+                            .focusable = false,
+                            .tooltip = ctx.FormatTooltip("Close", KeyAction::Cancel),
+                            .disabled = effectiveDisabled,
+                            .size = tbSize,
+                            .style = ButtonStyle::Ghost
+                        })) {
+                            closeOverlayRequested = true;
+                        }
+                    }
                 }
-                if (state.replaceOpen && !effectiveReadOnly) {
-                    state.overlayFocus = (state.overlayFocus == 1) ? 2 : 1;
-                }
             }
         }
-        if (ctx.ConsumeAction(KeyAction::Cancel)) {
-            state.searchOpen = false;
-            state.gotoOpen = false;
-            state.overlayFocus = 0;
-            layoutDirty = true;
-        }
-        KeyModifiers kMods{};
-        if (ctx.ConsumeAction(KeyAction::Confirm) || ctx.ConsumeKey(Key::Enter, kMods)) {
-            if (state.overlayFocus == 1) {
+        ctx.PopContainer(node);
+
+        editorDirectFocused = ctx.IsFocused(id) && !effectiveDisabled;
+        isFocused = ctx.IsFocusWithin(id) && !effectiveDisabled;
+        res.focused = isFocused;
+
+        // Modifier-Enter & Escape actions while overlay is active
+        if (findEnterSubmitted) {
+            if (!searchMatches.empty()) {
+                jumpToSearchMatch((state.activeMatchIdx + 1u) % searchMatches.size());
+            }
+        } else if (state.lastFindInputId.IsValid() && ctx.IsFocused(state.lastFindInputId)) {
+            KeyModifiers eMods{};
+            if ((ctx.ConsumeKey(Key::Enter, eMods) || ctx.ConsumeKey(Key::NumpadEnter, eMods)) && eMods.shift) {
                 if (!searchMatches.empty()) {
                     const keel::usize n = searchMatches.size();
-                    const keel::usize nextIdx = kMods.shift ? ((state.activeMatchIdx + n - 1u) % n) : ((state.activeMatchIdx + 1u) % n);
-                    jumpToSearchMatch(nextIdx);
+                    jumpToSearchMatch((state.activeMatchIdx + n - 1u) % n);
                 }
-            } else if (state.overlayFocus == 2) {
-                if (kMods.ctrl && kMods.alt) performReplaceAll();
-                else performReplaceOne();
-            } else if (state.overlayFocus == 3) {
-                const auto lineRes = keel::parse_u64(state.gotoQuery);
-                if (lineRes.is_ok() && lineRes.value() >= 1u) {
-                    const keel::usize targetLine1 = keel::as<keel::usize>(lineRes.value());
-                    const keel::usize line0 = keel::min(targetLine1 - 1u, source.LineCount() - 1u);
-                    const keel::usize destOffset = source.LineByteRange(line0).startByte;
-                    setCursorAndAnchor(destOffset, destOffset);
-                    scrollLogicalLineIntoView(line0);
-                }
-                state.gotoOpen = false;
-                state.overlayFocus = 0;
-                layoutDirty = true;
             }
         }
 
-        if (queryEdited && state.overlayFocus == 1) {
-            ensureSearchCache();
-            state.activeMatchIdx = 0u;
-            if (!searchMatches.empty()) {
-                const keel::usize idx = FindFirstSearchMatchAtOrAfter(searchMatches, state.cursor);
-                state.activeMatchIdx = (idx < searchMatches.size()) ? idx : 0u;
-                scrollLogicalLineIntoView(searchMatches[state.activeMatchIdx].logicalLine);
+        if (replaceEnterSubmitted) {
+            performReplaceOne();
+        } else if (state.lastReplaceInputId.IsValid() && ctx.IsFocused(state.lastReplaceInputId)) {
+            KeyModifiers eMods{};
+            if ((ctx.ConsumeKey(Key::Enter, eMods) || ctx.ConsumeKey(Key::NumpadEnter, eMods)) && eMods.ctrl && eMods.alt) {
+                performReplaceAll();
             }
         }
-    } else if (isFocused && (state.searchOpen || state.gotoOpen)) {
-        if (ctx.ConsumeAction(KeyAction::Cancel)) {
+
+        if (gotoEnterSubmitted) {
+            const auto lineRes = keel::parse_u64(state.gotoQuery);
+            if (lineRes.is_ok() && lineRes.value() >= 1u) {
+                const keel::usize targetLine1 = keel::as<keel::usize>(lineRes.value());
+                const keel::usize line0 = keel::min(targetLine1 - 1u, source.LineCount() - 1u);
+                const keel::usize destOffset = source.LineByteRange(line0).startByte;
+                setCursorAndAnchor(destOffset, destOffset);
+                scrollLogicalLineIntoView(line0);
+            }
+            closeOverlayRequested = true;
+        }
+
+        if (closeOverlayRequested || (isFocused && ctx.ConsumeAction(KeyAction::Cancel))) {
             state.searchOpen = false;
             state.gotoOpen = false;
-            state.overlayFocus = 0;
+            state.pendingOverlayFocus = detail::TextAreaOverlayTarget::None;
+            node->clipChildren = false;
+            if (overlayNode != nullptr && overlayNode->parent == node) {
+                node->RemoveChild(overlayNode);
+            }
+            ctx.RequestFocus(id, FocusReason::Keyboard);
+            editorDirectFocused = ctx.IsFocused(id) && !effectiveDisabled;
+            isFocused = ctx.IsFocusWithin(id) && !effectiveDisabled;
+            res.focused = isFocused;
             layoutDirty = true;
+            ctx.RequestRepaint(2);
         }
+    } else {
+        state.lastOverlayPanelId = Id::Null();
+        state.lastFindInputId = Id::Null();
+        state.lastReplaceInputId = Id::Null();
+        state.lastGoToInputId = Id::Null();
     }
 
     if (layoutDirty) {
@@ -1889,23 +2325,6 @@ TextAreaResponse RunTextAreaCore(
     const bool vTrackHovered = L.needVScroll && res.hovered && L.vTrackRect.Contains(mousePos);
     const bool hTrackHovered = L.needHScroll && res.hovered && L.hTrackRect.Contains(mousePos);
     const bool minimapHovered = L.hasMinimap && res.hovered && L.minimapRect.Contains(mousePos);
-
-    // Hit-test Search/Replace overlay buttons
-    keel::i32 hoveredOverlayBtn = -1;
-    if ((state.searchOpen || state.gotoOpen) && res.hovered && L.searchOverlay.panelRect.Contains(mousePos)) {
-        const auto& S = L.searchOverlay;
-        if (S.toggleReplaceBtn.w > 0.0f && S.toggleReplaceBtn.Contains(mousePos)) hoveredOverlayBtn = 0;
-        else if (S.caseBtnRect.w > 0.0f && S.caseBtnRect.Contains(mousePos)) hoveredOverlayBtn = 1;
-        else if (S.wordBtnRect.w > 0.0f && S.wordBtnRect.Contains(mousePos)) hoveredOverlayBtn = 2;
-        else if (S.prevBtnRect.w > 0.0f && S.prevBtnRect.Contains(mousePos)) hoveredOverlayBtn = 3;
-        else if (S.nextBtnRect.w > 0.0f && S.nextBtnRect.Contains(mousePos)) hoveredOverlayBtn = 4;
-        else if (S.closeBtnRect.w > 0.0f && S.closeBtnRect.Contains(mousePos)) hoveredOverlayBtn = 5;
-        else if (S.replaceOneBtnRect.w > 0.0f && S.replaceOneBtnRect.Contains(mousePos)) hoveredOverlayBtn = 6;
-        else if (S.replaceAllBtnRect.w > 0.0f && S.replaceAllBtnRect.Contains(mousePos)) hoveredOverlayBtn = 7;
-        else if (S.findInputRect.Contains(mousePos)) hoveredOverlayBtn = 10;
-        else if (S.replaceInputRect.w > 0.0f && S.replaceInputRect.Contains(mousePos)) hoveredOverlayBtn = 11;
-        else hoveredOverlayBtn = 99;
-    }
 
     // Hit-test Debug Toolbar buttons & 6-dot drag grip handle
     keel::i32 hoveredDebugBtn = -1;
@@ -1985,7 +2404,8 @@ TextAreaResponse RunTextAreaCore(
                     acceptedCompletionNow = true;
                 }
                 ctx.RequestFocus(id);
-                isFocused = ctx.IsFocused(id);
+                editorDirectFocused = ctx.IsFocused(id);
+                isFocused = ctx.IsFocusWithin(id);
                 res.focused = isFocused;
                 consumedByCompPopup = true;
             }
@@ -2095,37 +2515,7 @@ TextAreaResponse RunTextAreaCore(
         layoutDirty = true;
     };
     if (mouseJustPressed) {
-        if (hoveredOverlayBtn >= 0) {
-            consumedByChrome = true;
-            if (hoveredOverlayBtn == 0) {
-                state.replaceOpen = !state.replaceOpen;
-                layoutDirty = true;
-            } else if (hoveredOverlayBtn == 1) {
-                state.matchCase = !state.matchCase;
-                ensureSearchCache();
-            } else if (hoveredOverlayBtn == 2) {
-                state.wholeWord = !state.wholeWord;
-                ensureSearchCache();
-            } else if (hoveredOverlayBtn == 3 && !searchMatches.empty()) {
-                const keel::usize n = searchMatches.size();
-                jumpToSearchMatch((state.activeMatchIdx + n - 1u) % n);
-            } else if (hoveredOverlayBtn == 4 && !searchMatches.empty()) {
-                jumpToSearchMatch((state.activeMatchIdx + 1u) % searchMatches.size());
-            } else if (hoveredOverlayBtn == 5) {
-                state.searchOpen = false;
-                state.gotoOpen = false;
-                state.overlayFocus = 0;
-                layoutDirty = true;
-            } else if (hoveredOverlayBtn == 6) {
-                performReplaceOne();
-            } else if (hoveredOverlayBtn == 7) {
-                performReplaceAll();
-            } else if (hoveredOverlayBtn == 10) {
-                state.overlayFocus = state.gotoOpen ? 3 : 1;
-            } else if (hoveredOverlayBtn == 11) {
-                state.overlayFocus = 2;
-            }
-        } else if (hoveredDebugBtn >= 0) {
+        if (hoveredDebugBtn >= 0) {
             consumedByChrome = true;
             if (hoveredDebugBtn == 0) res.debugAction = CodeDebugAction::Continue;
             else if (hoveredDebugBtn == 1) res.debugAction = CodeDebugAction::StepOver;
@@ -2234,7 +2624,6 @@ TextAreaResponse RunTextAreaCore(
                 }
             }
             if (!unfoldedViaPill) {
-                state.overlayFocus = 0;
                 state.draggingText = true;
             }
         }
@@ -2301,7 +2690,7 @@ TextAreaResponse RunTextAreaCore(
         }
 
         // Caret Autocomplete keyboard handling (`KeyAction::TriggerSuggest` + popup navigation/accept)
-        if (isFocused && !effectiveReadOnly && opts.enableCompletions && state.overlayFocus == 0) {
+        if (editorDirectFocused && !effectiveReadOnly && opts.enableCompletions) {
             ctx.ProcessPendingKeys([&](Key key, KeyModifiers mods) -> bool {
                 if (ctx.MatchesAction(KeyAction::TriggerSuggest, key, mods)) {
                     const keel::usize safeOff = keel::min(state.cursor, source.ByteLength());
@@ -2491,7 +2880,7 @@ TextAreaResponse RunTextAreaCore(
 
         if (isDocMode) {
             bool docChangedThisFrame = modifiedByIdeCommand;
-            if (isFocused && state.overlayFocus == 0) {
+            if (editorDirectFocused) {
                 bool lostFocus = false;
                 if (mutDoc) {
                     if (HandleTextDocumentInput(ctx, id, *mutDoc, state, optsCopy, proj, lostFocus)) {
@@ -2581,7 +2970,13 @@ TextAreaResponse RunTextAreaCore(
             // Legacy StringSink / StringRef TextBuffer flow
             bool changed = false;
             bool submitted = false;
-            displayText = ctx.GetOrStartTextEdit(id, valStr, cursor, selAnchor, changed, submitted, /*multiline=*/true, effectiveReadOnly);
+            if (editorDirectFocused || ctx.HasActiveTextEdit(id)) {
+                displayText = ctx.GetOrStartTextEdit(id, valStr, cursor, selAnchor, changed, submitted, /*multiline=*/true, effectiveReadOnly);
+            } else {
+                displayText = valStr;
+                cursor = keel::min(state.cursor, displayText.size());
+                selAnchor = keel::min(state.anchor, displayText.size());
+            }
             changed = changed || modifiedByIdeCommand || (state.baselineInitialized && displayText != state.prevDocumentText);
 
             if (changed && !effectiveReadOnly) {
@@ -2738,7 +3133,7 @@ TextAreaResponse RunTextAreaCore(
             state.prevTextSize = curTotalBytes;
         }
 
-        if (isFocused && !effectiveReadOnly && state.overlayFocus == 0 && L.totalVisualRows > 0u && L.textViewport.w > 0.0f) {
+        if (editorDirectFocused && !effectiveReadOnly && L.totalVisualRows > 0u && L.textViewport.w > 0.0f) {
             const keel::usize curVisRow = proj.OffsetToVisualRow(cursor);
             const VisualLine cvl = proj.VisualRowAt(curVisRow);
             const keel::usize colOffset = (cursor >= cvl.startOffset) ? keel::min(cursor - cvl.startOffset, cvl.length) : 0u;
@@ -2960,7 +3355,9 @@ TextAreaResponse RunTextAreaCore(
                     if (menu.Item(uiStr.findPlaceholder, {.action = KeyAction::Find, .icon = Icon::Search()})) {
                         state.searchOpen = true;
                         state.gotoOpen = false;
-                        state.overlayFocus = 1;
+                        state.pendingOverlayFocus = detail::TextAreaOverlayTarget::Find;
+                        state.lastOverlayInput = detail::TextAreaOverlayTarget::Find;
+                        state.syncFindEditBuffer = true;
                         menuLayoutDirty = true;
                         ctx.RequestFocus(id, FocusReason::Pointer);
                         ctx.RequestRepaint(2);
@@ -2970,7 +3367,11 @@ TextAreaResponse RunTextAreaCore(
                             state.searchOpen = true;
                             state.replaceOpen = true;
                             state.gotoOpen = false;
-                            state.overlayFocus = state.searchQuery.empty() ? 1 : 2;
+                            state.pendingOverlayFocus = state.searchQuery.empty()
+                                ? detail::TextAreaOverlayTarget::Find
+                                : detail::TextAreaOverlayTarget::Replace;
+                            state.lastOverlayInput = state.pendingOverlayFocus;
+                            state.syncReplaceEditBuffer = true;
                             menuLayoutDirty = true;
                             ctx.RequestFocus(id, FocusReason::Pointer);
                             ctx.RequestRepaint(2);
@@ -2979,8 +3380,10 @@ TextAreaResponse RunTextAreaCore(
                     if (menu.Item(ctx.Tr("guikit.editor.go_to_line", "Go to Line..."), {.action = KeyAction::GoToLine})) {
                         state.gotoOpen = true;
                         state.searchOpen = false;
-                        state.overlayFocus = 3;
+                        state.pendingOverlayFocus = detail::TextAreaOverlayTarget::GoTo;
+                        state.lastOverlayInput = detail::TextAreaOverlayTarget::GoTo;
                         state.gotoQuery.clear();
+                        state.syncGoToEditBuffer = true;
                         menuLayoutDirty = true;
                         ctx.RequestFocus(id, FocusReason::Pointer);
                         ctx.RequestRepaint(2);
@@ -3035,7 +3438,8 @@ TextAreaResponse RunTextAreaCore(
             }
             cursor = state.cursor;
             selAnchor = state.anchor;
-            isFocused = ctx.IsFocused(id);
+            editorDirectFocused = ctx.IsFocused(id);
+            isFocused = ctx.IsFocusWithin(id);
             res.focused = isFocused;
         }
     }
@@ -3046,9 +3450,7 @@ TextAreaResponse RunTextAreaCore(
         state.selectionEnd = state.cursor;
     }
 
-    ctx.SetSuspendDirectEditInput(!isDocMode && isFocused && state.overlayFocus != 0);
-
-    // Tooltips for Debug Toolbar & Search/Replace overlay buttons
+    // Tooltips for Debug Toolbar buttons
     if (hoveredDebugBtn >= 0 && hoveredDebugBtn < 6) {
         keel::StringRef tip{};
         switch (hoveredDebugBtn) {
@@ -3063,20 +3465,6 @@ TextAreaResponse RunTextAreaCore(
         ctx.SetTooltip(tip, L.debugToolbar.btnRects[keel::as<keel::usize>(hoveredDebugBtn)]);
     } else if (hoveredDebugBtn == 98 && !state.draggingDebugToolbar) {
         ctx.SetTooltip("Drag to move Debug Toolbar (Double-click to reset)", L.debugToolbar.gripRect);
-    } else if (hoveredOverlayBtn >= 0 && hoveredOverlayBtn < 8) {
-        keel::StringRef tip{};
-        switch (hoveredOverlayBtn) {
-            case 0: tip = ctx.FormatTooltip("Toggle Replace", KeyAction::Replace); break;
-            case 1: tip = "Match Case"; break;
-            case 2: tip = "Match Whole Word"; break;
-            case 3: tip = ctx.FormatTooltip("Previous Match", KeyAction::FindPrev); break;
-            case 4: tip = ctx.FormatTooltip("Next Match", KeyAction::FindNext); break;
-            case 5: tip = ctx.FormatTooltip("Close", KeyAction::Cancel); break;
-            case 6: tip = "Replace Next Match"; break;
-            case 7: tip = "Replace All Matches"; break;
-            default: break;
-        }
-        ctx.SetTooltip(tip, Rect(mousePos.x - 4.0f, mousePos.y - 4.0f, 8.0f, 8.0f));
     }
 
     // Detect hovered word & diagnostic tooltip in textViewport (bounded O(visibleCols)!)
@@ -3084,7 +3472,7 @@ TextAreaResponse RunTextAreaCore(
     keel::StringRef hoveredWord{};
     keel::usize hoveredWordLine = 0u;
     keel::usize hoveredWordCol = 0u;
-    if (res.hovered && L.textViewport.Contains(mousePos) && hoveredOverlayBtn < 0 && hoveredDebugBtn < 0) {
+    if (res.hovered && L.textViewport.Contains(mousePos) && hoveredDebugBtn < 0) {
         const keel::f64 relY = keel::as<keel::f64>(mousePos.y - L.textViewport.y) + state.scrollY;
         const keel::f64 relX = keel::as<keel::f64>(mousePos.x - L.textViewport.x) + state.scrollX;
         const keel::f64 rawIdxF = keel::floor(relY / keel::max(1.0, keel::as<keel::f64>(L.lineHeight)));
@@ -3145,7 +3533,7 @@ TextAreaResponse RunTextAreaCore(
     const keel::StringRef arenaHoveredWord = ctx.AllocString(hoveredWord);
     res.hoveredWord = arenaHoveredWord;
 
-    const bool cursorVisible = isFocused && ctx.IsCursorVisible(opts.cursorMode);
+    const bool cursorVisible = editorDirectFocused && ctx.IsCursorVisible(opts.cursorMode);
     const keel::f32 cursorWidth = ctx.GetCursorConfig().width;
 
     const keel::ArrayRef<keel::usize> bpView = activeBreakpoints.as_ref();
@@ -3186,7 +3574,6 @@ TextAreaResponse RunTextAreaCore(
         hasResolvedBlockComment = true;
     }
 
-    Node* node = ctx.CreateNode(NodeType::TextArea, id);
     auto* data = ctx.AllocPayload<TextAreaData>();
     if (data) {
         data->opts = optsCopy;
@@ -3220,7 +3607,6 @@ TextAreaResponse RunTextAreaCore(
         data->searchOpen = state.searchOpen;
         data->replaceOpen = state.replaceOpen;
         data->gotoOpen = state.gotoOpen;
-        data->overlayFocus = state.overlayFocus;
         data->searchQuery = ctx.AllocString(state.searchQuery);
         data->replaceQuery = ctx.AllocString(state.replaceQuery);
         data->gotoQuery = ctx.AllocString(state.gotoQuery);
@@ -3230,7 +3616,6 @@ TextAreaResponse RunTextAreaCore(
         data->searchMatchCount = state.searchMatchCount;
         data->strings = ctx.GetStrings();
         data->searchMatchesCapped = state.searchMatchesCapped;
-        data->hoveredOverlayBtn = hoveredOverlayBtn;
         data->foldedLines = arenaFolded;
         data->breakpoints = arenaBps;
         data->precomputedLogicalLines = isDocMode ? keel::ArrayRef<LogicalLine>{} : keel::ArrayRef<LogicalLine>(logicalLines);
@@ -3361,7 +3746,7 @@ TextAreaResponse RunTextAreaCore(
             s.seenFocusEpoch = TextAreaControllerAccess::FocusEpoch(*cPtr);
             ctx.RequestFocus(id);
             ctx.ResetCursorBlink();
-            node->focused = ctx.IsFocused(id);
+            node->focused = ctx.IsFocusWithin(id);
         }
 
         if (zoomPending) {
@@ -3533,10 +3918,12 @@ TextAreaResponse RunTextAreaCore(
                     if (data->opts.enableSearch) {
                         s.searchOpen = true;
                         s.gotoOpen = false;
-                        s.overlayFocus = 1;
+                        s.pendingOverlayFocus = detail::TextAreaOverlayTarget::Find;
+                        s.lastOverlayInput = detail::TextAreaOverlayTarget::Find;
                         if (!TextAreaControllerAccess::OverlayQuery(*cPtr).empty()) {
                             s.searchQuery.assign(TextAreaControllerAccess::OverlayQuery(*cPtr));
                         }
+                        s.syncFindEditBuffer = true;
                     }
                     break;
                 case TextAreaControllerAccess::OverlayCmd::OpenReplace:
@@ -3546,26 +3933,36 @@ TextAreaResponse RunTextAreaCore(
                         s.gotoOpen = false;
                         if (!TextAreaControllerAccess::OverlayQuery(*cPtr).empty()) {
                             s.searchQuery.assign(TextAreaControllerAccess::OverlayQuery(*cPtr));
+                            s.syncFindEditBuffer = true;
                         }
                         if (!TextAreaControllerAccess::OverlayReplace(*cPtr).empty()) {
                             s.replaceQuery.assign(TextAreaControllerAccess::OverlayReplace(*cPtr));
                         }
-                        s.overlayFocus = s.searchQuery.empty() ? 1 : 2;
+                        s.pendingOverlayFocus = s.searchQuery.empty()
+                            ? detail::TextAreaOverlayTarget::Find
+                            : detail::TextAreaOverlayTarget::Replace;
+                        s.lastOverlayInput = s.pendingOverlayFocus;
+                        s.syncReplaceEditBuffer = true;
                     }
                     break;
                 case TextAreaControllerAccess::OverlayCmd::OpenGoToLine:
                     if (data->opts.enableSearch) {
                         s.gotoOpen = true;
                         s.searchOpen = false;
-                        s.overlayFocus = 3;
+                        s.pendingOverlayFocus = detail::TextAreaOverlayTarget::GoTo;
+                        s.lastOverlayInput = detail::TextAreaOverlayTarget::GoTo;
                         s.gotoQuery.clear();
+                        s.syncGoToEditBuffer = true;
                     }
                     break;
                 case TextAreaControllerAccess::OverlayCmd::CloseAll:
                     s.searchOpen = false;
                     s.replaceOpen = false;
                     s.gotoOpen = false;
-                    s.overlayFocus = 0;
+                    s.pendingOverlayFocus = detail::TextAreaOverlayTarget::None;
+                    if (!data->effectiveDisabled && ctx.IsFocusWithin(id) && !ctx.IsFocused(id)) {
+                        ctx.RequestFocus(id);
+                    }
                     break;
                 case TextAreaControllerAccess::OverlayCmd::None:
                     break;
@@ -3706,11 +4103,10 @@ TextAreaResponse RunTextAreaCore(
         data->scrollX = s.scrollX;
         data->scrollY = s.scrollY;
         data->zoom = s.zoom;
-        data->cursorVisible = node->focused && ctx.IsCursorVisible(data->opts.cursorMode);
+        data->cursorVisible = ctx.IsFocused(id) && !data->effectiveDisabled && ctx.IsCursorVisible(data->opts.cursorMode);
         data->searchOpen = s.searchOpen;
         data->replaceOpen = s.replaceOpen;
         data->gotoOpen = s.gotoOpen;
-        data->overlayFocus = s.overlayFocus;
         data->searchQuery = ctx.AllocString(s.searchQuery);
         data->replaceQuery = ctx.AllocString(s.replaceQuery);
         data->gotoQuery = ctx.AllocString(s.gotoQuery);

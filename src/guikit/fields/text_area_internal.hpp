@@ -47,6 +47,13 @@ struct TextAreaFoldRegion {
     keel::usize endLine{0};   ///< 0-based inclusive end line index
 };
 
+enum class TextAreaOverlayTarget : keel::u8 {
+    None    = 0,
+    Find    = 1,
+    Replace = 2,
+    GoTo    = 3
+};
+
 struct TextAreaSearchMatch {
     keel::usize startOffset{0};
     keel::usize endOffset{0};
@@ -95,7 +102,15 @@ struct TextAreaState {
     bool searchOpen{false};
     bool replaceOpen{false};
     bool gotoOpen{false};
-    keel::i32 overlayFocus{0}; ///< 0 = Code Editor, 1 = Find input, 2 = Replace input, 3 = GoToLine input
+    TextAreaOverlayTarget pendingOverlayFocus{TextAreaOverlayTarget::None};
+    TextAreaOverlayTarget lastOverlayInput{TextAreaOverlayTarget::Find};
+    bool syncFindEditBuffer{false};
+    bool syncReplaceEditBuffer{false};
+    bool syncGoToEditBuffer{false};
+    Id lastOverlayPanelId{Id::Null()};
+    Id lastFindInputId{Id::Null()};
+    Id lastReplaceInputId{Id::Null()};
+    Id lastGoToInputId{Id::Null()};
     keel::String searchQuery{};
     keel::String replaceQuery{};
     keel::String gotoQuery{};
@@ -249,7 +264,6 @@ struct TextAreaData {
     bool searchOpen{false};
     bool replaceOpen{false};
     bool gotoOpen{false};
-    keel::i32 overlayFocus{0};
     keel::StringRef searchQuery{};
     keel::StringRef replaceQuery{};
     keel::StringRef gotoQuery{};
@@ -259,7 +273,6 @@ struct TextAreaData {
     keel::usize searchMatchCount{0};
     UiStrings strings{};
     bool searchMatchesCapped{false};
-    keel::i32 hoveredOverlayBtn{-1};
 
     // Precomputed layout / folding / search / debugger snapshots
     keel::ArrayRef<keel::usize> foldedLines{};

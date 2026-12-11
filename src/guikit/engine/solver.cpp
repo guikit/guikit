@@ -8,7 +8,7 @@
 namespace guikit::detail {
 
 bool HasNodeContainerFrame(const Node* node) noexcept {
-    if (!node || node->IsLeaf() || node->IsOutOfFlow()) {
+    if (!node || node->IsLeaf() || node->IsGlobalPortal()) {
         return false;
     }
     const bool hasBorderStroke = (node->borderWidth > 0.0f) && (node->borderColor.a > 0u || node->hasBorderGradient != 0u);
@@ -888,6 +888,9 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             if (child->IsOutOfFlow()) {
                 ArrangeNode(child, node->computedRect, activeTheme, canvas, depth + 1);
             }
+        }
+        if (node->IsLeaf()) {
+            return;
         }
 
         if (node->IsSolverScrollable()) {

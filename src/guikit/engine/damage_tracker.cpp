@@ -60,7 +60,7 @@ void DamageTracker::ComputeFrameDamage(
             : activeLocale.Fingerprint();
         const Transform2D space = NodeSpace(n, parentSpace);
         const Rect frameRect = space.Apply(n->computedRect);
-        if (n->IsOutOfFlow()) {
+        if (n->IsGlobalPortal()) {
             parentClip = Rect(0.0f, 0.0f, logicalSize.x, logicalSize.y);
         }
         if (n->GetDebugBoundsOverride().value_or(false)) {

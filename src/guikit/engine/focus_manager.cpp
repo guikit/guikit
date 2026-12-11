@@ -41,6 +41,8 @@ void EraseIf(keel::Array<T>& arr, Pred&& pred) noexcept {
 void FocusManager::BeginFrame() noexcept {
     m_currFocusableIds.clear();
     m_currModalFocusables.clear();
+    m_currFocusOwners.clear();
+    m_activeFocusScopes.clear();
 }
 
 void FocusManager::CommitFrame() {
@@ -48,12 +50,39 @@ void FocusManager::CommitFrame() {
     m_currFocusableIds.clear();
     m_prevModalFocusables = keel::move(m_currModalFocusables);
     m_currModalFocusables.clear();
+    m_prevFocusOwners = keel::move(m_currFocusOwners);
+    m_currFocusOwners.clear();
+    m_activeFocusScopes.clear();
+}
+
+void FocusManager::PushFocusOwner(Id ownerId, bool trapTab) {
+    m_activeFocusScopes.push_back(FocusScopeSpec{.ownerId = ownerId, .trapTab = trapTab});
+}
+
+void FocusManager::PopFocusOwner() noexcept {
+    if (!m_activeFocusScopes.empty()) {
+        m_activeFocusScopes.pop_back();
+    }
+}
+
+void FocusManager::BindFocusOwner(Id ownerId, Id focusableId, bool trapTab) {
+    if (!ownerId.IsValid() || !focusableId.IsValid()) return;
+    for (auto& entry : m_currFocusOwners) {
+        if (entry.ownerId == ownerId && entry.focusableId == focusableId) {
+            entry.trapTab = entry.trapTab || trapTab;
+            return;
+        }
+    }
+    m_currFocusOwners.push_back(FocusOwnerEntry{ownerId, focusableId, trapTab});
 }
 
 void FocusManager::RegisterFocusable(Id id, bool disabled, Id activeModalId) {
     if (!id.IsValid() || disabled) return;
     if (!ContainsId(m_currFocusableIds, id)) {
         m_currFocusableIds.push_back(id);
+    }
+    for (const FocusScopeSpec& scope : m_activeFocusScopes) {
+        BindFocusOwner(scope.ownerId, id, scope.trapTab);
     }
     if (activeModalId.IsValid()) {
         for (const auto& entry : m_currModalFocusables) {
@@ -76,6 +105,40 @@ void FocusManager::ClearModalFocusables(Id modalId) noexcept {
 }
 
 Id FocusManager::ComputeNextFocusTarget(Id topModalId, bool reverse) const noexcept {
+    // 1. Check if the currently focused widget is inside a local Tab-trapping composite scope
+    //    (honoring topModalId when a modal is active above background scopes).
+    if (m_focusedId.IsValid() && (!topModalId.IsValid() || IsInsideModal(topModalId, m_focusedId))) {
+        Id trapOwnerId = Id::Null();
+        for (keel::usize i = m_prevFocusOwners.size(); i > 0u; --i) {
+            const FocusOwnerEntry& e = m_prevFocusOwners[i - 1u];
+            if (e.focusableId == m_focusedId && e.trapTab && e.ownerId.IsValid()) {
+                trapOwnerId = e.ownerId;
+                break;
+            }
+        }
+        if (trapOwnerId.IsValid()) {
+            keel::SmallArray<Id, 32> trappedFocusables;
+            for (const FocusOwnerEntry& e : m_prevFocusOwners) {
+                if (e.ownerId == trapOwnerId && (!topModalId.IsValid() || IsInsideModal(topModalId, e.focusableId))) {
+                    if (!ContainsId(keel::ArrayRef<Id>(trappedFocusables.data(), trappedFocusables.size()), e.focusableId)) {
+                        trappedFocusables.push_back(e.focusableId);
+                    }
+                }
+            }
+            if (!trappedFocusables.empty()) {
+                const keel::ArrayRef<Id> span(trappedFocusables.data(), trappedFocusables.size());
+                const keel::usize curIdx = FindIdIndex(span, m_focusedId);
+                const keel::usize n = span.size();
+                if (curIdx == keel::kInvalidIndex) {
+                    return reverse ? span[n - 1u] : span[0u];
+                }
+                const keel::usize nextIdx = reverse ? ((curIdx + n - 1u) % n) : ((curIdx + 1u) % n);
+                return span[nextIdx];
+            }
+        }
+    }
+
+    // 2. Otherwise trap to active top Modal (if any), or traverse global focusable list.
     keel::SmallArray<Id, 32> topModalFocusables;
     if (topModalId.IsValid()) {
         for (const auto& entry : m_prevModalFocusables) {
@@ -93,11 +156,31 @@ Id FocusManager::ComputeNextFocusTarget(Id topModalId, bool reverse) const noexc
 
     const keel::usize curIdx = FindIdIndex(activeFocusables, m_focusedId);
     if (curIdx == keel::kInvalidIndex) {
-        return reverse ? activeFocusables[activeFocusables.size() - 1] : activeFocusables[0];
+        return reverse ? activeFocusables[activeFocusables.size() - 1u] : activeFocusables[0u];
     }
     const keel::usize n = activeFocusables.size();
-    const keel::usize nextIdx = reverse ? ((curIdx + n - 1) % n) : ((curIdx + 1) % n);
+    const keel::usize nextIdx = reverse ? ((curIdx + n - 1u) % n) : ((curIdx + 1u) % n);
     return activeFocusables[nextIdx];
+}
+
+bool FocusManager::IsFocusWithin(Id ownerId) const noexcept {
+    if (!ownerId.IsValid() || !m_focusedId.IsValid()) {
+        return false;
+    }
+    if (m_focusedId == ownerId) {
+        return true;
+    }
+    for (const FocusOwnerEntry& e : m_currFocusOwners) {
+        if (e.ownerId == ownerId && e.focusableId == m_focusedId) {
+            return true;
+        }
+    }
+    for (const FocusOwnerEntry& e : m_prevFocusOwners) {
+        if (e.ownerId == ownerId && e.focusableId == m_focusedId) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool FocusManager::IsInsideModal(Id modalId, Id id) const noexcept {

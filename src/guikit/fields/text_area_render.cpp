@@ -785,7 +785,7 @@ void detail::ta_impl::RenderTextArea(
         }
 
         // Active cursor caret
-        if (focused && cursorVisible && !disabled && vIdx == activeVisRow && (!extData || extData->overlayFocus == 0)) {
+        if (focused && cursorVisible && !disabled && vIdx == activeVisRow) {
             const keel::usize colInSub = (safeCursor >= vl.startOffset)
                 ? keel::min(safeCursor - vl.startOffset, vl.length)
                 : 0u;
@@ -953,7 +953,6 @@ void detail::ta_impl::RenderTextArea(
 
     const UiSize tbSize = L.toolbarSize;
     const ComponentMetrics& tbCm = theme.GetMetrics(tbSize);
-    const keel::f32 badgeFs = tbCm.companionFontSize;
     const keel::f32 btnRad = tbCm.cornerRadius;
     const keel::f32 overlayRad = (btnRad > 0.01f) ? (btnRad + 2.0f) : 0.0f;
 
@@ -1054,161 +1053,7 @@ void detail::ta_impl::RenderTextArea(
         }
     }
 
-    // 10. Floating Find & Replace / Go to Line Overlay
-    if ((searchOpen || gotoOpen) && L.searchOverlay.panelRect.w > 0.0f) {
-        const auto& S = L.searchOverlay;
-        theme.Painter().DrawSurface(canvas, theme, SurfacePaintParams{
-            .rect = S.panelRect,
-            .role = SurfaceRole::Popup,
-            .radius = overlayRad,
-            .bg = pal.surfaceElevated,
-            .border = pal.borderHover,
-            .borderWidth = 1.0f,
-            .elevation = Elevation::Sm
-        });
-
-        auto drawOverlayInput = [&](Rect rInput, bool isFocused) {
-            FieldFrame::Draw(canvas, theme, FieldFrameParams{
-                .rect = rInput,
-                .defaultRadius = btnRad,
-                .defaultStrokeWidth = 1.0f,
-                .focused = isFocused,
-                .disabled = disabled
-            });
-        };
-
-        const keel::i32 hovBtn = extData->hoveredOverlayBtn;
-        auto renderSquareToolBtn = [&](Rect rBtn, IconId iconId, bool activeToggle, keel::i32 btnIdx) {
-            if (rBtn.w <= 0.0f) return;
-            ButtonOptions bOpts{};
-            bOpts.icon = Icon(iconId);
-            bOpts.square = true;
-            bOpts.style = activeToggle ? ButtonStyle::Solid : ButtonStyle::Ghost;
-            bOpts.variant = activeToggle ? UiVariant::Primary : UiVariant::Default;
-            bOpts.active = activeToggle;
-            bOpts.width = SizeMode::Stretch;
-            detail::Button::Render(canvas, rBtn, bOpts, tbSize, hovBtn == btnIdx, false, disabled, theme, false);
-        };
-
-        const keel::f32 inputPadX = keel::max(6.0f, tbCm.paddingX * 0.55f);
-        const UiStrings& strs = extData->strings;
-
-        if (searchOpen) {
-            renderSquareToolBtn(S.toggleReplaceBtn, replaceOpen ? IconId::ChevronDown : IconId::ChevronRight, replaceOpen, 0);
-
-            const bool findFocused = (extData->overlayFocus == 1);
-            drawOverlayInput(S.findInputRect, findFocused);
-            const Rect findTextRect(S.findInputRect.x + inputPadX, S.findInputRect.y, keel::max(10.0f, S.caseBtnRect.x - S.findInputRect.x - inputPadX * 1.3f), S.findInputRect.h);
-            if (extData->searchQuery.empty() && !findFocused) {
-                canvas.DrawTextBox(strs.findPlaceholder, findTextRect, badgeFs, pal.textMuted, 0.0f, 0.5f);
-            } else {
-                canvas.DrawTextBox(extData->searchQuery, findTextRect, badgeFs, pal.textPrimary, 0.0f, 0.5f);
-                if (findFocused && cursorVisible) {
-                    const keel::f32 qW = TextUtil::MeasureWidth(extData->searchQuery, badgeFs, &canvas);
-                    const keel::f32 cx = keel::min(findTextRect.Right() - 2.0f, findTextRect.x + qW + 1.0f);
-                    const keel::f32 caretPad = keel::max(3.0f, S.findInputRect.h * 0.16f);
-                    canvas.DrawRect(Rect(cx, S.findInputRect.y + caretPad, 1.5f, S.findInputRect.h - caretPad * 2.0f), pal.caret);
-                }
-            }
-
-            {
-                ButtonOptions caseOpts{};
-                caseOpts.text = "Aa";
-                caseOpts.square = true;
-                caseOpts.style = extData->matchCase ? ButtonStyle::Solid : ButtonStyle::Ghost;
-                caseOpts.variant = extData->matchCase ? UiVariant::Primary : UiVariant::Default;
-                caseOpts.active = extData->matchCase;
-                caseOpts.width = SizeMode::Stretch;
-                detail::Button::Render(canvas, S.caseBtnRect, caseOpts, tbSize, hovBtn == 1, false, disabled, theme, false);
-            }
-            {
-                ButtonOptions wordOpts{};
-                wordOpts.text = "ab";
-                wordOpts.square = true;
-                wordOpts.style = extData->wholeWord ? ButtonStyle::Solid : ButtonStyle::Ghost;
-                wordOpts.variant = extData->wholeWord ? UiVariant::Primary : UiVariant::Default;
-                wordOpts.active = extData->wholeWord;
-                wordOpts.width = SizeMode::Stretch;
-                detail::Button::Render(canvas, S.wordBtnRect, wordOpts, tbSize, hovBtn == 2, false, disabled, theme, false);
-
-                const Color fg = extData->wholeWord ? theme.GetVariant(UiVariant::Primary).text : ((hovBtn == 2) ? pal.textPrimary : pal.textSecondary);
-                const keel::f32 bx1 = S.wordBtnRect.x + S.wordBtnRect.w * 0.20f;
-                const keel::f32 bx2 = S.wordBtnRect.Right() - S.wordBtnRect.w * 0.20f;
-                const keel::f32 by = S.wordBtnRect.Bottom() - S.wordBtnRect.h * 0.14f;
-                const keel::f32 bh = keel::max(1.8f, S.wordBtnRect.h * 0.10f);
-                canvas.DrawLine({bx1, by - bh}, {bx1, by}, fg, 1.2f);
-                canvas.DrawLine({bx1, by}, {bx2, by}, fg, 1.2f);
-                canvas.DrawLine({bx2, by - bh}, {bx2, by}, fg, 1.2f);
-            }
-
-            char cntBuf[32]{};
-            keel::StringRef cntStr{};
-            if (extData->searchQuery.empty()) {
-                cntStr = "0/0";
-            } else if (searchMatches.empty()) {
-                cntStr = "0 res";
-            } else if (searchCapped) {
-                cntStr = keel::format_buf(cntBuf, "%zu/%zu+", extData->activeMatchIdx + 1u, searchMatches.size());
-            } else {
-                cntStr = keel::format_buf(cntBuf, "%zu/%zu", extData->activeMatchIdx + 1u, searchMatches.size());
-            }
-            const Color cntCol = (!extData->searchQuery.empty() && searchMatches.empty())
-                ? theme.GetTextColor(UiVariant::Danger)
-                : pal.textSecondary;
-            canvas.DrawTextBox(cntStr, S.countRect, badgeFs, cntCol, 0.5f, 0.5f);
-
-            renderSquareToolBtn(S.prevBtnRect, IconId::ArrowUp, false, 3);
-            renderSquareToolBtn(S.nextBtnRect, IconId::ArrowDown, false, 4);
-            renderSquareToolBtn(S.closeBtnRect, IconId::Close, false, 5);
-
-            if (replaceOpen && S.replaceInputRect.w > 0.0f) {
-                const bool repFocused = (extData->overlayFocus == 2);
-                drawOverlayInput(S.replaceInputRect, repFocused);
-                const Rect repTextRect(S.replaceInputRect.x + inputPadX, S.replaceInputRect.y, S.replaceInputRect.w - inputPadX * 2.0f, S.replaceInputRect.h);
-                if (extData->replaceQuery.empty() && !repFocused) {
-                    canvas.DrawTextBox(strs.replacePlaceholder, repTextRect, badgeFs, pal.textMuted, 0.0f, 0.5f);
-                } else {
-                    canvas.DrawTextBox(extData->replaceQuery, repTextRect, badgeFs, pal.textPrimary, 0.0f, 0.5f);
-                    if (repFocused && cursorVisible) {
-                        const keel::f32 qW = TextUtil::MeasureWidth(extData->replaceQuery, badgeFs, &canvas);
-                        const keel::f32 cx = keel::min(repTextRect.Right() - 2.0f, repTextRect.x + qW + 1.0f);
-                        const keel::f32 caretPad = keel::max(3.0f, S.replaceInputRect.h * 0.16f);
-                        canvas.DrawRect(Rect(cx, S.replaceInputRect.y + caretPad, 1.5f, S.replaceInputRect.h - caretPad * 2.0f), pal.caret);
-                    }
-                }
-                {
-                    ButtonOptions rep1Opts{};
-                    rep1Opts.text = "1";
-                    rep1Opts.icon = Icon::Replace();
-                    rep1Opts.style = ButtonStyle::Ghost;
-                    rep1Opts.width = SizeMode::Stretch;
-                    detail::Button::Render(canvas, S.replaceOneBtnRect, rep1Opts, tbSize, hovBtn == 6, false, disabled, theme, false);
-                }
-                {
-                    ButtonOptions repAllOpts{};
-                    repAllOpts.text = strs.replaceAll;
-                    repAllOpts.icon = Icon::ReplaceAll();
-                    repAllOpts.style = ButtonStyle::Ghost;
-                    repAllOpts.width = SizeMode::Stretch;
-                    detail::Button::Render(canvas, S.replaceAllBtnRect, repAllOpts, tbSize, hovBtn == 7, false, disabled, theme, false);
-                }
-            }
-        } else if (gotoOpen) {
-            const bool gotoFocused = (extData->overlayFocus == 3);
-            drawOverlayInput(S.findInputRect, gotoFocused);
-            const Rect gTextRect(S.findInputRect.x + inputPadX, S.findInputRect.y, S.findInputRect.w - inputPadX * 2.0f, S.findInputRect.h);
-            if (extData->gotoQuery.empty()) {
-                char ph[96]{};
-                const keel::usize phLen = keel::format_buf(ph, sizeof(ph), strs.goToLineFormat, totalLogicalLines);
-                canvas.DrawTextBox(keel::StringRef(ph, phLen), gTextRect, badgeFs, pal.textMuted, 0.0f, 0.5f);
-            } else {
-                canvas.DrawTextBox(extData->gotoQuery, gTextRect, badgeFs, pal.textPrimary, 0.0f, 0.5f);
-            }
-            renderSquareToolBtn(S.closeBtnRect, IconId::Close, false, 5);
-        }
-    }
-
-    // 11. Top-right quick overlays: Copy & Zoom %
+    // 10. Top-right quick overlays: Copy & Zoom % (Find/Replace/GoToLine is a real child AnchoredOverlay node)
     if (L.copyBtnRect.w > 0.0f) {
         const UiStrings copyStrs = extData ? extData->strings : UiStrings{};
         const bool copyHov = extData && extData->copyHovered;

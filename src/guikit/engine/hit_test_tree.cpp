@@ -220,6 +220,7 @@ bool HitTestTree::DoesNodeBlockHit(const Node* node) noexcept {
         case NodeType::Accordion:
         case NodeType::AccordionHeader:
         case NodeType::Modal:
+        case NodeType::AnchoredOverlay:
         case NodeType::Table:
         case NodeType::TreeView:
         case NodeType::TreeItem:

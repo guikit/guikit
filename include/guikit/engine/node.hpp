@@ -125,6 +125,7 @@ enum class NodeType : keel::u16 {
     DockArea    = 120,  ///< Interactive docking workspace with binary split tree, tab groups, and floating cards
     DockFloat   = 121,  ///< In-window floating dock card rendered above docked panes with z-ordered hit occlusion
     HeaderBar   = 122,  ///< Custom Client-Side Decoration (CSD) window title bar container
+    AnchoredOverlay = 123, ///< Local out-of-flow floating overlay anchored & clipped inside its host node
 
     // --- Leaf Widgets (200..999): Self-rendering elements ---
     Button      = 200,
@@ -402,9 +403,14 @@ struct Node {
         return cat == NodeCategory::Widget || cat == NodeCategory::Spacer;
     }
 
-    /// Returns true if this container floats out of normal flow at the overlay z-layer (Modal or Popover).
-    [[nodiscard]] constexpr bool IsOutOfFlow() const noexcept {
+    /// Returns true if this container is a global unclipped top-level portal (Modal or Popover).
+    [[nodiscard]] constexpr bool IsGlobalPortal() const noexcept {
         return type == NodeType::Modal || type == NodeType::Popover;
+    }
+
+    /// Returns true if this container floats out of normal parent flex flow (Modal, Popover, or AnchoredOverlay).
+    [[nodiscard]] constexpr bool IsOutOfFlow() const noexcept {
+        return IsGlobalPortal() || type == NodeType::AnchoredOverlay;
     }
 
     /// Returns the canonical human-readable element type name for inspector and debug tooling.
@@ -434,6 +440,10 @@ struct Node {
             case NodeType::SplitView:   return "SplitView";
             case NodeType::Popover:     return "Popover";
             case NodeType::MenuBar:     return "MenuBar";
+            case NodeType::DockArea:    return "DockArea";
+            case NodeType::DockFloat:   return "DockFloat";
+            case NodeType::HeaderBar:   return "HeaderBar";
+            case NodeType::AnchoredOverlay: return "AnchoredOverlay";
             case NodeType::Button:      return "Button";
             case NodeType::InputField:  return "InputField";
             case NodeType::Select:      return "Select";

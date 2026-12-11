@@ -269,6 +269,10 @@ keel::StringRef SanitizeInputText(
                            (ch >= 'A' && ch <= 'F')) {
                     out[outLen++] = ch;
                 }
+            } else if (filter == InputFilter::Digits) {
+                if (ch >= '0' && ch <= '9') {
+                    out[outLen++] = ch;
+                }
             }
         }
         filtered = {out, outLen};
@@ -384,6 +388,7 @@ Response detail::InputField::Run(
 
     if (isFocused || ctx.HasActiveTextEdit(id)) {
         keel::StringRef currentEditText = ctx.EnsureTextEdit(id, valStr, /*multiline=*/false, opts.readOnly);
+        ctx.SetTextEditBehavior(id, opts.blurOnSubmit, opts.blurOnCancel);
         const bool justGainedFocus = isFocused && (!wasFocused || !state.prevFocused);
         if (opts.selectAllOnFocus && justGainedFocus && !state.actionBtnDown) {
             ctx.SetTextEditCursor(id, currentEditText.size(), 0);

@@ -152,7 +152,9 @@ Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::Sour
     const bool interactionBlocked = effectiveDisabled || opts.loading;
     const UiSize activeSize = opts.size;
 
-    ctx.RegisterFocusable(id, interactionBlocked);
+    if (opts.focusable) {
+        ctx.RegisterFocusable(id, interactionBlocked);
+    }
 
     Response res = ctx.Interact(id);
     if (effectiveDisabled) {
@@ -167,10 +169,10 @@ Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::Sour
         res.rightClicked = false;
         res.doubleClicked = false;
     } else {
-        if (res.clicked) {
+        if (res.clicked && opts.focusable) {
             ctx.RequestFocus(id);
         }
-        if (ctx.IsFocused(id) && (ctx.ConsumeKey(Key::Space) || ctx.ConsumeKey(Key::Enter))) {
+        if (opts.focusable && ctx.IsFocused(id) && (ctx.ConsumeKey(Key::Space) || ctx.ConsumeKey(Key::Enter))) {
             res.clicked = true;
         }
     }

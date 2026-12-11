@@ -206,6 +206,7 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
     m_acceleratorsDispatchedThisFrame = false;
     m_containerStack.clear();
     m_zoneStack.clear();
+    m_focus.ClearActiveFocusOwners();
     m_runningOverlayHitBuilder = false;
     m_overlayBuilderZLayer = 0;
     m_overlayBuilderPortalId = Id::Null();
@@ -451,6 +452,29 @@ Id Context::MakeChildIdForParent(Id parentId, keel::SourceLocation loc) {
 Id Context::MakeChildId(keel::SourceLocation loc) {
     const Id parentId = m_containerStack.empty() ? Id::Null() : m_containerStack.back()->id;
     return MakeChildIdForParent(parentId, loc);
+}
+
+Id Context::PeekNextChildId(keel::SourceLocation loc) {
+    const Id parentId = m_containerStack.empty() ? Id::Null() : m_containerStack.back()->id;
+    const Id effectiveParent = m_idStack.empty()
+        ? parentId
+        : Id(keel::hash_args(parentId.value, m_idStack.back()));
+    const char* filePtr = loc.file_name();
+    keel::u64 fileHash = keel::kFnv1aOffsetBasis;
+    if (filePtr != nullptr) {
+        if (const keel::u64* cached = m_fileHashCache.get(filePtr)) {
+            fileHash = *cached;
+        } else {
+            fileHash = keel::fnv1a64(keel::StringRef(filePtr));
+            m_fileHashCache.put(filePtr, fileHash);
+        }
+    }
+    const keel::u64 callsiteHash = detail::HashCallsiteWithFileHash(
+        effectiveParent, fileHash, loc.line(), loc.column()
+    );
+    const keel::u32* existing = m_childIdCounts.get(callsiteHash);
+    const keel::u32 occurrenceIndex = existing ? *existing : 0u;
+    return detail::FinalizeCallsiteId(callsiteHash, occurrenceIndex);
 }
 
 Response Context::Interact(Id id) {
@@ -1206,6 +1230,25 @@ bool Context::IsFocused(Id id) const noexcept {
     return true;
 }
 
+bool Context::IsFocusWithin(Id id) const noexcept {
+    if (!id.IsValid() || !m_focus.IsFocusWithin(id)) return false;
+    const Id curFocused = m_focus.GetFocusedId();
+    const Id openPopup = m_overlays.GetOpenPopupId();
+    const Id openPopupPortal = m_overlays.GetOpenPopupPortalId();
+    const bool insideOpenPopupPortal = openPopupPortal.IsValid() && CurrentPortalId() == openPopupPortal;
+    if (openPopup.IsValid() && openPopup != id && openPopup != curFocused && !insideOpenPopupPortal) return false;
+    if (HasModalAboveCurrentScope()) return false;
+    return true;
+}
+
+void Context::PushFocusOwner(Id ownerId, bool trapTab) {
+    m_focus.PushFocusOwner(ownerId, trapTab);
+}
+
+void Context::PopFocusOwner() noexcept {
+    m_focus.PopFocusOwner();
+}
+
 bool Context::IsDirectEditAllowed() const noexcept {
     const Id curFocused = m_focus.GetFocusedId();
     const bool leftClicked = m_mouseClickedButtons[keel::as<keel::usize>(MouseButton::Left)];
@@ -1452,7 +1495,7 @@ keel::u8 Context::CurrentScopeZLayer() const noexcept {
     keel::u8 zLayer = m_overlays.IsInModalScope() ? 2 : 0;
     for (const Node* n : m_containerStack) {
         if (!n) continue;
-        if (n->IsOutOfFlow()) {
+        if (n->IsGlobalPortal()) {
             zLayer = keel::max<keel::u8>(zLayer, 2);
         } else if (n->type == NodeType::Sidebar ||
                    n->type == NodeType::BottomPanel ||
@@ -1467,7 +1510,7 @@ keel::u8 Context::CurrentScopeZLayer() const noexcept {
 Id Context::CurrentPortalId() const noexcept {
     for (keel::usize i = m_containerStack.size(); i > 0; --i) {
         const Node* n = m_containerStack[i - 1];
-        if (n && (n->IsOutOfFlow() || n->type == NodeType::DockFloat) && n->id.IsValid()) {
+        if (n && (n->IsGlobalPortal() || n->type == NodeType::DockFloat) && n->id.IsValid()) {
             return n->id;
         }
     }
@@ -1685,7 +1728,7 @@ bool Context::IsMouseOccludedInFrame(Id id, Vec2 pos) const noexcept {
             }
             const bool bIsDescendant = (target.preIndex < b.preIndex && b.postIndex <= target.postIndex);
             if (bIsDescendant) {
-                if (target.type == NodeType::Scene) {
+                if (target.type == NodeType::Scene || b.type == NodeType::AnchoredOverlay) {
                     return true;
                 }
                 continue;
@@ -2100,6 +2143,8 @@ keel::StringRef Context::EnsureTextEdit(
         m_editState.multiline = multiline;
         m_editState.readOnly = readOnly;
         m_editState.autoCloseBrackets = false;
+        m_editState.blurOnSubmit = true;
+        m_editState.blurOnCancel = true;
         m_editState.tabSize = 4;
         m_editState.insertSpaces = true;
     } else {
@@ -2169,7 +2214,7 @@ keel::StringRef Context::GetOrStartTextEdit(
 
     m_editState.changed = false;
     m_editState.submitted = false;
-    if (outSubmitted) {
+    if (outSubmitted && m_editState.blurOnSubmit) {
         FlushActiveEditHistory();
         m_editState.id = Id::Null();
     }
@@ -2201,6 +2246,13 @@ void Context::SetTextEditCursor(Id id, keel::usize cursor, keel::usize selection
 void Context::SetTextEditAutoClose(Id id, bool enabled) noexcept {
     if (m_editState.id == id && id.IsValid()) {
         m_editState.autoCloseBrackets = enabled;
+    }
+}
+
+void Context::SetTextEditBehavior(Id id, bool blurOnSubmit, bool blurOnCancel) noexcept {
+    if (m_editState.id == id && id.IsValid()) {
+        m_editState.blurOnSubmit = blurOnSubmit;
+        m_editState.blurOnCancel = blurOnCancel;
     }
 }
 
@@ -2477,6 +2529,7 @@ void Context::EndFrame(ICanvas& canvas) {
     }
     m_zoneStack.clear();
     m_idStack.clear();
+    m_focus.ClearActiveFocusOwners();
     m_overlays.ClearActiveModalStack();
 
     const Vec2 logicalSize = m_viewportSize / m_pixelsPerDp;
@@ -2847,7 +2900,7 @@ void MaskRoundedContainerCorners(
     bool maskBL = false;
     bool maskBR = false;
     for (const Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-        if (child->IsOutOfFlow()) continue;
+        if (child->IsGlobalPortal()) continue;
         const Rect childBounds = NodeLocalTransform(child).Apply(child->computedRect).Intersect(childClipRect);
         if (childBounds.w <= 0.0f || childBounds.h <= 0.0f) continue;
         if (childBounds.Intersects(tlCorner)) maskTL = true;
@@ -2902,7 +2955,10 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
     if (node->computedRect.w <= 0.0f || node->computedRect.h <= 0.0f) return;
     // A scaled node draws itself and its subtree in its local space; `dirtyRect` arrives in the parent's
     const Transform2D local = NodeLocalTransform(node);
-    if (!node->IsOutOfFlow() && !local.Apply(node->computedRect).Intersects(dirtyRect)) return;
+    const Rect cullRect = (node->type == NodeType::AnchoredOverlay)
+        ? node->computedRect.Inset(-16.0f)
+        : node->computedRect;
+    if (!node->IsGlobalPortal() && !local.Apply(cullRect).Intersects(dirtyRect)) return;
     const bool transformed = !local.IsIdentity();
     if (transformed) {
         canvas.PushTransform(local);
@@ -2913,7 +2969,7 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
     const ICanvas::ScopedDefaultFont fontScope(&canvas, activeTheme.DefaultFontStyle());
 
     // 1. Render container surface background & shadow before children via active IStylePainter
-    const bool isContainerSurface = (!node->IsLeaf() && !node->IsOutOfFlow());
+    const bool isContainerSurface = (!node->IsLeaf() && !node->IsGlobalPortal());
     const NodeGradients nodeGrads = isContainerSurface ? GetNodeGradients(node) : NodeGradients{};
     const SurfaceRole nodeSurfRole = node->GetSurfaceRole();
     const SurfaceRole resolvedSurfaceRole = (nodeSurfRole != SurfaceRole::None)
@@ -3010,6 +3066,23 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
     // Internal container chrome (e.g. ScrollArea scrollbars) renders inside the container's rounded clip & border
     if (chromeFn != nullptr) {
         chromeFn(node, canvas, activeTheme);
+    }
+
+    // Local anchored overlays (e.g. TextArea Find/Replace) render above host contents & scrollbars inside host clip
+    if (childDirtyRect.w > 0.0f && childDirtyRect.h > 0.0f) {
+        bool pushedOverlayClip = false;
+        for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
+            if (child->type == NodeType::AnchoredOverlay) {
+                if (node->clipChildren && !pushedOuterClip && !pushedOverlayClip) {
+                    canvas.PushClip(innerContainerRect);
+                    pushedOverlayClip = true;
+                }
+                RenderNodeRecursive(child, canvas, childDirtyRect, activeTheme);
+            }
+        }
+        if (pushedOverlayClip) {
+            canvas.PopClip();
+        }
     }
 
     if (pushedOuterClip) {

@@ -25,6 +25,7 @@ struct ButtonOptions {
     bool active{false};
     bool loading{false};                            ///< Renders an animated vector spinner and suppresses click activation
     bool square{false};                             ///< Force square (defaultHeight x defaultHeight) button geometry
+    bool focusable{true};                           ///< Allow keyboard Tab focus and focus-on-click (set false for auxiliary toolbar buttons)
     keel::Optional<Color> iconColor{keel::kNullOpt}; ///< Optional custom icon tint override
     Icon trailingIcon{};                            ///< Optional trailing icon (e.g. ChevronDown in MenuButton or arrow indicator)
     UiText tooltip{};                               ///< Optional floating tooltip text on hover

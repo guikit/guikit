@@ -569,6 +569,8 @@ public:
     // --- Core Engine Services for Widgets ---
     Id MakeChildId(keel::SourceLocation loc);
     Id MakeChildIdForParent(Id parentId, keel::SourceLocation loc);
+    /// Computes the exact `Id` that the next `MakeChildId(loc)` call in the current container/IdScope will produce without advancing its occurrence counter.
+    [[nodiscard]] Id PeekNextChildId(keel::SourceLocation loc);
     Response Interact(Id id);
     detail::Node* CreateNode(detail::NodeType type, Id id, bool disabled = false);
 
@@ -645,10 +647,41 @@ public:
     [[nodiscard]] Id GetFocusedId() const noexcept { return m_focus.GetFocusedId(); }
     [[nodiscard]] InputModality GetInputModality() const noexcept { return m_focus.GetInputModality(); }
     [[nodiscard]] bool IsFocused(Id id) const noexcept;
+    /// Returns true when `id` itself is focused OR any focusable descendant registered inside `ScopedFocusOwner(id)` is focused.
+    [[nodiscard]] bool IsFocusWithin(Id id) const noexcept;
     /// Returns true when `id` has focus AND the focus ring should be drawn (`:focus-visible` semantics:
     /// true for keyboard navigation, false after mouse/pointer click on non-text controls).
     [[nodiscard]] bool IsFocusVisible(Id id) const noexcept {
         return m_focus.IsFocusVisible() && IsFocused(id);
+    }
+    void PushFocusOwner(Id ownerId, bool trapTab = false);
+    void PopFocusOwner() noexcept;
+    void BindFocusOwner(Id ownerId, Id focusableId, bool trapTab = false) {
+        m_focus.BindFocusOwner(ownerId, focusableId, trapTab);
+    }
+    class [[nodiscard]] FocusOwnerScope {
+    public:
+        FocusOwnerScope(Context& ctx, Id ownerId, bool trapTab = false)
+            : m_ctx(&ctx) {
+            ctx.PushFocusOwner(ownerId, trapTab);
+        }
+        FocusOwnerScope(FocusOwnerScope&& other) noexcept
+            : m_ctx(other.m_ctx) {
+            other.m_ctx = nullptr;
+        }
+        FocusOwnerScope(const FocusOwnerScope&) = delete;
+        FocusOwnerScope& operator=(const FocusOwnerScope&) = delete;
+        FocusOwnerScope& operator=(FocusOwnerScope&&) = delete;
+        ~FocusOwnerScope() noexcept {
+            if (m_ctx) {
+                m_ctx->PopFocusOwner();
+            }
+        }
+    private:
+        Context* m_ctx{nullptr};
+    };
+    [[nodiscard]] FocusOwnerScope ScopedFocusOwner(Id ownerId, bool trapTab = false) {
+        return FocusOwnerScope(*this, ownerId, trapTab);
     }
     [[nodiscard]] bool HasActiveTextEdit(Id id) const noexcept { return m_editState.id == id && id.IsValid(); }
     void ClearFocus() noexcept {
@@ -768,6 +801,7 @@ public:
     void SetTextEditBuffer(Id id, keel::StringRef text);
     void SetTextEditCursor(Id id, keel::usize cursor, keel::usize selectionAnchor) noexcept;
     void SetTextEditAutoClose(Id id, bool enabled) noexcept;
+    void SetTextEditBehavior(Id id, bool blurOnSubmit, bool blurOnCancel) noexcept;
     void SetTextEditIndentation(Id id, keel::u8 tabSize, bool insertSpaces) noexcept;
     void ApplyTextEditChange(Id id, keel::StringRef newText, keel::usize newCursor, keel::usize newSelectionAnchor);
     bool UndoTextEdit(Id id);

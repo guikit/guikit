@@ -12356,6 +12356,7 @@ void TestKeymapSystemAndAccelerators();
 void TestMobileTouchUxAndSafeArea();
 void TestElementSlotHeightAndZoneCascade();
 void TestSegmentedMultiRowAndBadge();
+void TestCompositeFocusAnchoredOverlayAndEditorSearch();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15413,6 +15414,7 @@ int main() {
     TestMobileTouchUxAndSafeArea();
     TestElementSlotHeightAndZoneCascade();
     TestSegmentedMultiRowAndBadge();
+    TestCompositeFocusAnchoredOverlayAndEditorSearch();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -27471,6 +27473,346 @@ void TestSegmentedMultiRowAndBadge() {
     }
 
     keel::println("  [PASS] TestSegmentedMultiRowAndBadge completed");
+}
+
+void TestCompositeFocusAnchoredOverlayAndEditorSearch() {
+    using namespace guikit;
+    keel::println("  -> TestCompositeFocusAnchoredOverlayAndEditorSearch...");
+
+    // 1. Composite FocusWithin & Selective Local Tab FocusTrap
+    {
+        TestDriver drv({640.0f, 360.0f});
+        const Id compositeOwnerId = Id(0xC0DE0001ULL);
+        const Id innerTrapId      = Id(0xC0DE0002ULL);
+        keel::String fieldA{"one"};
+        keel::String fieldB{"two"};
+        Response outerBtnRes{};
+        Response inARes{};
+        Response inBRes{};
+        Response auxBtnRes{};
+        bool ownerFocusWithin = false;
+        bool ownerDirectFocus = false;
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 8.0f})) {
+                outerBtnRes = Button(ui, {.text = "Outer Toolbar Action"});
+                {
+                    auto ownerScope = ui.ScopedFocusOwner(compositeOwnerId, false);
+                    if (auto row = Row(ui, {.gap = 6.0f})) {
+                        {
+                            auto trapScope = ui.ScopedFocusOwner(innerTrapId, true);
+                            inARes = InputField(ui, fieldA, {.width = 140.0f});
+                            inBRes = InputField(ui, fieldB, {.width = 140.0f});
+                        }
+                        auxBtnRes = Button(ui, {.text = "Aux Toggle"});
+                    }
+                }
+                ownerFocusWithin = ui.IsFocusWithin(compositeOwnerId);
+                ownerDirectFocus = ui.IsFocused(compositeOwnerId);
+            }
+        });
+
+        CHECK(!ownerFocusWithin);
+        CHECK(!ownerDirectFocus);
+
+        // Click InputField A -> composite owner reports IsFocusWithin == true, IsFocused == false
+        drv.Click(inARes.rect.Center());
+        CHECK(inARes.focused);
+        CHECK(!inBRes.focused);
+        CHECK(ownerFocusWithin);
+        CHECK(!ownerDirectFocus);
+
+        // Tab cycles strictly A -> B -> A inside innerTrapId without escaping to Aux Toggle or Outer Toolbar Action
+        drv.PressKey(Key::Tab);
+        CHECK(!inARes.focused);
+        CHECK(inBRes.focused);
+        CHECK(ownerFocusWithin);
+
+        drv.PressKey(Key::Tab);
+        CHECK(inARes.focused);
+        CHECK(!inBRes.focused);
+        CHECK(!auxBtnRes.focused);
+        CHECK(!outerBtnRes.focused);
+        CHECK(ownerFocusWithin);
+
+        // Shift+Tab cycles backward A -> B
+        drv.PressKey(Key::Tab, {.shift = true});
+        CHECK(!inARes.focused);
+        CHECK(inBRes.focused);
+        CHECK(ownerFocusWithin);
+
+        // Focusing Outer Toolbar Action clears FocusWithin on compositeOwnerId
+        drv.Click(outerBtnRes.rect.Center());
+        drv.Ui().RequestFocus(outerBtnRes.id);
+        drv.Settle(2u);
+        CHECK(!ownerFocusWithin);
+    }
+
+    // 2. InputField blurOnSubmit=false, blurOnCancel=false, and InputFilter::Digits
+    {
+        TestDriver drv({640.0f, 320.0f});
+        keel::String searchBuf{};
+        keel::String digitsBuf{};
+        Response searchRes{};
+        Response digitsRes{};
+        keel::u32 submitCount = 0u;
+        keel::u32 hostCancelCount = 0u;
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 8.0f})) {
+                searchRes = InputField(ui, searchBuf, {
+                    .placeholder = "Search...",
+                    .blurOnSubmit = false,
+                    .blurOnCancel = false,
+                    .width = 200.0f
+                });
+                if (searchRes.submitted) {
+                    ++submitCount;
+                }
+                if (ui.ConsumeAction(KeyAction::Cancel)) {
+                    ++hostCancelCount;
+                }
+                digitsRes = InputField(ui, digitsBuf, {
+                    .placeholder = "Line...",
+                    .filter = InputFilter::Digits,
+                    .width = 160.0f
+                });
+            }
+        });
+
+        drv.Click(searchRes.rect.Center());
+        CHECK(searchRes.focused);
+        drv.Ui().SetClipboardText("fft_kernel");
+        drv.PressKey(Key::V, {.ctrl = true});
+        CHECK(searchBuf.as_ref() == "fft_kernel");
+
+        // Enter submits WITHOUT losing focus when blurOnSubmit == false
+        drv.PressKey(Key::Enter);
+        CHECK(submitCount == 1u);
+        CHECK(searchRes.focused);
+        drv.PressKey(Key::Enter);
+        CHECK(submitCount == 2u);
+        CHECK(searchRes.focused);
+
+        // Escape leaves Cancel unconsumed by InputField when blurOnCancel == false so enclosing overlay receives it
+        drv.PressKey(Key::Escape);
+        CHECK(hostCancelCount == 1u);
+
+        // InputFilter::Digits strips non-digit characters on paste
+        drv.Click(digitsRes.rect.Center());
+        CHECK(digitsRes.focused);
+        drv.Ui().SetClipboardText("line 42-b");
+        drv.PressKey(Key::V, {.ctrl = true});
+        CHECK(digitsBuf.as_ref() == "42");
+    }
+
+    // 3. TextDocument CodeEditor Find / Replace / Go to Line via AnchoredOverlay & real InputField widgets
+    {
+        TestDriver drv({900.0f, 520.0f});
+        const keel::StringRef initialScript =
+            "alpha = 1;\n"
+            "beta = alpha + 2;\n"
+            "gamma = ALPHA * 3;\n"
+            "delta = alpha - 4;\n"
+            "Привет = 5;\n";
+        TextDocument doc(initialScript);
+        CodeEditorController ctrl{};
+        TextAreaResponse edRes{};
+        Response saveBtnRes{};
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 6.0f, .width = SizeMode::Stretch})) {
+                saveBtnRes = Button(ui, {.text = "Save Script"});
+                edRes = CodeEditor(ui, doc, {
+                    .height = 360.0f,
+                    .controller = &ctrl
+                });
+            }
+        });
+
+        // Focus editor body on line 1 and open Find bar with Ctrl+F
+        drv.Click({edRes.rect.x + 80.0f, edRes.rect.y + 12.0f});
+        CHECK(edRes.focused);
+        CHECK(!edRes.searchOpen);
+
+        drv.PressKey(Key::F, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(edRes.searchOpen);
+        // Editor stays logically focused via FocusWithin while Find InputField holds actual keyboard focus!
+        CHECK(edRes.focused);
+        CHECK(!drv.Ui().IsFocused(edRes.id));
+
+        // Ctrl+V pastes into Find InputField, finds 4 case-insensitive matches, and NEVER mutates code document
+        drv.Ui().SetClipboardText("alpha");
+        drv.PressKey(Key::V, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(doc.ToString().as_ref() == initialScript);
+        CHECK(edRes.searchMatchCount == 4u);
+        CHECK(edRes.activeSearchMatch == 1u);
+        CHECK(edRes.focused);
+
+        // Enter / Shift+Enter navigate matches while keeping focus inside Find InputField
+        drv.PressKey(Key::Enter);
+        CHECK(edRes.activeSearchMatch == 2u);
+        CHECK(edRes.searchOpen);
+        drv.PressKey(Key::Enter);
+        CHECK(edRes.activeSearchMatch == 3u);
+        drv.PressKey(Key::Enter, {.shift = true});
+        CHECK(edRes.activeSearchMatch == 2u);
+
+        // Clicking auxiliary "Aa" (Case Sensitive) button inside AnchoredOverlay occludes editor body
+        // AND preserves keyboard focus on Find InputField!
+        CHECK(drv.Exists("Aa"));
+        drv.Click("Aa");
+        drv.Settle(2u);
+        CHECK(edRes.searchMatchCount == 3u); // "ALPHA" excluded when case-sensitive
+        CHECK(edRes.focused);
+        CHECK(!drv.Ui().IsFocused(edRes.id));
+        // Toggle "Aa" back off and verify immediate typing/shortcuts still target Find InputField
+        drv.Click("Aa");
+        drv.Settle(2u);
+        CHECK(edRes.searchMatchCount == 4u);
+
+        // Full InputField editing inside Find: Ctrl+A -> Ctrl+C -> UTF-8 Cyrillic + Backspace -> Ctrl+X
+        drv.PressKey(Key::A, {.ctrl = true});
+        drv.PressKey(Key::C, {.ctrl = true});
+        CHECK(drv.Ui().GetClipboardText().as_ref() == "alpha");
+
+        drv.TypeText("Приветики");
+        drv.Settle(2u);
+        CHECK(doc.ToString().as_ref() == initialScript);
+        CHECK(edRes.searchMatchCount == 0u);
+        // Backspace three Cyrillic codepoints ("ики") cleanly without Mojibake -> matches "Привет" on line 5!
+        drv.PressKey(Key::Backspace);
+        drv.PressKey(Key::Backspace);
+        drv.PressKey(Key::Backspace);
+        drv.Settle(2u);
+        CHECK(edRes.searchMatchCount == 1u);
+
+        drv.PressKey(Key::A, {.ctrl = true});
+        drv.PressKey(Key::X, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(drv.Ui().GetClipboardText().as_ref() == "Привет");
+        CHECK(edRes.searchMatchCount == 0u);
+
+        // Right-click Find InputField (located immediately left of "Aa") -> built-in ContextMenu opens ABOVE AnchoredOverlay and Paste works!
+        const Rect aaRect = drv.GetBounds("Aa");
+        CHECK(aaRect.w > 8.0f);
+        drv.Ui().SetClipboardText("beta");
+        drv.RightClick({aaRect.x - 30.0f, aaRect.Center().y});
+        drv.Settle(2u);
+        CHECK(drv.Exists("Paste"));
+        drv.Click("Paste");
+        drv.Settle(2u);
+        CHECK(edRes.searchMatchCount == 1u);
+        CHECK(doc.ToString().as_ref() == initialScript);
+
+        // Switch to Replace bar (Ctrl+H): since Find already contains "beta", Ctrl+H focuses Replace directly!
+        drv.PressKey(Key::H, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(drv.Exists("All"));
+        // Enable case-sensitive ("Aa") without losing Replace focus, then paste "omega" into Replace
+        drv.Click("Aa");
+        drv.Settle(2u);
+        drv.Ui().SetClipboardText("omega");
+        drv.PressKey(Key::V, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(doc.ToString().as_ref() == initialScript);
+
+        // Tab -> trapped focus cycles Replace -> Find; paste "alpha" into Find (3 lowercase matches)
+        drv.PressKey(Key::Tab);
+        drv.Settle(2u);
+        CHECK(!saveBtnRes.focused);
+        CHECK(edRes.focused);
+        drv.PressKey(Key::A, {.ctrl = true});
+        drv.Ui().SetClipboardText("alpha");
+        drv.PressKey(Key::V, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(edRes.searchMatchCount == 3u);
+        CHECK(doc.ToString().as_ref() == initialScript);
+
+        // Tab wraps Find -> Replace, Shift+Tab wraps Replace -> Find, Tab returns Find -> Replace
+        drv.PressKey(Key::Tab);
+        drv.Settle(2u);
+        CHECK(!saveBtnRes.focused);
+        drv.PressKey(Key::Tab, {.shift = true});
+        drv.Settle(2u);
+        CHECK(!saveBtnRes.focused);
+        drv.PressKey(Key::Tab);
+        drv.Settle(2u);
+
+        // Enter in Replace InputField replaces current match and keeps focus in Replace InputField
+        drv.PressKey(Key::Enter);
+        drv.Settle(2u);
+        CHECK(edRes.searchMatchCount == 2u);
+        CHECK(doc.ToString().as_ref().find("omega") != keel::kInvalidIndex);
+
+        // Ctrl+Alt+Enter replaces all remaining matches
+        drv.PressKey(Key::Enter, {.ctrl = true, .alt = true});
+        drv.Settle(2u);
+        CHECK(edRes.searchMatchCount == 0u);
+        CHECK(doc.ToString().as_ref().find("alpha") == keel::kInvalidIndex);
+        CHECK(doc.ToString().as_ref().find("ALPHA * 3") != keel::kInvalidIndex);
+
+        // Ctrl+G opens Go to Line: pasting "line 5" filters to "5" and Enter jumps to line 5 & restores editor focus
+        drv.PressKey(Key::G, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(drv.ContainsText("Go to Line"));
+        drv.Ui().SetClipboardText("line 5");
+        drv.PressKey(Key::V, {.ctrl = true});
+        drv.Settle(2u);
+        drv.PressKey(Key::Enter);
+        drv.Settle(2u);
+        CHECK(!edRes.searchOpen);
+        CHECK(edRes.cursorLine == 5u);
+        CHECK(drv.Ui().IsFocused(edRes.id));
+
+        // Re-open Find (Ctrl+F), close with Escape -> direct focus returns to editor so Ctrl+V pastes into code
+        drv.PressKey(Key::F, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(edRes.searchOpen);
+        drv.PressKey(Key::Escape);
+        drv.Settle(2u);
+        CHECK(!edRes.searchOpen);
+        CHECK(drv.Ui().IsFocused(edRes.id));
+
+        drv.Ui().SetClipboardText("% pasted_comment\n");
+        drv.PressKey(Key::V, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(doc.ToString().as_ref().find("% pasted_comment") != keel::kInvalidIndex);
+    }
+
+    // 4. Legacy keel::String TextArea Find + Ctrl+V (m_editState buffer isolation regression check)
+    {
+        TestDriver drv({720.0f, 360.0f});
+        const keel::StringRef origText = "sig = sin(t);\nout = sig + cos(t);\n";
+        keel::String buf(origText);
+        TextAreaResponse taRes{};
+
+        drv.Mount([&](Context& ui) {
+            taRes = TextArea(ui, buf, {.height = 240.0f});
+        });
+
+        drv.Click({taRes.rect.x + 60.0f, taRes.rect.y + 40.0f});
+        CHECK(taRes.focused);
+
+        drv.PressKey(Key::F, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(taRes.searchOpen);
+
+        drv.Ui().SetClipboardText("sig");
+        drv.PressKey(Key::V, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(buf.as_ref() == origText);
+        CHECK(taRes.searchMatchCount == 2u);
+
+        drv.PressKey(Key::Escape);
+        drv.Settle(2u);
+        CHECK(!taRes.searchOpen);
+        CHECK(buf.as_ref() == origText);
+    }
+
+    keel::println("  [PASS] TestCompositeFocusAnchoredOverlayAndEditorSearch completed");
 }
 
 

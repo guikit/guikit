@@ -17,8 +17,21 @@ struct ModalFocusableEntry {
     Id focusableId{Id::Null()};
 };
 
+/// Active composite focus scope pushed onto `Context`'s focus-owner stack.
+struct FocusScopeSpec {
+    Id ownerId{Id::Null()};
+    bool trapTab{false};
+};
+
+/// Records a focusable widget owned by a composite parent widget (`FocusWithin` & optional local `Tab` trap).
+struct FocusOwnerEntry {
+    Id ownerId{Id::Null()};
+    Id focusableId{Id::Null()};
+    bool trapTab{false};
+};
+
 /// Manages hover, active, keyboard focus, input modality, focus-visible semantics,
-/// Tab/Shift-Tab focus traversal, and modal focus trapping/restoration.
+/// Tab/Shift-Tab focus traversal, composite `FocusWithin`, and modal/local focus trapping.
 class FocusManager {
 public:
     FocusManager() = default;
@@ -27,13 +40,24 @@ public:
     void BeginFrame() noexcept;
     void CommitFrame();
 
+    void PushFocusOwner(Id ownerId, bool trapTab = false);
+    void PopFocusOwner() noexcept;
+    void ClearActiveFocusOwners() noexcept { m_activeFocusScopes.clear(); }
+
     void RegisterFocusable(Id id, bool disabled, Id activeModalId);
+
+    /// Explicitly binds `focusableId` to composite `ownerId` in the current frame (useful when pre-focusing
+    /// a deterministic child ID before the child widget itself executes).
+    void BindFocusOwner(Id ownerId, Id focusableId, bool trapTab = false);
 
     void ClearModalFocusables(Id modalId) noexcept;
 
     /// Computes the next (or previous, when `reverse == true`) focusable ID within the active scope
-    /// (trapped to `topModalId` when a modal has registered focusables).
+    /// (trapped to an innermost `trapTab` focus owner or `topModalId` when applicable).
     [[nodiscard]] Id ComputeNextFocusTarget(Id topModalId, bool reverse) const noexcept;
+
+    /// Checks whether `m_focusedId` equals `ownerId` or belongs to any focusable owned by `ownerId`.
+    [[nodiscard]] bool IsFocusWithin(Id ownerId) const noexcept;
 
     /// Checks whether `id` was registered as focusable inside `topModalId` in the current/committed frame.
     [[nodiscard]] bool IsInsideModal(Id modalId, Id id) const noexcept;
@@ -76,6 +100,9 @@ private:
     keel::Array<Id> m_currFocusableIds;
     keel::Array<ModalFocusableEntry> m_prevModalFocusables;
     keel::Array<ModalFocusableEntry> m_currModalFocusables;
+    keel::Array<FocusOwnerEntry> m_prevFocusOwners;
+    keel::Array<FocusOwnerEntry> m_currFocusOwners;
+    keel::Array<FocusScopeSpec> m_activeFocusScopes;
 };
 
 } // namespace detail

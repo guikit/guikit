@@ -355,6 +355,9 @@ if (GUIKIT_BUILD_TESTS)
         tests/test_context.cpp
     )
     target_link_libraries(test_context PRIVATE guikit::core)
+    if (MSVC)
+        target_link_options(test_context PRIVATE /STACK:4194304)
+    endif()
     # test_context intentionally exercises duck-typed std::string / std::vector interop
     keel_enforce_guidelines(test_context BAN_STL OFF)
     add_test(NAME context COMMAND test_context)
