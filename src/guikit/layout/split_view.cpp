@@ -239,7 +239,7 @@ void RenderSplitView(
     if (!payload) return;
 
     // If leaf (0 children), draw background/border here; otherwise Context::RenderNodeRecursive draws container bg/border
-    if (node->IsLeaf()) {
+    if (node->IsSelfPaintedWidget()) {
         if (node->backgroundColor.a > 0 || (node->borderColor.a > 0 && node->borderWidth > 0.0f)) {
             canvas.DrawRoundRect(
                 node->computedRect,

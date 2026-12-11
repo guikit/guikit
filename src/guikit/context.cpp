@@ -177,7 +177,8 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
         const bool overOwnPopup = (m_overlays.GetOpenPopupId() == curFocused) && IsPointInOpenPopup(m_mousePos);
         if (!overOwnPopup) {
             const Rect* focusedBounds = m_hitTree.FindPrevBoundsPtr(curFocused);
-            if (focusedBounds == nullptr || !focusedBounds->Contains(m_mousePos)) {
+            if ((focusedBounds == nullptr || !focusedBounds->Contains(m_mousePos)) &&
+                !m_hitTree.DoesPointPreserveFocus(m_mousePos)) {
                 if (m_editState.id == curFocused) {
                     FlushActiveEditHistory();
                     m_editState.id = Id::Null();
@@ -2995,7 +2996,7 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
     const ICanvas::ScopedDefaultFont fontScope(&canvas, activeTheme.DefaultFontStyle());
 
     // 1. Render container surface background & shadow before children via active IStylePainter
-    const bool isContainerSurface = (!node->IsLeaf() && !node->IsGlobalPortal());
+    const bool isContainerSurface = (!node->IsSelfPaintedWidget() && !node->IsGlobalPortal());
     const NodeGradients nodeGrads = isContainerSurface ? GetNodeGradients(node) : NodeGradients{};
     const SurfaceRole nodeSurfRole = node->GetSurfaceRole();
     const SurfaceRole resolvedSurfaceRole = (nodeSurfRole != SurfaceRole::None)

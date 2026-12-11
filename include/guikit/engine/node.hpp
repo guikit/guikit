@@ -200,7 +200,8 @@ struct Node {
     Alignment align{Alignment::Stretch};
     Justify justify{Justify::Start};
     keel::u8 dockFlags : 4 {0u};
-    keel::u8 dockSeamBits : 4 {0u};
+    keel::u8 dockSeamBits : 3 {0u};
+    keel::u8 preservesFocusOnClick : 1 {0u}; ///< Non-zero prevents Context::BeginFrame from blurring active focus on pointer down
     bool isSpacer : 1 {false};
     bool clipChildren : 1 {false};
     bool equalWidths : 1 {false};
@@ -397,10 +398,22 @@ struct Node {
         return NodeCategory::Widget;
     }
 
-    /// Returns true if this is a leaf widget that cannot host child elements.
+    /// Returns true if this node currently has zero child nodes in the scene graph (strict tree-leaf invariant).
     [[nodiscard]] constexpr bool IsLeaf() const noexcept {
+        return firstChild == nullptr;
+    }
+
+    /// Returns true if this node is an autonomous widget or spacer (`NodeCategory::Widget` / `Spacer`) that paints
+    /// its own chrome via `renderFn` and does not run container flex flow over children (though composite widgets
+    /// like `TextArea`, `Console`, and `Markdown` may still host out-of-flow `AnchoredOverlay` children).
+    [[nodiscard]] constexpr bool IsSelfPaintedWidget() const noexcept {
         const NodeCategory cat = GetCategory();
         return cat == NodeCategory::Widget || cat == NodeCategory::Spacer;
+    }
+
+    /// Returns true if this node is a layout or container capable of arranging in-flow children.
+    [[nodiscard]] constexpr bool HostsFlowChildren() const noexcept {
+        return !IsSelfPaintedWidget();
     }
 
     /// Returns true if this container is a global unclipped top-level portal (Modal or Popover).

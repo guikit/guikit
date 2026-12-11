@@ -83,6 +83,7 @@ void CollectBoundsRecursive(
             rec.type = node->type;
             rec.zLayer = curZLayer;
             rec.blocksHit = HitTestTree::DoesNodeBlockHit(node);
+            rec.preservesFocusOnClick = (node->preservesFocusOnClick != 0u);
             outHitNodes.push_back(rec);
         }
 
@@ -199,6 +200,21 @@ void HitTestTree::ClearPopoverBlock(Id id) noexcept {
             rec.blocksHit = false;
         }
     }
+}
+
+bool HitTestTree::DoesPointPreserveFocus(Vec2 logicalPos) const noexcept {
+    const HitNodeRecord* best = nullptr;
+    for (const auto& rec : m_prevHitNodes) {
+        if ((!rec.blocksHit && !rec.preservesFocusOnClick) || !rec.rect.Contains(logicalPos)) {
+            continue;
+        }
+        if (best == nullptr ||
+            rec.zLayer > best->zLayer ||
+            (rec.zLayer == best->zLayer && rec.preIndex >= best->preIndex)) {
+            best = &rec;
+        }
+    }
+    return best != nullptr && best->preservesFocusOnClick;
 }
 
 bool HitTestTree::DoesNodeBlockHit(const Node* node) noexcept {

@@ -8,7 +8,7 @@
 namespace guikit::detail {
 
 bool HasNodeContainerFrame(const Node* node) noexcept {
-    if (!node || node->IsLeaf() || node->IsGlobalPortal()) {
+    if (!node || node->IsSelfPaintedWidget() || node->IsGlobalPortal()) {
         return false;
     }
     const bool hasBorderStroke = (node->borderWidth > 0.0f) && (node->borderColor.a > 0u || node->hasBorderGradient != 0u);
@@ -578,7 +578,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         if ((node->type == NodeType::Element || node->type == NodeType::TreeItem || node->type == NodeType::Scene) && node->measureFn) {
             return keel::max(node->minHeight, node->measureFn(node, availableWidth, canvas, activeTheme).y);
         }
-        if (node->IsLeaf() || node->childCount == 0) {
+        if (node->IsSelfPaintedWidget() || node->childCount == 0) {
             keel::f32 h = node->intrinsicSize.y;
             if (node->measureFn) {
                 h = node->measureFn(node, availableWidth, canvas, activeTheme).y;
@@ -889,7 +889,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
                 ArrangeNode(child, node->computedRect, activeTheme, canvas, depth + 1);
             }
         }
-        if (node->IsLeaf()) {
+        if (node->IsSelfPaintedWidget()) {
             return;
         }
 

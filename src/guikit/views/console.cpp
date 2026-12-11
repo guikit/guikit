@@ -2638,21 +2638,6 @@ ConsoleResponse RunConsoleImpl(
 
     ctx.RegisterFocusable(id, effectiveDisabled);
 
-    // Preserve active Search InputField focus when clicking auxiliary buttons (Prev, Next) or padding inside the Search AnchoredOverlay
-    if (!effectiveDisabled && st.searchOpen && opts.enableSearch && st.lastSearchPanelId.IsValid() &&
-        ctx.IsMouseClicked(MouseButton::Left) && !ctx.GetFocusedId().IsValid() && !ctx.GetOpenPopupId().IsValid()) {
-        const Rect prevOvRect = ctx.GetPrevFrameBounds(st.lastSearchPanelId);
-        const Vec2 mp = ctx.GetMousePos();
-        if (prevOvRect.w > 0.0f && prevOvRect.Contains(mp)) {
-            const Rect prevFindR = st.lastSearchInputId.IsValid() ? ctx.GetPrevFrameBounds(st.lastSearchInputId) : Rect{};
-            if (!prevFindR.Contains(mp) && st.lastSearchInputId.IsValid()) {
-                ctx.BindFocusOwner(id, st.lastSearchInputId, /*trapTab=*/false);
-                ctx.BindFocusOwner(st.lastSearchPanelId, st.lastSearchInputId, /*trapTab=*/true);
-                ctx.RequestFocus(st.lastSearchInputId, FocusReason::Pointer);
-            }
-        }
-    }
-
     const bool wasPinnedBeforeSync =
         st.pendingScrollBottom || (st.lastMaxScrollY <= 2.0f) || (st.scrollY >= st.lastMaxScrollY - 6.0f);
     (void)SyncConsoleBufferState(ctx, id, buffer, st, opts, forceReadOnly, effectiveDisabled);

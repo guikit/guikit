@@ -204,6 +204,7 @@ Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::Sour
     }
 
     Node* node = ctx.CreateNode(NodeType::Button, id);
+    node->preservesFocusOnClick = opts.focusable ? 0u : 1u;
     auto* payload = ctx.AllocPayload<ButtonPayload>(ButtonPayload{optsCopy, loadingPhase});
     const ButtonOptions* bOpts = &payload->opts;
     node->text = bOpts->text.text;

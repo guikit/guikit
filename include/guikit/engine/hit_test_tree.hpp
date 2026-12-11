@@ -26,6 +26,7 @@ struct HitNodeRecord {
     NodeType type{NodeType::Box};
     keel::u8 zLayer{0};
     bool blocksHit{false};
+    bool preservesFocusOnClick{false};
 };
 
 /// Manages previous/current frame node bounds, coordinate-space transforms, and Z-order hit records.
@@ -49,6 +50,8 @@ public:
     [[nodiscard]] const HitNodeRecord* FindPrevHitNode(Id id) const noexcept;
     [[nodiscard]] keel::ArrayRef<HitNodeRecord> GetPrevHitNodes() const noexcept { return m_prevHitNodes; }
     [[nodiscard]] bool HasInteractiveHitAt(Vec2 logicalPos, const FocusManager& focus) const noexcept;
+    /// Returns true if the topmost hit target at `logicalPos` opts out of blurring the currently focused widget (`Qt::NoFocus` / `mousedown preventDefault` semantics).
+    [[nodiscard]] bool DoesPointPreserveFocus(Vec2 logicalPos) const noexcept;
     void ClearPopoverBlock(Id id) noexcept;
 
     [[nodiscard]] static bool DoesNodeBlockHit(const Node* node) noexcept;

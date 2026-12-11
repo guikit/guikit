@@ -75,7 +75,7 @@ void DamageTracker::ComputeFrameDamage(
             constexpr keel::f32 kOverlayShadowMarginDp = 16.0f;
 
             WidgetSnapshot snap;
-            Rect paddedNodeRect = n->IsLeaf() ? frameRect.Inset(-kLeafHaloMarginDp) : frameRect;
+            Rect paddedNodeRect = n->IsSelfPaintedWidget() ? frameRect.Inset(-kLeafHaloMarginDp) : frameRect;
             if (n->type == NodeType::Sidebar || n->type == NodeType::BottomPanel) {
                 paddedNodeRect = frameRect.Inset(-kOverlayShadowMarginDp);
             } else if (n->type == NodeType::Card ||
@@ -92,7 +92,7 @@ void DamageTracker::ComputeFrameDamage(
                 paddedNodeRect = frameRect.Inset(-kOverlayShadowMarginDp);
             }
             snap.rect = paddedNodeRect.Intersect(parentClip);
-            const bool trackHoverFlag = n->IsLeaf() || n->type == NodeType::TreeItem || n->type == NodeType::Element;
+            const bool trackHoverFlag = n->IsSelfPaintedWidget() || n->type == NodeType::TreeItem || n->type == NodeType::Element;
             snap.flags = ((trackHoverFlag && n->hovered) ? snapshot_flags::kHovered : snapshot_flags::kNone) |
                          (n->pressed ? snapshot_flags::kPressed : snapshot_flags::kNone) |
                          (n->disabled ? snapshot_flags::kDisabled : snapshot_flags::kNone) |

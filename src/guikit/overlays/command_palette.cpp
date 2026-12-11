@@ -812,6 +812,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
     );
     cardNode->gap = 0.0f;
     cardNode->clipChildren = false;
+    cardNode->preservesFocusOnClick = 1u;
     cardNode->uiSize = activeSize;
 
     const keel::f32 inputBoxW = layout.recessed

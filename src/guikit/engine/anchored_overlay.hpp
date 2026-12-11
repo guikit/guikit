@@ -33,12 +33,39 @@ struct AnchoredOverlayPayload {
             cfg = *p;
         }
     }
-    const keel::f32 innerX = hostRect.x + cfg.hostMargin.left;
-    const keel::f32 innerY = hostRect.y + cfg.hostMargin.top;
-    const keel::f32 innerW = keel::max(0.0f, hostRect.w - cfg.hostMargin.Horizontal());
-    const keel::f32 innerH = keel::max(0.0f, hostRect.h - cfg.hostMargin.Vertical());
+
+    // Pin to the visible clipped viewport of the host when inside a ScrollArea (CSS `position: sticky` semantics)
+    Rect anchorHostRect = hostRect;
+    if (node != nullptr && node->parent != nullptr) {
+        Rect visibleRect = hostRect;
+        Transform2D hostToAnc{};
+        for (const Node* cur = node->parent; cur->parent != nullptr; cur = cur->parent) {
+            const keel::f32 relScale = cur->GetRelativeScale();
+            if (relScale > 0.0f && keel::abs(relScale - 1.0f) > 1e-6f) {
+                const Transform2D localToParent = Transform2D::ScaleAbout(
+                    Vec2{cur->computedRect.x, cur->computedRect.y},
+                    relScale
+                );
+                hostToAnc = localToParent.Then(hostToAnc);
+            }
+            const Node* anc = cur->parent;
+            if (anc->clipChildren) {
+                const Rect ancLocalRect = hostToAnc.IsIdentity()
+                    ? anc->computedRect
+                    : hostToAnc.Invert(anc->computedRect);
+                visibleRect = visibleRect.Intersect(ancLocalRect);
+            }
+        }
+        if (visibleRect.w > 1.0f && visibleRect.h > 1.0f) {
+            anchorHostRect = visibleRect;
+        }
+    }
+
+    const keel::f32 innerX = anchorHostRect.x + cfg.hostMargin.left;
+    const keel::f32 innerY = anchorHostRect.y + cfg.hostMargin.top;
+    const keel::f32 innerW = keel::max(0.0f, anchorHostRect.w - cfg.hostMargin.Horizontal());
     const keel::f32 w = (innerW > 0.0f) ? keel::min(targetWidth, innerW) : targetWidth;
-    const keel::f32 h = (innerH > 0.0f) ? keel::min(resolvedHeight, innerH) : resolvedHeight;
+    const keel::f32 h = resolvedHeight;
 
     keel::f32 x = innerX;
     if (cfg.align == AnchoredOverlayAlign::TopRight) {
@@ -85,6 +112,7 @@ struct AnchoredOverlayOptions {
     ov->explicitBorder = true;
     ov->SetSurfaceRole(SurfaceRole::Popup);
     ov->clipChildren = true;
+    ov->preservesFocusOnClick = 1u;
     ov->uiSize = opts.size;
 
     auto* payload = ctx.AllocPayload<AnchoredOverlayPayload>(AnchoredOverlayPayload{

@@ -790,39 +790,6 @@ TextAreaResponse RunTextAreaCore(
         }
     }
 
-    // Preserve active overlay InputField focus when clicking auxiliary buttons (Aa, ab, Prev, Next, Toggle Replace)
-    // or empty padding inside the AnchoredOverlay panel (where Context::BeginFrame cleared m_focusedId).
-    if (!effectiveDisabled && (state.searchOpen || state.gotoOpen) && state.lastOverlayPanelId.IsValid() &&
-        ctx.IsMouseClicked() && !ctx.GetFocusedId().IsValid() && !ctx.GetOpenPopupId().IsValid()) {
-        const Rect prevOvRect = ctx.GetPrevFrameBounds(state.lastOverlayPanelId);
-        const Vec2 mp = ctx.GetMousePos();
-        if (prevOvRect.w > 0.0f && prevOvRect.Contains(mp)) {
-            const Rect prevFindR = state.lastFindInputId.IsValid() ? ctx.GetPrevFrameBounds(state.lastFindInputId) : Rect{};
-            const Rect prevRepR  = state.lastReplaceInputId.IsValid() ? ctx.GetPrevFrameBounds(state.lastReplaceInputId) : Rect{};
-            const Rect prevGoToR = state.lastGoToInputId.IsValid() ? ctx.GetPrevFrameBounds(state.lastGoToInputId) : Rect{};
-            if (!prevFindR.Contains(mp) && !prevRepR.Contains(mp) && !prevGoToR.Contains(mp)) {
-                Id keepId = Id::Null();
-                if (state.gotoOpen) {
-                    keepId = state.lastGoToInputId;
-                } else if (state.replaceOpen && !effectiveReadOnly &&
-                           state.lastOverlayInput == detail::TextAreaOverlayTarget::Replace &&
-                           state.lastReplaceInputId.IsValid()) {
-                    keepId = state.lastReplaceInputId;
-                } else {
-                    keepId = state.lastFindInputId;
-                }
-                if (keepId.IsValid()) {
-                    ctx.BindFocusOwner(id, keepId, /*trapTab=*/false);
-                    ctx.BindFocusOwner(state.lastOverlayPanelId, keepId, /*trapTab=*/true);
-                    ctx.RequestFocus(keepId, FocusReason::Pointer);
-                    editorDirectFocused = ctx.IsFocused(id);
-                    isFocused = ctx.IsFocusWithin(id);
-                    res.focused = isFocused;
-                }
-            }
-        }
-    }
-
     // Active breakpoints sink (external or internal)
     keel::IndexListSink activeBreakpoints = opts.breakpoints.valid()
         ? opts.breakpoints

@@ -27977,6 +27977,169 @@ void TestCompositeFocusAnchoredOverlayAndEditorSearch() {
         }
     }
 
+    // 7. preservesFocusOnClick & Strict Node::IsLeaf() vs Node::IsSelfPaintedWidget() Invariant
+    {
+        TestDriver drv({800.0f, 500.0f});
+        TextDocument doc("alpha beta Alpha\n");
+        detail::Node* hostCol = nullptr;
+        Response edRes{};
+
+        auto findNodeById = [](auto& self, detail::Node* cur, Id target) noexcept -> detail::Node* {
+            if (cur == nullptr) return nullptr;
+            if (cur->id == target) return cur;
+            for (detail::Node* ch = cur->firstChild; ch != nullptr; ch = ch->nextSibling) {
+                if (detail::Node* hit = self(self, ch, target)) return hit;
+            }
+            return nullptr;
+        };
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui)) {
+                hostCol = col.GetNode();
+                edRes = CodeEditor(ui, doc, {.height = 320.0f});
+            }
+        });
+
+        // With Find closed, CodeEditor has no child nodes: IsLeaf() == true AND IsSelfPaintedWidget() == true
+        detail::Node* edNode = findNodeById(findNodeById, hostCol, edRes.id);
+        CHECK(edNode != nullptr);
+        if (edNode != nullptr) {
+            CHECK(edNode->IsLeaf());
+            CHECK(edNode->IsSelfPaintedWidget());
+            CHECK(!edNode->HostsFlowChildren());
+        }
+
+        // Open Find (Ctrl+F) -> attaches AnchoredOverlay child: IsLeaf() == false while IsSelfPaintedWidget() == true!
+        drv.Click({edRes.rect.x + 80.0f, edRes.rect.y + 24.0f});
+        drv.PressKey(Key::F, {.ctrl = true});
+        drv.Settle(2u);
+        edNode = findNodeById(findNodeById, hostCol, edRes.id);
+        CHECK(edNode != nullptr);
+        if (edNode != nullptr) {
+            CHECK(!edNode->IsLeaf());
+            CHECK(edNode->IsSelfPaintedWidget());
+            CHECK(!edNode->HostsFlowChildren());
+        }
+
+        // Type "alp" then "ha" so Find InputField has live undo history and matches "alpha" + "Alpha" (1/2)
+        drv.TypeText("alp");
+        drv.Settle(2u);
+        drv.TypeText("ha");
+        drv.Settle(2u);
+        CHECK(drv.Exists("1/2"));
+
+        // Select ONLY the trailing 2 chars "ha" inside Find InputField via Shift+Left x2
+        drv.PressKey(Key::Left, {.shift = true});
+        drv.PressKey(Key::Left, {.shift = true});
+        drv.Settle(1u);
+
+        // Click non-focusable "Aa" (Match Case) button -> must NOT blur Find InputField or wipe partial selection "ha"!
+        drv.Click("Aa");
+        drv.Settle(2u);
+        CHECK(drv.Exists("1/1"));
+        drv.PressKey(Key::C, {.ctrl = true});
+        CHECK(drv.Ui().GetClipboardText().as_ref() == "ha");
+
+        // Live undo history inside Find InputField also survived clicking "Aa"!
+        drv.PressKey(Key::Z, {.ctrl = true});
+        drv.Settle(2u);
+        drv.PressKey(Key::A, {.ctrl = true});
+        drv.PressKey(Key::C, {.ctrl = true});
+        CHECK(drv.Ui().GetClipboardText().size() < 5u);
+
+        // Escape closes Find -> CodeEditor becomes a strict tree leaf again
+        drv.PressKey(Key::Escape);
+        drv.Settle(2u);
+        edNode = findNodeById(findNodeById, hostCol, edRes.id);
+        CHECK(edNode != nullptr && edNode->IsLeaf());
+    }
+
+    // 8. Markdown Search via AnchoredOverlay + InputField (sticky inside ScrollArea, UTF-8 Ctrl+V, auto-scroll to match)
+    {
+        TestDriver drv({640.0f, 220.0f});
+        static constexpr keel::StringRef kTallSearchMd =
+            "# Документация DSP\n\n"
+            "Первый раздел: Спектр входного сигнала вычисляется через БПФ.\n\n"
+            "## Раздел 2\n\nАбзац наполнения 2.\n\n"
+            "## Раздел 3\n\nАбзац наполнения 3.\n\n"
+            "```matlab\nx = sin(2*pi*50*t);\ny = abs(fft(x));\n```\n\n"
+            "## Раздел 4\n\nАбзац наполнения 4.\n\n"
+            "## Раздел 5\n\nАбзац наполнения 5.\n\n"
+            "## Финал\n\nВторой раздел: Спектр мощности сохраняется в отчёт.\n";
+
+        detail::Node* scrollNode = nullptr;
+        Rect scrollRect{};
+        MarkdownResponse mdRes{};
+
+        drv.Mount([&](Context& ui) {
+            if (auto sc = ScrollArea(ui, {.padding = Padding::All(8.0f)})) {
+                scrollNode = sc.GetNode();
+                scrollRect = ui.GetPrevFrameBounds(scrollNode->id);
+                mdRes = Markdown(ui, kTallSearchMd);
+            }
+        });
+        drv.Settle(2u);
+        CHECK(scrollNode != nullptr && scrollNode->GetScrollContentSize().y > 320.0f);
+
+        // Scroll partway down, then open Markdown Search via Ctrl+F
+        drv.Ui().OnMouseMove({200.0f, 100.0f});
+        drv.Ui().OnMouseWheel(0.0f, -2.0f);
+        drv.Settle(2u);
+        const keel::f32 midScrollY = scrollNode->GetScrollOffset().y;
+        CHECK(midScrollY > 20.0f);
+
+        drv.Click({160.0f, 100.0f});
+        drv.PressKey(Key::F, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(mdRes.focused);
+
+        // AnchoredOverlay stays sticky at the top-right of the visible ScrollArea viewport!
+        const auto phBounds = drv.FindContainingText("Find in document");
+        CHECK(phBounds.has_value());
+        if (phBounds.has_value()) {
+            CHECK(phBounds->y >= scrollRect.y);
+            CHECK(phBounds->Bottom() <= scrollRect.y + 72.0f);
+        }
+
+        // Ctrl+V pastes UTF-8 Cyrillic query "Спектр" into Markdown search InputField -> 2 matches ("1/2")
+        drv.Ui().SetClipboardText("Спектр");
+        drv.PressKey(Key::V, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(mdRes.searchMatchCount == 2);
+        CHECK(mdRes.activeSearchMatch == 0);
+        CHECK(drv.Exists("1/2"));
+
+        // Enter jumps to match 2/2 near bottom of document AND scrolls ScrollArea down to reveal it
+        const keel::f32 topMatchScrollY = scrollNode->GetScrollOffset().y;
+        drv.PressKey(Key::Enter);
+        drv.Settle(2u);
+        CHECK(mdRes.activeSearchMatch == 1);
+        CHECK(drv.Exists("2/2"));
+        CHECK(scrollNode->GetScrollOffset().y > topMatchScrollY + 40.0f);
+
+        // Shift+Enter wraps back to match 1/2 near top AND scrolls ScrollArea back up
+        drv.PressKey(Key::Enter, {.shift = true});
+        drv.Settle(2u);
+        CHECK(mdRes.activeSearchMatch == 0);
+        CHECK(drv.Exists("1/2"));
+        CHECK(scrollNode->GetScrollOffset().y < topMatchScrollY + 20.0f);
+
+        // Ctrl+A -> Ctrl+C inside Markdown search InputField copies "Спектр" (not the Markdown document!)
+        drv.Ui().SetClipboardText("");
+        drv.PressKey(Key::A, {.ctrl = true});
+        drv.PressKey(Key::C, {.ctrl = true});
+        CHECK(drv.Ui().GetClipboardText().as_ref() == "Спектр");
+
+        // Escape closes Markdown search bar and restores direct focus to Markdown document
+        drv.PressKey(Key::Escape);
+        drv.Settle(2u);
+        CHECK(!drv.Exists("1/2"));
+        CHECK(drv.Ui().IsFocused(mdRes.id));
+        drv.PressKey(Key::A, {.ctrl = true});
+        drv.Settle(1u);
+        CHECK(mdRes.selectedText.find("Документация DSP") != keel::StringRef::npos);
+    }
+
     keel::println("  [PASS] TestCompositeFocusAnchoredOverlayAndEditorSearch completed");
 }
 
