@@ -776,6 +776,7 @@ Response detail::InputField::Run(
         optsCopy.prefix,
         optsCopy.suffix,
         optsCopy.placeholder,
+        optsCopy.showPlaceholderWhenFocused,
         optsCopy.valueFormat,
         optsCopy.padding.has_value(),
         optsCopy.padding.value_or(Padding{}).left,
@@ -984,11 +985,20 @@ void detail::InputField::Render(
         }
     }
 
-    if (displayText.empty() && imePreedit.empty() && !opts.placeholder.empty() && !focused) {
+    if (displayText.empty() && imePreedit.empty() && !opts.placeholder.empty() &&
+        (!focused || opts.showPlaceholderWhenFocused)) {
         const keel::f32 phFont = !opts.placeholder.size.IsAuto()
             ? theme.ResolveFontSize(opts.placeholder, TextRole::LabelMedium, size)
             : inputFont;
-        canvas.DrawTextBox(opts.placeholder.text, textRect, phFont, placeholderCol, 0.0f, 0.5f);
+        const keel::f32 phInset = (focused && opts.showPlaceholderWhenFocused) ? 2.0f : 0.0f;
+        canvas.DrawTextBox(
+            opts.placeholder.text,
+            Rect(textRect.x + phInset, textRect.y, keel::max(0.0f, textRect.w - phInset), textRect.h),
+            phFont,
+            placeholderCol,
+            0.0f,
+            0.5f
+        );
     } else if (!imePreedit.empty() && focused && !disabled && !opts.readOnly) {
         const keel::usize safeCursor = keel::min(cursor, displayText.size());
         const keel::StringRef before = displayText.substr(0, safeCursor);

@@ -1966,6 +1966,7 @@ TextAreaResponse RunTextAreaCore(
                                 .selectAllOnFocus = true,
                                 .blurOnSubmit = false,
                                 .blurOnCancel = false,
+                                .showPlaceholderWhenFocused = true,
                                 .disabled = effectiveDisabled,
                                 .size = tbSize,
                                 .width = AxisSize::Fixed(findInputW)
@@ -2214,6 +2215,7 @@ TextAreaResponse RunTextAreaCore(
                                 .selectAllOnFocus = true,
                                 .blurOnSubmit = false,
                                 .blurOnCancel = false,
+                                .showPlaceholderWhenFocused = true,
                                 .disabled = effectiveDisabled,
                                 .size = tbSize,
                                 .width = AxisSize::Fixed(goToW)

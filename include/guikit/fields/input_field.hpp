@@ -40,6 +40,7 @@ struct InputFieldOptions {
     bool selectAllOnFocus{false};                              ///< Automatically select the entire text buffer when the field gains focus
     bool blurOnSubmit{true};                                   ///< Relinquish focus when Enter/Confirm submits the field (set false for search bars)
     bool blurOnCancel{true};                                   ///< Relinquish focus on Escape/Cancel instead of propagating Cancel to enclosing overlays
+    bool showPlaceholderWhenFocused{false};                    ///< Keep placeholder visible behind caret while empty and focused (e.g. search bars & command palettes)
     bool password{false};                                      ///< Masks input characters with '*'
     bool passwordReveal{true};                                 ///< Shows an interactive eye/eye-off toggle button when password is true
     bool clearable{false};                                     ///< Shows an interactive clear ('X') button when non-empty and editable

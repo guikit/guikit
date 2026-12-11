@@ -578,7 +578,7 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         if ((node->type == NodeType::Element || node->type == NodeType::TreeItem || node->type == NodeType::Scene) && node->measureFn) {
             return keel::max(node->minHeight, node->measureFn(node, availableWidth, canvas, activeTheme).y);
         }
-        if (node->childCount == 0) {
+        if (node->IsLeaf() || node->childCount == 0) {
             keel::f32 h = node->intrinsicSize.y;
             if (node->measureFn) {
                 h = node->measureFn(node, availableWidth, canvas, activeTheme).y;

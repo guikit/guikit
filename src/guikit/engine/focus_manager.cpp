@@ -185,6 +185,11 @@ bool FocusManager::IsFocusWithin(Id ownerId) const noexcept {
 
 bool FocusManager::IsInsideModal(Id modalId, Id id) const noexcept {
     if (!modalId.IsValid() || !id.IsValid()) return false;
+    for (const auto& entry : m_currModalFocusables) {
+        if (entry.modalId == modalId && entry.focusableId == id) {
+            return true;
+        }
+    }
     for (const auto& entry : m_prevModalFocusables) {
         if (entry.modalId == modalId && entry.focusableId == id) {
             return true;

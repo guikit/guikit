@@ -1539,12 +1539,38 @@ void Context::BeginModalScope(Id id, Rect backdropRect) noexcept {
 void Context::EndModalScope(bool stillOpen, Id id) noexcept {
     const Id closedId = m_overlays.PopModal(stillOpen, id);
     if (!stillOpen) {
+        const Id curFocused = m_focus.GetFocusedId();
+        if (curFocused.IsValid() && m_focus.IsInsideModal(closedId, curFocused)) {
+            if (m_editState.id == curFocused) {
+                FlushActiveEditHistory();
+                m_editState.id = Id::Null();
+            }
+            if (m_customTextEditId == curFocused) {
+                m_customTextEditId = Id::Null();
+            }
+            m_focus.SetFocusedId(Id::Null());
+            m_focus.SetFocusVisible(false);
+            m_suspendDirectEditInput = false;
+        }
         m_focus.ClearModalFocusables(closedId);
         InvalidateAll();
     }
 }
 
 void Context::ClearModalBlock(Id id) noexcept {
+    const Id curFocused = m_focus.GetFocusedId();
+    if (curFocused.IsValid() && m_focus.IsInsideModal(id, curFocused)) {
+        if (m_editState.id == curFocused) {
+            FlushActiveEditHistory();
+            m_editState.id = Id::Null();
+        }
+        if (m_customTextEditId == curFocused) {
+            m_customTextEditId = Id::Null();
+        }
+        m_focus.SetFocusedId(Id::Null());
+        m_focus.SetFocusVisible(false);
+        m_suspendDirectEditInput = false;
+    }
     m_overlays.ClearModalBlock(id);
     m_focus.ClearModalFocusables(id);
 }

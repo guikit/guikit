@@ -27812,6 +27812,171 @@ void TestCompositeFocusAnchoredOverlayAndEditorSearch() {
         CHECK(buf.as_ref() == origText);
     }
 
+    // 5. Console Search via AnchoredOverlay, real InputField, and composite FocusWithin
+    {
+        TestDriver drv({780.0f, 380.0f});
+        ConsoleBuffer conBuf{};
+        conBuf.AppendOutput("fft_peak = 42.5\nsnr_db = 18.2\nfft_peak_2 = 91.0\nСтатус: готово");
+        ConsoleResponse conRes{};
+        keel::String lastSubmittedCmd{};
+
+        drv.Mount([&](Context& ui) {
+            conRes = Console(ui, conBuf, {.height = 280.0f});
+            if (conRes.submitted) {
+                lastSubmittedCmd.assign(conRes.submittedCommand);
+            }
+        });
+
+        // Focus Console REPL prompt and type draft command "x = 1"
+        drv.Click({conRes.rect.x + 60.0f, conRes.rect.y + 40.0f});
+        CHECK(conRes.focused);
+        drv.TypeText("x = 1");
+        CHECK(conBuf.Input() == "x = 1");
+
+        // Open Console search with Ctrl+F -> FocusWithin stays true on Console while InputField owns direct focus
+        drv.PressKey(Key::F, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(conRes.searchOpen);
+        CHECK(conRes.focused);
+        CHECK(!drv.Ui().IsFocused(conRes.id));
+        CHECK(drv.Exists("Find..."));
+
+        // Ctrl+V pastes into Console search InputField without mutating or submitting REPL prompt "x = 1"
+        drv.Ui().SetClipboardText("fft_peak");
+        drv.PressKey(Key::V, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(conBuf.Input() == "x = 1");
+        CHECK(lastSubmittedCmd.empty());
+        CHECK(conRes.searchMatchCount == 2u);
+        CHECK(drv.Exists("1/2"));
+
+        // Enter / Shift+Enter navigate Console search matches without blurring or submitting REPL command
+        drv.PressKey(Key::Enter);
+        drv.Settle(2u);
+        CHECK(drv.Exists("2/2"));
+        CHECK(lastSubmittedCmd.empty());
+        drv.PressKey(Key::Enter, {.shift = true});
+        drv.Settle(2u);
+        CHECK(drv.Exists("1/2"));
+
+        // Full editing in Console search InputField: Ctrl+A -> Ctrl+C -> UTF-8 Cyrillic + Backspace -> Ctrl+X
+        drv.PressKey(Key::A, {.ctrl = true});
+        drv.PressKey(Key::C, {.ctrl = true});
+        CHECK(drv.Ui().GetClipboardText().as_ref() == "fft_peak");
+
+        drv.TypeText("готово!");
+        drv.Settle(2u);
+        CHECK(conRes.searchMatchCount == 0u);
+        drv.PressKey(Key::Backspace);
+        drv.Settle(2u);
+        CHECK(conRes.searchMatchCount == 1u);
+        CHECK(conBuf.Input() == "x = 1");
+
+        drv.PressKey(Key::A, {.ctrl = true});
+        drv.PressKey(Key::X, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(drv.Ui().GetClipboardText().as_ref() == "готово");
+        CHECK(conRes.searchMatchCount == 0u);
+        CHECK(drv.Exists("Find..."));
+
+        // Right-click Console search InputField -> opens InputField ContextMenu above AnchoredOverlay
+        const Rect findPhRect = drv.GetBounds("Find...");
+        CHECK(findPhRect.w > 10.0f);
+        drv.RightClick(findPhRect.Center());
+        drv.Settle(2u);
+        CHECK(drv.Exists("Paste"));
+        drv.Click("Paste");
+        drv.Settle(2u);
+        CHECK(conRes.searchMatchCount == 1u);
+
+        // Escape closes Console search and restores direct focus to Console REPL so Enter submits "x = 1"
+        drv.PressKey(Key::Escape);
+        drv.Settle(2u);
+        CHECK(!conRes.searchOpen);
+        CHECK(drv.Ui().IsFocused(conRes.id));
+        drv.PressKey(Key::Enter);
+        drv.Settle(2u);
+        CHECK(lastSubmittedCmd.as_ref() == "x = 1");
+    }
+
+    // 6. CommandPalette Modal Portal with real InputField (Ctrl+V/C/X/A, UTF-8, ContextMenu, & focus restoration)
+    {
+        TestDriver drv({860.0f, 560.0f});
+        static const keel::StaticArray<CommandPaletteItem, 3> kItems = {{
+            {.text = "Build Project", .category = "Build", .shortcut = "F7"},
+            {.text = "Run Unit Tests", .category = "Test", .shortcut = "Ctrl+T"},
+            {.text = "Экспорт сигнала в MAT", .category = "DSP", .description = "Save workspace tensor"}
+        }};
+        keel::String bgText{"workspace_filter"};
+        Response bgInputRes{};
+        CommandPaletteResponse palRes{};
+        bool palOpen = false;
+        keel::i32 lastTriggered = -1;
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 8.0f, .padding = Padding::All(12.0f)})) {
+                bgInputRes = InputField(ui, bgText, {.width = 220.0f});
+                palRes = CommandPalette(ui, palOpen, kItems);
+                if (palRes.selectedIndex >= 0) {
+                    lastTriggered = palRes.selectedIndex;
+                }
+            }
+        });
+
+        // Focus background InputField first so we can verify Modal focus restoration on CommandPalette close
+        drv.Click(bgInputRes.rect.Center());
+        CHECK(bgInputRes.focused);
+
+        // Open CommandPalette -> focuses palette InputField while keeping placeholder visible
+        palOpen = true;
+        drv.Settle(2u);
+        CHECK(palOpen);
+        CHECK(!bgInputRes.focused);
+        CHECK(drv.ContainsText("Type a command"));
+
+        // Ctrl+V pastes UTF-8 Cyrillic query into CommandPalette InputField without mutating bgText
+        drv.Ui().SetClipboardText("Экспорт!");
+        drv.PressKey(Key::V, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(bgText.as_ref() == "workspace_filter");
+        CHECK(drv.Exists("No matching commands"));
+
+        // Backspace removes '!' -> matches item #2 ("Экспорт сигнала в MAT")
+        drv.PressKey(Key::Backspace);
+        drv.Settle(2u);
+        CHECK(drv.ContainsText("Экспорт сигнала"));
+
+        // Ctrl+A -> Ctrl+X cuts "Экспорт" to clipboard -> restores all 3 items & placeholder
+        drv.PressKey(Key::A, {.ctrl = true});
+        drv.PressKey(Key::X, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(drv.Ui().GetClipboardText().as_ref() == "Экспорт");
+        CHECK(drv.Exists("Build Project"));
+
+        // Right-click CommandPalette InputField -> opens ContextMenu (OverlayLayer::Popup) ABOVE Modal portal
+        const auto phBounds = drv.FindContainingText("Type a command");
+        CHECK(phBounds.has_value());
+        if (phBounds.has_value()) {
+            drv.RightClick(phBounds->Center());
+            drv.Settle(2u);
+            CHECK(drv.Exists("Paste"));
+            // Escape closes ContextMenu first WITHOUT closing CommandPalette!
+            drv.PressKey(Key::Escape);
+            drv.Settle(2u);
+            CHECK(palOpen);
+
+            // Paste via Ctrl+V -> press Enter -> executes item #2 and closes CommandPalette
+            drv.PressKey(Key::V, {.ctrl = true});
+            drv.Settle(2u);
+            drv.PressKey(Key::Enter);
+            drv.Settle(2u);
+            CHECK(!palOpen);
+            CHECK(lastTriggered == 2);
+            // Modal automatically restores keyboard focus back to bgInputRes!
+            CHECK(bgInputRes.focused);
+        }
+    }
+
     keel::println("  [PASS] TestCompositeFocusAnchoredOverlayAndEditorSearch completed");
 }
 

@@ -1,12 +1,16 @@
 #include "guikit/overlays/command_palette.hpp"
+#include "guikit/fields/input_field.hpp"
+#include "guikit/overlays/modal.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
+#include "guikit/engine/internal_aliases.hpp"
 #include "guikit/engine/scrollbar.hpp"
 #include "guikit/text/text_util.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
 #include "keel/format.h"
+#include "keel/hash.h"
 #include "keel/math.h"
 #include "keel/small_array.h"
 #include "keel/static_array.h"
@@ -17,14 +21,15 @@ namespace guikit {
 namespace {
 
 struct CommandPalettePersistState {
-    keel::SmallString<128> query{};
+    keel::String query{};
     keel::i32 highlightedPos{0};
     keel::f32 scrollOffset{0.0f};
     Vec2 lastMousePos{-10000.0f, -10000.0f};
     bool wasOpen{false};
-    bool prevClearHovered{false};
+    bool pendingInputFocus{false};
+    bool syncInputBuffer{false};
     bool prevEscHovered{false};
-    bool prevCursorVis{true};
+    Id lastSearchInputId{Id::Null()};
     ScrollbarState scrollbar{};
 };
 
@@ -343,107 +348,37 @@ void DrawKeycap(
     c.DrawTextBox(text, rect, fontSize, fg, 0.5f, 0.5f);
 }
 
-void DrawSearchBar(
+void OffsetPaletteLayout(PaletteLayout& l, Vec2 delta) noexcept {
+    if (keel::abs(delta.x) < 0.01f && keel::abs(delta.y) < 0.01f) {
+        return;
+    }
+    auto shift = [&](Rect& r) noexcept {
+        if (r.w > 0.0f || r.h > 0.0f) {
+            r.x += delta.x;
+            r.y += delta.y;
+        }
+    };
+    shift(l.cardRect);
+    shift(l.searchRect);
+    shift(l.listRect);
+    shift(l.listClipRect);
+    shift(l.sbViewport);
+    shift(l.footerRect);
+    shift(l.escRect);
+    shift(l.clearRect);
+    l.textRightEdgeEmpty += delta.x;
+    l.footerDivY += delta.y;
+}
+
+void DrawSearchChrome(
     ICanvas& c,
     const UiTheme& theme,
     const PaletteLayout& l,
-    keel::StringRef query,
-    const UiText& placeholder,
-    bool cursorVis,
-    bool clearBtnHovered,
     bool escPillHovered
 ) {
     const auto& pal = theme.palette;
-    const Color primaryCol = theme.GetSemanticAccent(UiVariant::Primary);
 
-    if (l.recessed) {
-        theme.Painter().DrawFrame(c, theme, FrameKind::Input, FramePaintParams{
-            .rect = l.searchRect,
-            .bg = pal.inputBackground,
-            .border = pal.inputBorder,
-            .borderWidth = 1.0f
-        });
-    }
-
-    const Rect searchIconRect(
-        l.searchRect.x + l.searchIconPad,
-        keel::round(l.searchRect.y + (l.searchRect.h - l.icSz) * 0.5f),
-        l.icSz,
-        l.icSz
-    );
-    Icon::Search().Draw(c, searchIconRect, primaryCol);
-
-    const keel::f32 textStartX = searchIconRect.Right() + l.searchIconGap;
-    const keel::f32 textEndX = !query.empty() ? (l.clearRect.x - 6.0f) : l.textRightEdgeEmpty;
-    const Rect queryTextRect(textStartX, l.searchRect.y, keel::max(10.0f, textEndX - textStartX), l.searchRect.h);
-
-    c.PushClip(queryTextRect);
-    if (query.empty()) {
-        const keel::f32 placeholderOffset = 4.0f;
-        TextUtil::DrawUiText(
-            c,
-            placeholder,
-            Rect(textStartX + placeholderOffset, l.searchRect.y, keel::max(10.0f, queryTextRect.w - placeholderOffset), l.searchRect.h),
-            l.searchFont,
-            l.searchRect.h,
-            pal.textMuted,
-            0.0f,
-            0.5f,
-            &theme
-        );
-        if (cursorVis) {
-            const keel::f32 caretH = keel::round(l.searchFont * 1.15f);
-            const Rect caretRect(textStartX, keel::round(l.searchRect.Center().y - caretH * 0.5f), 1.5f, caretH);
-            c.DrawRect(caretRect, primaryCol);
-        }
-    } else {
-        const keel::f32 qw = c.MeasureText(query, l.searchFont).x;
-        const keel::f32 drawX = (qw > queryTextRect.w - 4.0f)
-            ? (queryTextRect.Right() - qw - 4.0f)
-            : textStartX;
-        c.DrawTextBox(
-            query,
-            Rect(drawX, l.searchRect.y, qw + 8.0f, l.searchRect.h),
-            l.searchFont,
-            pal.textPrimary,
-            0.0f,
-            0.5f
-        );
-        if (cursorVis) {
-            const keel::f32 caretH = keel::round(l.searchFont * 1.15f);
-            const Rect caretRect(
-                keel::round(drawX + qw + 1.0f),
-                keel::round(l.searchRect.Center().y - caretH * 0.5f),
-                1.5f,
-                caretH
-            );
-            c.DrawRect(caretRect, primaryCol);
-        }
-    }
-    c.PopClip();
-
-    // Clear 'x' button when query is non-empty
-    if (!query.empty()) {
-        if (clearBtnHovered) {
-            theme.Painter().DrawFrame(c, theme, FrameKind::ToolbarButton, FramePaintParams{
-                .rect = l.clearRect,
-                .radius = keel::min(5.0f, theme.GetRadius(UiSize::Sm)),
-                .bg = pal.surfaceHover,
-                .hovered = true,
-                .accent = primaryCol
-            });
-        }
-        const keel::f32 xSz = keel::round(l.icSz * 0.75f);
-        const Rect xBox(
-            keel::round(l.clearRect.x + (l.clearRect.w - xSz) * 0.5f),
-            keel::round(l.clearRect.y + (l.clearRect.h - xSz) * 0.5f),
-            xSz,
-            xSz
-        );
-        Icon::Close().Draw(c, xBox, clearBtnHovered ? pal.textPrimary : pal.textMuted);
-    }
-
-    // [ESC] button / keycap on the right of search bar
+    // [ESC] button / keycap on the right of search bar (the search text box itself is a real child InputField)
     if (l.recessed) {
         const Color escBg = escPillHovered ? pal.surfaceHover : pal.surface;
         theme.Painter().DrawFrame(c, theme, FrameKind::Button, FramePaintParams{
@@ -506,6 +441,12 @@ void DrawCommandList(
                 .selected = row.highlighted,
                 .disabled = row.disabled
             });
+            if (!solidAccent && row.highlighted && !row.disabled) {
+                c.DrawRect(
+                    Rect(rr.x + 1.0f, keel::round(rr.y + 4.0f), 2.5f, keel::max(4.0f, rr.h - 8.0f)),
+                    primaryCol
+                );
+            }
 
             const Color fg = row.disabled ? pal.textDisabled : (solidAccent ? pal.accentText : pal.textPrimary);
             const Color mutedFg = row.disabled ? pal.textDisabled : (solidAccent ? pal.accentText.WithAlphaF(0.85f) : pal.textMuted);
@@ -679,6 +620,77 @@ void DrawFooter(
     }
 }
 
+struct CommandPaletteCardPayload {
+    PaletteLayout layout{};
+    keel::ArrayRef<DrawRowItem> drawRows{};
+    keel::usize totalFiltered{0};
+    ScrollbarGeometry sbGeom{};
+    ScrollbarMetrics sbm{};
+    ScrollbarState sbState{};
+    bool escPillHovered{false};
+    StateColor bgOpt{};
+    Border borderOpt{};
+    UiStrings strs{};
+};
+
+void RenderCommandPaletteCard(const Node* node, ICanvas& c, const UiTheme& theme) {
+    if (!node) return;
+    const auto* p = node->As<CommandPaletteCardPayload>();
+    if (!p) return;
+
+    PaletteLayout l = p->layout;
+    const Vec2 delta{
+        node->computedRect.x - l.cardRect.x,
+        node->computedRect.y - l.cardRect.y
+    };
+    OffsetPaletteLayout(l, delta);
+    ScrollbarGeometry sbGeom = p->sbGeom;
+    if (keel::abs(delta.x) >= 0.01f || keel::abs(delta.y) >= 0.01f) {
+        sbGeom.barRect.x += delta.x;
+        sbGeom.barRect.y += delta.y;
+        sbGeom.trackRect.x += delta.x;
+        sbGeom.trackRect.y += delta.y;
+        sbGeom.hitTrackRect.x += delta.x;
+        sbGeom.hitTrackRect.y += delta.y;
+        sbGeom.thumbRect.x += delta.x;
+        sbGeom.thumbRect.y += delta.y;
+        sbGeom.hitThumbRect.x += delta.x;
+        sbGeom.hitThumbRect.y += delta.y;
+        sbGeom.startButtonRect.x += delta.x;
+        sbGeom.startButtonRect.y += delta.y;
+        sbGeom.endButtonRect.x += delta.x;
+        sbGeom.endButtonRect.y += delta.y;
+    }
+
+    const auto& pal = theme.palette;
+    const keel::f32 radius = theme.ResolveRadius(p->borderOpt.radius, UiSize::Lg);
+    const keel::f32 borderW = (p->borderOpt.width > 0.0f) ? p->borderOpt.width : 1.0f;
+    const Color defaultSurface = l.recessed ? pal.surface : pal.surfaceElevated.WithAlpha(252u);
+    const Color surfaceBg = p->bgOpt.HasAny()
+        ? theme.ResolveColor(p->bgOpt, false, false, false, defaultSurface)
+        : defaultSurface;
+    const Color borderCol = p->borderOpt.color.HasAny()
+        ? theme.ResolveColor(p->borderOpt.color, false, false, false, pal.border)
+        : pal.border;
+
+    theme.Painter().DrawSurface(c, theme, SurfacePaintParams{
+        .rect = l.cardRect,
+        .role = SurfaceRole::Popup,
+        .radius = radius,
+        .explicitRadius = p->borderOpt.radius.has_value(),
+        .bg = surfaceBg,
+        .border = borderCol,
+        .borderWidth = borderW,
+        .explicitBorder = p->borderOpt.HasExplicitStroke(),
+        .elevation = Elevation::Lg,
+        .shadowScale = 1.25f
+    });
+
+    DrawSearchChrome(c, theme, l, p->escPillHovered);
+    DrawCommandList(c, theme, l, p->drawRows, p->totalFiltered, sbGeom, p->sbState, p->sbm, p->strs);
+    DrawFooter(c, theme, l, p->totalFiltered, p->strs);
+}
+
 } // namespace
 
 CommandPaletteResponse detail::CommandPalette::Run(
@@ -689,6 +701,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
     keel::SourceLocation loc
 ) {
     const Id id = ctx.MakeChildId(loc);
+    auto idScope = ctx.IdScope(id.value);
     auto& st = ctx.GetOrCreatePersistentState<CommandPalettePersistState>(id);
 
     CommandPaletteResponse res{};
@@ -696,8 +709,11 @@ CommandPaletteResponse detail::CommandPalette::Run(
     res.ctx = &ctx;
 
     if (!isOpen) {
+        (void)detail::Modal::Open(ctx, isOpen, {}, keel::SourceLocation::current());
         if (st.wasOpen) {
             st.wasOpen = false;
+            st.pendingInputFocus = false;
+            st.syncInputBuffer = false;
             st.scrollbar = {};
             ctx.InvalidateAll();
         }
@@ -732,63 +748,12 @@ CommandPaletteResponse detail::CommandPalette::Run(
         st.scrollbar = {};
         st.lastMousePos = ctx.GetMousePos();
         st.wasOpen = true;
+        st.pendingInputFocus = true;
+        st.syncInputBuffer = true;
         ctx.InvalidateAll();
     }
 
-    const bool deferKeysToPopup = ctx.GetOpenPopupId().IsValid() || (!justOpened && ctx.WasPopupDismissedThisFrame());
-
-    // Ensure no underlying InputField captures text input while the CommandPalette owns focus
-    if (!deferKeysToPopup) {
-        ctx.ClearFocus();
-    }
-
-    // 1. Process text input & editing keys
-    bool queryModified = false;
-
-    if (!deferKeysToPopup) {
-        KeyModifiers bsMods{};
-        while (ctx.ConsumeKey(Key::Backspace, bsMods)) {
-            if (!st.query.empty()) {
-                if (bsMods.ctrl) {
-                    st.query.clear();
-                } else {
-                    const keel::usize prev = TextUtil::PrevCharBoundary(st.query.as_ref(), st.query.size());
-                    st.query.resize(prev);
-                }
-                queryModified = true;
-            }
-        }
-
-        const keel::Array<keel::String> pendingText = ctx.ConsumePendingTextInput();
-        for (const keel::String& chunk : pendingText) {
-            for (char c : chunk) {
-                const keel::u8 uc = keel::as<keel::u8>(c);
-                if (uc >= 32 && uc != 127) {
-                    st.query.push_back(c);
-                    queryModified = true;
-                }
-            }
-        }
-    }
-
-    if (queryModified) {
-        st.highlightedPos = 0;
-        st.scrollOffset = 0.0f;
-        ctx.InvalidateAll();
-    }
-
-    // 2. Filter items against current query
-    keel::SmallArray<FilteredCommandEntry, 64> filtered = FilterItems(items, st.query.as_ref());
-    const keel::i32 filteredCount = keel::as<keel::i32>(filtered.size());
-
-    if (filteredCount == 0) {
-        st.highlightedPos = -1;
-        st.scrollOffset = 0.0f;
-    } else {
-        st.highlightedPos = keel::clamp(st.highlightedPos, 0, filteredCount - 1);
-    }
-
-    // 3. Compute unified layout from UiSize + ChromeMetrics + content-aware natural row widths
+    // 1. Compute initial backdrop & layout geometry from current query
     Rect backdropRect = ctx.GetPopupViewportRect();
     if (opts.confineToParent) {
         const Rect parentRect = ctx.GetParentPrevFrameBounds();
@@ -802,10 +767,123 @@ CommandPaletteResponse detail::CommandPalette::Run(
     if (effOpts.placeholder.empty() && effOpts.placeholder.variants.empty()) {
         effOpts.placeholder.text = ctx.GetStrings().commandPalettePlaceholder;
     }
-    const PaletteLayout layout = ComputePaletteLayout(
-        theme, ctx.GetKeymap(), effOpts, backdropRect, items, filteredCount, ctx.GetCanvas(), sbm
+
+    keel::SmallArray<FilteredCommandEntry, 64> filtered = FilterItems(items, st.query.as_ref());
+    PaletteLayout layout = ComputePaletteLayout(
+        theme, ctx.GetKeymap(), effOpts, backdropRect, items, keel::as<keel::i32>(filtered.size()), ctx.GetCanvas(), sbm
     );
     sbm.scrollStep = keel::max(sbm.scrollStep, layout.rowH * 1.25f);
+
+    // 2. Open real scene-graph `NodeType::Modal` portal (`OverlayLayer::Portal` / `RenderModalsRecursive`)
+    ModalOptions modalOpts{};
+    modalOpts.backdropOpacity = opts.backdropOpacity;
+    modalOpts.backdropColor = opts.backdropColor;
+    modalOpts.closeOnBackdrop = false; // Handled atomically below against `layout.cardRect`
+    modalOpts.closeOnEscape = false;   // Handled below after child `InputField` runs
+    modalOpts.confineToParent = opts.confineToParent;
+    modalOpts.padding = Padding(0.0f, keel::max(0.0f, layout.cardRect.y - backdropRect.y), 0.0f, 0.0f);
+    modalOpts.align = Alignment::Center;
+    modalOpts.verticalAlign = Alignment::Start;
+
+    auto modal = detail::Modal::Open(ctx, isOpen, modalOpts, keel::SourceLocation::current());
+    if (!modal) {
+        st.wasOpen = false;
+        st.scrollbar = {};
+        return res;
+    }
+
+    const bool deferKeysToPopup = ctx.GetOpenPopupId().IsValid() || (!justOpened && ctx.WasPopupDismissedThisFrame());
+
+    // 3. Build card container node & real child `guikit::InputField` search box inside the Modal portal
+    const Id cardId = ctx.MakeChildId(keel::SourceLocation::current());
+    Node* cardNode = ctx.CreateNode(NodeType::Column, cardId);
+    cardNode->direction = FlexDirection::Column;
+    cardNode->widthMode = SizeMode::Fixed;
+    cardNode->fixedWidth = layout.cardRect.w;
+    cardNode->heightMode = SizeMode::Fixed;
+    cardNode->fixedHeight = layout.cardRect.h;
+    cardNode->align = Alignment::Start;
+    cardNode->justify = Justify::Start;
+    cardNode->padding = Padding(
+        keel::max(0.0f, layout.searchRect.x - layout.cardRect.x),
+        keel::max(0.0f, layout.searchRect.y - layout.cardRect.y),
+        0.0f,
+        0.0f
+    );
+    cardNode->gap = 0.0f;
+    cardNode->clipChildren = false;
+    cardNode->uiSize = activeSize;
+
+    const keel::f32 inputBoxW = layout.recessed
+        ? layout.searchRect.w
+        : keel::max(60.0f, layout.escRect.x - 6.0f - layout.searchRect.x);
+
+    Response searchRes{};
+    ctx.PushContainer(cardNode);
+    {
+        constexpr keel::SourceLocation kSearchLoc = keel::SourceLocation::current();
+        const Id searchInputId = ctx.PeekNextChildId(kSearchLoc);
+        st.lastSearchInputId = searchInputId;
+
+        if (st.pendingInputFocus || (!deferKeysToPopup && !ctx.IsFocused(searchInputId))) {
+            ctx.RequestFocus(searchInputId, st.pendingInputFocus ? FocusReason::Keyboard : FocusReason::Pointer);
+            st.pendingInputFocus = false;
+        }
+        if (st.syncInputBuffer) {
+            st.syncInputBuffer = false;
+            ctx.EnsureTextEdit(searchInputId, st.query.as_ref(), /*multiline=*/false, /*readOnly=*/false);
+            ctx.SetTextEditBuffer(searchInputId, st.query.as_ref());
+            ctx.SetTextEditCursor(searchInputId, st.query.size(), 0u);
+        }
+
+        const UiTheme& activeCardTheme = cardNode->GetTheme(theme);
+        const Color primaryAccent = activeCardTheme.GetSemanticAccent(UiVariant::Primary);
+
+        InputFieldOptions inOpts{};
+        inOpts.placeholder = effOpts.placeholder;
+        inOpts.prefix = UiAffix(Icon::Search()).WithColor(StateColor(primaryAccent));
+        inOpts.valueFormat.size = TextSize::Px(layout.searchFont);
+        inOpts.blurOnSubmit = false;
+        inOpts.blurOnCancel = false;
+        inOpts.showPlaceholderWhenFocused = true;
+        inOpts.clearable = true;
+        inOpts.size = activeSize;
+        inOpts.width = AxisSize::Fixed(inputBoxW);
+        inOpts.height = AxisSize::Fixed(layout.searchRect.h);
+        if (!layout.recessed) {
+            inOpts.style = FieldStyle::Borderless;
+            inOpts.background = StateColor::None();
+            inOpts.border = Border::None();
+            inOpts.padding = Padding(layout.searchIconPad, 0.0f, 6.0f, 0.0f);
+        }
+
+        searchRes = guikit::InputField(ctx, st.query, inOpts, kSearchLoc);
+    }
+    ctx.FinishContainer(cardNode);
+
+    if (searchRes.changed) {
+        st.highlightedPos = 0;
+        st.scrollOffset = 0.0f;
+        filtered = FilterItems(items, st.query.as_ref());
+        layout = ComputePaletteLayout(
+            theme, ctx.GetKeymap(), effOpts, backdropRect, items, keel::as<keel::i32>(filtered.size()), ctx.GetCanvas(), sbm
+        );
+        sbm.scrollStep = keel::max(sbm.scrollStep, layout.rowH * 1.25f);
+        cardNode->fixedWidth = layout.cardRect.w;
+        cardNode->fixedHeight = layout.cardRect.h;
+        if (Node* modalNode = modal.GetNode()) {
+            modalNode->padding.top = keel::max(0.0f, layout.cardRect.y - backdropRect.y);
+        }
+        ctx.InvalidateAll();
+    }
+
+    const keel::i32 filteredCount = keel::as<keel::i32>(filtered.size());
+    if (filteredCount == 0) {
+        st.highlightedPos = -1;
+        st.scrollOffset = 0.0f;
+    } else {
+        st.highlightedPos = keel::clamp(st.highlightedPos, 0, filteredCount - 1);
+    }
 
     const keel::f32 totalListContentH = (filteredCount > 0) ? (keel::as<keel::f32>(filteredCount) * layout.rowH) : 0.0f;
     const keel::f32 innerListViewportH = keel::max(0.0f, layout.listRect.h - layout.listPadY * 2.0f);
@@ -823,7 +901,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
         st.scrollOffset = keel::clamp(st.scrollOffset, 0.0f, maxScroll);
     };
 
-    // 4. Keyboard navigation & execution
+    // 4. Keyboard list navigation & execution (`Up`/`Down`/`PageUp`/`PageDown`/`Enter`/`Escape` pass through single-line InputField)
     auto moveHighlight = [&](keel::i32 delta) {
         if (filteredCount <= 0) return;
         st.highlightedPos = keel::clamp(st.highlightedPos + delta, 0, filteredCount - 1);
@@ -844,9 +922,9 @@ CommandPaletteResponse detail::CommandPalette::Run(
                 scrollHighlightedIntoView();
                 ctx.InvalidateAll();
             }
-        } else if (ctx.ConsumeAction(KeyAction::MoveLineStart)) {
+        } else if (ctx.ConsumeAction(KeyAction::MoveDocStart)) {
             moveHighlight(-filteredCount);
-        } else if (ctx.ConsumeAction(KeyAction::MoveLineEnd)) {
+        } else if (ctx.ConsumeAction(KeyAction::MoveDocEnd)) {
             moveHighlight(filteredCount);
         } else if (ctx.ConsumeAction(KeyAction::MovePageUp)) {
             moveHighlight(-keel::as<keel::i32>(layout.maxVis));
@@ -855,22 +933,22 @@ CommandPaletteResponse detail::CommandPalette::Run(
         }
 
         if (opts.closeOnEscape && ctx.ConsumeAction(KeyAction::Cancel)) {
-            isOpen = false;
+            modal.Close();
             st.wasOpen = false;
-            ctx.InvalidateAll();
+            st.scrollbar = {};
             return res;
         }
 
-        if (ctx.ConsumeAction(KeyAction::Confirm)) {
+        if (searchRes.submitted || ctx.ConsumeAction(KeyAction::Confirm)) {
             if (st.highlightedPos >= 0 && st.highlightedPos < filteredCount) {
                 const keel::i32 origIdx = filtered[st.highlightedPos].origIndex;
                 if (origIdx >= 0 && keel::as<keel::usize>(origIdx) < items.size() && !items[keel::as<keel::usize>(origIdx)].disabled) {
                     res.selectedIndex = origIdx;
                     res.changed = true;
                     res.clicked = true;
-                    isOpen = false;
+                    modal.Close();
                     st.wasOpen = false;
-                    ctx.InvalidateAll();
+                    st.scrollbar = {};
                     return res;
                 }
             }
@@ -883,13 +961,13 @@ CommandPaletteResponse detail::CommandPalette::Run(
     st.lastMousePos = mouse;
 
     ScrollbarGeometry sbGeom{};
-    bool clearBtnHovered = false;
     bool escPillHovered = false;
     bool mouseOccluded = false;
+    const Rect inputHitRect(layout.searchRect.x, layout.searchRect.y, inputBoxW, layout.searchRect.h);
 
     {
-        auto hitScope = ctx.ScopedOverlayHitCheck(id, OverlayLayer::Portal);
-        mouseOccluded = ctx.IsOverlayOccluded(id, mouse, OverlayLayer::Portal);
+        auto hitScope = ctx.ScopedOverlayHitCheck(cardId, OverlayLayer::Portal);
+        mouseOccluded = deferKeysToPopup || ctx.IsOverlayOccluded(cardId, mouse, OverlayLayer::Portal);
 
         if (mouseOccluded) {
             sbGeom = Scrollbar::ComputeVertical(
@@ -902,7 +980,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
         } else {
             sbGeom = Scrollbar::UpdateVertical(
                 ctx,
-                id,
+                cardId,
                 layout.sbViewport,
                 totalListContentH,
                 st.scrollOffset,
@@ -910,12 +988,9 @@ CommandPaletteResponse detail::CommandPalette::Run(
                 sbm,
                 backdropRect
             );
-
-            clearBtnHovered = !st.query.empty() && layout.clearRect.Contains(mouse);
             escPillHovered = opts.closeOnEscape && layout.escRect.Contains(mouse);
         }
-        if (clearBtnHovered != st.prevClearHovered || escPillHovered != st.prevEscHovered) {
-            st.prevClearHovered = clearBtnHovered;
+        if (escPillHovered != st.prevEscHovered) {
             st.prevEscHovered = escPillHovered;
             ctx.InvalidateAll();
         }
@@ -937,70 +1012,47 @@ CommandPaletteResponse detail::CommandPalette::Run(
 
         if (!mouseOccluded && ctx.IsMouseClicked()) {
             if (layout.cardRect.Contains(mouse)) {
-                if (clearBtnHovered) {
-                    st.query.clear();
-                    st.highlightedPos = 0;
-                    st.scrollOffset = 0.0f;
-                    ctx.ConsumeMouseClick();
-                    ctx.InvalidateAll();
-                    filtered = FilterItems(items, st.query.as_ref());
-                    sbGeom = Scrollbar::ComputeVertical(
-                        layout.sbViewport,
-                        keel::as<keel::f32>(filtered.size()) * layout.rowH,
-                        st.scrollOffset,
-                        sbm,
-                        theme.scrollbarStyle
-                    );
-                } else if (escPillHovered) {
-                    isOpen = false;
+                if (escPillHovered) {
+                    modal.Close();
                     st.wasOpen = false;
                     st.scrollbar = {};
                     ctx.ConsumeMouseClick();
-                    ctx.InvalidateAll();
                     return res;
-                } else if (hoveredFilteredPos >= 0 && hoveredFilteredPos < keel::as<keel::i32>(filtered.size())) {
+                }
+                if (hoveredFilteredPos >= 0 && hoveredFilteredPos < keel::as<keel::i32>(filtered.size())) {
                     const keel::i32 origIdx = filtered[hoveredFilteredPos].origIndex;
                     if (origIdx >= 0 && keel::as<keel::usize>(origIdx) < items.size() && !items[keel::as<keel::usize>(origIdx)].disabled) {
                         res.selectedIndex = origIdx;
                         res.changed = true;
                         res.clicked = true;
-                        isOpen = false;
+                        modal.Close();
                         st.wasOpen = false;
                         st.scrollbar = {};
                         ctx.ConsumeMouseClick();
-                        ctx.InvalidateAll();
                         return res;
                     }
                     ctx.ConsumeMouseClick();
-                } else {
+                } else if (!inputHitRect.Contains(mouse)) {
                     ctx.ConsumeMouseClick();
                 }
-            } else if (opts.closeOnBackdropClick && backdropRect.Contains(mouse) && !st.scrollbar.dragging) {
-                isOpen = false;
+            } else if (!justOpened && opts.closeOnBackdropClick && backdropRect.Contains(mouse) && !st.scrollbar.dragging) {
+                modal.Close();
                 st.wasOpen = false;
                 st.scrollbar = {};
                 ctx.ConsumeMouseClick();
-                ctx.InvalidateAll();
                 return res;
             }
         }
     }
 
-    // Block underlying widgets from receiving hover/clicks inside backdropRect (below Popup layer)
-    ctx.RegisterOverlayHitRegion(id, backdropRect, OverlayLayer::Portal);
-    ctx.RegisterOverlayHitBuilder([&ctx, id, backdropRect]() {
-        ctx.RegisterOverlayHitRegion(id, backdropRect, OverlayLayer::Portal);
-    });
-
     res.rect = layout.cardRect;
     res.hovered = !mouseOccluded && layout.cardRect.Contains(mouse);
 
-    // 6. Snapshot visible rows into frame arena for deferred overlay rendering
+    // 6. Snapshot visible rows into frame arena for `cardNode->renderFn`
     const keel::f32 sbRightReserve = sbGeom.visible ? (sbGeom.trackRect.w + sbm.margin) : 0.0f;
-    const ScrollbarState sbStateCopy = st.scrollbar;
-
     DrawRowItem* arenaRows = ctx.GetArena().create_array<DrawRowItem>(filtered.size());
     keel::usize drawRowCount = 0;
+    keel::u64 rowsHash = keel::hash_args(filtered.size(), st.highlightedPos, st.scrollOffset, sbGeom.visible);
     for (keel::usize i = 0; i < filtered.size(); ++i) {
         const auto& fe = filtered[i];
         const auto& src = items[keel::as<keel::usize>(fe.origIndex)];
@@ -1013,6 +1065,8 @@ CommandPaletteResponse detail::CommandPalette::Run(
             : (src.action != KeyAction::None
                 ? ctx.ActionShortcut(src.action)
                 : ctx.ChordShortcut(src.chord));
+        const bool isHl = (keel::as<keel::i32>(i) == st.highlightedPos);
+        rowsHash = keel::hash_args(rowsHash, src.text.text, src.category, src.description, effShortcut, src.disabled, isHl, fe.labelMatchPos, fe.labelMatchLen);
         arenaRows[drawRowCount++] = DrawRowItem{
             .label = ctx.AllocString(src.text.text),
             .category = ctx.AllocString(src.category),
@@ -1020,7 +1074,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
             .shortcut = effShortcut,
             .icon = ctx.AllocIcon(src.icon),
             .disabled = src.disabled,
-            .highlighted = (keel::as<keel::i32>(i) == st.highlightedPos),
+            .highlighted = isHl,
             .matchPos = fe.labelMatchPos,
             .matchLen = fe.labelMatchLen,
             .rowRect = Rect(
@@ -1031,92 +1085,40 @@ CommandPaletteResponse detail::CommandPalette::Run(
             )
         };
     }
-    const keel::ArrayRef<DrawRowItem> drawRows(arenaRows, drawRowCount);
 
-    const keel::StringRef queryCopy = ctx.AllocString(st.query.as_ref());
-    const UiText placeholderCopy = ctx.AllocText(effOpts.placeholder);
-    const keel::f32 backdropOpacity = opts.backdropOpacity;
-    const keel::Optional<Color> backdropColor = opts.backdropColor;
-    const StateColor bgOpt = opts.background;
-    const Border borderOpt = opts.border;
-    const bool cursorVis = ctx.IsCursorVisible();
-    if (cursorVis != st.prevCursorVis) {
-        st.prevCursorVis = cursorVis;
-        ctx.InvalidateAll();
-    }
-    const keel::usize totalFiltered = filtered.size();
     UiStrings strs = ctx.GetStrings();
     strs.noMatchingCommands = ctx.AllocString(strs.noMatchingCommands);
     strs.commandNavigate = ctx.AllocString(strs.commandNavigate);
     strs.commandExecute = ctx.AllocString(strs.commandExecute);
     strs.commandClose = ctx.AllocString(strs.commandClose);
 
-    ctx.MarkModalOverlayActive();
-    ctx.RegisterOverlay([
-        layout,
-        queryCopy,
-        placeholderCopy,
-        drawRows,
-        totalFiltered,
-        sbGeom,
-        sbm,
-        sbStateCopy,
-        clearBtnHovered,
+    auto* cardPayload = ctx.AllocPayload<CommandPaletteCardPayload>(CommandPaletteCardPayload{
+        .layout = layout,
+        .drawRows = keel::ArrayRef<DrawRowItem>(arenaRows, drawRowCount),
+        .totalFiltered = filtered.size(),
+        .sbGeom = sbGeom,
+        .sbm = sbm,
+        .sbState = st.scrollbar,
+        .escPillHovered = escPillHovered,
+        .bgOpt = opts.background,
+        .borderOpt = opts.border,
+        .strs = strs
+    });
+    cardNode->SetPayload(cardPayload);
+    cardNode->renderFn = &RenderCommandPaletteCard;
+    cardNode->visualHash = keel::hash_args(
+        rowsHash,
+        layout.cardRect.x,
+        layout.cardRect.y,
+        layout.cardRect.w,
+        layout.cardRect.h,
         escPillHovered,
-        backdropOpacity,
-        backdropColor,
-        bgOpt,
-        borderOpt,
-        cursorVis,
-        theme,
-        strs
-    ](ICanvas& c) {
-        const auto& pal = theme.palette;
-
-        // 1. Dimmed backdrop
-        if (backdropColor.has_value()) {
-            if (backdropColor->a > 0 && layout.backdropRect.w > 0.0f && layout.backdropRect.h > 0.0f) {
-                c.DrawRect(layout.backdropRect, *backdropColor);
-            }
-        } else {
-            const keel::f32 alpha = keel::clamp(backdropOpacity, 0.0f, 0.95f);
-            if (alpha > 0.001f && layout.backdropRect.w > 0.0f && layout.backdropRect.h > 0.0f) {
-                c.DrawRect(
-                    layout.backdropRect,
-                    Color(0, 0, 0, keel::as<keel::u8>(keel::clamp(keel::round_i32(alpha * 255.0f), 0, 255)))
-                );
-            }
-        }
-
-        // 2. Elevated popup surface via active IStylePainter
-        const keel::f32 radius = theme.ResolveRadius(borderOpt.radius, UiSize::Lg);
-        const keel::f32 borderW = (borderOpt.width > 0.0f) ? borderOpt.width : 1.0f;
-        const Color defaultSurface = layout.recessed ? pal.surface : pal.surfaceElevated.WithAlpha(252u);
-        const Color surfaceBg = bgOpt.HasAny()
-            ? theme.ResolveColor(bgOpt, false, false, false, defaultSurface)
-            : defaultSurface;
-        const Color borderCol = borderOpt.color.HasAny()
-            ? theme.ResolveColor(borderOpt.color, false, false, false, pal.border)
-            : pal.border;
-
-        theme.Painter().DrawSurface(c, theme, SurfacePaintParams{
-            .rect = layout.cardRect,
-            .role = SurfaceRole::Popup,
-            .radius = radius,
-            .explicitRadius = borderOpt.radius.has_value(),
-            .bg = surfaceBg,
-            .border = borderCol,
-            .borderWidth = borderW,
-            .explicitBorder = borderOpt.HasExplicitStroke(),
-            .elevation = Elevation::Lg,
-            .shadowScale = 1.25f
-        });
-
-        // 3. Search Bar, Command List, and Footer Hints
-        DrawSearchBar(c, theme, layout, queryCopy, placeholderCopy, cursorVis, clearBtnHovered, escPillHovered);
-        DrawCommandList(c, theme, layout, drawRows, totalFiltered, sbGeom, sbStateCopy, sbm, strs);
-        DrawFooter(c, theme, layout, totalFiltered, strs);
-    }, OverlayLayer::Portal);
+        st.scrollbar.hovered,
+        st.scrollbar.dragging,
+        opts.background,
+        opts.border,
+        opts.showFooterHints
+    );
 
     return res;
 }
