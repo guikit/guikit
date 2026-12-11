@@ -12355,6 +12355,7 @@ void TestSceneDeferredPaintAndCenteredToolbar();
 void TestKeymapSystemAndAccelerators();
 void TestMobileTouchUxAndSafeArea();
 void TestElementSlotHeightAndZoneCascade();
+void TestSegmentedMultiRowAndBadge();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15411,6 +15412,7 @@ int main() {
     TestKeymapSystemAndAccelerators();
     TestMobileTouchUxAndSafeArea();
     TestElementSlotHeightAndZoneCascade();
+    TestSegmentedMultiRowAndBadge();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -27348,6 +27350,127 @@ void TestElementSlotHeightAndZoneCascade() {
     }
 
     keel::println("  [PASS] TestElementSlotHeightAndZoneCascade completed");
+}
+
+void TestSegmentedMultiRowAndBadge() {
+    using namespace guikit;
+    keel::println("  -> TestSegmentedMultiRowAndBadge...");
+
+    // 1. Fixed 2x3 matrix with badge, mouse click on both rows, and 2D keyboard navigation
+    {
+        TestDriver drv({360.0f, 220.0f});
+        keel::i32 activeIdx = 0;
+        Rect rSingle{}, rGrid{};
+        keel::i32 singleIdx = 0;
+
+        const keel::StaticArray<SegmentedItem, 6> items = {{
+            {.text = "Groove"},
+            {.text = "Zones"},
+            {.text = "Sensors"},
+            {.text = "Scheme"},
+            {.text = "Channels", .badge = UiText{"!2", UiVariant::Danger}},
+            {.text = "Scanner"}
+        }};
+        const keel::StaticArray<keel::StringRef, 3> singleItems = {"A", "B", "C"};
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 8.0f, .width = SizeMode::Stretch})) {
+                rSingle = Segmented(ui, singleIdx, singleItems, {.size = UiSize::Sm}).rect;
+                rGrid = Segmented(ui, activeIdx, items, {.size = UiSize::Sm, .columns = 3}).rect;
+            }
+        });
+        drv.Settle(2u);
+
+        CHECK(rGrid.h > rSingle.h * 1.6f);
+        CHECK(rGrid.h < rSingle.h * 2.2f);
+
+        // Click row 0, col 2 ("Sensors" -> index 2)
+        drv.Click(Vec2{rGrid.x + rGrid.w * (5.0f / 6.0f), rGrid.y + rGrid.h * 0.25f});
+        drv.Settle(2u);
+        CHECK(activeIdx == 2);
+
+        // Click row 1, col 1 ("Channels" -> index 4)
+        drv.Click(Vec2{rGrid.x + rGrid.w * 0.5f, rGrid.y + rGrid.h * 0.75f});
+        drv.Settle(2u);
+        CHECK(activeIdx == 4);
+
+        // 2D keyboard navigation: Up (4 -> 1), Down (1 -> 4), Right (4 -> 5), Left (5 -> 4)
+        drv.PressKey(Key::Up);
+        drv.Settle(1u);
+        CHECK(activeIdx == 1);
+
+        drv.PressKey(Key::Down);
+        drv.Settle(1u);
+        CHECK(activeIdx == 4);
+
+        drv.PressKey(Key::Right);
+        drv.Settle(1u);
+        CHECK(activeIdx == 5);
+
+        drv.PressKey(Key::Left);
+        drv.Settle(1u);
+        CHECK(activeIdx == 4);
+    }
+
+    // 2. Responsive wrap=true wraps onto multiple rows when narrow and stays 1 row when wide
+    {
+        const keel::StaticArray<keel::StringRef, 4> items = {"First", "Second", "Third", "Fourth"};
+        keel::i32 idxNarrow = 0;
+        keel::i32 idxWide = 0;
+        Rect rNarrow{}, rWide{};
+
+        TestDriver drv({520.0f, 300.0f});
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 8.0f, .width = SizeMode::Stretch})) {
+                if (auto boxN = Box(ui, {.width = 160.0f})) {
+                    rNarrow = Segmented(ui, idxNarrow, items, {.size = UiSize::Sm, .wrap = true}).rect;
+                }
+                if (auto boxW = Box(ui, {.width = 480.0f})) {
+                    rWide = Segmented(ui, idxWide, items, {.size = UiSize::Sm, .wrap = true}).rect;
+                }
+            }
+        });
+        drv.Settle(2u);
+
+        CHECK(rNarrow.h > rWide.h * 1.5f);
+    }
+
+    // 3. Multi-select SegmentedMask with columns=2 toggles items on both rows
+    {
+        TestDriver drv({260.0f, 160.0f});
+        keel::u32 mask = 0u;
+        Rect rMask{};
+        const keel::StaticArray<keel::StringRef, 4> items = {"US", "DS", "TOFD", "Vol"};
+
+        drv.Mount([&](Context& ui) {
+            rMask = SegmentedMask(ui, mask, items, {.size = UiSize::Sm, .columns = 2}).rect;
+        });
+        drv.Settle(2u);
+
+        drv.Click(Vec2{rMask.x + rMask.w * 0.25f, rMask.y + rMask.h * 0.25f}); // bit 0
+        drv.Settle(1u);
+        drv.Click(Vec2{rMask.x + rMask.w * 0.75f, rMask.y + rMask.h * 0.75f}); // bit 3
+        drv.Settle(1u);
+        CHECK(mask == ((1u << 0u) | (1u << 3u)));
+    }
+
+    // 4. Badge expands natural segment width
+    {
+        const UiTheme theme = UiTheme::Dark();
+        const keel::StaticArray<SegmentedItem, 2> noBadge = {{
+            {.text = "Channels"},
+            {.text = "Scanner"}
+        }};
+        const keel::StaticArray<SegmentedItem, 2> withBadge = {{
+            {.text = "Channels", .badge = UiText{"!3", UiVariant::Danger}},
+            {.text = "Scanner"}
+        }};
+        const Vec2 mNo = detail::Segmented::Measure(noBadge, SegmentedOptions{.size = UiSize::Sm}, UiSize::Sm, nullptr, theme);
+        const Vec2 mWith = detail::Segmented::Measure(withBadge, SegmentedOptions{.size = UiSize::Sm}, UiSize::Sm, nullptr, theme);
+        CHECK(mWith.x > mNo.x + 8.0f);
+    }
+
+    keel::println("  [PASS] TestSegmentedMultiRowAndBadge completed");
 }
 
 

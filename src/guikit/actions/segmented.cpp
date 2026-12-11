@@ -38,6 +38,34 @@ ControlSpec EffectiveSegmentedControl(const SegmentedOptions& opts, UiSize size,
     );
 }
 
+struct SegmentedBadgeDims {
+    keel::f32 width{0.0f};
+    keel::f32 height{0.0f};
+    keel::f32 fontSize{10.0f};
+    keel::f32 gap{0.0f};
+};
+
+SegmentedBadgeDims MeasureSegmentedBadge(
+    const UiText& badge,
+    UiSize size,
+    ICanvas* canvas,
+    const UiTheme& theme
+) noexcept {
+    if (!badge.HasContentOrReserve()) {
+        return {};
+    }
+    const ComponentMetrics& cm = theme.GetMetrics(size);
+    const keel::f32 fontSize = theme.ResolveFontSize(badge, cm.badgeFontSize);
+    const keel::f32 textW = TextUtil::MeasureWidth(badge, fontSize, canvas);
+    const keel::f32 padX = 5.0f;
+    return SegmentedBadgeDims{
+        .width = textW + padX * 2.0f,
+        .height = fontSize + 4.0f,
+        .fontSize = fontSize,
+        .gap = 5.0f
+    };
+}
+
 keel::f32 MeasureSegmentNaturalWidth(
     const SegmentedItem& item,
     UiSize size,
@@ -49,21 +77,109 @@ keel::f32 MeasureSegmentNaturalWidth(
     const keel::f32 textW = item.text.HasContentOrReserve()
         ? TextUtil::MeasureUiTextWidth(item.text, fontSize, canvas)
         : 0.0f;
+    const SegmentedBadgeDims badge = MeasureSegmentedBadge(item.badge, size, canvas, theme);
     const bool hasIcon = item.icon.IsValid();
     const bool hasText = (textW > 0.0f);
+    const bool hasBadge = (badge.width > 0.0f);
     const keel::f32 padX = keel::max(8.0f, cm.paddingX * 0.78f);
     const keel::f32 iconGap = 6.0f;
+    const keel::f32 badgeExtra = hasBadge ? (badge.width + ((hasText || hasIcon) ? badge.gap : 0.0f)) : 0.0f;
 
     if (hasIcon && hasText) {
         if (item.iconPlacement == Placement::Top || item.iconPlacement == Placement::Bottom) {
-            return keel::max(textW, cm.iconSize) + padX * 2.0f;
+            return keel::max(textW + (hasBadge ? badge.gap + badge.width : 0.0f), cm.iconSize) + padX * 2.0f;
         }
-        return textW + cm.iconSize + iconGap + padX * 2.0f;
+        return textW + cm.iconSize + iconGap + badgeExtra + padX * 2.0f;
     }
     if (hasIcon) {
-        return cm.iconSize + padX * 1.6f;
+        return cm.iconSize + badgeExtra + padX * 1.6f;
     }
-    return textW + padX * 2.0f;
+    return textW + badgeExtra + padX * 2.0f;
+}
+
+struct SegmentedRowSpan {
+    keel::usize start{0};
+    keel::usize count{0};
+};
+
+struct SegmentedGridInfo {
+    keel::usize cols{1};
+    keel::usize rowCount{1};
+    keel::SmallArray<SegmentedRowSpan, 8> rows{};
+};
+
+void ResolveSegmentedRows(
+    keel::ArrayRef<SegmentedItem> items,
+    const SegmentedOptions& opts,
+    UiSize size,
+    keel::f32 innerAvailW,
+    ICanvas* canvas,
+    const UiTheme& theme,
+    SegmentedGridInfo& out
+) {
+    out.rows.clear();
+    if (items.empty()) {
+        out.cols = 0;
+        out.rowCount = 0;
+        return;
+    }
+
+    const keel::usize n = items.size();
+    if (opts.columns > 0u) {
+        const keel::usize cols = keel::min<keel::usize>(opts.columns, n);
+        out.cols = cols;
+        for (keel::usize s = 0; s < n; s += cols) {
+            out.rows.push_back(SegmentedRowSpan{s, keel::min(cols, n - s)});
+        }
+        out.rowCount = out.rows.size();
+        return;
+    }
+
+    if (opts.wrap && innerAvailW > 0.0f && n > 1u) {
+        if (opts.equalWidth) {
+            keel::f32 maxSegW = 28.0f;
+            for (const SegmentedItem& it : items) {
+                maxSegW = keel::max(maxSegW, MeasureSegmentNaturalWidth(it, size, canvas, theme));
+            }
+            const keel::usize fitCols = keel::clamp<keel::usize>(
+                keel::as<keel::usize>(keel::max(1.0f, keel::floor(innerAvailW / keel::max(1.0f, maxSegW)))),
+                1u,
+                n
+            );
+            out.cols = fitCols;
+            for (keel::usize s = 0; s < n; s += fitCols) {
+                out.rows.push_back(SegmentedRowSpan{s, keel::min(fitCols, n - s)});
+            }
+            out.rowCount = out.rows.size();
+            return;
+        }
+
+        keel::usize rowStart = 0;
+        keel::f32 rowW = 0.0f;
+        keel::usize maxCols = 1;
+        for (keel::usize i = 0; i < n; ++i) {
+            const keel::f32 sw = keel::max(28.0f, MeasureSegmentNaturalWidth(items[i], size, canvas, theme));
+            if (i > rowStart && rowW + sw > innerAvailW + 0.5f) {
+                const keel::usize cnt = i - rowStart;
+                out.rows.push_back(SegmentedRowSpan{rowStart, cnt});
+                maxCols = keel::max(maxCols, cnt);
+                rowStart = i;
+                rowW = sw;
+            } else {
+                rowW += sw;
+            }
+        }
+        const keel::usize lastCnt = n - rowStart;
+        out.rows.push_back(SegmentedRowSpan{rowStart, lastCnt});
+        maxCols = keel::max(maxCols, lastCnt);
+        out.cols = maxCols;
+        out.rowCount = out.rows.size();
+        return;
+    }
+
+    out.cols = n;
+    out.rowCount = 1;
+    out.rows.push_back(SegmentedRowSpan{0, n});
 }
 
 Vec2 MeasureSegmentedBox(
@@ -71,28 +187,51 @@ Vec2 MeasureSegmentedBox(
     const SegmentedOptions& opts,
     UiSize size,
     ICanvas* canvas,
-    const UiTheme& theme
+    const UiTheme& theme,
+    keel::f32 availableWidth = 0.0f
 ) noexcept {
     const ComponentMetrics& cm = theme.GetMetrics(size);
     const keel::f32 inset = (theme.SizeFactor(size) < 0.90f) ? 2.0f : 3.0f;
 
     bool hasStackedIconText = false;
     keel::f32 maxSegW = 28.0f;
-    keel::f32 sumSegW = 0.0f;
+    keel::SmallArray<keel::f32, 16> segWidths;
+    segWidths.reserve(items.size());
     for (const SegmentedItem& it : items) {
         const keel::f32 sw = MeasureSegmentNaturalWidth(it, size, canvas, theme);
+        segWidths.push_back(sw);
         maxSegW = keel::max(maxSegW, sw);
-        sumSegW += sw;
         if (it.icon.IsValid() && it.text.HasContentOrReserve() &&
             (it.iconPlacement == Placement::Top || it.iconPlacement == Placement::Bottom)) {
             hasStackedIconText = true;
         }
     }
 
-    const keel::usize count = keel::max<keel::usize>(1, items.size());
+    keel::f32 effAvailW = availableWidth;
+    if (opts.width.IsFixed()) {
+        effAvailW = opts.width.Dp();
+    } else if (opts.maxWidth.has_value() && *opts.maxWidth > 0.0f) {
+        effAvailW = (effAvailW > 0.0f) ? keel::min(effAvailW, *opts.maxWidth) : *opts.maxWidth;
+    }
+    const keel::f32 innerAvailW = (effAvailW > inset * 2.0f) ? (effAvailW - inset * 2.0f) : 0.0f;
+
+    SegmentedGridInfo grid;
+    ResolveSegmentedRows(items, opts, size, innerAvailW, canvas, theme, grid);
+    const keel::usize effCols = keel::max<keel::usize>(1u, grid.cols);
+    const keel::usize effRows = keel::max<keel::usize>(1u, grid.rowCount);
+
+    keel::f32 maxRowSumW = 0.0f;
+    for (const SegmentedRowSpan& rs : grid.rows) {
+        keel::f32 rowW = 0.0f;
+        for (keel::usize k = 0; k < rs.count; ++k) {
+            rowW += segWidths[rs.start + k];
+        }
+        maxRowSumW = keel::max(maxRowSumW, rowW);
+    }
+
     keel::f32 totalW = opts.equalWidth
-        ? (maxSegW * keel::as<keel::f32>(count) + inset * 2.0f)
-        : (sumSegW + inset * 2.0f);
+        ? (maxSegW * keel::as<keel::f32>(effCols) + inset * 2.0f)
+        : (keel::max(maxSegW, maxRowSumW) + inset * 2.0f);
 
     if (opts.minWidth.has_value()) {
         totalW = keel::max(*opts.minWidth, totalW);
@@ -104,11 +243,17 @@ Vec2 MeasureSegmentedBox(
         totalW = opts.width.Dp();
     }
 
-    keel::f32 defaultH = cm.defaultHeight;
+    keel::f32 defaultRowH = cm.defaultHeight;
     if (hasStackedIconText) {
         const keel::f32 fontSize = theme.GetFontSize(TextRole::LabelMedium, size);
-        defaultH = keel::max(defaultH, cm.iconSize + fontSize + 14.0f);
+        defaultRowH = keel::max(defaultRowH, cm.iconSize + fontSize + 14.0f);
     }
+    const keel::f32 singleInnerH = keel::max(1.0f, defaultRowH - inset * 2.0f);
+    const keel::f32 rowGap = (effRows > 1u) ? inset : 0.0f;
+    const keel::f32 defaultH = inset * 2.0f
+        + singleInnerH * keel::as<keel::f32>(effRows)
+        + rowGap * keel::as<keel::f32>(effRows - 1u);
+
     keel::f32 boxH = opts.height.IsFixed() ? opts.height.Dp() : defaultH;
     if (!opts.height.IsFixed()) {
         if (opts.minHeight.has_value() && *opts.minHeight > 0.0f) {
@@ -128,40 +273,67 @@ void ComputeSegmentRects(
     UiSize size,
     ICanvas* canvas,
     const UiTheme& theme,
-    keel::SmallArray<Rect, 16>& outRects
+    keel::SmallArray<Rect, 16>& outRects,
+    SegmentedGridInfo* outGrid = nullptr
 ) {
     outRects.clear();
-    if (items.empty()) return;
+    if (items.empty()) {
+        if (outGrid) {
+            outGrid->cols = 0;
+            outGrid->rowCount = 0;
+            outGrid->rows.clear();
+        }
+        return;
+    }
     outRects.reserve(items.size());
 
     const keel::f32 inset = (theme.SizeFactor(size) < 0.90f) ? 2.0f : 3.0f;
     const Rect inner = trackRect.Inset(inset);
-    if (inner.w <= 0.0f || inner.h <= 0.0f) {
+    SegmentedGridInfo localGrid;
+    SegmentedGridInfo& grid = outGrid ? *outGrid : localGrid;
+    ResolveSegmentedRows(items, opts, size, inner.w, canvas, theme, grid);
+
+    if (inner.w <= 0.0f || inner.h <= 0.0f || grid.rowCount == 0u) {
         for (keel::usize i = 0; i < items.size(); ++i) {
             outRects.emplace_back(trackRect.x, trackRect.y, 0.0f, 0.0f);
         }
         return;
     }
 
-    if (opts.equalWidth || items.size() == 1) {
-        const keel::f32 segW = inner.w / keel::as<keel::f32>(items.size());
-        for (keel::usize i = 0; i < items.size(); ++i) {
-            outRects.emplace_back(inner.x + keel::as<keel::f32>(i) * segW, inner.y, segW, inner.h);
-        }
-    } else {
-        keel::SmallArray<keel::f32, 16> natW(items.size(), 1.0f);
-        keel::f32 sumNat = 0.0f;
-        for (keel::usize i = 0; i < items.size(); ++i) {
-            natW[i] = keel::max(1.0f, MeasureSegmentNaturalWidth(items[i], size, canvas, theme));
-            sumNat += natW[i];
-        }
-        keel::f32 curX = inner.x;
-        for (keel::usize i = 0; i < items.size(); ++i) {
-            const keel::f32 w = (i + 1 == items.size())
-                ? keel::max(0.0f, inner.Right() - curX)
-                : (inner.w * (natW[i] / keel::max(1.0f, sumNat)));
-            outRects.emplace_back(curX, inner.y, w, inner.h);
-            curX += w;
+    const keel::usize rowCount = grid.rowCount;
+    const keel::f32 rowGap = (rowCount > 1u) ? inset : 0.0f;
+    const keel::f32 cellH = keel::max(0.0f, (inner.h - rowGap * keel::as<keel::f32>(rowCount - 1u)) / keel::as<keel::f32>(rowCount));
+
+    for (keel::usize r = 0; r < rowCount; ++r) {
+        const SegmentedRowSpan& rs = grid.rows[r];
+        const keel::f32 rowY = inner.y + keel::as<keel::f32>(r) * (cellH + rowGap);
+        const keel::f32 rowH = (r + 1u == rowCount) ? keel::max(0.0f, inner.Bottom() - rowY) : cellH;
+
+        if (opts.equalWidth || rs.count == 1u) {
+            const keel::usize denom = (opts.columns > 0u || (opts.wrap && opts.equalWidth && rowCount > 1u))
+                ? keel::max<keel::usize>(1u, grid.cols)
+                : keel::max<keel::usize>(1u, rs.count);
+            const keel::f32 segW = inner.w / keel::as<keel::f32>(denom);
+            for (keel::usize c = 0; c < rs.count; ++c) {
+                const keel::f32 x = inner.x + keel::as<keel::f32>(c) * segW;
+                const keel::f32 w = (c + 1u == denom) ? keel::max(0.0f, inner.Right() - x) : segW;
+                outRects.emplace_back(x, rowY, w, rowH);
+            }
+        } else {
+            keel::SmallArray<keel::f32, 16> natW(rs.count, 1.0f);
+            keel::f32 sumNat = 0.0f;
+            for (keel::usize c = 0; c < rs.count; ++c) {
+                natW[c] = keel::max(1.0f, MeasureSegmentNaturalWidth(items[rs.start + c], size, canvas, theme));
+                sumNat += natW[c];
+            }
+            keel::f32 curX = inner.x;
+            for (keel::usize c = 0; c < rs.count; ++c) {
+                const keel::f32 w = (c + 1u == rs.count)
+                    ? keel::max(0.0f, inner.Right() - curX)
+                    : (inner.w * (natW[c] / keel::max(1.0f, sumNat)));
+                outRects.emplace_back(curX, rowY, w, rowH);
+                curX += w;
+            }
         }
     }
 }
@@ -174,9 +346,9 @@ Vec2 detail::Segmented::Measure(
     UiSize size,
     ICanvas* canvas,
     const UiTheme& theme,
-    keel::f32 /*availableWidth*/
+    keel::f32 availableWidth
 ) {
-    const Vec2 boxDims = MeasureSegmentedBox(items, opts, size, canvas, theme);
+    const Vec2 boxDims = MeasureSegmentedBox(items, opts, size, canvas, theme, availableWidth);
     const ControlSpec ctrl = EffectiveSegmentedControl(opts, size, theme);
     return Control::Measure(boxDims, ctrl, theme);
 }
@@ -266,7 +438,8 @@ Response detail::Segmented::Run(
 
     const Rect prevBounds = ctx.GetPrevFrameBounds(id);
     keel::SmallArray<Rect, 16> segRects;
-    ComputeSegmentRects(prevBounds, items, optsCopy, activeSize, canvas, theme, segRects);
+    SegmentedGridInfo prevGrid;
+    ComputeSegmentRects(prevBounds, items, optsCopy, activeSize, canvas, theme, segRects, &prevGrid);
 
     keel::i32 hoveredSegment = -1;
     keel::i32 pressedSegment = -1;
@@ -303,9 +476,34 @@ Response detail::Segmented::Run(
             }
         }
 
-        // Keyboard navigation when focused in single-select mode
+        // Keyboard navigation when focused in single-select mode (supports 2D multi-row grids)
         if (ctx.IsFocused(id) && !multiSelect && !items.empty()) {
-            if (ctx.ConsumeKey(Key::Right) || ctx.ConsumeKey(Key::Down)) {
+            const bool isMultiRow = (prevGrid.rowCount > 1u);
+            const keel::usize stepCols = (isMultiRow && prevGrid.cols > 0u) ? prevGrid.cols : 1u;
+            const bool goRight = ctx.ConsumeKey(Key::Right);
+            const bool goDown  = ctx.ConsumeKey(Key::Down);
+            const bool goLeft  = ctx.ConsumeKey(Key::Left);
+            const bool goUp    = ctx.ConsumeKey(Key::Up);
+
+            if (goDown && isMultiRow) {
+                if (currIndex == keel::usize(-1)) {
+                    for (keel::usize i = 0; i < items.size(); ++i) {
+                        if (!items[i].disabled) { applySingleSelection(i); break; }
+                    }
+                } else {
+                    for (keel::usize next = currIndex + stepCols; next < items.size(); next += stepCols) {
+                        if (!items[next].disabled) { applySingleSelection(next); break; }
+                    }
+                }
+            } else if (goUp && isMultiRow) {
+                if (currIndex != keel::usize(-1) && currIndex >= stepCols) {
+                    keel::usize prev = currIndex;
+                    while (prev >= stepCols) {
+                        prev -= stepCols;
+                        if (!items[prev].disabled) { applySingleSelection(prev); break; }
+                    }
+                }
+            } else if (goRight || goDown) {
                 const keel::usize start = (currIndex == keel::usize(-1)) ? 0 : (currIndex + 1);
                 for (keel::usize i = start; i < items.size(); ++i) {
                     if (!items[i].disabled) {
@@ -313,7 +511,7 @@ Response detail::Segmented::Run(
                         break;
                     }
                 }
-            } else if (ctx.ConsumeKey(Key::Left) || ctx.ConsumeKey(Key::Up)) {
+            } else if (goLeft || goUp) {
                 if (currIndex != keel::usize(-1) && currIndex > 0) {
                     for (keel::usize k = currIndex; k > 0; --k) {
                         if (!items[k - 1].disabled) {
@@ -370,9 +568,11 @@ Response detail::Segmented::Run(
         arenaItems[i] = items[i];
         arenaItems[i].text = ctx.AllocText(items[i].text);
         arenaItems[i].tooltip = ctx.AllocText(items[i].tooltip);
+        arenaItems[i].badge = ctx.AllocText(items[i].badge);
         arenaItems[i].icon = ctx.AllocIcon(items[i].icon);
         keel::hash_append(itemsHash,
             arenaItems[i].text,
+            arenaItems[i].badge,
             arenaItems[i].icon,
             keel::as<keel::u8>(arenaItems[i].iconPlacement),
             arenaItems[i].disabled
@@ -407,10 +607,12 @@ Response detail::Segmented::Run(
         optsCopy.background,
         optsCopy.border,
         optsCopy.equalWidth,
-        optsCopy.showDividers
+        optsCopy.showDividers,
+        optsCopy.columns,
+        optsCopy.wrap
     );
 
-    node->widthIndependentHeight = 1u;
+    node->widthIndependentHeight = (optsCopy.columns == 0u && optsCopy.wrap) ? 0u : 1u;
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* c, const UiTheme& t) noexcept -> Vec2 {
         const auto* d = n->As<SegmentedData>();
         if (!d) return {0.0f, 0.0f};
@@ -508,7 +710,8 @@ void detail::Segmented::Render(
     if (items.empty()) return;
 
     keel::SmallArray<Rect, 16> segRects;
-    ComputeSegmentRects(trackRect, items, opts, size, &canvas, theme, segRects);
+    SegmentedGridInfo grid;
+    ComputeSegmentRects(trackRect, items, opts, size, &canvas, theme, segRects, &grid);
     const keel::f32 pillRadius = keel::max(2.0f, trackRadius - inset);
 
     auto isSegmentSelected = [&](keel::usize idx) noexcept -> bool {
@@ -518,19 +721,42 @@ void detail::Segmented::Render(
         return idx == selectedIndex;
     };
 
-    // 2. Render subtle vertical dividers between adjacent unselected segments
+    // 2. Render subtle dividers between adjacent unselected segments (intra-row vertical + inter-row horizontal)
     if (opts.showDividers && items.size() > 1) {
         const Color divCol = pal.borderSubtle.WithAlpha(disabled ? 55 : 120);
-        for (keel::usize i = 0; i + 1 < items.size(); ++i) {
-            const bool curSel = isSegmentSelected(i);
-            const bool nextSel = isSegmentSelected(i + 1);
-            const bool curHov = (hoveredSegment == keel::as<keel::i32>(i));
-            const bool nextHov = (hoveredSegment == keel::as<keel::i32>(i + 1));
-            if (!curSel && !nextSel && !curHov && !nextHov) {
-                const Rect& r = segRects[i];
-                const keel::f32 x = keel::round(r.Right());
-                const keel::f32 padY = keel::max(4.0f, r.h * 0.22f);
-                theme.Painter().DrawDivider(canvas, theme, {x, r.y + padY}, {x, r.Bottom() - padY}, divCol, 1.0f);
+        for (keel::usize r = 0; r < grid.rowCount; ++r) {
+            const SegmentedRowSpan& rs = grid.rows[r];
+            for (keel::usize c = 0; c + 1u < rs.count; ++c) {
+                const keel::usize i = rs.start + c;
+                const bool curSel = isSegmentSelected(i);
+                const bool nextSel = isSegmentSelected(i + 1u);
+                const bool curHov = (hoveredSegment == keel::as<keel::i32>(i));
+                const bool nextHov = (hoveredSegment == keel::as<keel::i32>(i + 1u));
+                if (!curSel && !nextSel && !curHov && !nextHov) {
+                    const Rect& sr = segRects[i];
+                    const keel::f32 x = keel::round(sr.Right());
+                    const keel::f32 padY = keel::max(4.0f, sr.h * 0.22f);
+                    theme.Painter().DrawDivider(canvas, theme, {x, sr.y + padY}, {x, sr.Bottom() - padY}, divCol, 1.0f);
+                }
+            }
+        }
+        if (grid.rowCount > 1u) {
+            for (keel::usize r = 0; r + 1u < grid.rowCount; ++r) {
+                const SegmentedRowSpan& upper = grid.rows[r];
+                const SegmentedRowSpan& lower = grid.rows[r + 1u];
+                const keel::f32 y = keel::round(segRects[upper.start].Bottom() + inset * 0.5f);
+                const keel::usize sharedCols = keel::min(upper.count, lower.count);
+                for (keel::usize c = 0; c < sharedCols; ++c) {
+                    const keel::usize uiIdx = upper.start + c;
+                    const keel::usize liIdx = lower.start + c;
+                    const bool upAct = isSegmentSelected(uiIdx) || (hoveredSegment == keel::as<keel::i32>(uiIdx));
+                    const bool loAct = isSegmentSelected(liIdx) || (hoveredSegment == keel::as<keel::i32>(liIdx));
+                    if (!upAct && !loAct) {
+                        const Rect& ur = segRects[uiIdx];
+                        const keel::f32 padX = keel::min(8.0f, ur.w * 0.12f);
+                        theme.Painter().DrawDivider(canvas, theme, {ur.x + padX, y}, {ur.Right() - padX, y}, divCol, 1.0f);
+                    }
+                }
             }
         }
     }
@@ -547,6 +773,7 @@ void detail::Segmented::Render(
         const bool pressed = !segDisabled && (pressedSegment == keel::as<keel::i32>(i));
 
         Color fgColor = segDisabled ? pal.textMuted : (hovered ? pal.textPrimary : pal.textSecondary);
+        Color refSurfaceBg = trackBg.a > 0u ? trackBg : pal.surface;
 
         if (selected) {
             Color pillFill{};
@@ -573,6 +800,7 @@ void detail::Segmented::Render(
                 pillStrokeW = 1.0f;
                 fgColor = segDisabled ? pal.textMuted : pal.textPrimary;
             }
+            refSurfaceBg = pillFill;
             theme.Painter().DrawFrame(canvas, theme, FrameKind::Button, FramePaintParams{
                 .rect = sr,
                 .radius = pillRadius,
@@ -614,8 +842,31 @@ void detail::Segmented::Render(
 
         const bool hasIcon = item.icon.IsValid();
         const bool hasText = !item.text.empty();
+        const SegmentedBadgeDims badgeDims = MeasureSegmentedBadge(item.badge, size, &canvas, theme);
+        const bool hasBadge = !item.badge.empty() && (badgeDims.width > 0.0f);
         const keel::f32 fontSize = theme.ResolveFontSize(item.text, TextRole::LabelMedium, size);
         const keel::f32 iconSz = keel::min(cm.iconSize, keel::max(8.0f, keel::min(sr.w, sr.h) - 4.0f));
+
+        auto drawBadgeAt = [&](keel::f32 bx, keel::f32 cy) noexcept {
+            const keel::f32 bh = keel::min(badgeDims.height, keel::max(10.0f, contentRect.h - 2.0f));
+            const Rect badgeR(bx, cy - bh * 0.5f, badgeDims.width, bh);
+            Color badgeBg = selected ? pal.accent.WithAlphaF(0.24f) : pal.surfaceHover;
+            Color badgeTextCol = fgColor;
+            Color badgeBorder = Color::Transparent();
+            keel::f32 badgeBorderW = 0.0f;
+            if (item.badge.color.HasAny()) {
+                const Color resolved = theme.ResolveColor(item.badge.color, hovered, selected || pressed, segDisabled, pal.textPrimary);
+                badgeBg = resolved.WithAlphaF(segDisabled ? 0.12f : 0.20f);
+                badgeTextCol = segDisabled ? resolved.WithAlphaF(theme.disabledOpacity) : theme.EnsureReadableInk(resolved, refSurfaceBg);
+                badgeBorder = resolved.WithAlphaF(segDisabled ? 0.25f : 0.45f);
+                badgeBorderW = 1.0f;
+            } else if (segDisabled) {
+                badgeBg = badgeBg.WithAlphaF(theme.disabledOpacity);
+                badgeTextCol = badgeTextCol.WithAlphaF(theme.disabledOpacity);
+            }
+            theme.Painter().DrawBadge(canvas, theme, badgeR, badgeBg, badgeBorder, badgeBorderW, bh * 0.5f);
+            canvas.DrawTextBox(item.badge.text, badgeR, badgeDims.fontSize, badgeTextCol, 0.5f, 0.5f);
+        };
 
         if (hasIcon && hasText) {
             if (item.iconPlacement == Placement::Top || item.iconPlacement == Placement::Bottom) {
@@ -644,7 +895,9 @@ void detail::Segmented::Render(
                 const keel::f32 padX = keel::min(4.0f, contentRect.w * 0.12f);
                 const keel::f32 gapX = keel::min(5.0f, keel::max(2.0f, contentRect.w * 0.08f));
                 const keel::f32 availW = keel::max(0.0f, contentRect.w - padX * 2.0f);
-                const keel::f32 availTextW = availW - iconSz - gapX;
+                const bool showBadge = hasBadge && (availW >= iconSz + gapX + badgeDims.width + badgeDims.gap + fontSize * 1.45f);
+                const keel::f32 badgeReserve = showBadge ? (badgeDims.gap + badgeDims.width) : 0.0f;
+                const keel::f32 availTextW = availW - iconSz - gapX - badgeReserve;
 
                 // When segment is too narrow to show meaningful text beside the icon, auto-collapse to centered icon
                 if (availTextW < fontSize * 1.45f) {
@@ -659,7 +912,7 @@ void detail::Segmented::Render(
                         displayLabel = truncatedLabel;
                         textW = keel::min(availTextW, canvas.MeasureText(displayLabel, fontSize).x);
                     }
-                    const keel::f32 totalW = iconSz + gapX + textW;
+                    const keel::f32 totalW = iconSz + gapX + textW + badgeReserve;
                     const keel::f32 startX = contentRect.x + keel::max(padX, (contentRect.w - totalW) * 0.5f);
                     const keel::f32 iconY = contentRect.y + (contentRect.h - iconSz) * 0.5f;
                     if (item.iconPlacement == Placement::Trailing) {
@@ -667,20 +920,57 @@ void detail::Segmented::Render(
                         theme.Painter().DrawControlText(canvas, theme, displayLabel, textRect, fontSize, fgColor, segDisabled, 0.0f, 0.5f);
                         const Rect iconRect(startX + textW + gapX, iconY, iconSz, iconSz);
                         item.icon.Draw(canvas, iconRect, fgColor);
+                        if (showBadge) {
+                            drawBadgeAt(startX + textW + gapX + iconSz + badgeDims.gap, contentRect.Center().y);
+                        }
                     } else {
                         const Rect iconRect(startX, iconY, iconSz, iconSz);
                         item.icon.Draw(canvas, iconRect, fgColor);
                         const Rect textRect(startX + iconSz + gapX, contentRect.y, availTextW, contentRect.h);
                         theme.Painter().DrawControlText(canvas, theme, displayLabel, textRect, fontSize, fgColor, segDisabled, 0.0f, 0.5f);
+                        if (showBadge) {
+                            drawBadgeAt(startX + iconSz + gapX + textW + badgeDims.gap, contentRect.Center().y);
+                        }
                     }
                 }
             }
         } else if (hasIcon) {
-            const Rect iconRect(contentRect.x + (contentRect.w - iconSz) * 0.5f, contentRect.y + (contentRect.h - iconSz) * 0.5f, iconSz, iconSz);
-            item.icon.Draw(canvas, iconRect, fgColor);
+            const keel::f32 padX = keel::min(4.0f, contentRect.w * 0.12f);
+            const bool showBadge = hasBadge && (contentRect.w - padX * 2.0f >= iconSz + badgeDims.gap + badgeDims.width);
+            if (showBadge) {
+                const keel::f32 totalW = iconSz + badgeDims.gap + badgeDims.width;
+                const keel::f32 startX = contentRect.x + (contentRect.w - totalW) * 0.5f;
+                const Rect iconRect(startX, contentRect.y + (contentRect.h - iconSz) * 0.5f, iconSz, iconSz);
+                item.icon.Draw(canvas, iconRect, fgColor);
+                drawBadgeAt(startX + iconSz + badgeDims.gap, contentRect.Center().y);
+            } else {
+                const Rect iconRect(contentRect.x + (contentRect.w - iconSz) * 0.5f, contentRect.y + (contentRect.h - iconSz) * 0.5f, iconSz, iconSz);
+                item.icon.Draw(canvas, iconRect, fgColor);
+            }
         } else if (hasText) {
             const keel::f32 padX = keel::min(4.0f, contentRect.w * 0.12f);
-            theme.Painter().DrawControlText(canvas, theme, item.text.text, contentRect.Inset(padX, 0.0f), fontSize, fgColor, segDisabled, 0.5f, 0.5f);
+            const keel::f32 availW = keel::max(0.0f, contentRect.w - padX * 2.0f);
+            const bool showBadge = hasBadge && (availW >= badgeDims.width + badgeDims.gap + fontSize * 1.45f);
+            if (showBadge) {
+                const keel::f32 availTextW = keel::max(0.0f, availW - badgeDims.width - badgeDims.gap);
+                keel::FixedString<256> truncatedLabel;
+                keel::StringRef displayLabel = item.text.text;
+                keel::f32 textW = canvas.MeasureText(displayLabel, fontSize).x;
+                if (textW > availTextW + kTextSubpixelTolerance) {
+                    truncatedLabel = TextUtil::TruncateWithEllipsis(item.text.text, availTextW, fontSize, &canvas);
+                    displayLabel = truncatedLabel;
+                    textW = keel::min(availTextW, canvas.MeasureText(displayLabel, fontSize).x);
+                }
+                const keel::f32 totalW = textW + badgeDims.gap + badgeDims.width;
+                const keel::f32 startX = contentRect.x + keel::max(padX, (contentRect.w - totalW) * 0.5f);
+                const Rect textRect(startX, contentRect.y, availTextW, contentRect.h);
+                theme.Painter().DrawControlText(canvas, theme, displayLabel, textRect, fontSize, fgColor, segDisabled, 0.0f, 0.5f);
+                drawBadgeAt(startX + textW + badgeDims.gap, contentRect.Center().y);
+            } else {
+                theme.Painter().DrawControlText(canvas, theme, item.text.text, contentRect.Inset(padX, 0.0f), fontSize, fgColor, segDisabled, 0.5f, 0.5f);
+            }
+        } else if (hasBadge) {
+            drawBadgeAt(contentRect.x + (contentRect.w - badgeDims.width) * 0.5f, contentRect.Center().y);
         }
 
         canvas.PopClip();

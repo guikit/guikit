@@ -23,6 +23,7 @@ struct SegmentedItem {
     Placement iconPlacement{Placement::Leading};   ///< Icon position relative to text (Leading, Trailing, Top, Bottom)
     UiText tooltip{};                              ///< Optional per-segment tooltip on hover
     bool disabled{false};                          ///< Whether this individual segment is non-interactive and dimmed
+    UiText badge{};                                ///< Optional trailing pill badge after text (e.g. count or alert indicator)
 };
 
 /// Clean configuration options for Segmented control (button group / multi-segment switch) widget.
@@ -42,6 +43,8 @@ struct SegmentedOptions {
     StateColor color{};                              ///< Optional custom active segment fill override
     StateColor background{};                         ///< Optional outer track background override (`{}` = theme default, `StateColor::None()` = transparent)
     Border border{};                                 ///< Optional border width, color, and radius override
+    keel::u8 columns{0};                             ///< Fixed column count for multi-row matrix layout (`0` = single row, or auto-wrap when `wrap` is true)
+    bool wrap{false};                                ///< Wrap segments onto multiple rows when `columns == 0` and items exceed available width
 };
 
 /// Autonomous Segmented control widget logic (execution, measuring, and rendering).
