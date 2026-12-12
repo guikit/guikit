@@ -217,15 +217,103 @@ struct UiTheme {
         return isDark ? 0.18f : 0.12f;
     }
 
-    /// Returns a readable semantic foreground color (WCAG AA >= 4.5:1) against `surfaceRef`.
+    /// Returns a readable semantic foreground color (WCAG AA >= 4.5:1) against `surfaceRef`
+    /// (evaluating `surfaceRef`'s actual luminance so light editors/consoles inside dark UI themes
+    /// and dark editors/consoles inside light UI themes preserve chromatic hue).
     [[nodiscard]] Color EnsureReadableInk(Color seed, Color surfaceRef) const noexcept {
-        const bool isDark = (mode == ThemeMode::Dark);
+        const Color fallbackBase = palette.surface.WithAlpha(255u);
+        const Color effBg = (surfaceRef.a == 0u)
+            ? fallbackBase
+            : ((surfaceRef.a < 255u)
+                ? Color::Lerp(fallbackBase, surfaceRef.WithAlpha(255u), keel::as<keel::f32>(surfaceRef.a) / 255.0f).WithAlpha(255u)
+                : surfaceRef);
+        const bool darkSurface = effBg.RelativeLuminance() < 0.25f;
         Color c = seed.WithAlpha(255u);
-        for (keel::i32 step = 0; step < 5; ++step) {
-            if (Color::ContrastRatio(c, surfaceRef) >= 4.5f) return c;
-            c = isDark ? c.Lighten(0.10f) : c.Darken(0.10f);
+        for (keel::i32 step = 0; step < 6; ++step) {
+            if (Color::ContrastRatio(c, effBg) >= 4.5f) return c;
+            c = darkSurface ? c.Lighten(0.10f) : c.Darken(0.10f);
         }
-        return Color::BestTextColor(surfaceRef);
+        return Color::BestTextColor(effBg);
+    }
+
+    /// Returns a hue-preserving marker/decoration accent achieving WCAG 2.1 Non-Text Contrast (`>= minContrast`,
+    /// default 3.0:1) against `surfaceRef` (evaluating `surfaceRef`'s actual luminance so light editors inside
+    /// dark UI themes and dark editors inside light UI themes both receive legible accents).
+    [[nodiscard]] Color EnsureReadableAccent(
+        Color seed,
+        Color surfaceRef,
+        keel::f32 minContrast = 3.0f
+    ) const noexcept {
+        if (seed.a == 0u) {
+            return seed;
+        }
+        const Color fallbackBase = palette.surface.WithAlpha(255u);
+        const Color effBg = (surfaceRef.a == 0u)
+            ? fallbackBase
+            : ((surfaceRef.a < 255u)
+                ? Color::Lerp(fallbackBase, surfaceRef.WithAlpha(255u), keel::as<keel::f32>(surfaceRef.a) / 255.0f).WithAlpha(255u)
+                : surfaceRef);
+        const bool darkSurface = effBg.RelativeLuminance() < 0.25f;
+        Color c = seed.WithAlpha(255u);
+        for (keel::i32 step = 0; step < 8; ++step) {
+            if (Color::ContrastRatio(c, effBg) >= minContrast) {
+                return c.WithAlpha(seed.a);
+            }
+            c = darkSurface ? c.Lighten(0.08f) : c.Darken(0.08f);
+        }
+        return Color::BestTextColor(effBg).WithAlpha(seed.a);
+    }
+
+    /// Resolves the effective editor/console canvas background for `syn` (`syn.editorBg` if `alpha > 0`, else `palette.inputBackground`).
+    [[nodiscard]] constexpr Color ResolveEditorSurface(const SyntaxPalette& syn) const noexcept {
+        return (syn.editorBg.a > 0u) ? syn.editorBg : palette.inputBackground;
+    }
+
+    /// Resolves the effective gutter/minimap surface for `syn` against `ResolveEditorSurface(syn)`.
+    [[nodiscard]] constexpr Color ResolveEditorGutter(const SyntaxPalette& syn) const noexcept {
+        if (syn.gutterBg.a > 0u) {
+            return syn.gutterBg;
+        }
+        const Color surf = ResolveEditorSurface(syn);
+        const bool darkSurf = (0.299f * surf.r + 0.587f * surf.g + 0.114f * surf.b) < 128.0f;
+        return darkSurf ? Color(15, 23, 42, 190) : Color(241, 245, 249, 210);
+    }
+
+    /// Returns the base `UiTheme` semantic seed color for `sev` when `SyntaxPalette` leaves `DiagnosticStyle::color` unset (`alpha == 0`).
+    [[nodiscard]] constexpr Color ResolveDiagnosticSeed(DiagnosticSeverity sev) const noexcept {
+        switch (sev) {
+            case DiagnosticSeverity::Error:    return GetSemanticAccent(UiVariant::Danger).WithAlpha(235u);
+            case DiagnosticSeverity::Warning:  return GetSemanticAccent(UiVariant::Warning).WithAlpha(235u);
+            case DiagnosticSeverity::Info:     return GetSemanticAccent(UiVariant::Info).WithAlpha(230u);
+            case DiagnosticSeverity::Hint:     return palette.textMuted.WithAlpha(215u);
+            case DiagnosticSeverity::CallSite: return GetSemanticAccent(UiVariant::Info).WithAlpha(230u);
+        }
+        return GetSemanticAccent(UiVariant::Info).WithAlpha(230u);
+    }
+
+    /// Resolves a WCAG 2.1 Non-Text Contrast (`>= 3.0:1`, `>= 2.5:1` for `Hint`) diagnostic underline/marker accent
+    /// from `syn` -> `UiTheme` against `surfaceBg`.
+    [[nodiscard]] Color ResolveDiagnosticAccent(
+        DiagnosticSeverity sev,
+        const SyntaxPalette& syn,
+        Color surfaceBg
+    ) const noexcept {
+        const DiagnosticStyle& ds = syn.GetDiagnosticStyle(sev);
+        const keel::f32 minC = (sev == DiagnosticSeverity::Hint) ? 2.5f : 3.0f;
+        const Color raw = (ds.color.a > 0u) ? ds.color : ResolveDiagnosticSeed(sev);
+        return EnsureReadableAccent(raw, surfaceBg, minC);
+    }
+
+    /// Resolves a WCAG AA (`>= 4.5:1`) diagnostic foreground text color (e.g. for `Console` lines/callouts)
+    /// from `syn` -> `UiTheme` against `surfaceBg`.
+    [[nodiscard]] Color ResolveDiagnosticInk(
+        DiagnosticSeverity sev,
+        const SyntaxPalette& syn,
+        Color surfaceBg
+    ) const noexcept {
+        const DiagnosticStyle& ds = syn.GetDiagnosticStyle(sev);
+        const Color raw = (ds.color.a > 0u) ? ds.color.WithAlpha(255u) : ResolveDiagnosticSeed(sev).WithAlpha(255u);
+        return EnsureReadableInk(raw, surfaceBg);
     }
 
     /// Ensures an interactive hover/selection fill (`candidate`) remains perceptually distinct (`>= minDelta` RGB)

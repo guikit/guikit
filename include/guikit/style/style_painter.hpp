@@ -268,6 +268,7 @@ struct ScrollbarPaintParams {
     bool      endPressed{false};
     keel::f32 cornerRadius{0.0f};
     Color     accentColor{Color::Transparent()};
+    Color     hostBg{Color::Transparent()}; ///< Optional host surface behind the scrollbar (adapts contrast on cross-polarity editor/console themes)
 };
 
 /// Parameters describing an interactive `SplitView` / `DockArea` resize sash for `IStylePainter::DrawSplitSash`.

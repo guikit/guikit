@@ -1,3 +1,4 @@
+#include "guikit/app/main_window.hpp"
 #include "guikit/core.hpp"
 #include "guikit/testing/test_driver.hpp"
 #include "guikit/text/text_document.hpp"
@@ -1385,6 +1386,278 @@ void TestUnifiedSyntaxTokenizerAndTokenBounds() {
     }
 }
 
+void TestDiagnosticStylingContrastZOrderAndThemeRoundTrip() {
+    keel::println("  -> TestDiagnosticStylingContrastZOrderAndThemeRoundTrip...");
+
+    // 1. Severity priority rank & SyntaxPalette-driven underline resolution
+    {
+        CHECK(guikit::DiagnosticSeverityRank(guikit::DiagnosticSeverity::Hint) <
+              guikit::DiagnosticSeverityRank(guikit::DiagnosticSeverity::CallSite));
+        CHECK(guikit::DiagnosticSeverityRank(guikit::DiagnosticSeverity::CallSite) <
+              guikit::DiagnosticSeverityRank(guikit::DiagnosticSeverity::Info));
+        CHECK(guikit::DiagnosticSeverityRank(guikit::DiagnosticSeverity::Info) <
+              guikit::DiagnosticSeverityRank(guikit::DiagnosticSeverity::Warning));
+        CHECK(guikit::DiagnosticSeverityRank(guikit::DiagnosticSeverity::Warning) <
+              guikit::DiagnosticSeverityRank(guikit::DiagnosticSeverity::Error));
+
+        const guikit::SyntaxPalette matPal = guikit::SyntaxPalette::MatlabClassic();
+        CHECK(matPal.error.underline == guikit::DiagnosticUnderlineStyle::Wavy);
+        CHECK(matPal.warning.underline == guikit::DiagnosticUnderlineStyle::Wavy);
+        CHECK(matPal.info.underline == guikit::DiagnosticUnderlineStyle::Wavy);
+        CHECK(matPal.hint.underline == guikit::DiagnosticUnderlineStyle::Dotted);
+        CHECK(matPal.callSite.underline == guikit::DiagnosticUnderlineStyle::Wavy);
+        CHECK(matPal.error.color.r == 204u && matPal.error.color.g == 0u && matPal.error.color.b == 0u);
+        CHECK(matPal.callSite.color.r == 217u && matPal.callSite.color.g == 83u && matPal.callSite.color.b == 25u);
+
+        CHECK(guikit::ResolveDiagnosticUnderlineStyle(
+                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::Error, &matPal) ==
+              guikit::DiagnosticUnderlineStyle::Wavy);
+        CHECK(guikit::ResolveDiagnosticUnderlineStyle(
+                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::CallSite, &matPal) ==
+              guikit::DiagnosticUnderlineStyle::Wavy);
+        CHECK(guikit::ResolveDiagnosticUnderlineStyle(
+                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::Hint, &matPal) ==
+              guikit::DiagnosticUnderlineStyle::Dotted);
+
+        // Default SyntaxPalette keeps Dashed for CallSite; all 7 explicit SyntaxPresets are self-contained & WCAG-readable!
+        const guikit::SyntaxPalette defPal{};
+        CHECK(defPal.callSite.underline == guikit::DiagnosticUnderlineStyle::Dashed);
+
+        const guikit::SyntaxPalette presets[7] = {
+            guikit::SyntaxPalette::VsCodeDark(),
+            guikit::SyntaxPalette::Monokai(),
+            guikit::SyntaxPalette::Dracula(),
+            guikit::SyntaxPalette::OneDark(),
+            guikit::SyntaxPalette::Solarized(),
+            guikit::SyntaxPalette::GitHubLight(),
+            guikit::SyntaxPalette::MatlabClassic()
+        };
+        for (const guikit::SyntaxPalette& sp : presets) {
+            CHECK(sp.editorBg.a == 255u);
+            CHECK(sp.error.color.a > 0u && sp.warning.color.a > 0u && sp.info.color.a > 0u &&
+                  sp.hint.color.a > 0u && sp.callSite.color.a > 0u);
+            CHECK(guikit::Color::ContrastRatio(sp.error.color.WithAlpha(255u), sp.editorBg) >= 3.0f);
+            CHECK(guikit::Color::ContrastRatio(sp.warning.color.WithAlpha(255u), sp.editorBg) >= 3.0f);
+            CHECK(guikit::Color::ContrastRatio(sp.info.color.WithAlpha(255u), sp.editorBg) >= 3.0f);
+            CHECK(guikit::Color::ContrastRatio(sp.callSite.color.WithAlpha(255u), sp.editorBg) >= 3.0f);
+            CHECK(guikit::Color::ContrastRatio(sp.hint.color.WithAlpha(255u), sp.editorBg) >= 2.5f);
+        }
+
+        // Editor theme overrides error/callSite underline geometry when CodeDiagnostic::underline is Auto!
+        guikit::SyntaxPalette retroPal = matPal;
+        retroPal.error.underline = guikit::DiagnosticUnderlineStyle::Solid;
+        retroPal.callSite.underline = guikit::DiagnosticUnderlineStyle::Dotted;
+        CHECK(guikit::ResolveDiagnosticUnderlineStyle(
+                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::Error, &retroPal) ==
+              guikit::DiagnosticUnderlineStyle::Solid);
+        CHECK(guikit::ResolveDiagnosticUnderlineStyle(
+                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::CallSite, &retroPal) ==
+              guikit::DiagnosticUnderlineStyle::Dotted);
+
+        // Render-level proof: Pulse GUI theme + MATLAB Classic Editor Theme renders CallSite as Classic MATLAB wavy orange (#D95319), never Pulse cyan dashes!
+        class UnderlineSpyCanvas final : public guikit::NullCanvas {
+        public:
+            keel::usize wavyDiagSegments{0u};
+            keel::usize cyanLeakSegments{0u};
+            void DrawLine(guikit::Vec2 p0, guikit::Vec2 p1, guikit::Color color, keel::f32 width) override {
+                if (keel::abs(p1.y - p0.y) > 0.5f && keel::abs(p1.x - p0.x) > 0.5f &&
+                    color.r == 217u && color.g == 83u && color.b == 25u) {
+                    ++wavyDiagSegments;
+                }
+                if (color.b > color.r + 30u && keel::abs(p1.y - p0.y) < 0.1f && keel::abs(p1.x - p0.x) <= 6.0f) {
+                    ++cyanLeakSegments;
+                }
+                guikit::NullCanvas::DrawLine(p0, p1, color, width);
+            }
+        };
+
+        guikit::Context pulseUi;
+        guikit::UiTheme pulseWithMatlab = guikit::UiTheme::Pulse();
+        pulseWithMatlab.SetSyntaxPreset(guikit::SyntaxPreset::MatlabClassic);
+        pulseWithMatlab.SetPreset(guikit::ThemePreset::PulseLight); // Must preserve MatlabClassic!
+        CHECK(pulseWithMatlab.syntaxPreset == guikit::SyntaxPreset::MatlabClassic);
+        pulseUi.SetTheme(pulseWithMatlab);
+
+        guikit::TextDocument callDoc("out = plot_weld_h5(x);\n");
+        const guikit::CodeDiagnostic csDiag =
+            guikit::CodeDiagnostic::AtToken(1u, 6u, guikit::DiagnosticSeverity::CallSite, "in plot_weld_h5", "CS");
+        UnderlineSpyCanvas lineSpy;
+        pulseUi.BeginFrame({480.0f, 140.0f});
+        guikit::CodeEditorOptions csOpts;
+        csOpts.syntax = guikit::SyntaxConfig::Matlab();
+        csOpts.diagnostics = keel::ArrayRef<guikit::CodeDiagnostic>(&csDiag, 1u);
+        csOpts.width = 440.0f;
+        csOpts.height = 120.0f;
+        (void)guikit::CodeEditor(pulseUi, callDoc, csOpts);
+        pulseUi.EndFrame(lineSpy);
+        CHECK(lineSpy.wavyDiagSegments >= 6u);
+        CHECK(lineSpy.cyanLeakSegments == 0u);
+
+        // Sentinel-safe UiTheme::Lerp / LerpColors across Auto ({0,0,0,0} sentinels) <-> MatlabClassic:
+        const guikit::UiTheme autoDark = guikit::UiTheme::Dark();
+        const guikit::UiTheme autoLight = guikit::UiTheme::Light();
+        CHECK(autoDark.syntax.editorBg.a == 0u && autoDark.syntax.error.color.a == 0u);
+        const guikit::UiTheme midAuto = guikit::UiTheme::Lerp(autoDark, autoLight, 0.5f);
+        CHECK(midAuto.syntax.editorBg.a == 0u && midAuto.syntax.error.color.a == 0u);
+
+        guikit::UiTheme darkWithMatlab = guikit::UiTheme::Dark();
+        darkWithMatlab.SetSyntaxPreset(guikit::SyntaxPreset::MatlabClassic);
+        const guikit::UiTheme midToMatlab = guikit::UiTheme::Lerp(autoDark, darkWithMatlab, 0.5f);
+        CHECK(midToMatlab.syntax.editorBg.a == 255u);
+        CHECK(midToMatlab.syntax.editorBg.r > autoDark.palette.inputBackground.r);
+        CHECK(midToMatlab.syntax.error.color.a >= 235u);
+        CHECK(guikit::UiTheme::LerpColors(autoDark, darkWithMatlab, 0.75f).syntaxPreset ==
+              guikit::SyntaxPreset::MatlabClassic);
+
+        // Cross-polarity HighContrastDark (yellow #FDE047 focusRing, #D1D5DB textMuted) + white MatlabClassic editor:
+        guikit::UiTheme hcDarkMatlab = guikit::UiTheme::HighContrastDark();
+        hcDarkMatlab.SetSyntaxPreset(guikit::SyntaxPreset::MatlabClassic);
+        const guikit::Color whiteSurf = hcDarkMatlab.ResolveEditorSurface(hcDarkMatlab.syntax);
+        const guikit::Color readableFocus = hcDarkMatlab.EnsureReadableAccent(hcDarkMatlab.palette.focusRing, whiteSurf, 3.0f);
+        CHECK(guikit::Color::ContrastRatio(readableFocus, whiteSurf) >= 3.0f);
+
+        class ScrollbarThumbSpy final : public guikit::NullCanvas {
+        public:
+            guikit::Color lastRoundRectCol{};
+            bool sawThumb{false};
+            void DrawRoundRect(guikit::Rect r, keel::f32 rad, guikit::Color fill, guikit::Color stroke, keel::f32 sw) override {
+                if (r.h >= 20.0f && fill.a > 0u) {
+                    lastRoundRectCol = fill;
+                    sawThumb = true;
+                }
+                guikit::NullCanvas::DrawRoundRect(r, rad, fill, stroke, sw);
+            }
+        };
+        ScrollbarThumbSpy sbSpy;
+        guikit::ScrollbarPaintParams sbp{};
+        sbp.barRect = guikit::Rect(100.0f, 0.0f, 8.0f, 120.0f);
+        sbp.trackRect = sbp.barRect;
+        sbp.thumbRect = guikit::Rect(100.0f, 10.0f, 8.0f, 40.0f);
+        sbp.cornerRadius = 4.0f;
+        sbp.hostBg = whiteSurf;
+        hcDarkMatlab.Painter().DrawScrollbar(sbSpy, hcDarkMatlab, sbp);
+        CHECK(sbSpy.sawThumb);
+        CHECK(guikit::Color::ContrastRatio(sbSpy.lastRoundRectCol.WithAlpha(255u), whiteSurf) >= 2.2f);
+    }
+
+    // 2. WCAG 2.1 Non-Text Contrast (>= 3.0:1) across mismatched UI Theme vs Editor SyntaxPalette surfaces
+    {
+        const guikit::UiTheme darkUi = guikit::UiTheme::Dark();
+        const guikit::Color whiteCanvas = guikit::SyntaxPalette::MatlabClassic().editorBg;
+        const guikit::Color sky400(56, 189, 248, 230); // Raw Sky-400 has ~2.18:1 contrast on #FFFFFF!
+        CHECK(guikit::Color::ContrastRatio(sky400.WithAlpha(255u), whiteCanvas) < 3.0f);
+
+        const guikit::Color adaptedOnWhite = darkUi.EnsureReadableAccent(sky400, whiteCanvas, 3.0f);
+        CHECK(adaptedOnWhite.a == 230u);
+        CHECK(guikit::Color::ContrastRatio(adaptedOnWhite.WithAlpha(255u), whiteCanvas) >= 3.0f);
+
+        const guikit::UiTheme lightUi = guikit::UiTheme::Light();
+        const guikit::Color darkCanvas = guikit::SyntaxPalette::VsCodeDark().editorBg;
+        const guikit::Color deepBlue(2, 100, 160, 230);
+        const guikit::Color adaptedOnDark = lightUi.EnsureReadableAccent(deepBlue, darkCanvas, 3.0f);
+        CHECK(adaptedOnDark.a == 230u);
+        CHECK(guikit::Color::ContrastRatio(adaptedOnDark.WithAlpha(255u), darkCanvas) >= 3.0f);
+
+        // EnsureReadableInk on Dark GUI theme + White MatlabClassic console preserves red hue (never lightens into black fallback!)
+        const guikit::Color redErrorInk =
+            darkUi.EnsureReadableInk(darkUi.GetSemanticAccent(guikit::UiVariant::Danger), whiteCanvas);
+        CHECK(guikit::Color::ContrastRatio(redErrorInk, whiteCanvas) >= 4.5f);
+        CHECK(redErrorInk.r > redErrorInk.g + 80u && redErrorInk.r > redErrorInk.b + 80u);
+
+        // MainWindow orthogonal ShellThemePreset x ShellSyntaxPreset preservation
+        guikit::MainWindow win(guikit::MainWindowConfig{.title = "Test", .width = 320, .height = 240});
+        CHECK(win.GetShellThemePreset() == guikit::ThemePreset::Dark);
+        CHECK(win.GetShellSyntaxPreset() == guikit::SyntaxPreset::Auto);
+        win.SetShellSyntaxPreset(guikit::SyntaxPreset::MatlabClassic);
+        CHECK(win.GetShellSyntaxPreset() == guikit::SyntaxPreset::MatlabClassic);
+        CHECK(win.GetUi().GetTheme().syntax.editorBg == whiteCanvas);
+        win.SetShellThemePreset(guikit::ThemePreset::Nord);
+        CHECK(win.GetShellThemePreset() == guikit::ThemePreset::Nord);
+        CHECK(win.GetShellSyntaxPreset() == guikit::SyntaxPreset::MatlabClassic);
+        CHECK(win.GetUi().GetTheme().syntax.editorBg == whiteCanvas);
+        win.SetShellSyntaxPreset(guikit::SyntaxPreset::Auto);
+        CHECK(win.GetShellSyntaxPreset() == guikit::SyntaxPreset::Auto);
+        CHECK(win.GetUi().GetTheme().syntax == guikit::UiTheme::Nord().syntax);
+    }
+
+    // 3. SyntaxPalette DiagnosticStyle (color + background + underline) & marker tokens round-trip through ToJson() and ToJsonDiff()
+    {
+        guikit::UiTheme custom = guikit::UiTheme::Light();
+        custom.syntax.error    = {guikit::Color(200, 20, 40, 240),  guikit::Color(239, 68, 68, 32),  guikit::DiagnosticUnderlineStyle::Solid};
+        custom.syntax.warning  = {guikit::Color(190, 110, 0, 235),  guikit::Color(245, 158, 11, 28), guikit::DiagnosticUnderlineStyle::Wavy};
+        custom.syntax.info     = {guikit::Color(0, 114, 189, 230),  guikit::Color::Transparent(),    guikit::DiagnosticUnderlineStyle::Dashed};
+        custom.syntax.hint     = {guikit::Color(100, 116, 139, 210),guikit::Color::Transparent(),    guikit::DiagnosticUnderlineStyle::Dotted};
+        custom.syntax.callSite = {guikit::Color(14, 116, 144, 235), guikit::Color(56, 189, 248, 22), guikit::DiagnosticUnderlineStyle::Dashed};
+        custom.syntax.searchMatchBg       = guikit::Color(250, 204, 21, 70);
+        custom.syntax.activeSearchMatchBg = guikit::Color(245, 158, 11, 140);
+        custom.syntax.breakpoint          = guikit::Color(220, 38, 38, 255);
+        custom.syntax.executionLine       = guikit::Color(217, 119, 6, 255);
+
+        const keel::String fullJson = custom.ToJson();
+        const auto parsedFull = guikit::UiTheme::FromJsonWithError(fullJson.as_ref());
+        CHECK(parsedFull.is_ok());
+        if (parsedFull.is_ok()) {
+            CHECK(parsedFull->syntax == custom.syntax);
+        }
+
+        const keel::String minJson = custom.ToJsonDiff();
+        const auto parsedMin = guikit::UiTheme::FromJsonWithError(minJson.as_ref());
+        CHECK(parsedMin.is_ok());
+        if (parsedMin.is_ok()) {
+            CHECK(parsedMin->syntax == custom.syntax);
+        }
+    }
+
+    // 4. Multi-diagnostic hover priority (Error > Warning > Info > Hint) & all underline styles render cleanly
+    {
+        guikit::TestDriver drv({640.0f, 200.0f});
+        guikit::TextDocument doc("res = plot_weld_h5(x);\ny = unused_var;\n");
+
+        // Place lower-severity Hint & pure-semantic CallSite BEFORE Error on the exact same token `plot_weld_h5` (col 6)!
+        const guikit::CodeDiagnostic diags[4] = {
+            guikit::CodeDiagnostic::AtToken(1u, 6u, guikit::DiagnosticSeverity::Hint, "Hint note", "H01"),
+            guikit::CodeDiagnostic::AtToken(1u, 6u, guikit::DiagnosticSeverity::CallSite, "Call site", "CS"),
+            guikit::CodeDiagnostic::AtToken(1u, 6u, guikit::DiagnosticSeverity::Error, "Fatal err", "E99"),
+            guikit::CodeDiagnostic::AtToken(2u, 4u, guikit::DiagnosticSeverity::Warning, "Unused y", "W02")
+                .WithUnderline(guikit::DiagnosticUnderlineStyle::Solid)
+                .WithColor(guikit::StateColor::FromColor(guikit::Color(180, 83, 9, 240)))
+        };
+
+        drv.GetContext().SetTheme(guikit::UiTheme::Light());
+        guikit::SyntaxPalette palWithTint = guikit::SyntaxPalette::MatlabClassic();
+        palWithTint.error.background = guikit::Color(239, 68, 68, 30);
+        drv.Mount([&](guikit::Context& ui) {
+            guikit::CodeEditorOptions opts;
+            opts.syntax = guikit::SyntaxConfig::Matlab();
+            opts.syntaxPalette = palWithTint;
+            opts.showMinimap = true;
+            opts.showStatusBar = true;
+            opts.diagnostics = keel::ArrayRef<guikit::CodeDiagnostic>(diags, 4u);
+            opts.width = 600.0f;
+            opts.height = 160.0f;
+            (void)guikit::CodeEditor(ui, doc, opts);
+        });
+
+        const auto fnRect = drv.FindContainingText("plot_weld_h5");
+        CHECK(fnRect.has_value());
+        if (fnRect.has_value()) {
+            drv.MoveTo(fnRect->Center());
+            drv.Settle(2u);
+            // All three overlapping diagnostics on `plot_weld_h5` must appear, with Error [E99] never masked by Hint/Info!
+            CHECK(drv.ContainsText("[E99] Fatal err"));
+            CHECK(drv.ContainsText("[CS] Call site"));
+            CHECK(drv.ContainsText("[H01] Hint note"));
+
+            const auto errBox = drv.FindContainingText("[E99] Fatal err");
+            const auto hintBox = drv.FindContainingText("[H01] Hint note");
+            CHECK(errBox.has_value() && hintBox.has_value());
+            if (errBox.has_value() && hintBox.has_value()) {
+                CHECK(errBox->y < hintBox->y); // Error strictly precedes Hint vertically in the tooltip!
+            }
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1401,6 +1674,7 @@ int main() {
     TestBuiltInLanguagePresetsAndHighlighting();
     TestCodeFoldingWithCursorInsideBlock();
     TestUnifiedSyntaxTokenizerAndTokenBounds();
+    TestDiagnosticStylingContrastZOrderAndThemeRoundTrip();
 
     if (g_failures == 0) {
         keel::println("[PASS] All TextDocument tests passed (0 failures).");

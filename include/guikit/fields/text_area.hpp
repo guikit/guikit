@@ -27,24 +27,45 @@ class Context;
 class ICanvas;
 class MenuScope;
 
-/// Severity level for inline code diagnostics (compiler/linter/runtime messages).
-enum class DiagnosticSeverity : keel::u8 {
-    Info = 0,
-    Warning = 1,
-    Error = 2
-};
+/// Resolves `DiagnosticUnderlineStyle::Auto` through `palette->GetDiagnosticStyle(sev).underline`
+/// (or semantic defaults: `Wavy` for Error/Warning/Info, `Dotted` for Hint, `Dashed` for CallSite).
+[[nodiscard]] constexpr DiagnosticUnderlineStyle ResolveDiagnosticUnderlineStyle(
+    DiagnosticUnderlineStyle style,
+    DiagnosticSeverity sev,
+    const SyntaxPalette* palette = nullptr
+) noexcept {
+    if (style != DiagnosticUnderlineStyle::Auto) {
+        return style;
+    }
+    if (palette != nullptr) {
+        const DiagnosticUnderlineStyle palStyle = palette->GetDiagnosticStyle(sev).underline;
+        if (palStyle != DiagnosticUnderlineStyle::Auto) {
+            return palStyle;
+        }
+    }
+    switch (sev) {
+        case DiagnosticSeverity::Hint:     return DiagnosticUnderlineStyle::Dotted;
+        case DiagnosticSeverity::CallSite: return DiagnosticUnderlineStyle::Dashed;
+        case DiagnosticSeverity::Error:
+        case DiagnosticSeverity::Warning:
+        case DiagnosticSeverity::Info:
+        default:                           return DiagnosticUnderlineStyle::Wavy;
+    }
+}
 
-/// Represents an inline compiler, static analyzer, or runtime diagnostic marker (wavy underline + tooltip).
+/// Represents an inline compiler, static analyzer, runtime, or call-stack diagnostic marker.
 struct CodeDiagnostic {
     keel::usize line{1};                                        ///< 1-based start line number
     keel::u32 startCol{0};                                      ///< 0-based start column byte offset (0 = first non-whitespace char unless `hasColumn` is true)
     keel::u32 endCol{0};                                        ///< 0-based end column byte offset (0 = auto-infer lexical token via `SyntaxConfig` when `hasColumn || startCol > 0`, else trimmed code line)
-    DiagnosticSeverity severity{DiagnosticSeverity::Error};     ///< Diagnostic severity (Error, Warning, Info)
+    DiagnosticSeverity severity{DiagnosticSeverity::Error};     ///< Semantic category (Error, Warning, Info, Hint, CallSite)
     keel::StringRef message{};                                  ///< Diagnostic message displayed in hover tooltip & status bar
-    keel::StringRef code{};                                     ///< Optional diagnostic identifier (e.g. "C2065", "MLINT")
+    keel::StringRef code{};                                     ///< Optional diagnostic identifier (e.g. "C2065", "MLINT", "CallSite")
     keel::StringRef anchor{};                                   ///< Optional source code substring anchor for automatic line/column tracking
     keel::usize endLine{0};                                     ///< Optional 1-based inclusive end line for multi-line LSP ranges (0 = single-line on `line`)
     bool hasColumn{false};                                      ///< True when `startCol` is an explicit column (disambiguates point diagnostic at column 0 from whole-line diagnostic)
+    DiagnosticUnderlineStyle underline{DiagnosticUnderlineStyle::Auto}; ///< Optional per-diagnostic underline override (`Auto` inherits `SyntaxPalette`)
+    StateColor color{};                                         ///< Optional per-diagnostic color override (`Default()` inherits `SyntaxPalette` / `UiTheme`)
 
     /// Creates a point/token diagnostic whose `[startCol, endCol)` token span is resolved automatically by `CodeEditor`'s active `SyntaxConfig`.
     [[nodiscard]] static constexpr CodeDiagnostic AtToken(
@@ -78,6 +99,20 @@ struct CodeDiagnostic {
         d.message = msg;
         d.code = diagCode;
         return d;
+    }
+
+    /// Returns a copy with an explicit inline underline style (`Wavy`, `Dashed`, `Dotted`, `Solid`, `None`).
+    [[nodiscard]] constexpr CodeDiagnostic WithUnderline(DiagnosticUnderlineStyle style) const noexcept {
+        CodeDiagnostic copy = *this;
+        copy.underline = style;
+        return copy;
+    }
+
+    /// Returns a copy with a theme-aware (`StateColor::Primary()`) or explicit (`StateColor::FromColor(...)`) color override.
+    [[nodiscard]] constexpr CodeDiagnostic WithColor(const StateColor& customColor) const noexcept {
+        CodeDiagnostic copy = *this;
+        copy.color = customColor;
+        return copy;
     }
 };
 

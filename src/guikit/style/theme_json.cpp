@@ -1034,7 +1034,57 @@ void WriteSyntaxPalette(Writer& w, const SyntaxPalette& s) {
     WriteColorField(w, "selectionBg", s.selectionBg);
     WriteColorField(w, "editorBg", s.editorBg);
     WriteColorField(w, "gutterBg", s.gutterBg);
+    auto writeDiagStyle = [&](keel::StringRef name, const DiagnosticStyle& ds) {
+        w.key(name);
+        w.begin_object();
+        WriteColorField(w, "color", ds.color);
+        WriteColorField(w, "background", ds.background);
+        const char* ulKey = "Wavy";
+        switch (ds.underline) {
+            case DiagnosticUnderlineStyle::Auto:   ulKey = "Auto"; break;
+            case DiagnosticUnderlineStyle::Wavy:   ulKey = "Wavy"; break;
+            case DiagnosticUnderlineStyle::Dashed: ulKey = "Dashed"; break;
+            case DiagnosticUnderlineStyle::Dotted: ulKey = "Dotted"; break;
+            case DiagnosticUnderlineStyle::Solid:  ulKey = "Solid"; break;
+            case DiagnosticUnderlineStyle::None:   ulKey = "None"; break;
+        }
+        w.field("underline", keel::StringRef(ulKey));
+        w.end_object();
+    };
+    writeDiagStyle("error", s.error);
+    writeDiagStyle("warning", s.warning);
+    writeDiagStyle("info", s.info);
+    writeDiagStyle("hint", s.hint);
+    writeDiagStyle("callSite", s.callSite);
+    WriteColorField(w, "searchMatchBg", s.searchMatchBg);
+    WriteColorField(w, "activeSearchMatchBg", s.activeSearchMatchBg);
+    WriteColorField(w, "breakpoint", s.breakpoint);
+    WriteColorField(w, "executionLine", s.executionLine);
     w.end_object();
+}
+
+[[nodiscard]] keel::Optional<DiagnosticUnderlineStyle> ParseDiagnosticUnderlineKey(keel::StringRef s) noexcept {
+    if (EqKey(s, "Auto"))   return DiagnosticUnderlineStyle::Auto;
+    if (EqKey(s, "Wavy"))   return DiagnosticUnderlineStyle::Wavy;
+    if (EqKey(s, "Dashed")) return DiagnosticUnderlineStyle::Dashed;
+    if (EqKey(s, "Dotted")) return DiagnosticUnderlineStyle::Dotted;
+    if (EqKey(s, "Solid"))  return DiagnosticUnderlineStyle::Solid;
+    if (EqKey(s, "None"))   return DiagnosticUnderlineStyle::None;
+    return keel::kNullOpt;
+}
+
+[[nodiscard]] bool ReadDiagnosticStyleField(
+    ReadCtx& ctx,
+    ValueView parent,
+    keel::StringRef name,
+    DiagnosticStyle& dst
+) noexcept {
+    const ValueView v = parent[name];
+    if (!v.exists()) return true;
+    if (!v.is_object()) return ctx.fail(v, JsonErrorCode::UnexpectedToken);
+    return ReadColorField(ctx, v, "color", dst.color) &&
+           ReadColorField(ctx, v, "background", dst.background) &&
+           ReadEnumField(ctx, v, "underline", dst.underline, ParseDiagnosticUnderlineKey);
 }
 
 [[nodiscard]] bool ReadSyntaxPalette(ReadCtx& ctx, ValueView v, SyntaxPalette& s) noexcept {
@@ -1052,7 +1102,16 @@ void WriteSyntaxPalette(Writer& w, const SyntaxPalette& s) {
            ReadColorField(ctx, v, "lineHighlight", s.lineHighlight) &&
            ReadColorField(ctx, v, "selectionBg", s.selectionBg) &&
            ReadColorField(ctx, v, "editorBg", s.editorBg) &&
-           ReadColorField(ctx, v, "gutterBg", s.gutterBg);
+           ReadColorField(ctx, v, "gutterBg", s.gutterBg) &&
+           ReadDiagnosticStyleField(ctx, v, "error", s.error) &&
+           ReadDiagnosticStyleField(ctx, v, "warning", s.warning) &&
+           ReadDiagnosticStyleField(ctx, v, "info", s.info) &&
+           ReadDiagnosticStyleField(ctx, v, "hint", s.hint) &&
+           ReadDiagnosticStyleField(ctx, v, "callSite", s.callSite) &&
+           ReadColorField(ctx, v, "searchMatchBg", s.searchMatchBg) &&
+           ReadColorField(ctx, v, "activeSearchMatchBg", s.activeSearchMatchBg) &&
+           ReadColorField(ctx, v, "breakpoint", s.breakpoint) &&
+           ReadColorField(ctx, v, "executionLine", s.executionLine);
 }
 
 void WriteVariants(Writer& w, const keel::StaticArray<VariantColors, 9>& variants) {
@@ -1731,13 +1790,7 @@ keel::String UiTheme::ToJsonDiff(bool pretty) const {
     }
 
     // syntax
-    if (syntax.keyword != ref.syntax.keyword || syntax.type != ref.syntax.type ||
-        syntax.function != ref.syntax.function || syntax.string != ref.syntax.string ||
-        syntax.number != ref.syntax.number || syntax.comment != ref.syntax.comment ||
-        syntax.preprocessor != ref.syntax.preprocessor || syntax.punctuation != ref.syntax.punctuation ||
-        syntax.identifier != ref.syntax.identifier || syntax.lineHighlight != ref.syntax.lineHighlight ||
-        syntax.selectionBg != ref.syntax.selectionBg || syntax.editorBg != ref.syntax.editorBg ||
-        syntax.gutterBg != ref.syntax.gutterBg) {
+    if (syntax != ref.syntax) {
         w.key("syntax");
         w.begin_object();
         WriteColorDiff(w, "keyword", syntax.keyword, ref.syntax.keyword);
@@ -1753,6 +1806,35 @@ keel::String UiTheme::ToJsonDiff(bool pretty) const {
         WriteColorDiff(w, "selectionBg", syntax.selectionBg, ref.syntax.selectionBg);
         WriteColorDiff(w, "editorBg", syntax.editorBg, ref.syntax.editorBg);
         WriteColorDiff(w, "gutterBg", syntax.gutterBg, ref.syntax.gutterBg);
+        auto writeDiagDiff = [&](keel::StringRef name, const DiagnosticStyle& cur, const DiagnosticStyle& base) {
+            if (cur == base) return;
+            w.key(name);
+            w.begin_object();
+            WriteColorDiff(w, "color", cur.color, base.color);
+            WriteColorDiff(w, "background", cur.background, base.background);
+            if (cur.underline != base.underline) {
+                const char* ulKey = "Wavy";
+                switch (cur.underline) {
+                    case DiagnosticUnderlineStyle::Auto:   ulKey = "Auto"; break;
+                    case DiagnosticUnderlineStyle::Wavy:   ulKey = "Wavy"; break;
+                    case DiagnosticUnderlineStyle::Dashed: ulKey = "Dashed"; break;
+                    case DiagnosticUnderlineStyle::Dotted: ulKey = "Dotted"; break;
+                    case DiagnosticUnderlineStyle::Solid:  ulKey = "Solid"; break;
+                    case DiagnosticUnderlineStyle::None:   ulKey = "None"; break;
+                }
+                w.field("underline", keel::StringRef(ulKey));
+            }
+            w.end_object();
+        };
+        writeDiagDiff("error", syntax.error, ref.syntax.error);
+        writeDiagDiff("warning", syntax.warning, ref.syntax.warning);
+        writeDiagDiff("info", syntax.info, ref.syntax.info);
+        writeDiagDiff("hint", syntax.hint, ref.syntax.hint);
+        writeDiagDiff("callSite", syntax.callSite, ref.syntax.callSite);
+        WriteColorDiff(w, "searchMatchBg", syntax.searchMatchBg, ref.syntax.searchMatchBg);
+        WriteColorDiff(w, "activeSearchMatchBg", syntax.activeSearchMatchBg, ref.syntax.activeSearchMatchBg);
+        WriteColorDiff(w, "breakpoint", syntax.breakpoint, ref.syntax.breakpoint);
+        WriteColorDiff(w, "executionLine", syntax.executionLine, ref.syntax.executionLine);
         w.end_object();
     }
 

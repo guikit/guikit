@@ -326,7 +326,8 @@ void Scrollbar::DrawAxis(
     ScrollbarPart pressedPart,
     const ScrollbarMetrics& metrics,
     const UiTheme& theme,
-    Color accentColor
+    Color accentColor,
+    Color hostBg
 ) {
     if (!geom.visible || geom.trackRect.w <= 0.0f || geom.trackRect.h <= 0.0f) {
         return;
@@ -348,7 +349,8 @@ void Scrollbar::DrawAxis(
         .endHovered      = (hoveredPart == ScrollbarPart::EndButton),
         .endPressed      = (pressedPart == ScrollbarPart::EndButton),
         .cornerRadius    = metrics.cornerRadius,
-        .accentColor     = accentColor
+        .accentColor     = accentColor,
+        .hostBg          = hostBg
     });
 }
 
@@ -358,7 +360,8 @@ void Scrollbar::DrawVertical(
     const ScrollbarState& state,
     const ScrollbarMetrics& metrics,
     const UiTheme& theme,
-    Color accentColor
+    Color accentColor,
+    Color hostBg
 ) {
     DrawAxis(
         canvas,
@@ -370,7 +373,8 @@ void Scrollbar::DrawVertical(
         state.pressedPart,
         metrics,
         theme,
-        accentColor
+        accentColor,
+        hostBg
     );
 }
 
@@ -380,7 +384,8 @@ void Scrollbar::DrawHorizontal(
     const ScrollbarState& state,
     const ScrollbarMetrics& metrics,
     const UiTheme& theme,
-    Color accentColor
+    Color accentColor,
+    Color hostBg
 ) {
     DrawAxis(
         canvas,
@@ -392,7 +397,8 @@ void Scrollbar::DrawHorizontal(
         state.pressedPart,
         metrics,
         theme,
-        accentColor
+        accentColor,
+        hostBg
     );
 }
 

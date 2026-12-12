@@ -386,6 +386,18 @@ void ApplyTerminalShadows(UiTheme& theme) noexcept {
     }};
 }
 
+void UseThemeSemanticDiagnostics(SyntaxPalette& s) noexcept {
+    s.error               = {.underline = DiagnosticUnderlineStyle::Wavy};
+    s.warning             = {.underline = DiagnosticUnderlineStyle::Wavy};
+    s.info                = {.underline = DiagnosticUnderlineStyle::Wavy};
+    s.hint                = {.underline = DiagnosticUnderlineStyle::Dotted};
+    s.callSite            = {.underline = DiagnosticUnderlineStyle::Dashed};
+    s.searchMatchBg       = Color::Transparent();
+    s.activeSearchMatchBg = Color::Transparent();
+    s.breakpoint          = Color::Transparent();
+    s.executionLine       = Color::Transparent();
+}
+
 void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
     theme.preset = p;
     theme.chromeStyle = ChromeStyle::Modern;
@@ -448,6 +460,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.variants[keel::as<keel::usize>(UiVariant::Danger)]    = MakeSemanticVariant(Color::Hex(0xBF616AFF), ThemeMode::Dark);
             theme.variants[keel::as<keel::usize>(UiVariant::Info)]      = MakeSemanticVariant(Color::Hex(0x88C0D0FF), ThemeMode::Dark);
             theme.syntax = SyntaxPalette::OneDark();
+            UseThemeSemanticDiagnostics(theme.syntax);
             theme.syntax.editorBg = Color::Hex(0x242933FF);
             theme.syntax.gutterBg = Color::Hex(0x1E222BFF);
             PopulateShadows(theme, ThemeMode::Dark, 1.0f);
@@ -578,6 +591,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.variants[keel::as<keel::usize>(UiVariant::Danger)]    = MakeSemanticVariant(Color::Hex(0xD20F39FF), ThemeMode::Light);
             theme.variants[keel::as<keel::usize>(UiVariant::Info)]      = MakeSemanticVariant(Color::Hex(0x04A5E5FF), ThemeMode::Light);
             theme.syntax = SyntaxPalette::GitHubLight();
+            UseThemeSemanticDiagnostics(theme.syntax);
             PopulateShadows(theme, ThemeMode::Light, 0.9f);
             break;
 
@@ -618,6 +632,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.variants[keel::as<keel::usize>(UiVariant::Danger)]    = MakeSemanticVariant(Color::Hex(0xEF4444FF), ThemeMode::Dark);
             theme.variants[keel::as<keel::usize>(UiVariant::Info)]      = MakeSemanticVariant(Color::Hex(0x38BDF8FF), ThemeMode::Dark);
             theme.syntax = SyntaxPalette::Monokai();
+            UseThemeSemanticDiagnostics(theme.syntax);
             theme.syntax.editorBg = Color::Hex(0x0E1014FF);
             theme.syntax.gutterBg = Color::Hex(0x0B0C0FFF);
             PopulateShadows(theme, ThemeMode::Dark, 0.75f);
@@ -660,6 +675,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.variants[keel::as<keel::usize>(UiVariant::Danger)]    = MakeSemanticVariant(Color::Hex(0xDC2626FF), ThemeMode::Light);
             theme.variants[keel::as<keel::usize>(UiVariant::Info)]      = MakeSemanticVariant(Color::Hex(0x0369A1FF), ThemeMode::Light);
             theme.syntax = SyntaxPalette::MatlabClassic();
+            UseThemeSemanticDiagnostics(theme.syntax);
             theme.syntax.editorBg = Color::Hex(0xF6F8FAFF);
             theme.syntax.gutterBg = Color::Hex(0xE6EAEFFF);
             PopulateShadows(theme, ThemeMode::Light, 0.70f);
@@ -745,6 +761,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.variants[keel::as<keel::usize>(UiVariant::Danger)]    = { Color::Hex(0xB91C1CFF), Color::Hex(0x991B1BFF), Color::Hex(0x7F1D1DFF), Color::Hex(0xFFFFFFFF), Color::Hex(0x000000FF), 1.5f };
             theme.variants[keel::as<keel::usize>(UiVariant::Info)]      = { Color::Hex(0x0369A1FF), Color::Hex(0x075985FF), Color::Hex(0x0C4A6EFF), Color::Hex(0xFFFFFFFF), Color::Hex(0x000000FF), 1.5f };
             theme.syntax = SyntaxPalette::GitHubLight();
+            UseThemeSemanticDiagnostics(theme.syntax);
             PopulateShadows(theme, ThemeMode::Light, 0.0f);
             theme.focusRingWidth = 3.0f;
             break;
@@ -788,6 +805,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.variants[keel::as<keel::usize>(UiVariant::Danger)]    = { Color::Hex(0xA80000FF), Color::Hex(0xC40000FF), Color::Hex(0x850000FF), Color::Hex(0xFFFFFFFF), Color::Hex(0x5C0000FF), 1.0f };
             theme.variants[keel::as<keel::usize>(UiVariant::Info)]      = { Color::Hex(0x006666FF), Color::Hex(0x007A7AFF), Color::Hex(0x004F4FFF), Color::Hex(0xFFFFFFFF), Color::Hex(0x003B3BFF), 1.0f };
             theme.syntax = SyntaxPalette::MatlabClassic();
+            UseThemeSemanticDiagnostics(theme.syntax);
             theme.syntax.editorBg      = Color::Hex(0xFFFFFFFF);
             theme.syntax.gutterBg      = Color::Hex(0xC0C0C0FF);
             theme.syntax.lineHighlight = Color::Hex(0x00008018);
@@ -833,6 +851,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.variants[keel::as<keel::usize>(UiVariant::Danger)]  = MakeSemanticVariant(Color::Hex(0xDC2626FF), ThemeMode::Dark); // Crisp Crimson
             theme.variants[keel::as<keel::usize>(UiVariant::Info)]    = MakeSemanticVariant(Color::Hex(0x22D3EEFF), ThemeMode::Dark); // Electric Cyan
             theme.syntax = SyntaxPalette::Dracula();
+            UseThemeSemanticDiagnostics(theme.syntax);
             theme.syntax.editorBg      = Color::Hex(0x101016FF);
             theme.syntax.gutterBg      = Color::Hex(0x14141BFF);
             theme.syntax.keyword       = Color::Hex(0xFF4DA6FF);
@@ -882,6 +901,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
             theme.variants[keel::as<keel::usize>(UiVariant::Danger)]  = MakeSemanticVariant(Color::Hex(0xDC2626FF), ThemeMode::Light); // Crisp Crimson
             theme.variants[keel::as<keel::usize>(UiVariant::Info)]    = MakeSemanticVariant(Color::Hex(0x0284C7FF), ThemeMode::Light); // Clear Cyan-Blue
             theme.syntax = SyntaxPalette::GitHubLight();
+            UseThemeSemanticDiagnostics(theme.syntax);
             theme.syntax.editorBg      = Color::Hex(0xFFFFFFFF);
             theme.syntax.gutterBg      = Color::Hex(0xF4F3F8FF);
             theme.syntax.keyword       = Color::Hex(0xC21365FF);
@@ -972,7 +992,12 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
                 .lineHighlight = Color::Hex(0x00AAAA30),
                 .selectionBg   = Color::Hex(0x00AAAA90),
                 .editorBg      = Color::Hex(0x0000AAFF),
-                .gutterBg      = Color::Hex(0x0000AAFF)
+                .gutterBg      = Color::Hex(0x0000AAFF),
+                .error         = {.color = Color::Hex(0xFF5555FF), .underline = DiagnosticUnderlineStyle::Solid},
+                .warning       = {.color = Color::Hex(0xFFFF55FF), .underline = DiagnosticUnderlineStyle::Solid},
+                .info          = {.color = Color::Hex(0x55FFFFFF), .underline = DiagnosticUnderlineStyle::Solid},
+                .hint          = {.color = Color::Hex(0xAAAAAAFF), .underline = DiagnosticUnderlineStyle::Dotted},
+                .callSite      = {.color = Color::Hex(0x55FFFFFF), .underline = DiagnosticUnderlineStyle::Solid}
             };
             ApplyTerminalShadows(theme);
             theme.SetTypeface(UiTypeface::Monospace);
@@ -1082,6 +1107,7 @@ void UiTheme::SetSliderThumbSize(keel::f32 mdSize) noexcept {
 }
 
 void UiTheme::SetMode(ThemeMode m) noexcept {
+    const SyntaxPreset savedSyntax = syntaxPreset;
     mode = m;
     preset = (m == ThemeMode::Light) ? ThemePreset::Light : ThemePreset::Dark;
     overlayPalette = keel::kNullOpt;
@@ -1090,10 +1116,17 @@ void UiTheme::SetMode(ThemeMode m) noexcept {
     PopulateVariants(*this, m);
     PopulateShadows(*this, m, shadowsEnabled ? 1.0f : 0.0f);
     PopulateBevelPalette(*this);
+    if (savedSyntax != SyntaxPreset::Auto) {
+        SetSyntaxPreset(savedSyntax);
+    }
 }
 
 void UiTheme::SetPreset(ThemePreset p) noexcept {
+    const SyntaxPreset savedSyntax = syntaxPreset;
     ApplyCuratedPresetColors(*this, p);
+    if (savedSyntax != SyntaxPreset::Auto) {
+        SetSyntaxPreset(savedSyntax);
+    }
 }
 
 void UiTheme::SetShellStyle(ShellStyle style) noexcept {
@@ -1522,7 +1555,14 @@ void UiTheme::SetSurfaceContrast(keel::f32 contrast) noexcept {
 void UiTheme::SetSyntaxPreset(SyntaxPreset sp) noexcept {
     syntaxPreset = sp;
     switch (sp) {
-        case SyntaxPreset::Auto:          break;
+        case SyntaxPreset::Auto: {
+            UiTheme base = FromPreset(preset);
+            if (base.mode != mode) {
+                base.SetMode(mode);
+            }
+            syntax = base.syntax;
+            break;
+        }
         case SyntaxPreset::VsCodeDark:    syntax = SyntaxPalette::VsCodeDark(); break;
         case SyntaxPreset::Monokai:       syntax = SyntaxPalette::Monokai(); break;
         case SyntaxPreset::Dracula:       syntax = SyntaxPalette::Dracula(); break;
@@ -1770,8 +1810,82 @@ void BlendThemeColorFields(UiTheme& out, const UiTheme& a, const UiTheme& b, kee
     out.syntax.identifier    = lerpC(a.syntax.identifier, b.syntax.identifier);
     out.syntax.lineHighlight = lerpC(a.syntax.lineHighlight, b.syntax.lineHighlight);
     out.syntax.selectionBg   = lerpC(a.syntax.selectionBg, b.syntax.selectionBg);
-    out.syntax.editorBg      = lerpC(a.syntax.editorBg, b.syntax.editorBg);
-    out.syntax.gutterBg      = lerpC(a.syntax.gutterBg, b.syntax.gutterBg);
+
+    const Color surfA = a.ResolveEditorSurface(a.syntax);
+    const Color surfB = b.ResolveEditorSurface(b.syntax);
+    out.syntax.editorBg = (a.syntax.editorBg.a == 0u && b.syntax.editorBg.a == 0u)
+        ? Color::Transparent()
+        : lerpC(surfA, surfB);
+    out.syntax.gutterBg = (a.syntax.gutterBg.a == 0u && b.syntax.gutterBg.a == 0u)
+        ? Color::Transparent()
+        : lerpC(a.ResolveEditorGutter(a.syntax), b.ResolveEditorGutter(b.syntax));
+
+    auto lerpOptionalTint = [&](Color ca, Color cb) noexcept -> Color {
+        if (ca.a == 0u && cb.a == 0u) return Color::Transparent();
+        const Color effA = (ca.a == 0u) ? cb.WithAlpha(0u) : ca;
+        const Color effB = (cb.a == 0u) ? ca.WithAlpha(0u) : cb;
+        return lerpC(effA, effB);
+    };
+    auto lerpDiag = [&](
+        DiagnosticStyle& dst,
+        DiagnosticSeverity sev,
+        const DiagnosticStyle& da,
+        const DiagnosticStyle& db
+    ) noexcept {
+        dst.color = (da.color.a == 0u && db.color.a == 0u)
+            ? Color::Transparent()
+            : lerpC(
+                a.ResolveDiagnosticAccent(sev, a.syntax, surfA),
+                b.ResolveDiagnosticAccent(sev, b.syntax, surfB)
+            );
+        dst.background = lerpOptionalTint(da.background, db.background);
+        dst.underline  = (f < 0.5f) ? da.underline : db.underline;
+    };
+    lerpDiag(out.syntax.error,    DiagnosticSeverity::Error,    a.syntax.error,    b.syntax.error);
+    lerpDiag(out.syntax.warning,  DiagnosticSeverity::Warning,  a.syntax.warning,  b.syntax.warning);
+    lerpDiag(out.syntax.info,     DiagnosticSeverity::Info,     a.syntax.info,     b.syntax.info);
+    lerpDiag(out.syntax.hint,     DiagnosticSeverity::Hint,     a.syntax.hint,     b.syntax.hint);
+    lerpDiag(out.syntax.callSite, DiagnosticSeverity::CallSite, a.syntax.callSite, b.syntax.callSite);
+
+    auto resolveSearchFill = [](const UiTheme& th, Color customFill, Color surf, bool active) noexcept -> Color {
+        if (customFill.a > 0u) return customFill;
+        const bool darkSurf = surf.RelativeLuminance() < 0.25f;
+        const Color seed = th.EnsureReadableAccent(
+            th.GetSemanticAccent(UiVariant::Warning).WithAlpha(255u), surf, 2.5f);
+        return seed.WithAlpha(active ? (darkSurf ? 120u : 132u) : (darkSurf ? 58u : 68u));
+    };
+    out.syntax.searchMatchBg = (a.syntax.searchMatchBg.a == 0u && b.syntax.searchMatchBg.a == 0u)
+        ? Color::Transparent()
+        : lerpC(
+            resolveSearchFill(a, a.syntax.searchMatchBg, surfA, false),
+            resolveSearchFill(b, b.syntax.searchMatchBg, surfB, false)
+        );
+    out.syntax.activeSearchMatchBg = (a.syntax.activeSearchMatchBg.a == 0u && b.syntax.activeSearchMatchBg.a == 0u)
+        ? Color::Transparent()
+        : lerpC(
+            resolveSearchFill(a, a.syntax.activeSearchMatchBg, surfA, true),
+            resolveSearchFill(b, b.syntax.activeSearchMatchBg, surfB, true)
+        );
+    out.syntax.breakpoint = (a.syntax.breakpoint.a == 0u && b.syntax.breakpoint.a == 0u)
+        ? Color::Transparent()
+        : lerpC(
+            (a.syntax.breakpoint.a > 0u)
+                ? a.syntax.breakpoint.WithAlpha(255u)
+                : a.EnsureReadableAccent(a.GetSemanticAccent(UiVariant::Danger).WithAlpha(255u), surfA, 3.0f),
+            (b.syntax.breakpoint.a > 0u)
+                ? b.syntax.breakpoint.WithAlpha(255u)
+                : b.EnsureReadableAccent(b.GetSemanticAccent(UiVariant::Danger).WithAlpha(255u), surfB, 3.0f)
+        );
+    out.syntax.executionLine = (a.syntax.executionLine.a == 0u && b.syntax.executionLine.a == 0u)
+        ? Color::Transparent()
+        : lerpC(
+            (a.syntax.executionLine.a > 0u)
+                ? a.syntax.executionLine.WithAlpha(255u)
+                : a.EnsureReadableAccent(a.GetSemanticAccent(UiVariant::Warning).WithAlpha(255u), surfA, 3.0f),
+            (b.syntax.executionLine.a > 0u)
+                ? b.syntax.executionLine.WithAlpha(255u)
+                : b.EnsureReadableAccent(b.GetSemanticAccent(UiVariant::Warning).WithAlpha(255u), surfB, 3.0f)
+        );
 
     // Variant colors
     for (keel::usize i = 0u; i < out.variants.size(); ++i) {
@@ -1829,6 +1943,7 @@ UiTheme UiTheme::LerpColors(const UiTheme& a, const UiTheme& b, keel::f32 t) noe
     const keel::f32 f = keel::clamp(t, 0.0f, 1.0f);
     if (f <= 0.0f) return a;
     UiTheme out = a;
+    out.syntaxPreset = (f < 0.5f) ? a.syntaxPreset : b.syntaxPreset;
     BlendThemeColorFields(out, a, b, f);
     return out;
 }

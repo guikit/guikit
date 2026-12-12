@@ -135,7 +135,8 @@ public:
         ScrollbarPart pressedPart,
         const ScrollbarMetrics& metrics,
         const UiTheme& theme,
-        Color accentColor = Color::Transparent()
+        Color accentColor = Color::Transparent(),
+        Color hostBg = Color::Transparent()
     );
 
     /// Renders a vertical scrollbar via `theme.Painter().DrawScrollbar(...)`.
@@ -145,7 +146,8 @@ public:
         const ScrollbarState& state,
         const ScrollbarMetrics& metrics,
         const UiTheme& theme,
-        Color accentColor = Color::Transparent()
+        Color accentColor = Color::Transparent(),
+        Color hostBg = Color::Transparent()
     );
 
     /// Renders a horizontal scrollbar via `theme.Painter().DrawScrollbar(...)`.
@@ -155,7 +157,8 @@ public:
         const ScrollbarState& state,
         const ScrollbarMetrics& metrics,
         const UiTheme& theme,
-        Color accentColor = Color::Transparent()
+        Color accentColor = Color::Transparent(),
+        Color hostBg = Color::Transparent()
     );
 };
 

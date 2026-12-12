@@ -571,7 +571,19 @@ struct ArenaCompletionRow {
         keel::hash_append(markersHash, iv.line, iv.text, keel::as<keel::u8>(iv.variant));
     }
     for (const CodeDiagnostic& diag : o.diagnostics) {
-        keel::hash_append(markersHash, diag.line, diag.endLine, diag.startCol, diag.endCol, diag.hasColumn, keel::as<keel::u8>(diag.severity), diag.message);
+        keel::hash_append(
+            markersHash,
+            diag.line,
+            diag.endLine,
+            diag.startCol,
+            diag.endCol,
+            diag.hasColumn,
+            keel::as<keel::u8>(diag.severity),
+            keel::as<keel::u8>(diag.underline),
+            diag.color,
+            diag.code,
+            diag.message
+        );
     }
     for (keel::usize bp : d.breakpoints) {
         keel::hash_append(markersHash, bp);
@@ -612,10 +624,12 @@ struct ArenaCompletionRow {
         o.border,
         o.syntax.has_value() ? o.syntax->enabled : false,
         o.syntax.has_value() ? o.syntax->languageName : keel::StringRef{},
-        effSynPal.editorBg.ToUint32(),
-        effSynPal.keyword.ToUint32(),
-        effSynPal.string.ToUint32(),
-        effSynPal.comment.ToUint32(),
+        effSynPal,
+        theme.GetSemanticAccent(UiVariant::Danger),
+        theme.GetSemanticAccent(UiVariant::Warning),
+        theme.GetSemanticAccent(UiVariant::Info),
+        theme.GetSemanticAccent(UiVariant::Success),
+        theme.palette.textMuted,
         o.showMinimap,
         o.showStatusBar,
         o.showIndentGuides,
@@ -3519,6 +3533,8 @@ TextAreaResponse RunTextAreaCore(
                     keel::min<keel::usize>(lr.contentBytes, kMaxSyntaxLineBytes),
                     hitScratch
                 );
+                const keel::usize col0 = vl.startCol + colInSub;
+                keel::SmallArray<const CodeDiagnostic*, 8> matchedDiags;
                 for (const CodeDiagnostic& diag : optsCopy.diagnostics) {
                     if (diag.message.empty()) {
                         continue;
@@ -3526,15 +3542,39 @@ TextAreaResponse RunTextAreaCore(
                     keel::usize dStart = 0u;
                     keel::usize dEnd = 0u;
                     if (ResolveDiagnosticLineColumns(diag, vl.logicalLine + 1u, fullLine, effSyntax, lineInBlk, dStart, dEnd)) {
-                        const keel::usize col0 = vl.startCol + colInSub;
                         if (col0 >= dStart && col0 <= dEnd) {
-                            const auto tip = diag.code.empty()
-                                ? ctx.String(diag.message)
-                                : ctx.Format("[%s] %s", diag.code, diag.message);
-                            ctx.SetTooltip(tip, Rect(mousePos.x - 4.0f, mousePos.y - 4.0f, 8.0f, 8.0f));
-                            break;
+                            matchedDiags.push_back(&diag);
                         }
                     }
+                }
+                if (!matchedDiags.empty()) {
+                    // Stable insertion sort by descending severity rank (Error > Warning > Info > Hint)
+                    for (keel::usize i = 1u; i < matchedDiags.size(); ++i) {
+                        const CodeDiagnostic* curDiag = matchedDiags[i];
+                        const keel::u8 curRank = DiagnosticSeverityRank(curDiag->severity);
+                        keel::usize j = i;
+                        while (j > 0u && DiagnosticSeverityRank(matchedDiags[j - 1u]->severity) < curRank) {
+                            matchedDiags[j] = matchedDiags[j - 1u];
+                            --j;
+                        }
+                        matchedDiags[j] = curDiag;
+                    }
+                    keel::String combinedTip;
+                    for (keel::usize i = 0u; i < matchedDiags.size(); ++i) {
+                        if (i > 0u) {
+                            combinedTip.push_back('\n');
+                        }
+                        const CodeDiagnostic& md = *matchedDiags[i];
+                        if (!md.code.empty()) {
+                            combinedTip.push_back('[');
+                            combinedTip.append(md.code);
+                            combinedTip.append("] ");
+                        }
+                        combinedTip.append(md.message);
+                    }
+                    UiText tipText(ctx.String(combinedTip.as_ref()));
+                    tipText.wrap = TextWrap::Word();
+                    ctx.SetTooltip(tipText, Rect(mousePos.x - 4.0f, mousePos.y - 4.0f, 8.0f, 8.0f));
                 }
             }
         }

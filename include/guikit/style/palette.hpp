@@ -92,6 +92,15 @@ inline constexpr keel::usize kSyntaxPresetCount = 8u;
     return "Auto (Match Preset)";
 }
 
+/// Canonical display-name table for all `kSyntaxPresetCount` syntax presets.
+inline constexpr keel::StaticArray<keel::StringRef, kSyntaxPresetCount> kSyntaxPresetNames = []() constexpr noexcept {
+    keel::StaticArray<keel::StringRef, kSyntaxPresetCount> arr{};
+    for (keel::usize i = 0u; i < kSyntaxPresetCount; ++i) {
+        arr[i] = SyntaxPresetName(keel::from_underlying<SyntaxPreset>(i));
+    }
+    return arr;
+}();
+
 /// 4-tone 3D bevel color palette dynamically derived from `ThemePalette` (for both Dark and Light palettes).
 struct BevelPalette {
     Color highlightOuter{255, 255, 255, 255}; ///< Outer top/left bright edge
@@ -171,6 +180,51 @@ struct VariantColors {
     }
 };
 
+/// Semantic category / severity level for inline code diagnostics and stack-trace markers.
+enum class DiagnosticSeverity : keel::u8 {
+    Info = 0,     ///< Informational diagnostic
+    Warning = 1,  ///< Compiler / static analyzer / runtime warning
+    Error = 2,    ///< Compiler / runtime throw-site error
+    Hint = 3,     ///< Subtle unused-code / refactoring hint
+    CallSite = 4  ///< Call-stack trace frame entering a failing callee
+};
+
+/// Returns monotonic priority rank for `DiagnosticSeverity` (`Hint = 0 < CallSite = 1 < Info = 2 < Warning = 3 < Error = 4`).
+[[nodiscard]] constexpr keel::u8 DiagnosticSeverityRank(DiagnosticSeverity sev) noexcept {
+    switch (sev) {
+        case DiagnosticSeverity::Hint:     return 0u;
+        case DiagnosticSeverity::CallSite: return 1u;
+        case DiagnosticSeverity::Info:     return 2u;
+        case DiagnosticSeverity::Warning:  return 3u;
+        case DiagnosticSeverity::Error:    return 4u;
+    }
+    return 2u;
+}
+
+/// Visual underline geometry for inline `CodeDiagnostic` spans.
+enum class DiagnosticUnderlineStyle : keel::u8 {
+    Auto = 0, ///< Inherit from `SyntaxPalette::GetDiagnosticStyle(severity).underline`
+    Wavy,     ///< Classic compiler/linter squiggle (`~~~`)
+    Dashed,   ///< Crisp dashed underline (`- - -`, default for `CallSite`)
+    Dotted,   ///< Subtle dotted underline (`· · ·`, default for `Hint`)
+    Solid,    ///< Clean straight underline (`___`, ideal for TUI/terminal themes or links)
+    None      ///< Suppress inline underline while preserving background tint, tooltip & ruler marker
+};
+
+/// Theme-configurable visual treatment for a semantic `DiagnosticSeverity` role inside `SyntaxPalette`.
+struct DiagnosticStyle {
+    Color color{0, 0, 0, 0};                                            ///< Underline / ruler / status ink (`alpha == 0` inherits `UiTheme` semantic accent with WCAG contrast)
+    Color background{0, 0, 0, 0};                                       ///< Optional inline token background tint (`alpha == 0` = none)
+    DiagnosticUnderlineStyle underline{DiagnosticUnderlineStyle::Wavy}; ///< Default inline underline geometry for this role
+
+    [[nodiscard]] constexpr bool operator==(const DiagnosticStyle& other) const noexcept = default;
+
+    template <typename H>
+    friend constexpr void keel_hash(H& h, const DiagnosticStyle& d) noexcept {
+        h.add(d.color, d.background, d.underline);
+    }
+};
+
 /// Color palette for configurable code syntax highlighting and editor overlays.
 struct SyntaxPalette {
     Color keyword;        ///< Control flow / language keywords (if, return, struct, const...)
@@ -186,6 +240,39 @@ struct SyntaxPalette {
     Color selectionBg;    ///< Background fill for selected text ranges
     Color editorBg{0, 0, 0, 0}; ///< Optional editor canvas background (alpha > 0 overrides theme inputBackground)
     Color gutterBg{0, 0, 0, 0}; ///< Optional gutter, minimap & status bar surface (alpha > 0 overrides theme default)
+    DiagnosticStyle error{.underline = DiagnosticUnderlineStyle::Wavy};      ///< Error decoration style (`Wavy` by default, incl. MATLAB Classic)
+    DiagnosticStyle warning{.underline = DiagnosticUnderlineStyle::Wavy};    ///< Warning decoration style
+    DiagnosticStyle info{.underline = DiagnosticUnderlineStyle::Wavy};       ///< Info decoration style
+    DiagnosticStyle hint{.underline = DiagnosticUnderlineStyle::Dotted};     ///< Hint decoration style (`Dotted` by default)
+    DiagnosticStyle callSite{.underline = DiagnosticUnderlineStyle::Dashed}; ///< Stack-trace call-site decoration style (`Dashed` by default)
+    Color searchMatchBg{0, 0, 0, 0};       ///< Optional passive Find match fill (alpha == 0 inherits theme Warning tint)
+    Color activeSearchMatchBg{0, 0, 0, 0}; ///< Optional active Find match fill (alpha == 0 inherits theme Warning emphasis tint)
+    Color breakpoint{0, 0, 0, 0};          ///< Optional debugger breakpoint marker color (alpha == 0 inherits theme Danger)
+    Color executionLine{0, 0, 0, 0};       ///< Optional debugger active execution line accent (alpha == 0 inherits theme Warning)
+
+    /// Returns the `DiagnosticStyle` rule corresponding to `sev`.
+    [[nodiscard]] constexpr const DiagnosticStyle& GetDiagnosticStyle(DiagnosticSeverity sev) const noexcept {
+        switch (sev) {
+            case DiagnosticSeverity::Error:    return error;
+            case DiagnosticSeverity::Warning:  return warning;
+            case DiagnosticSeverity::Info:     return info;
+            case DiagnosticSeverity::Hint:     return hint;
+            case DiagnosticSeverity::CallSite: return callSite;
+        }
+        return info;
+    }
+
+    /// Mutable overload of `GetDiagnosticStyle(sev)`.
+    [[nodiscard]] constexpr DiagnosticStyle& GetDiagnosticStyle(DiagnosticSeverity sev) noexcept {
+        switch (sev) {
+            case DiagnosticSeverity::Error:    return error;
+            case DiagnosticSeverity::Warning:  return warning;
+            case DiagnosticSeverity::Info:     return info;
+            case DiagnosticSeverity::Hint:     return hint;
+            case DiagnosticSeverity::CallSite: return callSite;
+        }
+        return info;
+    }
 
     /// VS Code Dark+ Modern color scheme.
     [[nodiscard]] static constexpr SyntaxPalette VsCodeDark() noexcept {
@@ -202,7 +289,12 @@ struct SyntaxPalette {
             .lineHighlight = Color(255, 255, 255, 16),
             .selectionBg   = Color(38, 79, 120, 170),
             .editorBg      = Color(30, 30, 30),    // #1E1E1E VS Code Dark+ Editor
-            .gutterBg      = Color(23, 23, 23)     // #171717 VS Code Dark+ Gutter
+            .gutterBg      = Color(23, 23, 23),    // #171717 VS Code Dark+ Gutter
+            .error         = {.color = Color(241, 76, 76, 240),   .underline = DiagnosticUnderlineStyle::Wavy},   // #F14C4C VS Code Error
+            .warning       = {.color = Color(204, 167, 0, 240),   .underline = DiagnosticUnderlineStyle::Wavy},   // #CCA700 VS Code Warning
+            .info          = {.color = Color(55, 148, 255, 235),  .underline = DiagnosticUnderlineStyle::Wavy},   // #3794FF VS Code Info
+            .hint          = {.color = Color(176, 176, 176, 215), .underline = DiagnosticUnderlineStyle::Dotted}, // #B0B0B0 VS Code Hint
+            .callSite      = {.color = Color(78, 201, 176, 235),  .underline = DiagnosticUnderlineStyle::Dashed}  // #4EC9B0 VS Code Teal
         };
     }
 
@@ -221,7 +313,12 @@ struct SyntaxPalette {
             .lineHighlight = Color(255, 255, 255, 16),
             .selectionBg   = Color(255, 97, 136, 65),
             .editorBg      = Color(39, 40, 34),    // #272822 Authentic Monokai Olive-Charcoal
-            .gutterBg      = Color(31, 32, 27)     // #1F201B Monokai Gutter
+            .gutterBg      = Color(31, 32, 27),    // #1F201B Monokai Gutter
+            .error         = {.color = Color(255, 97, 136, 240),  .underline = DiagnosticUnderlineStyle::Wavy},   // #FF6188 Monokai Red-Pink
+            .warning       = {.color = Color(255, 216, 102, 240), .underline = DiagnosticUnderlineStyle::Wavy},   // #FFD866 Monokai Yellow
+            .info          = {.color = Color(120, 220, 232, 235), .underline = DiagnosticUnderlineStyle::Wavy},   // #78DCE8 Monokai Cyan
+            .hint          = {.color = Color(147, 146, 147, 220), .underline = DiagnosticUnderlineStyle::Dotted}, // #939293 Monokai Silver
+            .callSite      = {.color = Color(252, 152, 103, 235), .underline = DiagnosticUnderlineStyle::Dashed}  // #FC9867 Monokai Coral
         };
     }
 
@@ -240,7 +337,12 @@ struct SyntaxPalette {
             .lineHighlight = Color(68, 71, 90, 95),
             .selectionBg   = Color(68, 71, 90, 185),
             .editorBg      = Color(40, 42, 54),    // #282A36 Authentic Dracula Background
-            .gutterBg      = Color(33, 34, 44)     // #21222C Dracula Gutter
+            .gutterBg      = Color(33, 34, 44),    // #21222C Dracula Gutter
+            .error         = {.color = Color(255, 85, 85, 240),   .underline = DiagnosticUnderlineStyle::Wavy},   // #FF5555 Dracula Red
+            .warning       = {.color = Color(255, 184, 108, 240), .underline = DiagnosticUnderlineStyle::Wavy},   // #FFB86C Dracula Orange
+            .info          = {.color = Color(139, 233, 253, 235), .underline = DiagnosticUnderlineStyle::Wavy},   // #8BE9FD Dracula Cyan
+            .hint          = {.color = Color(138, 154, 198, 220), .underline = DiagnosticUnderlineStyle::Dotted}, // #8A9AC6 Lightened Comment
+            .callSite      = {.color = Color(189, 147, 249, 235), .underline = DiagnosticUnderlineStyle::Dashed}  // #BD93F9 Dracula Purple
         };
     }
 
@@ -259,26 +361,40 @@ struct SyntaxPalette {
             .lineHighlight = Color(44, 49, 60, 120),
             .selectionBg   = Color(62, 68, 81, 185),
             .editorBg      = Color(40, 44, 52),    // #282C34 Authentic One Dark Background
-            .gutterBg      = Color(33, 37, 43)     // #21252B One Dark Gutter
+            .gutterBg      = Color(33, 37, 43),    // #21252B One Dark Gutter
+            .error         = {.color = Color(224, 108, 117, 240), .underline = DiagnosticUnderlineStyle::Wavy},   // #E06C75 One Dark Red
+            .warning       = {.color = Color(229, 192, 123, 240), .underline = DiagnosticUnderlineStyle::Wavy},   // #E5C07B One Dark Gold
+            .info          = {.color = Color(97, 175, 239, 235),  .underline = DiagnosticUnderlineStyle::Wavy},   // #61AFEF One Dark Blue
+            .hint          = {.color = Color(132, 140, 156, 220), .underline = DiagnosticUnderlineStyle::Dotted}, // #848C9C Cool Slate
+            .callSite      = {.color = Color(86, 182, 194, 235),  .underline = DiagnosticUnderlineStyle::Dashed}  // #56B6C2 One Dark Cyan
         };
     }
 
-    /// MATLAB Editor Classic color scheme (authentic light desktop editor).
+    /// MATLAB Editor Classic color scheme (authentic light desktop editor & Code Analyzer squiggles).
     [[nodiscard]] static constexpr SyntaxPalette MatlabClassic() noexcept {
         return SyntaxPalette{
-            .keyword       = Color(0, 0, 255),     // #0000FF Classic MATLAB Blue
-            .type          = Color(0, 114, 189),   // #0072BD MATLAB Ocean Blue
-            .function      = Color(15, 23, 42),    // #0F172A Crisp Dark Function Call
-            .string        = Color(160, 32, 240),  // #A020F0 Classic MATLAB Purple ('string')
-            .number        = Color(180, 83, 9),    // #B45309 Deep Amber Numeric
-            .comment       = Color(34, 139, 34),   // #228B22 Classic MATLAB Forest Green (% comment)
-            .preprocessor  = Color(161, 98, 7),    // #A16207 Section Header (%%)
-            .punctuation   = Color(51, 65, 85),    // #334155 Slate Operators
-            .identifier    = Color(15, 23, 42),    // #0F172A Crisp Black/Charcoal
-            .lineHighlight = Color(254, 249, 195, 160), // Subtle MATLAB warm section/line tint
-            .selectionBg   = Color(0, 114, 189, 55),
-            .editorBg      = Color(255, 255, 255), // #FFFFFF Classic MATLAB White Canvas
-            .gutterBg      = Color(240, 242, 245)  // #F0F2F5 Classic MATLAB Light Grey Gutter
+            .keyword             = Color(0, 0, 255),        // #0000FF Classic MATLAB Blue
+            .type                = Color(0, 114, 189),      // #0072BD MATLAB Ocean Blue
+            .function            = Color(15, 23, 42),       // #0F172A Crisp Dark Function Call
+            .string              = Color(160, 32, 240),     // #A020F0 Classic MATLAB Purple ('string')
+            .number              = Color(180, 83, 9),       // #B45309 Deep Amber Numeric
+            .comment             = Color(34, 139, 34),      // #228B22 Classic MATLAB Forest Green (% comment)
+            .preprocessor        = Color(161, 98, 7),       // #A16207 Section Header (%%)
+            .punctuation         = Color(51, 65, 85),       // #334155 Slate Operators
+            .identifier          = Color(15, 23, 42),       // #0F172A Crisp Black/Charcoal
+            .lineHighlight       = Color(254, 249, 195, 160), // Subtle MATLAB warm section/line tint
+            .selectionBg         = Color(0, 114, 189, 55),
+            .editorBg            = Color(255, 255, 255),    // #FFFFFF Classic MATLAB White Canvas
+            .gutterBg            = Color(240, 242, 245),    // #F0F2F5 Classic MATLAB Light Grey Gutter
+            .error               = {.color = Color(204, 0, 0, 245),     .underline = DiagnosticUnderlineStyle::Wavy},   // #CC0000 Classic MATLAB Error Red
+            .warning             = {.color = Color(217, 119, 0, 245),   .underline = DiagnosticUnderlineStyle::Wavy},   // #D97700 Classic MATLAB Code Analyzer Amber-Orange
+            .info                = {.color = Color(0, 114, 189, 240),   .underline = DiagnosticUnderlineStyle::Wavy},   // #0072BD Classic MATLAB Ocean Blue
+            .hint                = {.color = Color(100, 116, 139, 220), .underline = DiagnosticUnderlineStyle::Dotted}, // #64748B Muted Slate
+            .callSite            = {.color = Color(217, 83, 25, 245),   .underline = DiagnosticUnderlineStyle::Wavy},   // #D95319 Classic MATLAB Orange-Vermilion (Wavy)
+            .searchMatchBg       = Color(255, 215, 0, 95),
+            .activeSearchMatchBg = Color(255, 165, 0, 155),
+            .breakpoint          = Color(204, 0, 0),
+            .executionLine       = Color(217, 119, 6)
         };
     }
 
@@ -297,7 +413,12 @@ struct SyntaxPalette {
             .lineHighlight = Color(7, 54, 66, 180),
             .selectionBg   = Color(38, 139, 210, 80),
             .editorBg      = Color(0, 43, 54),     // #002B36 Authentic Solarized Base03
-            .gutterBg      = Color(7, 54, 66)      // #073642 Authentic Solarized Base02
+            .gutterBg      = Color(7, 54, 66),     // #073642 Authentic Solarized Base02
+            .error         = {.color = Color(220, 50, 47, 240),   .underline = DiagnosticUnderlineStyle::Wavy},   // #DC322F Solarized Red
+            .warning       = {.color = Color(181, 137, 0, 240),   .underline = DiagnosticUnderlineStyle::Wavy},   // #B58900 Solarized Yellow
+            .info          = {.color = Color(38, 139, 210, 235),  .underline = DiagnosticUnderlineStyle::Wavy},   // #268BD2 Solarized Blue
+            .hint          = {.color = Color(131, 148, 150, 220), .underline = DiagnosticUnderlineStyle::Dotted}, // #839496 Base0
+            .callSite      = {.color = Color(42, 161, 152, 235),  .underline = DiagnosticUnderlineStyle::Dashed}  // #2AA198 Solarized Cyan
         };
     }
 
@@ -316,16 +437,25 @@ struct SyntaxPalette {
             .lineHighlight = Color(234, 245, 255, 190),
             .selectionBg   = Color(9, 105, 218, 55),
             .editorBg      = Color(255, 255, 255), // #FFFFFF GitHub Light Canvas
-            .gutterBg      = Color(246, 248, 250)  // #F6F8FA GitHub Light Subtle Gutter
+            .gutterBg      = Color(246, 248, 250), // #F6F8FA GitHub Light Subtle Gutter
+            .error         = {.color = Color(207, 34, 46, 245),  .underline = DiagnosticUnderlineStyle::Wavy},   // #CF222E GitHub Primer Danger
+            .warning       = {.color = Color(154, 103, 0, 245),  .underline = DiagnosticUnderlineStyle::Wavy},   // #9A6700 GitHub Primer Attention
+            .info          = {.color = Color(9, 105, 218, 240),  .underline = DiagnosticUnderlineStyle::Wavy},   // #0969DA GitHub Primer Accent
+            .hint          = {.color = Color(87, 96, 106, 220),  .underline = DiagnosticUnderlineStyle::Dotted}, // #57606A GitHub Primer Muted
+            .callSite      = {.color = Color(130, 80, 223, 240), .underline = DiagnosticUnderlineStyle::Dashed}  // #8250DF GitHub Primer Done
         };
     }
+
+    [[nodiscard]] constexpr bool operator==(const SyntaxPalette& other) const noexcept = default;
 
     template <typename H>
     friend constexpr void keel_hash(H& h, const SyntaxPalette& s) noexcept {
         h.add(
             s.keyword, s.type, s.function, s.string, s.number, s.comment,
             s.preprocessor, s.punctuation, s.identifier,
-            s.lineHighlight, s.selectionBg, s.editorBg, s.gutterBg
+            s.lineHighlight, s.selectionBg, s.editorBg, s.gutterBg,
+            s.error, s.warning, s.info, s.hint, s.callSite,
+            s.searchMatchBg, s.activeSearchMatchBg, s.breakpoint, s.executionLine
         );
     }
 };

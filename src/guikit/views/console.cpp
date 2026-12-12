@@ -1967,7 +1967,7 @@ ControlSpec EffectiveConsoleControl(const ConsoleOptions& opts, UiSize size, con
         padHash,
         reinterpret_cast<keel::usize>(payload.opts.syntaxHighlighter),
         reinterpret_cast<keel::usize>(payload.opts.outputHighlighter),
-        payload.opts.syntaxPalette.has_value(),
+        payload.opts.syntaxPalette,
         payload.opts.promptVariant,
         payload.opts.diagnosticStyle,
         payload.opts.filterMask,
@@ -2027,7 +2027,7 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
     canvas.PushClip(bounds);
 
     const SyntaxPalette& synPal = ResolveConsoleSyntaxPalette(opts, theme);
-    const Color defaultEditorBg = (synPal.editorBg.a > 0u) ? synPal.editorBg : pal.inputBackground;
+    const Color defaultEditorBg = theme.ResolveEditorSurface(synPal);
     const keel::f32 cornerR = theme.ResolveRadius(opts.border.radius, node->uiSize);
     const bool isBorderlessFrame =
         ((opts.style == FieldStyle::Borderless) && !opts.border.color.HasAny() && (opts.border.width <= 0.0f)) ||
@@ -2130,21 +2130,33 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
 
     const Color primaryInk = opts.text.color.HasAny()
         ? theme.ResolveColor(opts.text.color, false, false, p->effectiveDisabled, pal.textPrimary)
-        : theme.EnsureReadableInk(pal.textPrimary, effectiveBg);
-    const Color dangerAccent = theme.GetSemanticAccent(UiVariant::Danger);
-    const Color warningAccent = theme.GetSemanticAccent(UiVariant::Warning);
-    const Color infoAccent = theme.GetSemanticAccent(UiVariant::Info);
-    const Color errorInk = theme.EnsureReadableInk(dangerAccent, effectiveBg);
-    const Color warningInk = theme.EnsureReadableInk(warningAccent, effectiveBg);
-    const Color infoInk = theme.EnsureReadableInk(infoAccent, effectiveBg);
+        : ((synPal.editorBg.a > 0u) ? theme.EnsureReadableInk(synPal.identifier, effectiveBg)
+                                    : theme.EnsureReadableInk(pal.textPrimary, effectiveBg));
+    const Color dangerAccent = (synPal.error.color.a > 0u)
+        ? synPal.error.color.WithAlpha(255u)
+        : theme.GetSemanticAccent(UiVariant::Danger);
+    const Color warningAccent = (synPal.warning.color.a > 0u)
+        ? synPal.warning.color.WithAlpha(255u)
+        : theme.GetSemanticAccent(UiVariant::Warning);
+    const Color errorInk   = theme.ResolveDiagnosticInk(DiagnosticSeverity::Error, synPal, effectiveBg);
+    const Color warningInk = theme.ResolveDiagnosticInk(DiagnosticSeverity::Warning, synPal, effectiveBg);
+    const Color infoInk    = theme.ResolveDiagnosticInk(DiagnosticSeverity::Info, synPal, effectiveBg);
     const Color mutedInk = theme.EnsureReadableInk(pal.textSecondary, effectiveBg);
     const Color livePromptCol = ResolvePromptColor(opts.promptVariant, effectiveBg, theme);
 
     const Color selBg = (synPal.selectionBg.a > 0u)
         ? synPal.selectionBg
         : pal.accent.WithAlphaF(0.28f);
-    const Color searchHitBg = warningAccent.WithAlphaF(theme.mode == ThemeMode::Dark ? 0.30f : 0.26f);
-    const Color searchActiveBg = pal.accent.WithAlphaF(theme.mode == ThemeMode::Dark ? 0.48f : 0.36f);
+    const bool isDarkConsole = effectiveBg.RelativeLuminance() < 0.25f;
+    const Color searchHitBg = (synPal.searchMatchBg.a > 0u)
+        ? synPal.searchMatchBg
+        : warningAccent.WithAlphaF(isDarkConsole ? 0.30f : 0.26f);
+    const Color searchActiveBg = (synPal.activeSearchMatchBg.a > 0u)
+        ? synPal.activeSearchMatchBg
+        : pal.accent.WithAlphaF(isDarkConsole ? 0.48f : 0.36f);
+    const Color consoleCaretCol = (synPal.editorBg.a > 0u)
+        ? theme.EnsureReadableAccent(pal.caret.WithAlpha(255u), effectiveBg, 3.0f)
+        : pal.caret;
     const keel::f32 caretW = keel::clamp(keel::round(1.5f * p->zoom), 1.5f, 4.0f);
 
     if (renderRowCount == 0u) {
@@ -2153,7 +2165,7 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                 opts.emptyPlaceholder.text,
                 Rect(textRect.x, textRect.y, textRect.w, lineHeight),
                 fontSize,
-                pal.textMuted,
+                mutedInk.WithAlphaF(0.75f),
                 FontStyle::Monospace,
                 0.0f,
                 0.5f
@@ -2194,8 +2206,8 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                     const bool isErr = (ln.kind == ConsoleEntryKind::Error);
                     const Color diagSeed = isErr ? dangerAccent : warningAccent;
                     const keel::f32 tintAlpha = isErr
-                        ? (theme.mode == ThemeMode::Dark ? 0.12f : 0.08f)
-                        : (theme.mode == ThemeMode::Dark ? 0.10f : 0.07f);
+                        ? (isDarkConsole ? 0.12f : 0.08f)
+                        : (isDarkConsole ? 0.10f : 0.07f);
 
                     const bool isFirstSeg = opts.wordWrap ? wrappedRows[rowIdx].isFirstOfLine : true;
                     const bool isLastSeg = opts.wordWrap ? wrappedRows[rowIdx].isLastOfLine : true;
@@ -2336,7 +2348,7 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                             fullLine.as_ref().substr(segByteStart, absCaret - segByteStart),
                             fontSize
                         );
-                        canvas.DrawRect(Rect(cx, y + 2.0f, caretW, lineHeight - 4.0f), pal.caret);
+                        canvas.DrawRect(Rect(cx, y + 2.0f, caretW, lineHeight - 4.0f), consoleCaretCol);
                     }
                 }
             } else if (segEnd > segByteStart && vi < filteredCount && st.filteredIndices[vi] < buffer.LineCount()) {
@@ -2499,10 +2511,10 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
     ));
 
     if (vgeom.visible) {
-        Scrollbar::DrawVertical(canvas, vgeom, st.vscroll, sbMetrics, theme);
+        Scrollbar::DrawVertical(canvas, vgeom, st.vscroll, sbMetrics, theme, Color::Transparent(), effectiveBg);
     }
     if (hgeom.visible) {
-        Scrollbar::DrawHorizontal(canvas, hgeom, st.hscroll, sbMetrics, theme);
+        Scrollbar::DrawHorizontal(canvas, hgeom, st.hscroll, sbMetrics, theme, Color::Transparent(), effectiveBg);
     }
     if (vgeom.visible && hgeom.visible) {
         const keel::f32 cw = sbMetrics.trackWidth + sbMetrics.margin;

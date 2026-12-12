@@ -430,8 +430,16 @@ void DefaultStylePainter::DrawScrollbar(
     const auto& pal = theme.palette;
     const ScrollbarStyleTokens& sb = theme.scrollbarStyle;
     const bool isFramed = (sb.chrome == ScrollbarChromeStyle::Framed);
-    const Color accent = (p.accentColor.a > 0u) ? p.accentColor : pal.accent;
-    const Color trackBg = ResolveScrollbarTrackBg(theme, sb.chrome);
+    const bool hasHostOverride = (p.hostBg.a > 0u);
+    const Color effHost = hasHostOverride ? p.hostBg.WithAlpha(255u) : pal.surface.WithAlpha(255u);
+    const bool hostDark = effHost.RelativeLuminance() < 0.25f;
+    const bool shellDark = pal.surface.RelativeLuminance() < 0.25f;
+    const bool crossPolarity = hasHostOverride && (hostDark != shellDark);
+    const Color rawAccent = (p.accentColor.a > 0u) ? p.accentColor : pal.accent;
+    const Color accent = hasHostOverride ? theme.EnsureReadableAccent(rawAccent, effHost, 3.0f) : rawAccent;
+    const Color trackBg = (crossPolarity && sb.chrome != ScrollbarChromeStyle::ClassicBevel)
+        ? (hostDark ? effHost.Lighten(0.08f) : effHost.Darken(0.07f))
+        : ResolveScrollbarTrackBg(theme, sb.chrome);
     const Color railBorder = isFramed ? ResolveFramedScrollbarBorder(pal, trackBg) : Color::Transparent();
     const keel::f32 framedLineW = isFramed ? ResolveFramedScrollbarLineWidth(theme) : 0.0f;
 
@@ -492,9 +500,13 @@ void DefaultStylePainter::DrawScrollbar(
             canvas.DrawRect(thumbR, thumbCol);
             DrawBevelFrame(canvas, thumbR, theme.bevel, /*sunken=*/false, /*thin=*/false);
         } else {
-            const Color thumbCol = p.dragging
+            const Color rawThumb = p.dragging
                 ? accent
                 : (thumbHot ? pal.textSecondary : pal.textMuted);
+            const Color thumbRefBg = drawTrack ? trackBg : effHost;
+            const Color thumbCol = hasHostOverride
+                ? theme.EnsureReadableAccent(rawThumb, thumbRefBg, thumbHot ? 3.0f : 2.2f)
+                : rawThumb;
             if (sb.chrome == ScrollbarChromeStyle::Modern) {
                 canvas.DrawRoundRect(thumbR, p.cornerRadius, thumbCol, Color::Transparent(), 0.0f);
             } else if (sb.chrome == ScrollbarChromeStyle::Flat) {

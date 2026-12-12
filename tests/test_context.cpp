@@ -9525,7 +9525,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
                 if (fill.r >= 220 && fill.g <= 70 && fill.b <= 70 && fill.a > 200) {
                     hasBp = true;
                     bpRect = rect;
-                    if (stroke.r == 251 && stroke.g == 191 && stroke.b == 36 && strokeWidth >= 1.2f) {
+                    if (stroke.r >= 235 && stroke.g >= 150 && stroke.b <= 50 && strokeWidth >= 1.2f) {
                         hasAmberRing = true;
                     }
                 }
@@ -9553,7 +9553,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
 
             void DrawPath(const VectorPath& path, const PathPaint& paint) override {
                 if (paint.renderFill &&
-                    paint.fillColor.r == 251 && paint.fillColor.g == 191 && paint.fillColor.b == 36 &&
+                    paint.fillColor.r >= 235 && paint.fillColor.g >= 150 && paint.fillColor.b <= 50 &&
                     path.points.size() == 5u) {
                     hasFlagArrow = true;
                     keel::f32 minX = path.points[0].x;

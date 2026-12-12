@@ -5,18 +5,67 @@ namespace guikit {
 
 namespace detail::ta_impl {
 
-void DrawWavyUnderline(ICanvas& canvas, keel::f32 x0, keel::f32 x1, keel::f32 y, Color col, keel::f32 scale) {
-    const keel::f32 step = keel::max(2.5f, 3.0f * scale);
-    const keel::f32 amp = keel::max(1.2f, 1.5f * scale);
-    keel::f32 x = x0;
-    bool up = true;
-    while (x < x1) {
-        const keel::f32 nx = keel::min(x1, x + step);
-        const keel::f32 yA = up ? (y - amp) : (y + amp);
-        const keel::f32 yB = up ? (y + amp) : (y - amp);
-        canvas.DrawLine({x, yA}, {nx, yB}, col, keel::max(1.0f, 1.25f * scale));
-        x = nx;
-        up = !up;
+void DrawDiagnosticUnderline(
+    ICanvas& canvas,
+    DiagnosticUnderlineStyle style,
+    keel::f32 x0,
+    keel::f32 x1,
+    keel::f32 lineBottomY,
+    Color col,
+    keel::f32 scale
+) {
+    if (style == DiagnosticUnderlineStyle::None || col.a == 0u || x1 <= x0) {
+        return;
+    }
+    const keel::f32 flatStrokeW = keel::max(1.0f, 1.15f * scale);
+    // Flat underlines sit near the bottom edge of the row box so `snake_case` underscores (`_`) and descenders (`p`, `g`, `y`) keep clean breathing room.
+    const keel::f32 flatY = lineBottomY - keel::max(0.75f, 0.85f * keel::min(scale, 1.35f));
+    switch (style) {
+        case DiagnosticUnderlineStyle::Solid: {
+            PixelGrid::From(canvas).DrawAlignedLine(canvas, {x0, flatY}, {x1, flatY}, col, flatStrokeW);
+            return;
+        }
+        case DiagnosticUnderlineStyle::Dashed: {
+            const keel::f32 dashLen = keel::max(2.8f, 3.5f * scale);
+            const keel::f32 gapLen = keel::max(2.0f, 2.4f * scale);
+            const PixelGrid pg = PixelGrid::From(canvas);
+            keel::f32 x = x0;
+            while (x < x1) {
+                const keel::f32 nx = keel::min(x1, x + dashLen);
+                pg.DrawAlignedLine(canvas, {x, flatY}, {nx, flatY}, col, flatStrokeW);
+                x = nx + gapLen;
+            }
+            return;
+        }
+        case DiagnosticUnderlineStyle::Dotted: {
+            const keel::f32 dotSz = keel::max(1.3f, 1.55f * scale);
+            const keel::f32 dotStep = keel::max(3.0f, 3.6f * scale);
+            const keel::f32 dotRad = dotSz * 0.5f;
+            keel::f32 x = x0;
+            while (x + dotRad <= x1 + 0.5f) {
+                canvas.DrawRoundRect(Rect(x, flatY - dotRad, dotSz, dotSz), dotRad, col);
+                x += dotStep;
+            }
+            return;
+        }
+        case DiagnosticUnderlineStyle::Auto:
+        case DiagnosticUnderlineStyle::Wavy:
+        default: {
+            const keel::f32 wavyY = lineBottomY - keel::max(1.75f, 2.0f * keel::min(scale, 1.35f));
+            const keel::f32 step = keel::max(2.5f, 3.0f * scale);
+            const keel::f32 amp = keel::max(1.15f, 1.4f * scale);
+            keel::f32 x = x0;
+            bool up = true;
+            while (x < x1) {
+                const keel::f32 nx = keel::min(x1, x + step);
+                const keel::f32 yA = up ? (wavyY - amp) : (wavyY + amp);
+                const keel::f32 yB = up ? (wavyY + amp) : (wavyY - amp);
+                canvas.DrawLine({x, yA}, {nx, yB}, col, keel::max(1.0f, 1.25f * scale));
+                x = nx;
+                up = !up;
+            }
+            return;
+        }
     }
 }
 
@@ -94,12 +143,10 @@ void detail::ta_impl::RenderTextArea(
     const SyntaxPalette& synPal = opts.syntaxPalette.has_value()
         ? *opts.syntaxPalette
         : ((opts.syntax.has_value() && opts.syntax->palette.has_value()) ? *opts.syntax->palette : theme.syntax);
-    const bool hasCustomEditorSurface = (synPal.editorBg.a > 0);
-    const Color editorBgCol = hasCustomEditorSurface ? synPal.editorBg : pal.inputBackground;
+    const bool hasCustomEditorSurface = (synPal.editorBg.a > 0u);
+    const Color editorBgCol = theme.ResolveEditorSurface(synPal);
     const bool isEditorDark = (0.299f * editorBgCol.r + 0.587f * editorBgCol.g + 0.114f * editorBgCol.b) < 128.0f;
-    const Color editorGutterBg = (synPal.gutterBg.a > 0)
-        ? synPal.gutterBg
-        : (isEditorDark ? Color(15, 23, 42, 190) : Color(241, 245, 249, 210));
+    const Color editorGutterBg = theme.ResolveEditorGutter(synPal);
     const Color editorBorderSubtle = hasCustomEditorSurface
         ? (isEditorDark ? Color(255, 255, 255, 26) : Color(15, 23, 42, 28))
         : pal.borderSubtle;
@@ -109,6 +156,58 @@ void detail::ta_impl::RenderTextArea(
     const Color editorCaret = hasCustomEditorSurface
         ? (isEditorDark ? Color(248, 250, 252) : Color(15, 23, 42))
         : pal.caret;
+    const Color editorFocusAccent = theme.EnsureReadableAccent(pal.focusRing.WithAlpha(255u), editorBgCol, 3.0f);
+
+    // Semantic editor diagnostic & debugger colors (single-source resolution through UiTheme with WCAG contrast)
+    const Color diagErrorCol    = theme.ResolveDiagnosticAccent(DiagnosticSeverity::Error, synPal, editorBgCol);
+    const Color diagWarnCol     = theme.ResolveDiagnosticAccent(DiagnosticSeverity::Warning, synPal, editorBgCol);
+    const Color diagInfoCol     = theme.ResolveDiagnosticAccent(DiagnosticSeverity::Info, synPal, editorBgCol);
+    const Color diagHintCol     = theme.ResolveDiagnosticAccent(DiagnosticSeverity::Hint, synPal, editorBgCol);
+    const Color diagCallSiteCol = theme.ResolveDiagnosticAccent(DiagnosticSeverity::CallSite, synPal, editorBgCol);
+
+    const bool anyDiagnosticBgTint =
+        synPal.error.background.a > 0u ||
+        synPal.warning.background.a > 0u ||
+        synPal.info.background.a > 0u ||
+        synPal.hint.background.a > 0u ||
+        synPal.callSite.background.a > 0u;
+
+    auto resolveDiagnosticColor = [&](const CodeDiagnostic& d) noexcept -> Color {
+        if (d.color.HasAny()) {
+            if (d.color.IsNone()) {
+                return Color::Transparent();
+            }
+            const Color raw = theme.ResolveSemanticAccent(d.color, UiVariant::Info);
+            return (d.color.token != StateColorToken::Custom)
+                ? theme.EnsureReadableAccent(raw, editorBgCol, 3.0f)
+                : raw;
+        }
+        switch (d.severity) {
+            case DiagnosticSeverity::Error:    return diagErrorCol;
+            case DiagnosticSeverity::Warning:  return diagWarnCol;
+            case DiagnosticSeverity::Info:     return diagInfoCol;
+            case DiagnosticSeverity::Hint:     return diagHintCol;
+            case DiagnosticSeverity::CallSite: return diagCallSiteCol;
+        }
+        return diagInfoCol;
+    };
+
+    const Color breakpointBaseCol = (synPal.breakpoint.a > 0u)
+        ? synPal.breakpoint.WithAlpha(255u)
+        : theme.EnsureReadableAccent(theme.GetSemanticAccent(UiVariant::Danger).WithAlpha(255u), editorBgCol, 3.0f);
+    const Color execLineBaseCol = (synPal.executionLine.a > 0u)
+        ? synPal.executionLine.WithAlpha(255u)
+        : theme.EnsureReadableAccent(theme.GetSemanticAccent(UiVariant::Warning).WithAlpha(255u), editorBgCol, 3.0f);
+    const Color searchAccentCol = theme.EnsureReadableAccent(
+        theme.GetSemanticAccent(UiVariant::Warning).WithAlpha(255u), editorBgCol, 2.5f);
+    const Color searchPassiveFill = (synPal.searchMatchBg.a > 0u)
+        ? synPal.searchMatchBg
+        : searchAccentCol.WithAlpha(isEditorDark ? 58u : 68u);
+    const Color searchActiveFill = (synPal.activeSearchMatchBg.a > 0u)
+        ? synPal.activeSearchMatchBg
+        : searchAccentCol.WithAlpha(isEditorDark ? 120u : 132u);
+    const Color searchPassiveStroke = searchPassiveFill.WithAlpha(150u);
+    const Color searchActiveStroke = searchActiveFill.WithAlpha(240u);
     const ScrollbarMetrics& sm = theme.GetScrollbar(size);
     const FontStyle textStyle = opts.monospace ? FontStyle::Monospace : FontStyle::Regular;
 
@@ -308,11 +407,11 @@ void detail::ta_impl::RenderTextArea(
         if (isExecLine) {
             canvas.DrawRect(
                 Rect(innerBounds.x + L.gutterWidth, lineY, innerBounds.w - L.gutterWidth - L.minimapWidth, L.lineHeight),
-                Color(245, 158, 11, 42)
+                execLineBaseCol.WithAlpha(isEditorDark ? 42u : 52u)
             );
             canvas.DrawRect(
                 Rect(innerBounds.x + L.gutterWidth, lineY, 2.5f, L.lineHeight),
-                Color(245, 158, 11, 230)
+                execLineBaseCol.WithAlpha(230u)
             );
         } else if (focused && !disabled && vIdx == activeVisRow && !hasSelection) {
             canvas.DrawRect(
@@ -332,30 +431,33 @@ void detail::ta_impl::RenderTextArea(
             if (L.gutter.bpColWidth > 0.0f) {
                 const keel::f32 bpCenterX = innerBounds.x + L.gutter.bpColX + L.gutter.bpColWidth * 0.5f;
                 if (hasBp && isExecLine) {
-                    // Composite active-breakpoint badge: red circle + amber ring + inscribed white play arrow
+                    // Composite active-breakpoint badge: breakpoint circle + execution ring + inscribed play arrow
                     const keel::f32 bpR = keel::min(L.lineHeight * 0.32f, 5.75f * effZoom);
                     const keel::f32 ringW = keel::max(1.5f, 1.5f * effZoom);
                     canvas.DrawRoundRect(
                         Rect(bpCenterX - bpR, centerY - bpR, bpR * 2.0f, bpR * 2.0f),
                         bpR,
-                        Color(228, 46, 46, 250),
-                        Color(251, 191, 36, 255),
+                        breakpointBaseCol.WithAlpha(250u),
+                        execLineBaseCol.WithAlpha(255u),
                         ringW
                     );
                     const keel::f32 innerR = keel::max(1.5f, bpR - ringW - 0.55f * effZoom);
                     const keel::f32 triL = bpCenterX - innerR * 0.48f;
                     const keel::f32 triR = bpCenterX + innerR * 0.68f;
                     const keel::f32 triH = innerR * 0.68f;
+                    const Color triInk = (breakpointBaseCol.RelativeLuminance() > 0.55f)
+                        ? Color::DefaultDarkInk().WithAlpha(252u)
+                        : Color(255, 255, 255, 252);
                     canvas.DrawTriangle(
                         {triL, centerY - triH},
                         {triL, centerY + triH},
                         {triR, centerY},
-                        Color(255, 255, 255, 252),
-                        Color(0, 0, 0, 0),
+                        triInk,
+                        Color::Transparent(),
                         0.0f
                     );
                 } else if (isExecLine) {
-                    // Standalone execution pointer: sleek 5-vertex convex amber arrow-flag
+                    // Standalone execution pointer: sleek 5-vertex convex arrow-flag
                     const keel::f32 halfW = 5.25f * effZoom;
                     const keel::f32 halfH = 4.25f * effZoom;
                     const keel::f32 xL = bpCenterX - halfW;
@@ -370,20 +472,20 @@ void detail::ta_impl::RenderTextArea(
                     arrowPath.LineTo({xL, centerY + halfH});
                     arrowPath.Close();
                     PathPaint arrowPaint;
-                    arrowPaint.fillColor = Color(251, 191, 36, 255);
-                    arrowPaint.strokeColor = Color(180, 83, 9, 240);
+                    arrowPaint.fillColor = execLineBaseCol.WithAlpha(255u);
+                    arrowPaint.strokeColor = execLineBaseCol.Darken(0.30f).WithAlpha(240u);
                     arrowPaint.strokeWidthPx = 1.0f;
                     arrowPaint.renderFill = true;
                     arrowPaint.renderStroke = true;
                     canvas.DrawPath(arrowPath, arrowPaint);
                 } else if (hasBp || hovBp) {
                     const keel::f32 bpR = keel::min(L.lineHeight * 0.28f, 4.75f * effZoom);
-                    const Color bpCol = hasBp ? Color(239, 68, 68, 245) : Color(239, 68, 68, 105);
+                    const Color bpCol = hasBp ? breakpointBaseCol.WithAlpha(245u) : breakpointBaseCol.WithAlpha(105u);
                     canvas.DrawRoundRect(
                         Rect(bpCenterX - bpR, centerY - bpR, bpR * 2.0f, bpR * 2.0f),
                         bpR,
                         bpCol,
-                        hasBp ? Color(254, 202, 202, 180) : Color(0, 0, 0, 0),
+                        hasBp ? breakpointBaseCol.Lighten(0.35f).WithAlpha(180u) : Color::Transparent(),
                         1.0f
                     );
                 }
@@ -396,7 +498,7 @@ void detail::ta_impl::RenderTextArea(
                     const bool isCurrentLine = focused && !disabled && (vl.logicalLine == activeLogicalLine);
                     const Color numCol = disabled
                         ? pal.textDisabled
-                        : (isExecLine ? Color(251, 191, 36) : (isCurrentLine ? editorTextPrimary : editorTextMuted));
+                        : (isExecLine ? execLineBaseCol : (isCurrentLine ? editorTextPrimary : editorTextMuted));
                     const keel::f32 numW = MeasureChunkNoTabs(&canvas, numStr, L.fontSize, FontStyle::Monospace);
                     const keel::f32 numX = innerBounds.x + L.gutter.numColX + keel::max(0.0f, L.gutter.numColWidth - numW);
                     canvas.DrawTextStyled(numStr, Vec2{numX, textY}, L.fontSize, numCol, FontStyle::Monospace);
@@ -507,8 +609,8 @@ void detail::ta_impl::RenderTextArea(
                 const keel::f32 mxEnd = colInSubToScreenX(s1);
                 const keel::f32 mw = keel::max(2.0f, mxEnd - mx);
                 const bool isActiveMatch = (extData && mi == extData->activeMatchIdx);
-                const Color mFill = isActiveMatch ? Color(245, 158, 11, 120) : Color(245, 158, 11, 58);
-                const Color mStroke = isActiveMatch ? Color(251, 191, 36, 240) : Color(245, 158, 11, 140);
+                const Color mFill = isActiveMatch ? searchActiveFill : searchPassiveFill;
+                const Color mStroke = isActiveMatch ? searchActiveStroke : searchPassiveStroke;
                 canvas.DrawRoundRect(pg.SnapRect(Rect(mx, lineY + 1.0f, mw, L.lineHeight - 2.0f)), 2.5f, mFill, mStroke, pg.UnitStepDp());
             }
         }
@@ -531,6 +633,59 @@ void detail::ta_impl::RenderTextArea(
             }
         }
 
+        // Optional theme-configured diagnostic token background tints (painted UNDER glyph text!)
+        if (!opts.diagnostics.empty() && anyDiagnosticBgTint) {
+            const SyntaxConfig effSyntax = opts.syntax.value_or(SyntaxConfig::Plain());
+            keel::StringRef diagBgLineRef{};
+            bool diagBgLineLoaded = false;
+            bool diagBgInBlk = false;
+            const keel::usize curLine1 = vl.logicalLine + 1u;
+            const PixelGrid pg = PixelGrid::From(canvas);
+            for (keel::u8 passRank = 0u; passRank <= 4u; ++passRank) {
+                for (const CodeDiagnostic& diag : opts.diagnostics) {
+                    if (DiagnosticSeverityRank(diag.severity) != passRank) continue;
+                    const Color bgCol = synPal.GetDiagnosticStyle(diag.severity).background;
+                    if (bgCol.a == 0u) continue;
+                    const keel::usize effEndLine = (diag.endLine >= diag.line) ? diag.endLine : diag.line;
+                    if (curLine1 < diag.line || curLine1 > effEndLine) continue;
+                    if (!diagBgLineLoaded) {
+                        diagBgLineRef = source.ReadSliceRef(
+                            lr.startByte,
+                            keel::min<keel::usize>(lr.contentBytes, kMaxSyntaxLineBytes),
+                            leadScratch
+                        );
+                        diagBgInBlk = (useConfigSyntax && cachedSyntaxLine == vl.logicalLine)
+                            ? lineEntryInBlockComment
+                            : (effSyntax.enabled
+                                ? ResolveBlockCommentStateAtLine(source, effSyntax, vl.logicalLine, 0u, nullptr)
+                                : false);
+                        diagBgLineLoaded = true;
+                    }
+                    keel::usize dStart = 0u;
+                    keel::usize dEnd = 0u;
+                    if (!ResolveDiagnosticLineColumns(diag, curLine1, diagBgLineRef, effSyntax, diagBgInBlk, dStart, dEnd)) {
+                        continue;
+                    }
+                    const keel::usize winLineStart = vl.startCol + hw.colByteStart;
+                    const keel::usize winLineEnd = winLineStart + hw.colByteLen;
+                    if (dStart == dEnd) {
+                        if (dStart < winLineStart || dStart > winLineEnd) continue;
+                    } else {
+                        if (dEnd <= winLineStart || dStart >= winLineEnd) continue;
+                    }
+                    const keel::usize s0 = keel::max(dStart, winLineStart) - vl.startCol;
+                    const keel::usize s1 = keel::min(dEnd, winLineEnd) - vl.startCol;
+                    const keel::f32 x0 = colInSubToScreenX(s0);
+                    const keel::f32 x1 = keel::max(x0 + L.metrics.spaceAdvance, colInSubToScreenX(s1));
+                    canvas.DrawRoundRect(
+                        pg.SnapRect(Rect(x0, lineY + 1.0f, x1 - x0, L.lineHeight - 2.0f)),
+                        2.0f,
+                        bgCol
+                    );
+                }
+            }
+        }
+
         // Bracket matching boxes
         if (hasBracketPair) {
             const PixelGrid pg = PixelGrid::From(canvas);
@@ -542,8 +697,8 @@ void detail::ta_impl::RenderTextArea(
                     canvas.DrawRoundRect(
                         pg.SnapRect(Rect(bx - 1.0f, lineY + 1.5f, bw + 2.0f, L.lineHeight - 3.0f)),
                         2.0f,
-                        pal.focusRing.WithAlphaF(0.18f),
-                        pal.focusRing.WithAlphaF(0.75f),
+                        editorFocusAccent.WithAlphaF(0.18f),
+                        editorFocusAccent.WithAlphaF(0.78f),
                         pg.UnitStepDp()
                     );
                 }
@@ -750,7 +905,7 @@ void detail::ta_impl::RenderTextArea(
                         }
                         const keel::f32 ivH = L.lineHeight - 3.0f;
                         const Rect ivRect = pg.SnapRect(Rect(ivX, lineY + 1.5f, ivW, ivH));
-                        const Color accent = theme.GetTextColor(iv.variant);
+                        const Color accent = theme.EnsureReadableInk(theme.GetSemanticAccent(iv.variant), editorBgCol);
                         const keel::f32 ivRad = theme.Painter().GetBadgeRadius(theme, ivRect.h, 3.5f, false);
                         if (clampedRight) {
                             canvas.DrawRoundRect(ivRect, ivRad, editorBgCol.WithAlphaF(0.92f), Color::Transparent(), 0.0f);
@@ -763,49 +918,61 @@ void detail::ta_impl::RenderTextArea(
             }
         }
 
-        // Diagnostic wavy underline squiggles (~~~)
+        // Diagnostic underlines (z-ordered Hint -> CallSite -> Info -> Warning -> Error so higher severity always paints on top)
         if (!opts.diagnostics.empty()) {
             const SyntaxConfig effSyntax = opts.syntax.value_or(SyntaxConfig::Plain());
             keel::StringRef diagLineRef{};
             bool diagLineLoaded = false;
             bool diagLineInBlk = false;
-            for (const CodeDiagnostic& diag : opts.diagnostics) {
-                const keel::usize effEndLine = (diag.endLine >= diag.line) ? diag.endLine : diag.line;
-                const keel::usize curLine1 = vl.logicalLine + 1u;
-                if (curLine1 < diag.line || curLine1 > effEndLine) continue;
-                if (!diagLineLoaded) {
-                    diagLineRef = source.ReadSliceRef(
-                        lr.startByte,
-                        keel::min<keel::usize>(lr.contentBytes, kMaxSyntaxLineBytes),
-                        leadScratch
+            const keel::usize curLine1 = vl.logicalLine + 1u;
+            for (keel::u8 passRank = 0u; passRank <= 4u; ++passRank) {
+                for (const CodeDiagnostic& diag : opts.diagnostics) {
+                    if (DiagnosticSeverityRank(diag.severity) != passRank) continue;
+                    const DiagnosticUnderlineStyle uStyle =
+                        ResolveDiagnosticUnderlineStyle(diag.underline, diag.severity, &synPal);
+                    if (uStyle == DiagnosticUnderlineStyle::None) continue;
+                    const keel::usize effEndLine = (diag.endLine >= diag.line) ? diag.endLine : diag.line;
+                    if (curLine1 < diag.line || curLine1 > effEndLine) continue;
+                    if (!diagLineLoaded) {
+                        diagLineRef = source.ReadSliceRef(
+                            lr.startByte,
+                            keel::min<keel::usize>(lr.contentBytes, kMaxSyntaxLineBytes),
+                            leadScratch
+                        );
+                        diagLineInBlk = (useConfigSyntax && cachedSyntaxLine == vl.logicalLine)
+                            ? lineEntryInBlockComment
+                            : (effSyntax.enabled
+                                ? ResolveBlockCommentStateAtLine(source, effSyntax, vl.logicalLine, 0u, nullptr)
+                                : false);
+                        diagLineLoaded = true;
+                    }
+                    keel::usize dStart = 0u;
+                    keel::usize dEnd = 0u;
+                    if (!ResolveDiagnosticLineColumns(diag, curLine1, diagLineRef, effSyntax, diagLineInBlk, dStart, dEnd)) {
+                        continue;
+                    }
+                    const keel::usize winLineStart = vl.startCol + hw.colByteStart;
+                    const keel::usize winLineEnd = winLineStart + hw.colByteLen;
+                    if (dStart == dEnd) {
+                        if (dStart < winLineStart || dStart > winLineEnd) continue;
+                    } else {
+                        if (dEnd <= winLineStart || dStart >= winLineEnd) continue;
+                    }
+                    const keel::usize s0 = keel::max(dStart, winLineStart) - vl.startCol;
+                    const keel::usize s1 = keel::min(dEnd, winLineEnd) - vl.startCol;
+                    const keel::f32 x0 = colInSubToScreenX(s0);
+                    const keel::f32 x1 = colInSubToScreenX(s1);
+                    const Color sqCol = resolveDiagnosticColor(diag);
+                    DrawDiagnosticUnderline(
+                        canvas,
+                        uStyle,
+                        x0,
+                        keel::max(x0 + L.metrics.spaceAdvance, x1),
+                        lineY + L.lineHeight,
+                        sqCol,
+                        effZoom
                     );
-                    diagLineInBlk = (useConfigSyntax && cachedSyntaxLine == vl.logicalLine)
-                        ? lineEntryInBlockComment
-                        : (effSyntax.enabled
-                            ? ResolveBlockCommentStateAtLine(source, effSyntax, vl.logicalLine, 0u, nullptr)
-                            : false);
-                    diagLineLoaded = true;
                 }
-                keel::usize dStart = 0u;
-                keel::usize dEnd = 0u;
-                if (!ResolveDiagnosticLineColumns(diag, curLine1, diagLineRef, effSyntax, diagLineInBlk, dStart, dEnd)) {
-                    continue;
-                }
-                const keel::usize winLineStart = vl.startCol + hw.colByteStart;
-                const keel::usize winLineEnd = winLineStart + hw.colByteLen;
-                if (dStart == dEnd) {
-                    if (dStart < winLineStart || dStart > winLineEnd) continue;
-                } else {
-                    if (dEnd <= winLineStart || dStart >= winLineEnd) continue;
-                }
-                const keel::usize s0 = keel::max(dStart, winLineStart) - vl.startCol;
-                const keel::usize s1 = keel::min(dEnd, winLineEnd) - vl.startCol;
-                const keel::f32 x0 = colInSubToScreenX(s0);
-                const keel::f32 x1 = colInSubToScreenX(s1);
-                const Color sqCol = (diag.severity == DiagnosticSeverity::Error) ? Color(239, 68, 68, 235)
-                                  : (diag.severity == DiagnosticSeverity::Warning) ? Color(245, 158, 11, 235)
-                                  : Color(56, 189, 248, 220);
-                DrawWavyUnderline(canvas, x0, keel::max(x0 + L.metrics.spaceAdvance, x1), lineY + L.lineHeight - 2.0f, sqCol, effZoom);
             }
         }
 
@@ -854,7 +1021,7 @@ void detail::ta_impl::RenderTextArea(
         const bool miniActive = extData && (extData->minimapHovered || extData->minimapDragging);
         canvas.DrawRect(
             Rect(L.minimapRect.x + 1.0f, vpTopY, L.minimapRect.w - 1.0f, keel::max(10.0f, vpH)),
-            pal.focusRing.WithAlphaF(miniActive ? 0.22f : 0.12f)
+            editorFocusAccent.WithAlphaF(miniActive ? 0.24f : 0.14f)
         );
 
         const keel::f32 charScale = (L.minimapRect.w - 8.0f) / 90.0f;
@@ -865,10 +1032,10 @@ void detail::ta_impl::RenderTextArea(
             const keel::StringRef ls = source.ReadSliceRef(vl.startOffset, keel::min<keel::usize>(vl.length, 88u), miniScratch);
 
             if (opts.executionLine == vl.logicalLine + 1u) {
-                canvas.DrawRect(Rect(L.minimapRect.x + 1.0f, my - 0.5f, L.minimapRect.w - 2.0f, microStep), Color(251, 191, 36, 160));
+                canvas.DrawRect(Rect(L.minimapRect.x + 1.0f, my - 0.5f, L.minimapRect.w - 2.0f, microStep), execLineBaseCol.WithAlpha(160u));
             }
             if (ContainsSizeT(breakpoints, vl.logicalLine + 1u)) {
-                canvas.DrawRect(Rect(L.minimapRect.x + 2.0f, my, 3.5f, microStep), Color(239, 68, 68, 230));
+                canvas.DrawRect(Rect(L.minimapRect.x + 2.0f, my, 3.5f, microStep), breakpointBaseCol.WithAlpha(230u));
             }
 
             keel::usize cIdx = 0u;
@@ -895,6 +1062,25 @@ void detail::ta_impl::RenderTextArea(
                 canvas.DrawRect(Rect(mx, my, mw, microH), mCol);
             }
         }
+
+        if (!opts.diagnostics.empty()) {
+            for (keel::u8 passRank = 0u; passRank <= 4u; ++passRank) {
+                for (const CodeDiagnostic& d : opts.diagnostics) {
+                    if (DiagnosticSeverityRank(d.severity) != passRank) continue;
+                    if (d.line < 1u || d.line > totalLogicalLines) continue;
+                    const Color dc = resolveDiagnosticColor(d);
+                    if (dc.a == 0u) continue;
+                    const keel::usize visRow = proj.LogicalLineToVisualRow(d.line - 1u);
+                    if (visRow >= startVis && visRow < endVis) {
+                        const keel::f32 my = L.minimapRect.y + keel::as<keel::f32>(visRow - startVis) * microStep + 1.5f;
+                        canvas.DrawRect(
+                            Rect(L.minimapRect.Right() - 4.5f, my, 3.5f, keel::max(microStep, 2.5f)),
+                            dc.WithAlpha(keel::min<keel::u8>(dc.a, 235u))
+                        );
+                    }
+                }
+            }
+        }
     }
 
     // 7. Vertical & horizontal scrollbars + BUCKETED overview ruler (<= 512 rects, never 100k DrawRects!)
@@ -916,15 +1102,17 @@ void detail::ta_impl::RenderTextArea(
         vp.thumbHovered = vHov;
         vp.dragging = vDrag;
         vp.cornerRadius = sm.cornerRadius;
+        vp.hostBg = editorBgCol;
         theme.Painter().DrawScrollbar(canvas, theme, vp);
 
         if (!searchRulerBuckets.empty()) {
             const keel::f64 bCountD = keel::as<keel::f64>(searchRulerBuckets.size());
             const keel::f64 trackH = keel::as<keel::f64>(L.vTrackRect.h);
+            const Color rulerSearchCol = searchAccentCol.WithAlpha(210u);
             for (keel::usize bi = 0u; bi < searchRulerBuckets.size(); ++bi) {
                 if (searchRulerBuckets[bi] != 0u) {
                     const keel::f32 ty = L.vTrackRect.y + keel::as<keel::f32>((keel::as<keel::f64>(bi) / bCountD) * trackH);
-                    canvas.DrawRect(Rect(L.vTrackRect.x, ty, L.vTrackRect.w, 2.0f), Color(245, 158, 11, 210));
+                    canvas.DrawRect(Rect(L.vTrackRect.x, ty, L.vTrackRect.w, 2.0f), rulerSearchCol);
                 }
             }
         }
@@ -933,21 +1121,26 @@ void detail::ta_impl::RenderTextArea(
         for (keel::usize bp : breakpoints) {
             if (bp >= 1u && bp <= totalLogicalLines) {
                 const keel::f32 ty = L.vTrackRect.y + keel::as<keel::f32>((keel::as<keel::f64>(bp - 1u) / totalLinesD) * keel::as<keel::f64>(L.vTrackRect.h));
-                canvas.DrawRect(Rect(L.vTrackRect.x, ty, L.vTrackRect.w, 2.5f), Color(239, 68, 68, 230));
+                canvas.DrawRect(Rect(L.vTrackRect.x, ty, L.vTrackRect.w, 2.5f), breakpointBaseCol.WithAlpha(230u));
             }
         }
-        for (const CodeDiagnostic& d : opts.diagnostics) {
-            if (d.line >= 1u && d.line <= totalLogicalLines) {
-                const keel::usize effEnd = keel::min(
-                    (d.endLine >= d.line) ? d.endLine : d.line,
-                    totalLogicalLines
-                );
-                const keel::f32 ty0 = L.vTrackRect.y + keel::as<keel::f32>((keel::as<keel::f64>(d.line - 1u) / totalLinesD) * keel::as<keel::f64>(L.vTrackRect.h));
-                const keel::f32 ty1 = L.vTrackRect.y + keel::as<keel::f32>((keel::as<keel::f64>(effEnd) / totalLinesD) * keel::as<keel::f64>(L.vTrackRect.h));
-                const Color dc = (d.severity == DiagnosticSeverity::Error) ? Color(239, 68, 68, 230)
-                               : (d.severity == DiagnosticSeverity::Warning) ? Color(245, 158, 11, 220)
-                               : Color(56, 189, 248, 210);
-                canvas.DrawRect(Rect(L.vTrackRect.x, ty0, L.vTrackRect.w, keel::max(2.5f, ty1 - ty0)), dc);
+        for (keel::u8 passRank = 0u; passRank <= 4u; ++passRank) {
+            for (const CodeDiagnostic& d : opts.diagnostics) {
+                if (DiagnosticSeverityRank(d.severity) != passRank) continue;
+                if (d.line >= 1u && d.line <= totalLogicalLines) {
+                    const Color dc = resolveDiagnosticColor(d);
+                    if (dc.a == 0u) continue;
+                    const keel::usize effEnd = keel::min(
+                        (d.endLine >= d.line) ? d.endLine : d.line,
+                        totalLogicalLines
+                    );
+                    const keel::f32 ty0 = L.vTrackRect.y + keel::as<keel::f32>((keel::as<keel::f64>(d.line - 1u) / totalLinesD) * keel::as<keel::f64>(L.vTrackRect.h));
+                    const keel::f32 ty1 = L.vTrackRect.y + keel::as<keel::f32>((keel::as<keel::f64>(effEnd) / totalLinesD) * keel::as<keel::f64>(L.vTrackRect.h));
+                    canvas.DrawRect(
+                        Rect(L.vTrackRect.x, ty0, L.vTrackRect.w, keel::max(2.5f, ty1 - ty0)),
+                        dc.WithAlpha(keel::min<keel::u8>(dc.a, 230u))
+                    );
+                }
             }
         }
     }
@@ -970,6 +1163,7 @@ void detail::ta_impl::RenderTextArea(
         hp.thumbHovered = hHov;
         hp.dragging = hDrag;
         hp.cornerRadius = sm.cornerRadius;
+        hp.hostBg = editorBgCol;
         theme.Painter().DrawScrollbar(canvas, theme, hp);
     }
 
@@ -1066,9 +1260,15 @@ void detail::ta_impl::RenderTextArea(
             IconId::DebugContinue, IconId::StepOver, IconId::StepInto,
             IconId::StepOut, IconId::Refresh, IconId::Stop
         };
+        const Color dbgSuccessCol = theme.EnsureReadableAccent(
+            theme.GetSemanticAccent(UiVariant::Success).WithAlpha(255u), pal.surfaceElevated, 3.0f);
+        const Color dbgStepCol = theme.EnsureReadableAccent(
+            theme.GetSemanticAccent(UiVariant::Info).WithAlpha(255u), pal.surfaceElevated, 3.0f);
+        const Color dbgStopCol = theme.EnsureReadableAccent(
+            theme.GetSemanticAccent(UiVariant::Danger).WithAlpha(255u), pal.surfaceElevated, 3.0f);
         const keel::StaticArray<Color, 6> dbgColors = {
-            Color(34, 197, 94), Color(56, 189, 248), Color(56, 189, 248),
-            Color(56, 189, 248), Color(34, 197, 94), Color(239, 68, 68)
+            dbgSuccessCol, dbgStepCol, dbgStepCol,
+            dbgStepCol, dbgSuccessCol, dbgStopCol
         };
         for (keel::i32 i = 0; i < 6; ++i) {
             const Rect br = DT.btnRects[keel::as<keel::usize>(i)];
@@ -1141,7 +1341,7 @@ void detail::ta_impl::RenderTextArea(
         const keel::f32 sbIcoSz = 11.0f;
 
         if (opts.executionLine > 0u) {
-            const Color pauseCol(251, 191, 36);
+            const Color pauseCol = theme.EnsureReadableAccent(execLineBaseCol, sbBg, 3.0f);
             Icon::Pause().Draw(canvas, Rect(sbX, sbCy - sbIcoSz * 0.5f, sbIcoSz, sbIcoSz), pauseCol);
             sbX += sbIcoSz + 4.0f;
             char dbgBuf[48]{};
@@ -1151,7 +1351,9 @@ void detail::ta_impl::RenderTextArea(
             sbX += dw + 8.0f;
         }
 
-        const Color errCol = (errCnt > 0u) ? Color(239, 68, 68) : editorTextSecondary;
+        const Color errCol = (errCnt > 0u)
+            ? theme.EnsureReadableAccent(diagErrorCol.WithAlpha(255u), sbBg, 3.0f)
+            : editorTextSecondary;
         Icon::Error().Draw(canvas, Rect(sbX, sbCy - sbIcoSz * 0.5f, sbIcoSz, sbIcoSz), errCol);
         sbX += sbIcoSz + 3.0f;
         char errBuf[16]{};
@@ -1160,7 +1362,9 @@ void detail::ta_impl::RenderTextArea(
         canvas.DrawTextBox(errStr, Rect(sbX, L.statusBarRect.y, ew + 4.0f, L.statusBarRect.h), sbFs, errCol, 0.0f, 0.5f);
         sbX += ew + 8.0f;
 
-        const Color warnCol = (warnCnt > 0u) ? Color(245, 158, 11) : editorTextSecondary;
+        const Color warnCol = (warnCnt > 0u)
+            ? theme.EnsureReadableAccent(diagWarnCol.WithAlpha(255u), sbBg, 3.0f)
+            : editorTextSecondary;
         Icon::Warning().Draw(canvas, Rect(sbX, sbCy - sbIcoSz * 0.5f, sbIcoSz, sbIcoSz), warnCol);
         sbX += sbIcoSz + 3.0f;
         char warnBuf[16]{};

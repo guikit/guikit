@@ -208,6 +208,9 @@ public:
     [[nodiscard]] ThemePreset GetShellThemePreset() const noexcept { return m_shellTheme.preset; }
     void SetShellThemePreset(ThemePreset preset) noexcept;
 
+    [[nodiscard]] SyntaxPreset GetShellSyntaxPreset() const noexcept { return m_shellTheme.syntaxPreset; }
+    void SetShellSyntaxPreset(SyntaxPreset preset) noexcept;
+
     [[nodiscard]] keel::Optional<ThemeMode> QuerySystemTheme() const noexcept;
 
     [[nodiscard]] bool IsShellLightMode() const noexcept { return m_shellLightMode; }

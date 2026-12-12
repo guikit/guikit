@@ -791,12 +791,22 @@ void MainWindow::SetShellTheme(const UiTheme& theme) noexcept {
 
 void MainWindow::SetShellThemePreset(ThemePreset preset) noexcept {
     const ShellStyle prevShell = m_shellTheme.shellStyle;
+    const SyntaxPreset prevSyntax = m_shellTheme.syntaxPreset;
     m_shellTheme = UiTheme::FromPreset(preset);
     m_shellTheme.SetShellStyle(prevShell);
+    if (prevSyntax != SyntaxPreset::Auto) {
+        m_shellTheme.SetSyntaxPreset(prevSyntax);
+    }
     m_shellLightMode = (m_shellTheme.mode == ThemeMode::Light);
     m_ui.SetTheme(m_shellTheme);
     m_ui.SetClearColor(m_shellTheme.palette.background);
     SyncWindowFrameAppearance();
+    m_ui.InvalidateAll();
+}
+
+void MainWindow::SetShellSyntaxPreset(SyntaxPreset preset) noexcept {
+    m_shellTheme.SetSyntaxPreset(preset);
+    m_ui.SetTheme(m_shellTheme);
     m_ui.InvalidateAll();
 }
 
@@ -810,8 +820,12 @@ keel::Optional<ThemeMode> MainWindow::QuerySystemTheme() const noexcept {
 }
 
 void MainWindow::SetShellLightMode(bool lightMode) noexcept {
+    const SyntaxPreset prevSyntax = m_shellTheme.syntaxPreset;
     m_shellLightMode = lightMode;
     m_shellTheme.SetMode(m_shellLightMode ? ThemeMode::Light : ThemeMode::Dark);
+    if (prevSyntax != SyntaxPreset::Auto) {
+        m_shellTheme.SetSyntaxPreset(prevSyntax);
+    }
     m_ui.SetTheme(m_shellTheme);
     m_ui.SetClearColor(m_shellTheme.palette.background);
     SyncWindowFrameAppearance();
