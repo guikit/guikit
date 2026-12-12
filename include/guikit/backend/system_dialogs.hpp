@@ -120,4 +120,11 @@ void ShowFileDialogAsync(
 /// Displays a native OS message box anchored to the active window.
 [[nodiscard]] MessageBoxChoice ShowMessageBox(Context& ui, const MessageBoxOptions& opts);
 
+/// Returns true when the active window host supports revealing files/folders in the native desktop file manager.
+[[nodiscard]] bool SupportsFileManagerReveal(const Context& ui) noexcept;
+
+/// Opens the native desktop file manager (Explorer / Finder / desktop file manager) and highlights `path`
+/// when `selectItem` is true, or opens folder `path` directly when `selectItem` is false.
+bool RevealInFileManager(Context& ui, keel::StringRef path, bool selectItem = true);
+
 } // namespace guikit

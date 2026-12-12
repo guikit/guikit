@@ -3355,4 +3355,20 @@ MessageBoxChoice ShowMessageBox(Context& ui, const MessageBoxOptions& opts) {
     return choice;
 }
 
+bool SupportsFileManagerReveal(const Context& ui) noexcept {
+    const WindowHostService& host = ui.GetWindowHostService();
+    return host.supportsFileManagerReveal ? host.supportsFileManagerReveal() : false;
+}
+
+bool RevealInFileManager(Context& ui, keel::StringRef path, bool selectItem) {
+    if (path.empty()) {
+        return false;
+    }
+    const WindowHostService& host = ui.GetWindowHostService();
+    if (!host.revealInFileManager) {
+        return false;
+    }
+    return host.revealInFileManager(path, selectItem);
+}
+
 } // namespace guikit

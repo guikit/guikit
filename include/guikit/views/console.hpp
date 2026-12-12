@@ -52,12 +52,24 @@ enum class ConsoleDiagnosticStyle : keel::u8 {
     TextOnly = 1  ///< Pure WCAG-contrast semantic ink without background tint
 };
 
+/// Structured clickable source-file hyperlink span within a `ConsoleLine`
+/// (byte offsets into `ConsoleLine::text`, or into the full `\n`-joined `text` passed to `ConsoleBuffer::AppendWithLocations`).
+struct ConsoleLocationSpan {
+    keel::u32 startCol{0u};   ///< 0-based byte offset within `text`
+    keel::u32 length{0u};     ///< Byte length of the clickable label within `text`
+    keel::String file{};      ///< Canonical target file path (or open buffer identifier)
+    keel::u32 line{0u};       ///< 1-based target line number (`0` if unspecified)
+    keel::u32 column{0u};     ///< 1-based target column number (`0` if unspecified)
+    keel::String tooltip{};   ///< Optional hover tooltip override (auto-shows `file:line[:col]` when `file` is abbreviated in `text`)
+};
+
 /// Single logical line stored inside `ConsoleBuffer`.
 struct ConsoleLine {
     keel::String text{};                                  ///< Line text (for `Command`, stores the command body)
     keel::String prompt{};                                ///< Prompt prefix for `Command` entries (e.g. `">> "`, `"K>> "`)
     keel::String prefix{};                                ///< Optional leading gutter/timestamp prefix (e.g. `"12:04:01.240"`)
     keel::Array<TextSpan> spans{};                        ///< Optional inline foreground color spans within `text` (ANSI SGR / custom)
+    keel::Array<ConsoleLocationSpan> locations{};         ///< Optional structured clickable source-file hyperlink spans within `text`
     ConsoleEntryKind kind{ConsoleEntryKind::Output};      ///< Semantic category of this line
     UiVariant promptVariant{UiVariant::Primary};          ///< Semantic color variant for `prompt` when `kind == Command`
     keel::u32 groupId{0};                                 ///< Shared non-zero ID grouping multi-line diagnostic blocks
@@ -100,6 +112,15 @@ public:
         keel::StringRef text,
         keel::ArrayRef<TextSpan> spans,
         ConsoleEntryKind kind = ConsoleEntryKind::Output,
+        keel::StringRef prefix = {}
+    );
+
+    /// Appends text with explicit clickable `ConsoleLocationSpan` hyperlinks (byte offsets into `text`; automatically sliced across `\n`).
+    void AppendWithLocations(
+        keel::StringRef text,
+        keel::ArrayRef<ConsoleLocationSpan> locations,
+        ConsoleEntryKind kind = ConsoleEntryKind::Output,
+        keel::ArrayRef<TextSpan> spans = {},
         keel::StringRef prefix = {}
     );
 

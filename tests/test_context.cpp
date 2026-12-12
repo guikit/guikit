@@ -28140,6 +28140,145 @@ void TestCompositeFocusAnchoredOverlayAndEditorSearch() {
         CHECK(mdRes.selectedText.find("Документация DSP") != keel::StringRef::npos);
     }
 
+    // 9. ConsoleLocationSpan Structured Hyperlinks & `file.ext (line N, column M)` Fallback Parser
+    {
+        TestDriver drv({780.0f, 300.0f});
+        ConsoleBuffer conBuf;
+
+        // Multi-line structured diagnostic: abbreviated header label -> exact canonical target path + line + col
+        static constexpr keel::StringRef errText =
+            "Error: plot_weld_h5.m (line 42, column 5): Undefined function 'inputParser'\n"
+            "  in plot_weld_h5 (plot_weld_h5.m:42:5)";
+        const keel::usize line0SpanStart = 7u;  // "plot_weld_h5.m (line 42, column 5)"
+        const keel::usize line0SpanLen   = 34u;
+        const keel::usize line1Offset    = errText.find('\n') + 1u;
+        const keel::usize line1SpanStart = line1Offset + 19u; // "plot_weld_h5.m:42:5"
+        const keel::usize line1SpanLen   = 19u;
+
+        keel::Array<ConsoleLocationSpan> spans;
+        spans.push_back(ConsoleLocationSpan{
+            .startCol = keel::as<keel::u32>(line0SpanStart),
+            .length = keel::as<keel::u32>(line0SpanLen),
+            .file = keel::String::from("C:/Users/User/Projects/dsp/plot_weld_h5.m"),
+            .line = 42u,
+            .column = 5u
+        });
+        spans.push_back(ConsoleLocationSpan{
+            .startCol = keel::as<keel::u32>(line1SpanStart),
+            .length = keel::as<keel::u32>(line1SpanLen),
+            .file = keel::String::from("C:/Users/User/Projects/dsp/plot_weld_h5.m"),
+            .line = 42u,
+            .column = 5u
+        });
+        conBuf.AppendWithLocations(errText, spans.as_ref(), ConsoleEntryKind::Error);
+
+        // Plain-text fallback diagnostic without explicit spans: `solver_step.m (line 17, column 9)`
+        conBuf.AppendError("Error: solver_step.m (line 17, column 9): matrix is singular");
+
+        keel::String clickedFile{};
+        keel::u32 clickedLine = 0u;
+        keel::u32 clickedCol = 0u;
+        ConsoleResponse conRes{};
+
+        drv.Mount([&](Context& ui) {
+            conRes = Console(ui, conBuf, {.height = 240.0f});
+            if (conRes.locationClicked) {
+                clickedFile = keel::String::from(conRes.clickedFile);
+                clickedLine = conRes.clickedLine;
+                clickedCol = conRes.clickedColumn;
+            }
+        });
+        drv.Settle(2u);
+
+        // Compute monospace probe coordinates on line 0 ("plot_weld_h5.m (line 42, column 5)") and line 2 ("solver_step.m (line 17, column 9)")
+        const UiTheme& th = drv.Ui().GetTheme();
+        const ComponentMetrics cm = th.GetMetrics(UiSize::Sm);
+        const keel::f32 padLeft = keel::round(cm.paddingX * 0.9f);
+        const keel::f32 padTop = keel::round(cm.paddingY * 0.85f);
+        const keel::f32 baseFs = keel::max(10.0f, th.GetFontSize(TextRole::CodeMedium));
+        const keel::f32 lh = keel::max(baseFs + 4.0f, keel::round(th.GetLineHeight(baseFs)));
+        const keel::f32 charW = baseFs * 0.6f;
+
+        // Click structured span on line 0 -> resolves full canonical path "C:/Users/User/Projects/dsp/plot_weld_h5.m", line 42, col 5
+        const Vec2 line0Hit{
+            conRes.rect.x + padLeft + charW * 16.0f,
+            conRes.rect.y + padTop + lh * 0.5f
+        };
+        drv.Ui().OnMouseMove(line0Hit);
+        drv.Settle(1u);
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+
+        drv.Click(line0Hit);
+        CHECK(clickedFile.as_ref() == "C:/Users/User/Projects/dsp/plot_weld_h5.m");
+        CHECK(clickedLine == 42u);
+        CHECK(clickedCol == 5u);
+
+        // Click plain-text fallback span on line 2 -> parses "solver_step.m", line 17, col 9
+        clickedFile.clear();
+        clickedLine = 0u;
+        clickedCol = 0u;
+        const Vec2 line2Hit{
+            conRes.rect.x + padLeft + charW * 16.0f,
+            conRes.rect.y + padTop + lh * 2.5f
+        };
+        drv.Click(line2Hit);
+        CHECK(clickedFile.as_ref() == "solver_step.m");
+        CHECK(clickedLine == 17u);
+        CHECK(clickedCol == 9u);
+
+        // UTF-8 Cyrillic directory & filename in plain-text fallback parser: `C:/Проекты/тест_бпф.m:23:4`
+        conBuf.AppendError("  in fn (C:/Проекты/тест_бпф.m:23:4)");
+        drv.Settle(2u);
+        clickedFile.clear();
+        clickedLine = 0u;
+        clickedCol = 0u;
+        const Vec2 line3Hit{
+            conRes.rect.x + padLeft + charW * 14.0f,
+            conRes.rect.y + padTop + lh * 3.5f
+        };
+        drv.Click(line3Hit);
+        CHECK(clickedFile.as_ref() == "C:/Проекты/тест_бпф.m");
+        CHECK(clickedLine == 23u);
+        CHECK(clickedCol == 4u);
+    }
+
+    // 10. First-Frame `TextAreaController::NavigateTo(line, col)` Centers Vertically & Scrolls Horizontally (`scrollX > 0`)
+    {
+        TestDriver drv({420.0f, 240.0f});
+        keel::String bigCode;
+        for (keel::usize i = 1u; i <= 100u; ++i) {
+            if (i == 45u) {
+                keel::format_into(
+                    bigCode,
+                    "line_{}_prefix_padding_0123456789_0123456789_0123456789_0123456789_target_symbol_here(x);\n",
+                    i
+                );
+            } else {
+                keel::format_into(bigCode, "x_{} = {};\n", i, i);
+            }
+        }
+        TextDocument doc(bigCode.as_ref());
+        CodeEditorController ctrl;
+        ctrl.NavigateTo(45u, 76u);
+        ctrl.RequestFocus();
+
+        CodeEditorResponse edRes{};
+        drv.Mount([&](Context& ui) {
+            edRes = CodeEditor(ui, doc, {
+                .wordWrap = false,
+                .width = 280.0f,
+                .height = 180.0f,
+                .controller = &ctrl
+            });
+        });
+
+        // After a single frame (`hadLayoutBounds == false` on mount!), line 45 is centered & col 76 is horizontally scrolled into view!
+        CHECK(edRes.cursorLine == 45u);
+        CHECK(edRes.cursorColumn == 76u);
+        CHECK(ctrl.ScrollY() > 400.0);
+        CHECK(ctrl.ScrollX() > 100.0);
+    }
+
     keel::println("  [PASS] TestCompositeFocusAnchoredOverlayAndEditorSearch completed");
 }
 

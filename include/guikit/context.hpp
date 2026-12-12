@@ -65,6 +65,8 @@ struct WindowHostService {
     keel::Function<FileDialogResult(const FileDialogOptions&)> showFileDialog{};
     keel::Function<void(const FileDialogOptions&, keel::Function<void(FileDialogResult)>)> showFileDialogAsync{};
     keel::Function<MessageBoxChoice(const MessageBoxOptions&)> showMessageBox{};
+    keel::Function<bool()> supportsFileManagerReveal{};
+    keel::Function<bool(keel::StringRef, bool)> revealInFileManager{};
 };
 
 /// Primary immediate mode context coordinating input, layout, and rendering.

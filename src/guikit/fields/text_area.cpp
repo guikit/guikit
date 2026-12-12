@@ -1533,7 +1533,6 @@ TextAreaResponse RunTextAreaCore(
 
         const keel::u64 navEp = TextAreaControllerAccess::NavEpoch(*ctrl);
         if (navEp != state.seenNavEpoch) {
-            state.seenNavEpoch = navEp;
             const auto navKind = TextAreaControllerAccess::GetNavKind(*ctrl);
             if (navKind == TextAreaControllerAccess::NavKind::LineCol) {
                 const keel::usize line0 = keel::min(TextAreaControllerAccess::NavLine1(*ctrl) - 1u, source.LineCount() - 1u);
@@ -1544,7 +1543,32 @@ TextAreaResponse RunTextAreaCore(
                 const keel::usize dest = source.SnapToUtf8Boundary(source.LineColToOffset(line0, col0));
                 setCursorAndAnchor(dest, dest);
                 state.prevCursor = dest;
-                scrollLogicalLineIntoView(line0);
+                if (hadLayoutBounds) {
+                    state.seenNavEpoch = navEp;
+                    if (ensureLineUnfolded(line0)) {
+                        L = computeLayout();
+                    }
+                    const keel::usize targetVis = proj.LogicalLineToVisualRow(line0);
+                    const keel::f64 lineTop = keel::as<keel::f64>(targetVis) * keel::as<keel::f64>(L.lineHeight);
+                    const keel::f64 lineBot = lineTop + keel::as<keel::f64>(L.lineHeight);
+                    const keel::f64 vpH = keel::as<keel::f64>(L.textViewport.h);
+                    if (lineTop < state.scrollY || lineBot > state.scrollY + vpH) {
+                        state.scrollY = keel::clamp(lineTop - vpH * 0.35, 0.0, L.maxScrollY);
+                    }
+                    if (!opts.wordWrap && L.textViewport.w > 0.0f) {
+                        const VisualLine cvl = proj.VisualRowAt(targetVis);
+                        const keel::usize colOff = (dest >= cvl.startOffset) ? keel::min(dest - cvl.startOffset, cvl.length) : 0u;
+                        keel::String navScratch;
+                        const keel::f64 curX = MeasureColumnXInVisualRow(source, cvl, colOff, L.metrics, textStyle, canvas, opts.tabSize, navScratch);
+                        const keel::f64 margin = 24.0;
+                        const keel::f64 vpW = keel::as<keel::f64>(L.textViewport.w);
+                        if (curX < state.scrollX + margin) {
+                            state.scrollX = keel::max(0.0, curX - margin);
+                        } else if (curX > state.scrollX + vpW - margin) {
+                            state.scrollX = keel::clamp(curX - vpW * 0.65, 0.0, L.maxScrollX);
+                        }
+                    }
+                }
                 ctx.ResetCursorBlink();
             } else if (navKind == TextAreaControllerAccess::NavKind::ByteRange) {
                 const keel::usize maxOff = source.ByteLength();
@@ -1556,13 +1580,30 @@ TextAreaResponse RunTextAreaCore(
                 }
                 setCursorAndAnchor(cur, anc);
                 state.prevCursor = cur;
-                scrollLogicalLineIntoView(line0);
+                if (hadLayoutBounds) {
+                    state.seenNavEpoch = navEp;
+                    scrollLogicalLineIntoView(line0);
+                    if (!opts.wordWrap && L.textViewport.w > 0.0f) {
+                        const keel::usize targetVis = proj.LogicalLineToVisualRow(line0);
+                        const VisualLine cvl = proj.VisualRowAt(targetVis);
+                        const keel::usize colOff = (cur >= cvl.startOffset) ? keel::min(cur - cvl.startOffset, cvl.length) : 0u;
+                        keel::String navScratch;
+                        const keel::f64 curX = MeasureColumnXInVisualRow(source, cvl, colOff, L.metrics, textStyle, canvas, opts.tabSize, navScratch);
+                        const keel::f64 margin = 24.0;
+                        const keel::f64 vpW = keel::as<keel::f64>(L.textViewport.w);
+                        if (curX < state.scrollX + margin) {
+                            state.scrollX = keel::max(0.0, curX - margin);
+                        } else if (curX > state.scrollX + vpW - margin) {
+                            state.scrollX = keel::clamp(curX - vpW * 0.65, 0.0, L.maxScrollX);
+                        }
+                    }
+                }
                 ctx.ResetCursorBlink();
             }
         }
 
         const keel::u64 revEp = TextAreaControllerAccess::RevealEpoch(*ctrl);
-        if (revEp != state.seenRevealEpoch) {
+        if (hadLayoutBounds && revEp != state.seenRevealEpoch) {
             state.seenRevealEpoch = revEp;
             const keel::usize line0 = keel::min(TextAreaControllerAccess::RevealLine1(*ctrl) - 1u, source.LineCount() - 1u);
             if (opts.codeFolding && source.LineCount() > kWindowedFoldThresholdLines) {
@@ -1582,7 +1623,7 @@ TextAreaResponse RunTextAreaCore(
         }
 
         const keel::u64 scrEp = TextAreaControllerAccess::ScrollEpoch(*ctrl);
-        if (scrEp != state.seenScrollEpoch) {
+        if (hadLayoutBounds && scrEp != state.seenScrollEpoch) {
             state.seenScrollEpoch = scrEp;
             if (TextAreaControllerAccess::ReqScrollBottom(*ctrl)) {
                 state.scrollY = L.maxScrollY;
@@ -3998,6 +4039,25 @@ TextAreaResponse RunTextAreaCore(
         if (navPending) {
             s.seenNavEpoch = TextAreaControllerAccess::NavEpoch(*cPtr);
             const auto nk = TextAreaControllerAccess::GetNavKind(*cPtr);
+            auto scrollPostHorizToOffset = [&](keel::usize line0, keel::usize byteOff) {
+                if (data->opts.wordWrap || postL.textViewport.w <= 0.0f) return;
+                const keel::usize visRow = postProj.LogicalLineToVisualRow(line0);
+                const VisualLine cvl = postProj.VisualRowAt(visRow);
+                const keel::usize colOff = (byteOff >= cvl.startOffset)
+                    ? keel::min(byteOff - cvl.startOffset, cvl.length)
+                    : 0u;
+                keel::String navScratch;
+                const keel::f64 curX = MeasureColumnXInVisualRow(
+                    postSrc, cvl, colOff, postL.metrics, tStyle, canv, data->opts.tabSize, navScratch
+                );
+                const keel::f64 margin = 24.0;
+                const keel::f64 vpW = keel::as<keel::f64>(postL.textViewport.w);
+                if (curX < s.scrollX + margin) {
+                    s.scrollX = keel::max(0.0, curX - margin);
+                } else if (curX > s.scrollX + vpW - margin) {
+                    s.scrollX = keel::clamp(curX - vpW * 0.65, 0.0, postL.maxScrollX);
+                }
+            };
             if (nk == TextAreaControllerAccess::NavKind::LineCol) {
                 const keel::usize line0 = keel::min(TextAreaControllerAccess::NavLine1(*cPtr) - 1u, postSrc.LineCount() - 1u);
                 const keel::usize col0 = TextAreaControllerAccess::NavCol1(*cPtr) - 1u;
@@ -4009,18 +4069,21 @@ TextAreaResponse RunTextAreaCore(
                 s.prevCursor = dest;
                 if (!isDoc) ctx.SetTextEditCursor(id, dest, dest);
                 revealPostLine(line0, true);
+                scrollPostHorizToOffset(line0, dest);
                 ctx.ResetCursorBlink();
             } else if (nk == TextAreaControllerAccess::NavKind::ByteRange) {
                 const keel::usize maxOff = postSrc.ByteLength();
                 const keel::usize anc = postSrc.SnapToUtf8Boundary(keel::min(TextAreaControllerAccess::NavAnchorByte(*cPtr), maxOff));
                 const keel::usize cur = postSrc.SnapToUtf8Boundary(keel::min(TextAreaControllerAccess::NavCursorByte(*cPtr), maxOff));
+                const keel::usize line0 = postSrc.OffsetToLineCol(cur).line;
                 s.cursor = cur;
                 s.anchor = anc;
                 s.selectionStart = keel::min(cur, anc);
                 s.selectionEnd = keel::max(cur, anc);
                 s.prevCursor = cur;
                 if (!isDoc) ctx.SetTextEditCursor(id, cur, anc);
-                revealPostLine(postSrc.OffsetToLineCol(cur).line, true);
+                revealPostLine(line0, true);
+                scrollPostHorizToOffset(line0, cur);
                 ctx.ResetCursorBlink();
             }
         }

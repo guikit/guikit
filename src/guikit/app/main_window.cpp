@@ -222,6 +222,12 @@ bool MainWindow::Initialize() {
         },
         .showMessageBox = [this](const MessageBoxOptions& opts) -> MessageBoxChoice {
             return ShowMessageBox(opts);
+        },
+        .supportsFileManagerReveal = [this]() -> bool {
+            return SupportsFileManagerReveal();
+        },
+        .revealInFileManager = [this](keel::StringRef path, bool selectItem) -> bool {
+            return RevealInFileManager(path, selectItem);
         }
     });
 
@@ -978,6 +984,17 @@ MessageBoxChoice MainWindow::ShowMessageBox(const MessageBoxOptions& opts) {
     const MessageBoxChoice choice = m_window->ShowMessageBox(opts);
     m_ui.ResetMouseButtonsAfterModalDialog();
     return choice;
+}
+
+bool MainWindow::SupportsFileManagerReveal() const noexcept {
+    return m_window && m_window->SupportsFileManagerReveal();
+}
+
+bool MainWindow::RevealInFileManager(keel::StringRef path, bool selectItem) const noexcept {
+    if (!m_window || path.empty()) {
+        return false;
+    }
+    return m_window->RevealInFileManager(path, selectItem);
 }
 
 keel::i32 RunWindows(keel::ArrayRef<MainWindow*> windows) {

@@ -218,6 +218,12 @@ public:
         return MessageBoxChoice::Cancel;
     }
 
+    // --- Native Desktop File Manager Integration ---
+    [[nodiscard]] virtual bool SupportsFileManagerReveal() const noexcept { return false; }
+    virtual bool RevealInFileManager(keel::StringRef /*path*/, bool /*selectItem*/ = true) const noexcept {
+        return false;
+    }
+
     /// Queries the OS/browser preferred color scheme (`ThemeMode::Dark` or `ThemeMode::Light`),
     /// or `keel::kNullOpt` if unavailable or unknown.
     [[nodiscard]] virtual keel::Optional<ThemeMode> QuerySystemTheme() const noexcept { return QueryOsSystemTheme(); }

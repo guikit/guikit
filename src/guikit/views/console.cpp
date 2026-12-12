@@ -340,12 +340,16 @@ struct ConsoleSourceLocMatch {
     keel::StringRef file{};
     keel::u32 line{0u};
     keel::u32 column{0u};
+    keel::StringRef tooltip{};
+    bool autoTooltip{false};
 };
 
 [[nodiscard]] bool IsConsolePathChar(char ch) noexcept {
+    const keel::u8 u = keel::as<keel::u8>(ch);
     return (ch >= 'a' && ch <= 'z') ||
            (ch >= 'A' && ch <= 'Z') ||
            (ch >= '0' && ch <= '9') ||
+           u >= 0x80u ||
            ch == '_' || ch == '.' || ch == '/' || ch == '\\' || ch == '-';
 }
 
@@ -357,7 +361,24 @@ struct ConsoleSourceLocMatch {
     return ch >= '0' && ch <= '9';
 }
 
-/// Scans `lineText` for `path/file.ext:line[:col]` or `path/file.ext(line[,col])` containing `probeCol`.
+[[nodiscard]] char ToConsoleAsciiLower(char ch) noexcept {
+    return (ch >= 'A' && ch <= 'Z') ? keel::as<char>(ch + ('a' - 'A')) : ch;
+}
+
+[[nodiscard]] bool StartsWithConsoleIgnoreCase(keel::StringRef s, keel::StringRef prefix) noexcept {
+    if (s.size() < prefix.size()) {
+        return false;
+    }
+    for (keel::usize i = 0u; i < prefix.size(); ++i) {
+        if (ToConsoleAsciiLower(s[i]) != ToConsoleAsciiLower(prefix[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Scans `lineText` for `path/file.ext:line[:col]`, `path/file.ext(line[,col])`,
+/// or `path/file.ext (line N[, column M])` containing `probeCol`.
 [[nodiscard]] bool FindSourceLocationAtCol(
     keel::StringRef lineText,
     keel::usize probeCol,
@@ -369,17 +390,34 @@ struct ConsoleSourceLocMatch {
 
     for (keel::usize sep = 2u; sep + 1u < lineText.size(); ++sep) {
         const char sc = lineText[sep];
-        if (sc != ':' && sc != '(') {
-            continue;
+        bool isParenLineKeyword = false;
+        keel::usize openParenPos = sep;
+        if (sc == '(' && sep + 6u < lineText.size() &&
+            StartsWithConsoleIgnoreCase(lineText.substr(sep + 1u), "line ") &&
+            IsAsciiDigit(lineText[sep + 6u])) {
+            isParenLineKeyword = true;
+            openParenPos = sep;
+        } else if (sc == ' ' && sep + 7u < lineText.size() &&
+                   lineText[sep + 1u] == '(' &&
+                   StartsWithConsoleIgnoreCase(lineText.substr(sep + 2u), "line ") &&
+                   IsAsciiDigit(lineText[sep + 7u])) {
+            isParenLineKeyword = true;
+            openParenPos = sep + 1u;
         }
-        // Skip Windows drive colon `C:\` / `C:/` and URL `://`
-        if (sc == ':') {
-            if (sep + 1u < lineText.size() && (lineText[sep + 1u] == '/' || lineText[sep + 1u] == '\\')) {
+
+        if (!isParenLineKeyword) {
+            if (sc != ':' && sc != '(') {
                 continue;
             }
-        }
-        if (!IsAsciiDigit(lineText[sep + 1u])) {
-            continue;
+            // Skip Windows drive colon `C:\` / `C:/` and URL `://`
+            if (sc == ':') {
+                if (sep + 1u < lineText.size() && (lineText[sep + 1u] == '/' || lineText[sep + 1u] == '\\')) {
+                    continue;
+                }
+            }
+            if (!IsAsciiDigit(lineText[sep + 1u])) {
+                continue;
+            }
         }
 
         // Walk backward to locate file path start (allowing optional leading `X:\` or `X:/`)
@@ -418,8 +456,8 @@ struct ConsoleSourceLocMatch {
             continue;
         }
 
-        // Parse 1-based line number (and optional `:col` or `,col`)
-        keel::usize p = sep + 1u;
+        // Parse 1-based line number (and optional `:col`, `,col`, or `, column M`)
+        keel::usize p = isParenLineKeyword ? (openParenPos + 6u) : (sep + 1u);
         keel::u64 lnVal = 0u;
         keel::usize lnDigits = 0u;
         while (p < lineText.size() && IsAsciiDigit(lineText[p]) && lnDigits < 8u) {
@@ -432,7 +470,41 @@ struct ConsoleSourceLocMatch {
         }
 
         keel::u64 colVal = 0u;
-        if (sc == ':' && p + 1u < lineText.size() && lineText[p] == ':' && IsAsciiDigit(lineText[p + 1u])) {
+        if (isParenLineKeyword) {
+            while (p < lineText.size() && lineText[p] == ' ') {
+                ++p;
+            }
+            if (p < lineText.size() && lineText[p] == ',') {
+                ++p;
+                while (p < lineText.size() && lineText[p] == ' ') {
+                    ++p;
+                }
+                if (StartsWithConsoleIgnoreCase(lineText.substr(p), "column ")) {
+                    p += 7u;
+                } else if (StartsWithConsoleIgnoreCase(lineText.substr(p), "col ")) {
+                    p += 4u;
+                }
+                while (p < lineText.size() && lineText[p] == ' ') {
+                    ++p;
+                }
+                keel::usize colDigits = 0u;
+                while (p < lineText.size() && IsAsciiDigit(lineText[p]) && colDigits < 6u) {
+                    colVal = colVal * 10u + keel::as<keel::u64>(lineText[p] - '0');
+                    ++p;
+                    ++colDigits;
+                }
+                if (colDigits == 0u) {
+                    continue;
+                }
+            }
+            while (p < lineText.size() && lineText[p] == ' ') {
+                ++p;
+            }
+            if (p >= lineText.size() || lineText[p] != ')') {
+                continue;
+            }
+            ++p; // include closing `)`
+        } else if (sc == ':' && p + 1u < lineText.size() && lineText[p] == ':' && IsAsciiDigit(lineText[p + 1u])) {
             ++p;
             keel::usize colDigits = 0u;
             while (p < lineText.size() && IsAsciiDigit(lineText[p]) && colDigits < 6u) {
@@ -462,6 +534,8 @@ struct ConsoleSourceLocMatch {
             outMatch.file = filePart;
             outMatch.line = keel::as<keel::u32>(lnVal);
             outMatch.column = keel::as<keel::u32>(colVal);
+            outMatch.tooltip = {};
+            outMatch.autoTooltip = false;
             return true;
         }
     }
@@ -473,6 +547,7 @@ void ResetConsoleLineSlot(ConsoleLine& slot) noexcept {
     slot.prompt.clear();
     slot.prefix.clear();
     slot.spans.clear();
+    slot.locations.clear();
     slot.kind = ConsoleEntryKind::Output;
     slot.promptVariant = UiVariant::Primary;
     slot.groupId = 0u;
@@ -746,6 +821,16 @@ void ConsoleBuffer::AppendStyled(
     ConsoleEntryKind kind,
     keel::StringRef prefix
 ) {
+    AppendWithLocations(text, {}, kind, spans, prefix);
+}
+
+void ConsoleBuffer::AppendWithLocations(
+    keel::StringRef text,
+    keel::ArrayRef<ConsoleLocationSpan> locations,
+    ConsoleEntryKind kind,
+    keel::ArrayRef<TextSpan> spans,
+    keel::StringRef prefix
+) {
     CloseOpenStreamTail();
     keel::u32 gid = 0u;
     if (kind == ConsoleEntryKind::Error || kind == ConsoleEntryKind::Warning || kind == ConsoleEntryKind::Info) {
@@ -779,6 +864,27 @@ void ConsoleBuffer::AppendStyled(
                     .startCol = keel::as<keel::u32>(c0),
                     .length = keel::as<keel::u32>(c1 - c0),
                     .color = sp.color
+                });
+            }
+        }
+
+        for (keel::usize li = 0u; li < locations.size(); ++li) {
+            const ConsoleLocationSpan& loc = locations[li];
+            const keel::usize locStart = loc.startCol;
+            const keel::usize locEnd = locStart + loc.length;
+            if (locEnd <= lineByteStart || locStart >= lineByteEnd || loc.file.empty()) {
+                continue;
+            }
+            const keel::usize c0 = keel::max(locStart, lineByteStart) - lineByteStart;
+            const keel::usize c1 = keel::min(locEnd, lineByteEnd) - lineByteStart;
+            if (c1 > c0) {
+                slot.locations.push_back(ConsoleLocationSpan{
+                    .startCol = keel::as<keel::u32>(c0),
+                    .length = keel::as<keel::u32>(c1 - c0),
+                    .file = loc.file.clone(),
+                    .line = loc.line,
+                    .column = loc.column,
+                    .tooltip = loc.tooltip.clone()
                 });
             }
         }
@@ -1484,6 +1590,45 @@ void NormalizedConsoleSelection(
         return out;
     }
     return {};
+}
+
+[[nodiscard]] bool ResolveConsoleLocationAtCol(
+    const ConsoleBuffer& buffer,
+    const ConsolePersistState& st,
+    keel::usize visIdx,
+    keel::StringRef visibleLineText,
+    keel::usize probeCol,
+    bool showPrefixes,
+    ConsoleSourceLocMatch& outMatch
+) noexcept {
+    if (visIdx < st.filteredIndices.size()) {
+        const keel::usize rawIdx = st.filteredIndices[visIdx];
+        if (rawIdx < buffer.LineCount()) {
+            const ConsoleLine& ln = buffer.Line(rawIdx);
+            const keel::usize bodyStart = LinePrefixDisplayBytes(ln, showPrefixes) + ln.prompt.size();
+            for (keel::usize i = 0u; i < ln.locations.size(); ++i) {
+                const ConsoleLocationSpan& loc = ln.locations[i];
+                if (loc.length == 0u || loc.file.empty()) {
+                    continue;
+                }
+                const keel::usize visStart = bodyStart + loc.startCol;
+                const keel::usize visEnd = keel::min(visStart + loc.length, visibleLineText.size());
+                if (visEnd > visStart && probeCol >= visStart && probeCol <= visEnd) {
+                    outMatch.startCol = visStart;
+                    outMatch.length = visEnd - visStart;
+                    outMatch.file = loc.file.as_ref();
+                    outMatch.line = loc.line;
+                    outMatch.column = loc.column;
+                    outMatch.tooltip = loc.tooltip.as_ref();
+                    const keel::StringRef labelSlice = visibleLineText.substr(visStart, visEnd - visStart);
+                    outMatch.autoTooltip = loc.tooltip.empty() &&
+                                           (labelSlice.find(loc.file.as_ref()) == keel::StringRef::npos);
+                    return true;
+                }
+            }
+        }
+    }
+    return FindSourceLocationAtCol(visibleLineText, probeCol, outMatch);
 }
 
 [[nodiscard]] keel::usize VisibleLineByteLength(
@@ -2345,6 +2490,42 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                     }
                 }
 
+                // Subtle resting underline for explicit structured `ConsoleLocationSpan` hyperlinks
+                if (opts.clickableLocations && !ln.locations.empty()) {
+                    Color linkBaseFg = primaryInk;
+                    switch (ln.kind) {
+                        case ConsoleEntryKind::Error:   linkBaseFg = errorInk; break;
+                        case ConsoleEntryKind::Warning: linkBaseFg = warningInk; break;
+                        case ConsoleEntryKind::Info:    linkBaseFg = infoInk; break;
+                        case ConsoleEntryKind::Muted:   linkBaseFg = mutedInk; break;
+                        default:                        linkBaseFg = primaryInk; break;
+                    }
+                    const Color restCol = theme.EnsureReadableInk(linkBaseFg, effectiveBg).WithAlpha(92u);
+                    for (keel::usize li = 0u; li < ln.locations.size(); ++li) {
+                        const ConsoleLocationSpan& loc = ln.locations[li];
+                        if (loc.length == 0u || loc.file.empty()) continue;
+                        const keel::usize visLocStart = bodyStart + loc.startCol;
+                        const keel::usize visLocEnd = visLocStart + loc.length;
+                        if (st.hoveredLocLen > 0u && vi == st.hoveredLocVisLine &&
+                            st.hoveredLocStart == visLocStart) {
+                            continue; // drawn brightly by hover block below
+                        }
+                        const keel::usize u0 = keel::max(visLocStart, segByteStart);
+                        const keel::usize u1 = keel::min(visLocEnd, segEnd);
+                        if (u1 > u0) {
+                            const keel::f32 ux0 = drawBaseX + MeasureMonoWidth(
+                                &canvas, fullLine.as_ref().substr(segByteStart, u0 - segByteStart), fontSize
+                            );
+                            const keel::f32 ux1 = drawBaseX + MeasureMonoWidth(
+                                &canvas, fullLine.as_ref().substr(segByteStart, u1 - segByteStart), fontSize
+                            );
+                            if (ux1 > ux0) {
+                                canvas.DrawRect(Rect(ux0, y + lineHeight - 2.0f, ux1 - ux0, 1.0f), restCol);
+                            }
+                        }
+                    }
+                }
+
                 // Hovered `file:line[:col]` link underline
                 if (opts.clickableLocations && st.hoveredLocLen > 0u && vi == st.hoveredLocVisLine) {
                     const keel::usize u0 = keel::max(st.hoveredLocStart, segByteStart);
@@ -3050,11 +3231,40 @@ ConsoleResponse RunConsoleImpl(
                 buffer, st, probe.line, interactivePrompt, livePrompt, opts.showPrefixes
             );
             ConsoleSourceLocMatch hoveredLoc{};
-            if (FindSourceLocationAtCol(probeLine.as_ref(), probe.col, hoveredLoc)) {
+            if (ResolveConsoleLocationAtCol(
+                    buffer, st, probe.line, probeLine.as_ref(), probe.col, opts.showPrefixes, hoveredLoc
+                )) {
                 nextLocLine = probe.line;
                 nextLocStart = hoveredLoc.startCol;
                 nextLocLen = hoveredLoc.length;
                 ctx.SetCursor(CursorType::Pointer);
+
+                keel::StringRef tipText = hoveredLoc.tooltip;
+                if (tipText.empty() && hoveredLoc.autoTooltip && !hoveredLoc.file.empty()) {
+                    if (hoveredLoc.line > 0u && hoveredLoc.column > 0u) {
+                        tipText = ctx.Format("{}:{}:{}", hoveredLoc.file, hoveredLoc.line, hoveredLoc.column);
+                    } else if (hoveredLoc.line > 0u) {
+                        tipText = ctx.Format("{}:{}", hoveredLoc.file, hoveredLoc.line);
+                    } else {
+                        tipText = hoveredLoc.file;
+                    }
+                }
+                if (!tipText.empty()) {
+                    Rect tipAnchor(mouse.x - 6.0f, mouse.y - 6.0f, 12.0f, 12.0f);
+                    if (!opts.wordWrap && hoveredLoc.startCol + hoveredLoc.length <= probeLine.size()) {
+                        const keel::f32 lx0 = textRect.x - st.scrollX + MeasureMonoWidth(
+                            canvas, probeLine.as_ref().substr(0u, hoveredLoc.startCol), fontSize
+                        );
+                        const keel::f32 lx1 = textRect.x - st.scrollX + MeasureMonoWidth(
+                            canvas, probeLine.as_ref().substr(0u, hoveredLoc.startCol + hoveredLoc.length), fontSize
+                        );
+                        const keel::f32 ly = textRect.y + keel::as<keel::f32>(probe.line) * lineHeight - st.scrollY;
+                        if (lx1 > lx0) {
+                            tipAnchor = Rect(lx0, ly, lx1 - lx0, lineHeight);
+                        }
+                    }
+                    ctx.SetTooltip(tipText, tipAnchor);
+                }
             }
         }
     }
@@ -3171,7 +3381,9 @@ ConsoleResponse RunConsoleImpl(
                             buffer, st, relHit.line, interactivePrompt, livePrompt, opts.showPrefixes
                         );
                         ConsoleSourceLocMatch clickedMatch{};
-                        if (FindSourceLocationAtCol(relLine.as_ref(), relHit.col, clickedMatch)) {
+                        if (ResolveConsoleLocationAtCol(
+                                buffer, st, relHit.line, relLine.as_ref(), relHit.col, opts.showPrefixes, clickedMatch
+                            )) {
                             res.locationClicked = true;
                             res.clickedFile = ctx.AllocString(clickedMatch.file);
                             res.clickedLine = clickedMatch.line;

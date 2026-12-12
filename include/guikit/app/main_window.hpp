@@ -130,6 +130,8 @@ public:
     [[nodiscard]] FileDialogResult ShowFileDialog(const FileDialogOptions& opts);
     void ShowFileDialogAsync(const FileDialogOptions& opts, keel::Function<void(FileDialogResult)> onDone);
     [[nodiscard]] MessageBoxChoice ShowMessageBox(const MessageBoxOptions& opts);
+    [[nodiscard]] bool SupportsFileManagerReveal() const noexcept;
+    bool RevealInFileManager(keel::StringRef path, bool selectItem = true) const noexcept;
 
     // =========================================================================
     // Subsystems & State Accessors
