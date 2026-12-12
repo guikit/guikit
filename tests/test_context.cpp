@@ -28279,6 +28279,55 @@ void TestCompositeFocusAnchoredOverlayAndEditorSearch() {
         CHECK(ctrl.ScrollX() > 100.0);
     }
 
+    // 11. `CodeDiagnostic` Token-Bounded Point Span & Multi-Line 2D LSP Range (`endLine`)
+    {
+        TestDriver drv({640.0f, 240.0f});
+        TextDocument doc(
+            "    p = inputParser; % trailing comment must NOT trigger error tooltip\n"
+            "out = plot_weld_h5([p 'file.h5'], ...\n"
+            "                   'Mode', 'strip'); % call tail\n"
+        );
+        const CodeDiagnostic diags[2] = {
+            // Point diagnostic at 0-based col 8 (`inputParser`), endCol=0 -> auto-bounded to `inputParser` [8..19), NOT trailing comment!
+            {1u, 8u, 0u, DiagnosticSeverity::Error, "Undefined sym", "E01"},
+            // Multi-line 2D LSP range spanning lines 2..3 (`plot_weld_h5(..., ... 'strip')`)
+            {2u, 6u, 35u, DiagnosticSeverity::Info, "Call site -> plot_weld_h5:42", "CallSite", {}, 3u}
+        };
+        drv.Mount([&](Context& ui) {
+            CodeEditorOptions edOpts;
+            edOpts.syntax = SyntaxConfig::Matlab();
+            edOpts.diagnostics = keel::ArrayRef<CodeDiagnostic>(diags, 2u);
+            edOpts.width = 600.0f;
+            edOpts.height = 180.0f;
+            (void)CodeEditor(ui, doc, edOpts);
+        });
+
+        // Hover over `inputParser` on line 1 -> shows tooltip; hover over `% trailing comment` on line 1 -> NO diagnostic tooltip!
+        const auto tokRect = drv.FindContainingText("inputParser");
+        const auto cmtRect = drv.FindContainingText("trailing comment");
+        CHECK(tokRect.has_value());
+        CHECK(cmtRect.has_value());
+        if (tokRect.has_value() && cmtRect.has_value()) {
+            drv.MoveTo(tokRect->Center());
+            drv.Settle(2u);
+            CHECK(drv.ContainsText("[E01] Undefined sym"));
+
+            drv.MoveTo(cmtRect->Center());
+            drv.Settle(2u);
+            CHECK(!drv.ContainsText("[E01] Undefined sym"));
+        }
+
+        // Hover over continuation line 3 `'Mode'` inside multi-line 2D LSP diagnostic (`line=2..endLine=3`) -> shows CallSite tooltip!
+        const auto contRect = drv.FindContainingText("'Mode'");
+        CHECK(contRect.has_value());
+        if (contRect.has_value()) {
+            drv.MoveTo({contRect->x + 8.0f, contRect->Center().y});
+            drv.AdvanceTime(1.0);
+            drv.Settle(2u);
+            CHECK(drv.ContainsText("Call site -> plot_weld_h5:42"));
+        }
+    }
+
     keel::println("  [PASS] TestCompositeFocusAnchoredOverlayAndEditorSearch completed");
 }
 

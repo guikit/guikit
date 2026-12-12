@@ -1,5 +1,6 @@
 #include "select_internal.hpp"
 #include "guikit/engine/control.hpp"
+#include "keel/utf8.h"
 
 namespace guikit {
 
@@ -37,11 +38,7 @@ Vec2 MeasureSelectBox(const SelectOptions& opts, UiSize size, const UiTheme& the
 }
 
 keel::usize SnapToUtf8CodepointBoundary(keel::StringRef text, keel::usize idx) noexcept {
-    idx = keel::min(idx, text.size());
-    while (idx > 0 && idx < text.size() && (keel::as<keel::u8>(text[idx]) & 0xC0) == 0x80) {
-        --idx;
-    }
-    return idx;
+    return keel::utf8_clamp_boundary(text, idx);
 }
 
 bool FindCaseInsensitiveSubstring(

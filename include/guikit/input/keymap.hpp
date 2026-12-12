@@ -8,6 +8,7 @@
 #include "keel/result.h"
 #include "keel/static_array.h"
 #include "keel/string.h"
+#include "keel/utf8.h"
 
 namespace guikit {
 
@@ -210,15 +211,11 @@ enum class KeyAction : keel::u8 {
 namespace detail {
 
 [[nodiscard]] constexpr char AsciiLower(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') ? keel::as<char>(c + ('a' - 'A')) : c;
+    return keel::to_ascii_lower(c);
 }
 
 [[nodiscard]] constexpr bool AsciiEqIgnoreCase(keel::StringRef a, keel::StringRef b) noexcept {
-    if (a.size() != b.size()) return false;
-    for (keel::usize i = 0; i < a.size(); ++i) {
-        if (AsciiLower(a[i]) != AsciiLower(b[i])) return false;
-    }
-    return true;
+    return keel::ascii_equals_ignore_case(a, b);
 }
 
 } // namespace detail

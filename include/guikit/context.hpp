@@ -802,7 +802,12 @@ public:
 
     void SetTextEditBuffer(Id id, keel::StringRef text);
     void SetTextEditCursor(Id id, keel::usize cursor, keel::usize selectionAnchor) noexcept;
-    void SetTextEditAutoClose(Id id, bool enabled) noexcept;
+    void SetTextEditAutoClose(
+        Id id,
+        bool enabled,
+        bool allowSingleQuotes = true,
+        bool suppressPostfixQuotes = false
+    ) noexcept;
     void SetTextEditBehavior(Id id, bool blurOnSubmit, bool blurOnCancel) noexcept;
     void SetTextEditIndentation(Id id, keel::u8 tabSize, bool insertSpaces) noexcept;
     void ApplyTextEditChange(Id id, keel::StringRef newText, keel::usize newCursor, keel::usize newSelectionAnchor);

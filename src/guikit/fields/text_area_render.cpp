@@ -278,6 +278,7 @@ void detail::ta_impl::RenderTextArea(
 
     // Use pre-resolved checkpointed multiline block comment state (O(1) on 1M+ lines!)
     bool inBlockComment = false;
+    bool lineEntryInBlockComment = false;
     if (useConfigSyntax && !opts.syntax->blockCommentStart.empty() && !opts.syntax->blockCommentEnd.empty() && firstVisLine < totalVisLines) {
         const keel::usize targetLog = proj.VisualRowAt(firstVisLine).logicalLine;
         if (extData && extData->hasInitialBlockComment && extData->initialBlockCommentLine == targetLog) {
@@ -285,6 +286,7 @@ void detail::ta_impl::RenderTextArea(
         } else {
             inBlockComment = ResolveBlockCommentStateAtLine(source, *opts.syntax, targetLog, 0u, nullptr);
         }
+        lineEntryInBlockComment = inBlockComment;
     }
 
     Rect hoveredWordScreenRect{};
@@ -648,6 +650,7 @@ void detail::ta_impl::RenderTextArea(
             if (allowSyntaxOnLine) {
                 const keel::StringRef fullLineStr = source.ReadSliceRef(lr.startByte, lr.contentBytes, fullLineScratch);
                 if (cachedSyntaxLine != vl.logicalLine) {
+                    lineEntryInBlockComment = inBlockComment;
                     syntaxSpans.clear();
                     if (useCallbackSyntax) {
                         opts.syntaxHighlighter(fullLineStr, vl.logicalLine, syntaxSpans, theme);
@@ -762,17 +765,39 @@ void detail::ta_impl::RenderTextArea(
 
         // Diagnostic wavy underline squiggles (~~~)
         if (!opts.diagnostics.empty()) {
+            const SyntaxConfig effSyntax = opts.syntax.value_or(SyntaxConfig::Plain());
+            keel::StringRef diagLineRef{};
+            bool diagLineLoaded = false;
+            bool diagLineInBlk = false;
             for (const CodeDiagnostic& diag : opts.diagnostics) {
-                if (diag.line != vl.logicalLine + 1u) continue;
-                keel::usize dStart = diag.startCol;
-                keel::usize dEnd = (diag.endCol > diag.startCol) ? keel::min<keel::usize>(diag.endCol, lr.contentBytes) : lr.contentBytes;
-                if (dStart == 0u && diag.endCol == 0u && lr.contentBytes > 0u) {
-                    const keel::StringRef lead = source.ReadSliceRef(lr.startByte, keel::min<keel::usize>(lr.contentBytes, 256u), leadScratch);
-                    while (dStart < lead.size() && (lead[dStart] == ' ' || lead[dStart] == '\t')) ++dStart;
+                const keel::usize effEndLine = (diag.endLine >= diag.line) ? diag.endLine : diag.line;
+                const keel::usize curLine1 = vl.logicalLine + 1u;
+                if (curLine1 < diag.line || curLine1 > effEndLine) continue;
+                if (!diagLineLoaded) {
+                    diagLineRef = source.ReadSliceRef(
+                        lr.startByte,
+                        keel::min<keel::usize>(lr.contentBytes, kMaxSyntaxLineBytes),
+                        leadScratch
+                    );
+                    diagLineInBlk = (useConfigSyntax && cachedSyntaxLine == vl.logicalLine)
+                        ? lineEntryInBlockComment
+                        : (effSyntax.enabled
+                            ? ResolveBlockCommentStateAtLine(source, effSyntax, vl.logicalLine, 0u, nullptr)
+                            : false);
+                    diagLineLoaded = true;
+                }
+                keel::usize dStart = 0u;
+                keel::usize dEnd = 0u;
+                if (!ResolveDiagnosticLineColumns(diag, curLine1, diagLineRef, effSyntax, diagLineInBlk, dStart, dEnd)) {
+                    continue;
                 }
                 const keel::usize winLineStart = vl.startCol + hw.colByteStart;
                 const keel::usize winLineEnd = winLineStart + hw.colByteLen;
-                if (dEnd <= winLineStart || dStart >= winLineEnd) continue;
+                if (dStart == dEnd) {
+                    if (dStart < winLineStart || dStart > winLineEnd) continue;
+                } else {
+                    if (dEnd <= winLineStart || dStart >= winLineEnd) continue;
+                }
                 const keel::usize s0 = keel::max(dStart, winLineStart) - vl.startCol;
                 const keel::usize s1 = keel::min(dEnd, winLineEnd) - vl.startCol;
                 const keel::f32 x0 = colInSubToScreenX(s0);
@@ -913,9 +938,16 @@ void detail::ta_impl::RenderTextArea(
         }
         for (const CodeDiagnostic& d : opts.diagnostics) {
             if (d.line >= 1u && d.line <= totalLogicalLines) {
-                const keel::f32 ty = L.vTrackRect.y + keel::as<keel::f32>((keel::as<keel::f64>(d.line - 1u) / totalLinesD) * keel::as<keel::f64>(L.vTrackRect.h));
-                const Color dc = (d.severity == DiagnosticSeverity::Error) ? Color(239, 68, 68, 230) : Color(245, 158, 11, 220);
-                canvas.DrawRect(Rect(L.vTrackRect.x, ty, L.vTrackRect.w, 2.5f), dc);
+                const keel::usize effEnd = keel::min(
+                    (d.endLine >= d.line) ? d.endLine : d.line,
+                    totalLogicalLines
+                );
+                const keel::f32 ty0 = L.vTrackRect.y + keel::as<keel::f32>((keel::as<keel::f64>(d.line - 1u) / totalLinesD) * keel::as<keel::f64>(L.vTrackRect.h));
+                const keel::f32 ty1 = L.vTrackRect.y + keel::as<keel::f32>((keel::as<keel::f64>(effEnd) / totalLinesD) * keel::as<keel::f64>(L.vTrackRect.h));
+                const Color dc = (d.severity == DiagnosticSeverity::Error) ? Color(239, 68, 68, 230)
+                               : (d.severity == DiagnosticSeverity::Warning) ? Color(245, 158, 11, 220)
+                               : Color(56, 189, 248, 210);
+                canvas.DrawRect(Rect(L.vTrackRect.x, ty0, L.vTrackRect.w, keel::max(2.5f, ty1 - ty0)), dc);
             }
         }
     }

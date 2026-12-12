@@ -2270,9 +2270,16 @@ void Context::SetTextEditCursor(Id id, keel::usize cursor, keel::usize selection
     }
 }
 
-void Context::SetTextEditAutoClose(Id id, bool enabled) noexcept {
+void Context::SetTextEditAutoClose(
+    Id id,
+    bool enabled,
+    bool allowSingleQuotes,
+    bool suppressPostfixQuotes
+) noexcept {
     if (m_editState.id == id && id.IsValid()) {
         m_editState.autoCloseBrackets = enabled;
+        m_editState.autoCloseSingleQuotes = allowSingleQuotes;
+        m_editState.suppressPostfixQuoteAutoClose = suppressPostfixQuotes;
     }
 }
 

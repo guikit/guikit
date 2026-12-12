@@ -5,6 +5,7 @@
 #include "keel/math.h"
 #include "keel/small_array.h"
 #include "keel/static_array.h"
+#include "keel/utf8.h"
 
 namespace guikit {
 
@@ -15,7 +16,7 @@ constexpr Rect OffsetRect(Rect r, Vec2 delta) noexcept {
 }
 
 constexpr char ToAsciiLower(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') ? keel::as<char>(c + ('a' - 'A')) : c;
+    return keel::to_ascii_lower(c);
 }
 
 constexpr bool CharEqualsIgnoreCase(char a, char b) noexcept {
@@ -693,15 +694,9 @@ InlineFlowLayout BuildInlineFlowLayout(
 
     auto splitAtomForWidth = [&](const InlineAtom& atom, keel::f32 availW) -> AtomSplit {
         keel::StringRef sv = atom.text;
-        keel::usize fitEnd = 1;
-        while (fitEnd < sv.size() && (keel::as<keel::u8>(sv[fitEnd]) & 0xC0) == 0x80) {
-            ++fitEnd;
-        }
+        keel::usize fitEnd = keel::utf8_next_boundary(sv, 0u);
         while (fitEnd < sv.size()) {
-            keel::usize nextCp = fitEnd + 1;
-            while (nextCp < sv.size() && (keel::as<keel::u8>(sv[nextCp]) & 0xC0) == 0x80) {
-                ++nextCp;
-            }
+            const keel::usize nextCp = keel::utf8_next_boundary(sv, fitEnd);
             if (nextCp < sv.size() && measureAtomSlice(atom, sv.substr(0, nextCp)) <= availW + 0.5f) {
                 fitEnd = nextCp;
             } else {

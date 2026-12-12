@@ -220,15 +220,10 @@ bool HandleTextDocumentInput(
                     return;
                 } else {
                     bool allowAuto = true;
-                    if (c == '\'' && safeCur > 0u) {
-                        const char prev = doc.ByteAt(safeCur - 1u);
-                        if (IsIdentChar(prev) || prev == ')' || prev == ']' || prev == '}' || prev == '.') {
-                            allowAuto = false;
-                        }
-                    }
-                    if ((c == '"' || c == '\'') && safeCur > 0u) {
-                        const char prev = doc.ByteAt(safeCur - 1u);
-                        if (prev == '\\' || prev == c) allowAuto = false;
+                    if (c == '"' || c == '\'') {
+                        const char prev = (safeCur > 0u) ? doc.ByteAt(safeCur - 1u) : '\0';
+                        const SyntaxConfig effSyntax = opts.syntax.value_or(SyntaxConfig::Plain());
+                        allowAuto = effSyntax.ShouldAutoCloseQuote(c, prev);
                     }
                     const bool nextOk = (safeCur == doc.ByteLength()) || [&]() {
                         const char nxt = doc.ByteAt(safeCur);

@@ -6,6 +6,7 @@
 #include "keel/array.h"
 #include "keel/math.h"
 #include "keel/small_array.h"
+#include "keel/utf8.h"
 
 namespace guikit {
 
@@ -58,7 +59,7 @@ struct MenuTreePersistState {
 };
 
 char ToLowerAscii(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') ? keel::as<char>(c - 'A' + 'a') : c;
+    return keel::to_ascii_lower(c);
 }
 
 bool PointInTriangle(Vec2 p, Vec2 a, Vec2 b, Vec2 c) noexcept {

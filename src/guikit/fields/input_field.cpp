@@ -185,11 +185,7 @@ InputBoxRects ResolveInputBoxRects(
 }
 
 keel::usize SnapToUtf8CodepointBoundary(keel::StringRef text, keel::usize idx) noexcept {
-    idx = keel::min(idx, text.size());
-    while (idx > 0 && idx < text.size() && (keel::as<keel::u8>(text[idx]) & 0xC0) == 0x80) {
-        --idx;
-    }
-    return idx;
+    return keel::utf8_clamp_boundary(text, idx);
 }
 
 keel::StringRef AllocPasswordMask(Context& ctx, keel::StringRef text) noexcept {
@@ -239,14 +235,14 @@ keel::StringRef SanitizeInputText(
             if (filter == InputFilter::Integer) {
                 if ((ch == '-' || ch == '+') && outLen == 0) {
                     out[outLen++] = ch;
-                } else if (ch >= '0' && ch <= '9') {
+                } else if (keel::is_ascii_digit(ch)) {
                     out[outLen++] = ch;
                 }
             } else if (filter == InputFilter::Decimal) {
                 if ((ch == '-' || ch == '+') && (outLen == 0 || afterExp)) {
                     out[outLen++] = ch;
                     afterExp = false;
-                } else if (ch >= '0' && ch <= '9') {
+                } else if (keel::is_ascii_digit(ch)) {
                     out[outLen++] = ch;
                     afterExp = false;
                 } else if (ch == '.' && !hasDecimal && !hasExp) {
@@ -264,13 +260,11 @@ keel::StringRef SanitizeInputText(
                     out[outLen++] = ch;
                 } else if ((ch == 'x' || ch == 'X') && outLen == 1 && out[0] == '0') {
                     out[outLen++] = ch;
-                } else if ((ch >= '0' && ch <= '9') ||
-                           (ch >= 'a' && ch <= 'f') ||
-                           (ch >= 'A' && ch <= 'F')) {
+                } else if (keel::is_ascii_hex_digit(ch)) {
                     out[outLen++] = ch;
                 }
             } else if (filter == InputFilter::Digits) {
-                if (ch >= '0' && ch <= '9') {
+                if (keel::is_ascii_digit(ch)) {
                     out[outLen++] = ch;
                 }
             }

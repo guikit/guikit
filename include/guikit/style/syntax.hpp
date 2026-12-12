@@ -6,10 +6,35 @@
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
+#include "keel/utf8.h"
 
 namespace guikit {
 
 struct UiTheme;
+
+/// Theme-independent lexical token category produced by `SyntaxConfig::TokenizeLine`.
+enum class SyntaxTokenKind : keel::u8 {
+    Whitespace = 0, ///< Spaces and tabs (`' '`, `'\t'`)
+    PlainText,      ///< Unstructured text (plain mode or text between XML/HTML markup tags)
+    Identifier,     ///< User identifier / variable / symbol
+    Keyword,        ///< Language control-flow or declaration keyword
+    Type,           ///< Built-in/library type, Rust lifetime, JSON/YAML/CSS key, or markup attribute name
+    Function,       ///< Built-in function/constant, system task (`$display`), or callee before `'('`
+    String,         ///< String, character, raw/backtick literal, or CDATA payload
+    Number,         ///< Numeric literal, CSS hex color, or XML/HTML entity reference
+    Comment,        ///< Single-line, block, or word-delimited (`REM`) comment
+    Preprocessor,   ///< Preprocessor directive (`#include`), section header (`%%`), or XML meta/CDATA tag
+    Punctuation     ///< Operator, bracket, delimiter, or postfix transpose apostrophe
+};
+
+/// Theme-independent lexical token span within a single source line.
+struct SyntaxToken {
+    keel::u32 startCol{0};                            ///< Zero-based byte offset within the line
+    keel::u32 length{0};                              ///< Byte length of this token
+    SyntaxTokenKind kind{SyntaxTokenKind::PlainText}; ///< Semantic lexical category
+
+    [[nodiscard]] constexpr keel::u32 EndCol() const noexcept { return startCol + length; }
+};
 
 /// Represents a styled span of bytes/characters within a single line for syntax or terminal highlighting.
 struct TextSpan {
@@ -138,6 +163,69 @@ struct SyntaxConfig {
 
     /// Plain text (no syntax highlighting).
     [[nodiscard]] static constexpr SyntaxConfig Plain() noexcept { return SyntaxConfig{.enabled = false}; }
+
+    // ── Lexical Character & Quote Predicates (Theme-Independent) ────────────
+
+    /// Returns true if `c` can start an identifier under this language configuration (ASCII letter, `'_'`, or non-ASCII UTF-8 lead/continuation byte).
+    [[nodiscard]] constexpr bool IsIdentifierStart(char c) const noexcept {
+        return keel::is_ascii_alpha(c) || c == '_' || keel::as<keel::u8>(c) >= 0x80u;
+    }
+
+    /// Returns true if `c` can continue an identifier under this language configuration (respects `allowHyphenInIdentifiers`).
+    [[nodiscard]] constexpr bool IsIdentifierChar(char c) const noexcept {
+        return keel::is_ascii_alnum(c) || c == '_' || keel::as<keel::u8>(c) >= 0x80u ||
+               (allowHyphenInIdentifiers && c == '-');
+    }
+
+    /// Returns true if an apostrophe `'` immediately after `prevChar` represents a postfix operator / attribute (`A'`, `(A+B)'`, `clk'event`) rather than opening a string literal.
+    [[nodiscard]] constexpr bool IsPostfixApostropheAfter(char prevChar) const noexcept {
+        return transposeApostrophe &&
+               (IsIdentifierChar(prevChar) || prevChar == ')' || prevChar == ']' || prevChar == '}' || prevChar == '.');
+    }
+
+    /// Returns true if typing `quote` (`'"'` or `'\''`) immediately after `prevChar` (`'\0'` at BOL) should auto-insert a matching closing quote.
+    [[nodiscard]] constexpr bool ShouldAutoCloseQuote(char quote, char prevChar) const noexcept {
+        if (quote == '"') {
+            return (!enabled || highlightStrings) && prevChar != '\\' && prevChar != '"';
+        }
+        if (quote == '\'') {
+            if (enabled && (!highlightStrings || !singleQuoteStrings)) {
+                return false;
+            }
+            if (prevChar == '\\' || prevChar == '\'') {
+                return false;
+            }
+            if (IsIdentifierChar(prevChar) || IsPostfixApostropheAfter(prevChar)) {
+                return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // ── Theme-Independent Line Tokenization & Span Queries ──────────────────
+
+    /// Tokenizes a single line into theme-independent `SyntaxToken`s according to this language configuration.
+    /// Optional `inOutBlockComment` tracks multi-line block comment state across consecutive lines.
+    void TokenizeLine(
+        keel::StringRef lineText,
+        keel::Array<SyntaxToken>& outTokens,
+        bool* inOutBlockComment = nullptr
+    ) const;
+
+    /// Returns the byte offset of the end of executable/meaningful code on `lineText` (excluding trailing comments and trailing whitespace).
+    [[nodiscard]] keel::usize FindCodeEndOffset(
+        keel::StringRef lineText,
+        bool inBlockCommentEnteringLine = false
+    ) const noexcept;
+
+    /// Returns the `[start, end)` byte range of the lexical token covering `byteCol` on `lineText`
+    /// (delegates to `keel::utf8_word_bounds_at` when `!enabled`).
+    [[nodiscard]] keel::Utf8ByteRange TokenBoundsAt(
+        keel::StringRef lineText,
+        keel::usize byteCol,
+        bool inBlockCommentEnteringLine = false
+    ) const noexcept;
 
     /// Tokenizes and highlights a single line according to this configuration, filling `outSpans`.
     /// Optional `inOutBlockComment` tracks multi-line block comment state across consecutive lines.

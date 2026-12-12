@@ -10,6 +10,7 @@
 #include "keel/math.h"
 #include "keel/number.h"
 #include "keel/string.h"
+#include "keel/utf8.h"
 
 namespace guikit {
 
@@ -237,11 +238,7 @@ SpinBoxRects ResolveSpinBoxRects(
 }
 
 keel::usize SnapToUtf8CodepointBoundary(keel::StringRef text, keel::usize idx) noexcept {
-    idx = keel::min(idx, text.size());
-    while (idx > 0 && idx < text.size() && (keel::as<keel::u8>(text[idx]) & 0xC0) == 0x80) {
-        --idx;
-    }
-    return idx;
+    return keel::utf8_clamp_boundary(text, idx);
 }
 
 keel::f64 ClampNumericValue(keel::f64 val, const SpinBoxOptions& opts) noexcept {

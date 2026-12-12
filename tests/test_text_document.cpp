@@ -1,4 +1,5 @@
 #include "guikit/core.hpp"
+#include "guikit/testing/test_driver.hpp"
 #include "guikit/text/text_document.hpp"
 #include "keel/keel.h"
 #include "keel/time.h"
@@ -1310,6 +1311,80 @@ void TestCodeFoldingWithCursorInsideBlock() {
     CHECK(ctrl.FoldedLines().empty());
 }
 
+void TestUnifiedSyntaxTokenizerAndTokenBounds() {
+    keel::println("  -> TestUnifiedSyntaxTokenizerAndTokenBounds...");
+
+    // 1. MATLAB: backslash before closing quote ('C:\'), doubled quote ('can''t'), transpose (A'), and trailing % comment
+    {
+        const guikit::SyntaxConfig mat = guikit::SyntaxConfig::Matlab();
+        const keel::StringRef line = "p = ['C:\\', 'can''t', A']; % path & transpose";
+        keel::Array<guikit::SyntaxToken> toks;
+        mat.TokenizeLine(line, toks);
+        CHECK(!toks.empty());
+        CHECK(mat.FindCodeEndOffset(line) == 26u); // right after ';' and before " % path & transpose"
+
+        const keel::Utf8ByteRange winPath = mat.TokenBoundsAt(line, 5u);
+        CHECK(line.substr(winPath.start, winPath.len()) == "'C:\\'");
+
+        const keel::Utf8ByteRange escStr = mat.TokenBoundsAt(line, 13u);
+        CHECK(line.substr(escStr.start, escStr.len()) == "'can''t'");
+
+        // Delimiter ';' is its own 1-byte punctuation token, NOT merged with ']'!
+        const keel::Utf8ByteRange semiTok = mat.TokenBoundsAt(line, 25u);
+        CHECK(line.substr(semiTok.start, semiTok.len()) == ";");
+
+        // Column-0 identifier diagnostic (`CodeDiagnostic::AtToken(1, 0, ...)`) resolves strictly to "p" at col 0 (NOT whole line!)
+        guikit::TestDriver drv({600.0f, 160.0f});
+        guikit::TextDocument doc(line);
+        const guikit::CodeDiagnostic col0Diag =
+            guikit::CodeDiagnostic::AtToken(1u, 0u, guikit::DiagnosticSeverity::Error, "Undefined p", "E00");
+        drv.Mount([&](guikit::Context& ui) {
+            guikit::CodeEditorOptions opts;
+            opts.syntax = mat;
+            opts.diagnostics = keel::ArrayRef<guikit::CodeDiagnostic>(&col0Diag, 1u);
+            opts.width = 560.0f;
+            opts.height = 120.0f;
+            (void)guikit::CodeEditor(ui, doc, opts);
+        });
+        const auto pRect = drv.FindByText("p");
+        const auto strRect = drv.FindContainingText("'C:\\'");
+        CHECK(pRect.has_value() && strRect.has_value());
+        if (pRect.has_value() && strRect.has_value()) {
+            drv.MoveTo(pRect->Center());
+            drv.Settle(2u);
+            CHECK(drv.ContainsText("[E00] Undefined p"));
+
+            drv.MoveTo(strRect->Center());
+            drv.Settle(2u);
+            CHECK(!drv.ContainsText("[E00] Undefined p"));
+        }
+    }
+
+    // 2. CSS vs C++: `allowHyphenInIdentifiers` keeps `background-color` as 1 token in CSS, 3 tokens in C++!
+    {
+        const guikit::SyntaxConfig css = guikit::SyntaxConfig::Css();
+        const guikit::SyntaxConfig cpp = guikit::SyntaxConfig::Cpp();
+        const keel::StringRef cssLine = "  background-color: #1e293b; /* comment */";
+        const keel::Utf8ByteRange cssProp = css.TokenBoundsAt(cssLine, 4u);
+        CHECK(cssLine.substr(cssProp.start, cssProp.len()) == "background-color");
+        CHECK(css.FindCodeEndOffset(cssLine) == 28u);
+
+        const keel::StringRef cppLine = "int d = alpha-beta; // subtract";
+        const keel::Utf8ByteRange cppLhs = cpp.TokenBoundsAt(cppLine, 8u);
+        CHECK(cppLine.substr(cppLhs.start, cppLhs.len()) == "alpha");
+        CHECK(cpp.FindCodeEndOffset(cppLine) == 19u);
+    }
+
+    // 3. Language-aware quote auto-close predicates (`ShouldAutoCloseQuote`)
+    {
+        CHECK(!guikit::SyntaxConfig::Json().ShouldAutoCloseQuote('\'', '('));    // JSON has no single-quoted strings
+        CHECK(guikit::SyntaxConfig::Python().ShouldAutoCloseQuote('\'', '('));   // Python foo(' -> auto-close
+        CHECK(!guikit::SyntaxConfig::Python().ShouldAutoCloseQuote('\'', 'n'));  // Contraction don't -> suppress
+        CHECK(!guikit::SyntaxConfig::Matlab().ShouldAutoCloseQuote('\'', ')'));  // MATLAB (A+B)' transpose -> suppress
+        CHECK(guikit::SyntaxConfig::Matlab().ShouldAutoCloseQuote('\'', '('));   // MATLAB disp(' -> auto-close
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1325,6 +1400,7 @@ int main() {
     TestCheckpointedLexerAndWindowedFolding();
     TestBuiltInLanguagePresetsAndHighlighting();
     TestCodeFoldingWithCursorInsideBlock();
+    TestUnifiedSyntaxTokenizerAndTokenBounds();
 
     if (g_failures == 0) {
         keel::println("[PASS] All TextDocument tests passed (0 failures).");

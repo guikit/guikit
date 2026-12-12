@@ -1,4 +1,5 @@
 #include "markdown_internal.hpp"
+#include "keel/utf8.h"
 
 namespace guikit::detail::md_impl {
 
@@ -745,14 +746,11 @@ keel::Arc<const MarkdownDocumentLayout> BuildMarkdownDocumentLayout(
                     while (pos < lineStr.size()) {
                         const keel::usize approxChars = keel::max<keel::usize>(1, keel::as<keel::usize>(keel::floor(codeAvailW / spaceW)));
                         keel::usize fitEnd = keel::min(lineStr.size(), pos + approxChars);
-                        while (fitEnd < lineStr.size() && (keel::as<keel::u8>(lineStr[fitEnd]) & 0xC0) == 0x80) {
+                        while (fitEnd < lineStr.size() && keel::utf8_is_cont_byte(lineStr[fitEnd])) {
                             ++fitEnd;
                         }
                         while (fitEnd < lineStr.size()) {
-                            keel::usize nextCp = fitEnd + 1;
-                            while (nextCp < lineStr.size() && (keel::as<keel::u8>(lineStr[nextCp]) & 0xC0) == 0x80) {
-                                ++nextCp;
-                            }
+                            const keel::usize nextCp = keel::utf8_next_boundary(lineStr, fitEnd);
                             if (MeasureStyledSlice(canvas, lineStr.substr(pos, nextCp - pos), codeFs, FontStyle::Monospace) <= codeAvailW + 0.5f) {
                                 fitEnd = nextCp;
                             } else {
@@ -761,7 +759,7 @@ keel::Arc<const MarkdownDocumentLayout> BuildMarkdownDocumentLayout(
                         }
                         while (fitEnd > pos + 1 && MeasureStyledSlice(canvas, lineStr.substr(pos, fitEnd - pos), codeFs, FontStyle::Monospace) > codeAvailW + 0.5f) {
                             --fitEnd;
-                            while (fitEnd > pos + 1 && (keel::as<keel::u8>(lineStr[fitEnd]) & 0xC0) == 0x80) {
+                            while (fitEnd > pos + 1 && keel::utf8_is_cont_byte(lineStr[fitEnd])) {
                                 --fitEnd;
                             }
                         }
@@ -778,10 +776,7 @@ keel::Arc<const MarkdownDocumentLayout> BuildMarkdownDocumentLayout(
                             }
                         }
                         if (splitEnd <= pos) {
-                            splitEnd = keel::min(lineStr.size(), pos + 1);
-                            while (splitEnd < lineStr.size() && (keel::as<keel::u8>(lineStr[splitEnd]) & 0xC0) == 0x80) {
-                                ++splitEnd;
-                            }
+                            splitEnd = keel::utf8_next_boundary(lineStr, pos);
                         }
 
                         emitSlice(pos, splitEnd - pos, (pos == 0), (splitEnd >= lineStr.size()));

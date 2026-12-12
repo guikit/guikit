@@ -65,6 +65,8 @@ public:
     bool multiline{false};
     bool readOnly{false};
     bool autoCloseBrackets{false};
+    bool autoCloseSingleQuotes{true};
+    bool suppressPostfixQuoteAutoClose{false};
     bool blurOnSubmit{true};
     bool blurOnCancel{true};
     keel::u8 tabSize{4};

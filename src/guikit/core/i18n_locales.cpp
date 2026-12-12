@@ -4,6 +4,7 @@
 #include "guikit/core/locales/locale_en.hpp"
 #include "guikit/core/locales/locale_fr.hpp"
 #include "guikit/core/locales/locale_ru.hpp"
+#include "keel/utf8.h"
 
 namespace guikit {
 
@@ -15,7 +16,7 @@ static_assert(ValidateCatalogParity(detail::locales::kBuiltinEn, detail::locales
 namespace {
 
 [[nodiscard]] constexpr char ToAsciiLower(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') ? keel::as<char>(c + ('a' - 'A')) : c;
+    return keel::to_ascii_lower(c);
 }
 
 [[nodiscard]] constexpr bool StartsWithLangCode(keel::StringRef tag, char c0, char c1) noexcept {

@@ -18,6 +18,7 @@
 #include "keel/format.h"
 #include "keel/math.h"
 #include "keel/small_array.h"
+#include "keel/utf8.h"
 
 namespace guikit {
 
@@ -40,42 +41,20 @@ inline constexpr keel::usize kMaxVisibleCompletions = 8u;
     return Padding::Symmetric(px, py);
 }
 
-[[nodiscard]] bool IsUtf8Cont(char ch) noexcept {
-    return (keel::as<keel::u8>(ch) & keel::u8(0xC0u)) == keel::u8(0x80u);
-}
-
 [[nodiscard]] keel::usize ClampUtf8Pos(keel::StringRef s, keel::usize pos) noexcept {
-    keel::usize p = keel::min(pos, s.size());
-    while (p > 0u && p < s.size() && IsUtf8Cont(s[p])) {
-        --p;
-    }
-    return p;
+    return keel::utf8_clamp_boundary(s, pos);
 }
 
 [[nodiscard]] keel::usize PrevUtf8Pos(keel::StringRef s, keel::usize pos) noexcept {
-    if (pos == 0u) return 0u;
-    keel::usize p = keel::min(pos, s.size()) - 1u;
-    while (p > 0u && IsUtf8Cont(s[p])) {
-        --p;
-    }
-    return p;
+    return keel::utf8_prev_boundary(s, pos);
 }
 
 [[nodiscard]] keel::usize NextUtf8Pos(keel::StringRef s, keel::usize pos) noexcept {
-    if (pos >= s.size()) return s.size();
-    keel::usize p = pos + 1u;
-    while (p < s.size() && IsUtf8Cont(s[p])) {
-        ++p;
-    }
-    return p;
+    return keel::utf8_next_boundary(s, pos);
 }
 
 [[nodiscard]] bool IsConsoleWordChar(char ch) noexcept {
-    return (ch >= 'a' && ch <= 'z') ||
-           (ch >= 'A' && ch <= 'Z') ||
-           (ch >= '0' && ch <= '9') ||
-           ch == '_' ||
-           keel::as<keel::u8>(ch) >= keel::u8(0x80u);
+    return keel::is_ascii_alnum(ch) || ch == '_' || keel::as<keel::u8>(ch) >= keel::u8(0x80u);
 }
 
 [[nodiscard]] keel::usize PrevWordPos(keel::StringRef s, keel::usize pos) noexcept {
@@ -100,38 +79,15 @@ inline constexpr keel::usize kMaxVisibleCompletions = 8u;
     return p;
 }
 
-[[nodiscard]] char ToLowerAscii(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') ? keel::as<char>(c - 'A' + 'a') : c;
-}
-
 [[nodiscard]] bool StartsWithIgnoreCase(keel::StringRef hay, keel::StringRef needle) noexcept {
-    if (needle.size() > hay.size()) return false;
-    for (keel::usize i = 0u; i < needle.size(); ++i) {
-        if (ToLowerAscii(hay[i]) != ToLowerAscii(needle[i])) {
-            return false;
-        }
-    }
-    return true;
+    return keel::ascii_starts_with_ignore_case(hay, needle);
 }
 
 [[nodiscard]] keel::usize FindIgnoreCase(keel::StringRef hay, keel::StringRef needle, keel::usize fromPos) noexcept {
-    if (needle.empty() || fromPos + needle.size() > hay.size()) {
+    if (needle.empty()) {
         return keel::StringRef::npos;
     }
-    const keel::usize last = hay.size() - needle.size();
-    for (keel::usize i = fromPos; i <= last; ++i) {
-        bool match = true;
-        for (keel::usize j = 0u; j < needle.size(); ++j) {
-            if (ToLowerAscii(hay[i + j]) != ToLowerAscii(needle[j])) {
-                match = false;
-                break;
-            }
-        }
-        if (match) {
-            return i;
-        }
-    }
-    return keel::StringRef::npos;
+    return keel::utf8_find_case_insensitive(hay, needle, fromPos);
 }
 
 [[nodiscard]] keel::f32 MeasureMonoWidth(
@@ -345,36 +301,21 @@ struct ConsoleSourceLocMatch {
 };
 
 [[nodiscard]] bool IsConsolePathChar(char ch) noexcept {
-    const keel::u8 u = keel::as<keel::u8>(ch);
-    return (ch >= 'a' && ch <= 'z') ||
-           (ch >= 'A' && ch <= 'Z') ||
-           (ch >= '0' && ch <= '9') ||
-           u >= 0x80u ||
+    return keel::is_ascii_alnum(ch) ||
+           keel::as<keel::u8>(ch) >= 0x80u ||
            ch == '_' || ch == '.' || ch == '/' || ch == '\\' || ch == '-';
 }
 
 [[nodiscard]] bool IsAsciiAlpha(char ch) noexcept {
-    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+    return keel::is_ascii_alpha(ch);
 }
 
 [[nodiscard]] bool IsAsciiDigit(char ch) noexcept {
-    return ch >= '0' && ch <= '9';
-}
-
-[[nodiscard]] char ToConsoleAsciiLower(char ch) noexcept {
-    return (ch >= 'A' && ch <= 'Z') ? keel::as<char>(ch + ('a' - 'A')) : ch;
+    return keel::is_ascii_digit(ch);
 }
 
 [[nodiscard]] bool StartsWithConsoleIgnoreCase(keel::StringRef s, keel::StringRef prefix) noexcept {
-    if (s.size() < prefix.size()) {
-        return false;
-    }
-    for (keel::usize i = 0u; i < prefix.size(); ++i) {
-        if (ToConsoleAsciiLower(s[i]) != ToConsoleAsciiLower(prefix[i])) {
-            return false;
-        }
-    }
-    return true;
+    return keel::ascii_starts_with_ignore_case(s, prefix);
 }
 
 /// Scans `lineText` for `path/file.ext:line[:col]`, `path/file.ext(line[,col])`,

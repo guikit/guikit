@@ -481,11 +481,8 @@ void ComputeFoldRegions(
             }
             if (c == '"' || c == '\'') {
                 if (!inStr) {
-                    if (c == '\'' && synCfg && synCfg->transposeApostrophe && cIdx > 0u) {
-                        const char prev = raw[cIdx - 1u];
-                        if (IsIdentChar(prev) || prev == ')' || prev == ']' || prev == '}' || prev == '.') {
-                            continue;
-                        }
+                    if (c == '\'' && synCfg && cIdx > 0u && synCfg->IsPostfixApostropheAfter(raw[cIdx - 1u])) {
+                        continue;
                     }
                     inStr = true;
                     quoteC = c;

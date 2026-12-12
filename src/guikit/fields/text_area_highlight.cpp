@@ -4,12 +4,13 @@ namespace guikit {
 
 namespace {
 
-[[nodiscard]] bool IsHexDigitAscii(char c) noexcept {
-    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+[[nodiscard]] bool IsMarkupNameChar(char c, const SyntaxConfig& cfg) noexcept {
+    return cfg.IsIdentifierChar(c) || c == '-' || c == ':' || c == '.';
 }
 
-[[nodiscard]] bool IsMarkupNameChar(char c) noexcept {
-    return detail::ta_impl::IsIdentChar(c) || c == '-' || c == ':' || c == '.';
+[[nodiscard]] constexpr bool IsStructuralDelimiter(char c) noexcept {
+    return c == '(' || c == ')' || c == '[' || c == ']' ||
+           c == '{' || c == '}' || c == ',' || c == ';';
 }
 
 /// Checks whether `ls[pos]` (where `ls[pos] == '\''`) starts a Rust char literal ('x', '\n', '\u{...}')
@@ -53,89 +54,14 @@ namespace {
     return false;
 }
 
-void AdvanceBlockCommentStateOnLine(
-    keel::StringRef ls,
-    const SyntaxConfig& cfg,
-    bool& inBlockComment
-) noexcept {
-    if (ls.empty() || ls.size() > detail::ta_impl::kMaxSyntaxLineBytes) return;
-    const keel::StringRef bStartTok = cfg.blockCommentStart;
-    const keel::StringRef bEndTok = cfg.blockCommentEnd;
-    const keel::StringRef lCmt = cfg.lineComment;
-    if (bStartTok.empty() || bEndTok.empty()) return;
-
-    keel::usize pos = 0u;
-    const keel::usize n = ls.size();
-    while (pos < n) {
-        if (!inBlockComment) {
-            const char c = ls[pos];
-            // Check blockCommentStart BEFORE string/lineComment (handles Python """ and Lua --[[ and XML <!--)
-            if (pos + bStartTok.size() <= n && ls.substr(pos, bStartTok.size()) == bStartTok) {
-                inBlockComment = true;
-                pos += bStartTok.size();
-                continue;
-            }
-            if (!lCmt.empty() && pos + lCmt.size() <= n && ls.substr(pos, lCmt.size()) == lCmt) {
-                break;
-            }
-            // Skip quoted string literals so "/*" or "<!--" inside strings does not open a block comment
-            const bool isQuote = cfg.highlightStrings && (
-                c == '"' ||
-                (c == '\'' && cfg.singleQuoteStrings) ||
-                (c == '`' && cfg.backtickStrings)
-            );
-            if (isQuote && !cfg.highlightMarkupTags) {
-                if (c == '\'' && cfg.rustLifetimes) {
-                    keel::usize charEnd = 0u;
-                    if (TryMatchRustCharLiteral(ls, pos, charEnd)) {
-                        pos = charEnd;
-                        continue;
-                    }
-                    ++pos;
-                    continue;
-                }
-                if (c == '\'' && cfg.transposeApostrophe && pos > 0u) {
-                    const char prev = ls[pos - 1u];
-                    if (detail::ta_impl::IsIdentChar(prev) || prev == ')' || prev == ']' || prev == '}' || prev == '.') {
-                        ++pos;
-                        continue;
-                    }
-                }
-                const char q = c;
-                ++pos;
-                while (pos < n) {
-                    if (q != '`' && ls[pos] == '\\' && pos + 1u < n) {
-                        pos += 2u;
-                        continue;
-                    }
-                    if (ls[pos] == q) {
-                        ++pos;
-                        break;
-                    }
-                    ++pos;
-                }
-                continue;
-            }
-            ++pos;
-        } else {
-            const keel::usize bEnd = ls.find(bEndTok, pos);
-            if (bEnd == keel::StringRef::npos) {
-                break;
-            }
-            inBlockComment = false;
-            pos = bEnd + bEndTok.size();
-        }
-    }
-}
-
-void HighlightMarkupLine(
+template <typename EmitFn>
+void TokenizeMarkupLineInto(
     keel::StringRef lineText,
     keel::usize startPos,
     const SyntaxConfig& config,
-    keel::Array<TextSpan>& outSpans,
-    const SyntaxPalette& pal,
-    bool* inOutBlockComment
-) {
+    bool* inOutBlockComment,
+    EmitFn&& emit
+) noexcept {
     const keel::usize len = lineText.size();
     keel::usize i = startPos;
 
@@ -157,24 +83,24 @@ void HighlightMarkupLine(
             } else {
                 i = len;
             }
-            outSpans.push_back({keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), pal.comment});
+            emit(SyntaxToken{keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), SyntaxTokenKind::Comment});
             continue;
         }
 
         // 2. CDATA section <![CDATA[ ... ]]>
         if (i + 9u <= len && lineText.substr(i, 9u) == "<![CDATA[") {
-            outSpans.push_back({keel::as<keel::u32>(i), 9u, pal.preprocessor});
+            emit(SyntaxToken{keel::as<keel::u32>(i), 9u, SyntaxTokenKind::Preprocessor});
             i += 9u;
             const keel::usize endCdata = lineText.find("]]>", i);
             if (endCdata != keel::StringRef::npos) {
                 if (endCdata > i) {
-                    outSpans.push_back({keel::as<keel::u32>(i), keel::as<keel::u32>(endCdata - i), pal.string});
+                    emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(endCdata - i), SyntaxTokenKind::String});
                 }
-                outSpans.push_back({keel::as<keel::u32>(endCdata), 3u, pal.preprocessor});
+                emit(SyntaxToken{keel::as<keel::u32>(endCdata), 3u, SyntaxTokenKind::Preprocessor});
                 i = endCdata + 3u;
             } else {
                 if (len > i) {
-                    outSpans.push_back({keel::as<keel::u32>(i), keel::as<keel::u32>(len - i), pal.string});
+                    emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(len - i), SyntaxTokenKind::String});
                 }
                 i = len;
             }
@@ -189,16 +115,16 @@ void HighlightMarkupLine(
                 isMeta = (lineText[i] == '?' || lineText[i] == '!');
                 ++i;
             }
-            outSpans.push_back({keel::as<keel::u32>(openStart), keel::as<keel::u32>(i - openStart), pal.punctuation});
+            emit(SyntaxToken{keel::as<keel::u32>(openStart), keel::as<keel::u32>(i - openStart), SyntaxTokenKind::Punctuation});
 
             // Tag name
-            if (i < len && detail::ta_impl::IsIdentStart(lineText[i])) {
+            if (i < len && config.IsIdentifierStart(lineText[i])) {
                 const keel::usize nameStart = i++;
-                while (i < len && IsMarkupNameChar(lineText[i])) ++i;
-                outSpans.push_back({
+                while (i < len && IsMarkupNameChar(lineText[i], config)) ++i;
+                emit(SyntaxToken{
                     keel::as<keel::u32>(nameStart),
                     keel::as<keel::u32>(i - nameStart),
-                    isMeta ? pal.preprocessor : pal.keyword
+                    isMeta ? SyntaxTokenKind::Preprocessor : SyntaxTokenKind::Keyword
                 });
             }
 
@@ -208,16 +134,16 @@ void HighlightMarkupLine(
                 if (c == ' ' || c == '\t') {
                     const keel::usize ws = i++;
                     while (i < len && (lineText[i] == ' ' || lineText[i] == '\t')) ++i;
-                    outSpans.push_back({keel::as<keel::u32>(ws), keel::as<keel::u32>(i - ws), pal.identifier});
+                    emit(SyntaxToken{keel::as<keel::u32>(ws), keel::as<keel::u32>(i - ws), SyntaxTokenKind::Whitespace});
                     continue;
                 }
                 if (c == '>') {
-                    outSpans.push_back({keel::as<keel::u32>(i), 1u, pal.punctuation});
+                    emit(SyntaxToken{keel::as<keel::u32>(i), 1u, SyntaxTokenKind::Punctuation});
                     ++i;
                     break;
                 }
                 if ((c == '/' || c == '?') && i + 1u < len && lineText[i + 1u] == '>') {
-                    outSpans.push_back({keel::as<keel::u32>(i), 2u, pal.punctuation});
+                    emit(SyntaxToken{keel::as<keel::u32>(i), 2u, SyntaxTokenKind::Punctuation});
                     i += 2u;
                     break;
                 }
@@ -226,16 +152,16 @@ void HighlightMarkupLine(
                     const keel::usize sStart = i++;
                     while (i < len && lineText[i] != q) ++i;
                     if (i < len) ++i;
-                    outSpans.push_back({keel::as<keel::u32>(sStart), keel::as<keel::u32>(i - sStart), pal.string});
+                    emit(SyntaxToken{keel::as<keel::u32>(sStart), keel::as<keel::u32>(i - sStart), SyntaxTokenKind::String});
                     continue;
                 }
-                if (detail::ta_impl::IsIdentStart(c)) {
+                if (config.IsIdentifierStart(c)) {
                     const keel::usize aStart = i++;
-                    while (i < len && IsMarkupNameChar(lineText[i])) ++i;
-                    outSpans.push_back({keel::as<keel::u32>(aStart), keel::as<keel::u32>(i - aStart), pal.type});
+                    while (i < len && IsMarkupNameChar(lineText[i], config)) ++i;
+                    emit(SyntaxToken{keel::as<keel::u32>(aStart), keel::as<keel::u32>(i - aStart), SyntaxTokenKind::Type});
                     continue;
                 }
-                outSpans.push_back({keel::as<keel::u32>(i), 1u, pal.punctuation});
+                emit(SyntaxToken{keel::as<keel::u32>(i), 1u, SyntaxTokenKind::Punctuation});
                 ++i;
             }
             continue;
@@ -249,11 +175,11 @@ void HighlightMarkupLine(
             while (k < len && (k - i) <= 16u && keel::is_ascii_alnum(lineText[k])) ++k;
             if (k > bodyStart && k < len && lineText[k] == ';') {
                 ++k;
-                outSpans.push_back({keel::as<keel::u32>(i), keel::as<keel::u32>(k - i), pal.number});
+                emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(k - i), SyntaxTokenKind::Number});
                 i = k;
                 continue;
             }
-            outSpans.push_back({keel::as<keel::u32>(i), 1u, pal.identifier});
+            emit(SyntaxToken{keel::as<keel::u32>(i), 1u, SyntaxTokenKind::PlainText});
             ++i;
             continue;
         }
@@ -261,7 +187,333 @@ void HighlightMarkupLine(
         // 5. Plain text between markup tokens
         const keel::usize txtStart = i++;
         while (i < len && lineText[i] != '<' && lineText[i] != '&') ++i;
-        outSpans.push_back({keel::as<keel::u32>(txtStart), keel::as<keel::u32>(i - txtStart), pal.identifier});
+        emit(SyntaxToken{keel::as<keel::u32>(txtStart), keel::as<keel::u32>(i - txtStart), SyntaxTokenKind::PlainText});
+    }
+}
+
+template <bool ClassifyKeywords = true, typename EmitFn>
+void TokenizeLineInto(
+    keel::StringRef lineText,
+    const SyntaxConfig& config,
+    bool* inOutBlockComment,
+    EmitFn&& emit
+) noexcept {
+    if (lineText.empty()) return;
+
+    if (!config.enabled) {
+        emit(SyntaxToken{0u, keel::as<keel::u32>(lineText.size()), SyntaxTokenKind::PlainText});
+        return;
+    }
+
+    const keel::usize len = lineText.size();
+    keel::usize i = 0u;
+
+    // Stateful multiline block comment continuation from previous line
+    if (inOutBlockComment && *inOutBlockComment && !config.blockCommentEnd.empty()) {
+        const keel::usize endPos = lineText.find(config.blockCommentEnd);
+        if (endPos == keel::StringRef::npos) {
+            emit(SyntaxToken{0u, keel::as<keel::u32>(len), SyntaxTokenKind::Comment});
+            return;
+        }
+        i = endPos + config.blockCommentEnd.size();
+        emit(SyntaxToken{0u, keel::as<keel::u32>(i), SyntaxTokenKind::Comment});
+        *inOutBlockComment = false;
+    }
+
+    // Markup mode (XML / HTML / SVG / BPMN)
+    if (config.highlightMarkupTags) {
+        TokenizeMarkupLineInto(lineText, i, config, inOutBlockComment, emit);
+        return;
+    }
+
+    // Leading indentation whitespace
+    if (i == 0u) {
+        while (i < len && (lineText[i] == ' ' || lineText[i] == '\t')) {
+            ++i;
+        }
+        if (i > 0u) {
+            emit(SyntaxToken{0u, keel::as<keel::u32>(i), SyntaxTokenKind::Whitespace});
+        }
+    }
+
+    // Section header check (e.g. "%%" in MATLAB, "// ===" in C++, "// MARK:" in Swift)
+    if (!config.sectionPrefix.empty() && i + config.sectionPrefix.size() <= len &&
+        lineText.substr(i, config.sectionPrefix.size()) == config.sectionPrefix) {
+        emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(len - i), SyntaxTokenKind::Preprocessor});
+        return;
+    }
+
+    // Preprocessor / directive / decorator line check (#include, `define, @Composable, @media)
+    if (config.preprocessorPrefix != '\0' && i < len && lineText[i] == config.preprocessorPrefix) {
+        keel::usize qPos = keel::StringRef::npos;
+        for (keel::usize k = i + 1u; k < len; ++k) {
+            if (lineText[k] == '"' || (config.preprocessorPrefix == '#' && lineText[k] == '<')) {
+                qPos = k;
+                break;
+            }
+        }
+        if (qPos != keel::StringRef::npos && config.highlightStrings) {
+            emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(qPos - i), SyntaxTokenKind::Preprocessor});
+            emit(SyntaxToken{keel::as<keel::u32>(qPos), keel::as<keel::u32>(len - qPos), SyntaxTokenKind::String});
+        } else {
+            emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(len - i), SyntaxTokenKind::Preprocessor});
+        }
+        return;
+    }
+
+    const bool ci = config.caseInsensitiveKeywords;
+
+    while (i < len) {
+        // 1. Whitespace run
+        if (lineText[i] == ' ' || lineText[i] == '\t') {
+            const keel::usize start = i;
+            while (i < len && (lineText[i] == ' ' || lineText[i] == '\t')) {
+                ++i;
+            }
+            emit(SyntaxToken{keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), SyntaxTokenKind::Whitespace});
+            continue;
+        }
+
+        // 2. Block comment (checked BEFORE lineComment so "%{" / "--[[" / "#[[" match before "%" / "--" / "#")
+        if (!config.blockCommentStart.empty() &&
+            i + config.blockCommentStart.size() <= len &&
+            lineText.substr(i, config.blockCommentStart.size()) == config.blockCommentStart) {
+            const keel::usize start = i;
+            i += config.blockCommentStart.size();
+            if (!config.blockCommentEnd.empty()) {
+                const keel::usize endPos = lineText.find(config.blockCommentEnd, i);
+                if (endPos != keel::StringRef::npos) {
+                    i = endPos + config.blockCommentEnd.size();
+                } else {
+                    i = len;
+                    if (inOutBlockComment) {
+                        *inOutBlockComment = true;
+                    }
+                }
+            } else {
+                i = len;
+            }
+            emit(SyntaxToken{keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), SyntaxTokenKind::Comment});
+            continue;
+        }
+
+        // 3. Single-line comment
+        if (!config.lineComment.empty() &&
+            i + config.lineComment.size() <= len &&
+            lineText.substr(i, config.lineComment.size()) == config.lineComment) {
+            emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(len - i), SyntaxTokenKind::Comment});
+            break;
+        }
+
+        // 4. String / char / backtick literal & Rust lifetimes
+        const bool startsString = config.highlightStrings && (
+            lineText[i] == '"' ||
+            (lineText[i] == '\'' && config.singleQuoteStrings) ||
+            (lineText[i] == '`' && config.backtickStrings)
+        );
+        if (startsString) {
+            if (lineText[i] == '\'' && config.rustLifetimes) {
+                keel::usize charEnd = 0u;
+                if (TryMatchRustCharLiteral(lineText, i, charEnd)) {
+                    emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(charEnd - i), SyntaxTokenKind::String});
+                    i = charEnd;
+                    continue;
+                }
+                if (i + 1u < len && config.IsIdentifierStart(lineText[i + 1u])) {
+                    const keel::usize start = i;
+                    i += 2u;
+                    while (i < len && config.IsIdentifierChar(lineText[i])) ++i;
+                    emit(SyntaxToken{keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), SyntaxTokenKind::Type});
+                    continue;
+                }
+                emit(SyntaxToken{keel::as<keel::u32>(i), 1u, SyntaxTokenKind::Punctuation});
+                ++i;
+                continue;
+            }
+            if (lineText[i] == '\'' && i > 0u && config.IsPostfixApostropheAfter(lineText[i - 1u])) {
+                emit(SyntaxToken{keel::as<keel::u32>(i), 1u, SyntaxTokenKind::Punctuation});
+                ++i;
+                continue;
+            }
+            const char quote = lineText[i];
+            const bool doubledSingleQuote = (quote == '\'' && config.transposeApostrophe);
+            const keel::usize start = i++;
+            while (i < len) {
+                if (!doubledSingleQuote && quote != '`' && lineText[i] == '\\' && i + 1u < len) {
+                    i += 2u;
+                    continue;
+                }
+                if (lineText[i] == quote) {
+                    if (doubledSingleQuote && i + 1u < len && lineText[i + 1u] == '\'') {
+                        i += 2u;
+                        continue;
+                    }
+                    ++i;
+                    break;
+                }
+                ++i;
+            }
+            SyntaxTokenKind strKind = SyntaxTokenKind::String;
+            if (config.highlightJsonKeys && quote == '"') {
+                keel::usize look = i;
+                while (look < len && (lineText[look] == ' ' || lineText[look] == '\t')) ++look;
+                if (look < len && lineText[look] == ':') {
+                    strKind = SyntaxTokenKind::Type;
+                }
+            }
+            emit(SyntaxToken{keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), strKind});
+            continue;
+        }
+
+        // 5. CSS hex color literal (#rgb, #rrggbb, #rrggbbaa)
+        if (config.allowHyphenInIdentifiers && config.highlightNumbers && lineText[i] == '#' && i + 3u < len) {
+            keel::usize k = i + 1u;
+            while (k < len && keel::is_ascii_hex_digit(lineText[k])) ++k;
+            const keel::usize hexLen = k - (i + 1u);
+            const bool hexBoundary = (k == len) || !config.IsIdentifierChar(lineText[k]);
+            if (hexBoundary && (hexLen == 3u || hexLen == 4u || hexLen == 6u || hexLen == 8u)) {
+                emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(k - i), SyntaxTokenKind::Number});
+                i = k;
+                continue;
+            }
+        }
+
+        // 6. Numeric literal (including Verilog sized literals 8'hFF, C++ digit separators 1'000, CSS units 16px)
+        if (config.highlightNumbers &&
+            (keel::is_ascii_digit(lineText[i]) ||
+             (lineText[i] == '.' && i + 1u < len && keel::is_ascii_digit(lineText[i + 1u])))) {
+            const keel::usize start = i++;
+            while (i < len && (keel::is_ascii_alnum(lineText[i]) || lineText[i] == '.' || lineText[i] == '_' ||
+                               (!config.transposeApostrophe && lineText[i] == '\''))) {
+                ++i;
+            }
+            emit(SyntaxToken{keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), SyntaxTokenKind::Number});
+            continue;
+        }
+
+        // 7. System tasks / $-prefixed builtins (e.g. Verilog $display, PowerShell $PSScriptRoot)
+        if (lineText[i] == '$' && !config.builtins.empty() && i + 1u < len && config.IsIdentifierStart(lineText[i + 1u])) {
+            keel::usize k = i + 2u;
+            while (k < len && config.IsIdentifierChar(lineText[k])) ++k;
+            const keel::StringRef sysTok = lineText.substr(i, k - i);
+            if (detail::ta_impl::ContainsToken(config.builtins, sysTok, ci)) {
+                emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(k - i), SyntaxTokenKind::Function});
+                i = k;
+                continue;
+            }
+        }
+
+        // 8. Identifier / keyword / type / builtin / unquoted key / function call (O(log K) on built-in tables!)
+        if (config.IsIdentifierStart(lineText[i])) {
+            const keel::usize start = i++;
+            while (i < len && config.IsIdentifierChar(lineText[i])) {
+                ++i;
+            }
+            const keel::StringRef word = lineText.substr(start, i - start);
+            // Word-delimited line comment keyword (e.g. "REM ..." in Windows Batch/CMD)
+            if (!config.lineCommentKeyword.empty() && word.size() == config.lineCommentKeyword.size()) {
+                const bool isCmtKw = ci
+                    ? keel::ascii_equals_ignore_case(word, config.lineCommentKeyword)
+                    : (word == config.lineCommentKeyword);
+                if (isCmtKw) {
+                    keel::usize prevIdx = start;
+                    while (prevIdx > 0u && (lineText[prevIdx - 1u] == ' ' || lineText[prevIdx - 1u] == '\t')) --prevIdx;
+                    const bool atStmtStart = (prevIdx == 0u) || lineText[prevIdx - 1u] == '&' ||
+                                             lineText[prevIdx - 1u] == '|' || lineText[prevIdx - 1u] == '(';
+                    if (atStmtStart) {
+                        emit(SyntaxToken{keel::as<keel::u32>(start), keel::as<keel::u32>(len - start), SyntaxTokenKind::Comment});
+                        break;
+                    }
+                }
+            }
+            SyntaxTokenKind tokKind = SyntaxTokenKind::Identifier;
+            if constexpr (ClassifyKeywords) {
+                if (detail::ta_impl::ContainsToken(config.keywords, word, ci)) {
+                    tokKind = SyntaxTokenKind::Keyword;
+                } else if (detail::ta_impl::ContainsToken(config.types, word, ci)) {
+                    tokKind = SyntaxTokenKind::Type;
+                } else if (detail::ta_impl::ContainsToken(config.builtins, word, ci)) {
+                    tokKind = SyntaxTokenKind::Function;
+                } else {
+                    keel::usize look = i;
+                    while (look < len && (lineText[look] == ' ' || lineText[look] == '\t')) {
+                        ++look;
+                    }
+                    if (config.highlightUnquotedKeys && look < len && lineText[look] == ':' &&
+                        (look + 1u == len || lineText[look + 1u] == ' ' || lineText[look + 1u] == '\t')) {
+                        tokKind = SyntaxTokenKind::Type;
+                    } else if (config.highlightFunctions && look < len && lineText[look] == '(') {
+                        tokKind = SyntaxTokenKind::Function;
+                    }
+                }
+            }
+            emit(SyntaxToken{keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), tokKind});
+            continue;
+        }
+
+        // 9. Structural delimiters (individual 1-byte tokens) & contiguous operator runs
+        if (IsStructuralDelimiter(lineText[i])) {
+            emit(SyntaxToken{keel::as<keel::u32>(i), 1u, SyntaxTokenKind::Punctuation});
+            ++i;
+            continue;
+        }
+
+        const keel::usize start = i++;
+        while (i < len &&
+               lineText[i] != ' ' && lineText[i] != '\t' &&
+               !IsStructuralDelimiter(lineText[i]) &&
+               lineText[i] != '"' &&
+               !(lineText[i] == '\'' && config.singleQuoteStrings) &&
+               !(lineText[i] == '`' && config.backtickStrings) &&
+               !(lineText[i] == '#' && config.allowHyphenInIdentifiers) &&
+               !(lineText[i] == '$' && !config.builtins.empty()) &&
+               !config.IsIdentifierStart(lineText[i]) &&
+               !keel::is_ascii_digit(lineText[i])) {
+            if (!config.blockCommentStart.empty() &&
+                i + config.blockCommentStart.size() <= len &&
+                lineText.substr(i, config.blockCommentStart.size()) == config.blockCommentStart) {
+                break;
+            }
+            if (!config.lineComment.empty() &&
+                i + config.lineComment.size() <= len &&
+                lineText.substr(i, config.lineComment.size()) == config.lineComment) {
+                break;
+            }
+            ++i;
+        }
+        emit(SyntaxToken{keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), SyntaxTokenKind::Punctuation});
+    }
+}
+
+void AdvanceBlockCommentStateOnLine(
+    keel::StringRef ls,
+    const SyntaxConfig& cfg,
+    bool& inBlockComment
+) noexcept {
+    if (ls.empty() || ls.size() > detail::ta_impl::kMaxSyntaxLineBytes) return;
+    if (cfg.blockCommentStart.empty() || cfg.blockCommentEnd.empty()) return;
+    if (!inBlockComment && ls.find(cfg.blockCommentStart) == keel::StringRef::npos) return;
+    TokenizeLineInto<false>(ls, cfg, &inBlockComment, [](SyntaxToken) noexcept {});
+}
+
+[[nodiscard]] Color MapSyntaxTokenColor(
+    SyntaxTokenKind kind,
+    const SyntaxConfig& cfg,
+    const SyntaxPalette& pal
+) noexcept {
+    switch (kind) {
+        case SyntaxTokenKind::Keyword:      return pal.keyword;
+        case SyntaxTokenKind::Type:         return pal.type;
+        case SyntaxTokenKind::Function:     return pal.function;
+        case SyntaxTokenKind::String:       return pal.string;
+        case SyntaxTokenKind::Number:       return pal.number;
+        case SyntaxTokenKind::Comment:      return pal.comment;
+        case SyntaxTokenKind::Preprocessor: return pal.preprocessor;
+        case SyntaxTokenKind::Punctuation:  return cfg.highlightPunctuation ? pal.punctuation : pal.identifier;
+        case SyntaxTokenKind::Whitespace:
+        case SyntaxTokenKind::PlainText:
+        case SyntaxTokenKind::Identifier:
+        default:                            return pal.identifier;
     }
 }
 
@@ -476,6 +728,92 @@ bool ResolveBlockCommentStateAtLine(
 
 using namespace detail::ta_impl;
 
+void SyntaxConfig::TokenizeLine(
+    keel::StringRef lineText,
+    keel::Array<SyntaxToken>& outTokens,
+    bool* inOutBlockComment
+) const {
+    outTokens.clear();
+    TokenizeLineInto(lineText, *this, inOutBlockComment, [&](SyntaxToken tok) {
+        outTokens.push_back(tok);
+    });
+}
+
+keel::usize SyntaxConfig::FindCodeEndOffset(
+    keel::StringRef lineText,
+    bool inBlockCommentEnteringLine
+) const noexcept {
+    while (!lineText.empty() && lineText.back() == '\r') {
+        lineText.remove_suffix(1u);
+    }
+    if (lineText.empty()) {
+        return 0u;
+    }
+    if (!enabled) {
+        keel::usize end = lineText.size();
+        while (end > 0u && (lineText[end - 1u] == ' ' || lineText[end - 1u] == '\t')) {
+            --end;
+        }
+        return end;
+    }
+    bool inBlk = inBlockCommentEnteringLine;
+    keel::usize codeEnd = 0u;
+    TokenizeLineInto<false>(lineText, *this, &inBlk, [&](SyntaxToken tok) noexcept {
+        if (tok.kind != SyntaxTokenKind::Whitespace && tok.kind != SyntaxTokenKind::Comment) {
+            codeEnd = tok.EndCol();
+        }
+    });
+    return codeEnd;
+}
+
+keel::Utf8ByteRange SyntaxConfig::TokenBoundsAt(
+    keel::StringRef lineText,
+    keel::usize byteCol,
+    bool inBlockCommentEnteringLine
+) const noexcept {
+    while (!lineText.empty() && lineText.back() == '\r') {
+        lineText.remove_suffix(1u);
+    }
+    if (lineText.empty()) {
+        return {0u, 0u};
+    }
+    if (!enabled) {
+        return keel::utf8_word_bounds_at(lineText, byteCol);
+    }
+    const keel::usize pos = keel::utf8_clamp_boundary(lineText, byteCol);
+    if (pos >= lineText.size()) {
+        return {lineText.size(), lineText.size()};
+    }
+    bool inBlk = inBlockCommentEnteringLine;
+    keel::Optional<keel::Utf8ByteRange> found{};
+    bool advancePastWhitespace = false;
+    TokenizeLineInto<false>(lineText, *this, &inBlk, [&](SyntaxToken tok) noexcept {
+        if (found.has_value() || tok.length == 0u) {
+            return;
+        }
+        const keel::usize ts = tok.startCol;
+        const keel::usize te = tok.EndCol();
+        if (advancePastWhitespace) {
+            if (tok.kind != SyntaxTokenKind::Whitespace && tok.kind != SyntaxTokenKind::Comment) {
+                found = keel::Utf8ByteRange{ts, te};
+            }
+            return;
+        }
+        if (pos >= ts && pos < te) {
+            if (tok.kind == SyntaxTokenKind::Whitespace) {
+                advancePastWhitespace = true;
+            } else {
+                found = keel::Utf8ByteRange{ts, te};
+            }
+        }
+    });
+    if (found.has_value()) {
+        return *found;
+    }
+    const keel::usize nextPos = keel::utf8_next_boundary(lineText, pos);
+    return {pos, nextPos};
+}
+
 void SyntaxConfig::HighlightLine(
     keel::StringRef lineText,
     keel::usize /*lineIndex*/,
@@ -484,295 +822,31 @@ void SyntaxConfig::HighlightLine(
     const SyntaxPalette* paletteOverride,
     bool* inOutBlockComment
 ) const {
-    const SyntaxConfig& config = *this;
     outSpans.clear();
     if (lineText.empty()) return;
 
     const SyntaxPalette& pal = paletteOverride
         ? *paletteOverride
-        : (config.palette.has_value() ? *config.palette : theme.syntax);
+        : (palette.has_value() ? *palette : theme.syntax);
 
-    if (!config.enabled) {
-        outSpans.push_back({0, keel::as<keel::u32>(lineText.size()), pal.identifier});
-        return;
-    }
-
-    const keel::usize len = lineText.size();
-    keel::usize i = 0;
-
-    // Stateful multiline block comment continuation from previous line
-    if (inOutBlockComment && *inOutBlockComment && !config.blockCommentEnd.empty()) {
-        const keel::usize endPos = lineText.find(config.blockCommentEnd);
-        if (endPos == keel::StringRef::npos) {
-            outSpans.push_back({0, keel::as<keel::u32>(len), pal.comment});
+    SyntaxTokenKind prevKind = SyntaxTokenKind::PlainText;
+    bool hasPrev = false;
+    TokenizeLineInto(lineText, *this, inOutBlockComment, [&](SyntaxToken tok) {
+        if (tok.length == 0u) return;
+        const Color col = MapSyntaxTokenColor(tok.kind, *this, pal);
+        if (hasPrev &&
+            prevKind == SyntaxTokenKind::Punctuation &&
+            tok.kind == SyntaxTokenKind::Punctuation &&
+            !outSpans.empty() &&
+            outSpans.back().startCol + outSpans.back().length == tok.startCol &&
+            outSpans.back().color == col) {
+            outSpans.back().length += tok.length;
             return;
         }
-        i = endPos + config.blockCommentEnd.size();
-        outSpans.push_back({0, keel::as<keel::u32>(i), pal.comment});
-        *inOutBlockComment = false;
-    }
-
-    // Markup mode (XML / HTML / SVG / BPMN)
-    if (config.highlightMarkupTags) {
-        HighlightMarkupLine(lineText, i, config, outSpans, pal, inOutBlockComment);
-        return;
-    }
-
-    // Skip leading whitespace
-    if (i == 0) {
-        while (i < len && (lineText[i] == ' ' || lineText[i] == '\t')) {
-            ++i;
-        }
-        if (i > 0) {
-            outSpans.push_back({0, keel::as<keel::u32>(i), pal.identifier});
-        }
-    }
-
-    // Section header check (e.g. "%%" in MATLAB, "// ===" in C++, "// MARK:" in Swift)
-    if (!config.sectionPrefix.empty() && i + config.sectionPrefix.size() <= len &&
-        lineText.substr(i, config.sectionPrefix.size()) == config.sectionPrefix) {
-        outSpans.push_back({keel::as<keel::u32>(i), keel::as<keel::u32>(len - i), pal.preprocessor});
-        return;
-    }
-
-    // Preprocessor / directive / decorator line check (#include, `define, @Composable, @media)
-    if (config.preprocessorPrefix != '\0' && i < len && lineText[i] == config.preprocessorPrefix) {
-        keel::usize qPos = keel::StringRef::npos;
-        for (keel::usize k = i + 1; k < len; ++k) {
-            if (lineText[k] == '"' || (config.preprocessorPrefix == '#' && lineText[k] == '<')) {
-                qPos = k;
-                break;
-            }
-        }
-        if (qPos != keel::StringRef::npos && config.highlightStrings) {
-            outSpans.push_back({keel::as<keel::u32>(i), keel::as<keel::u32>(qPos - i), pal.preprocessor});
-            outSpans.push_back({keel::as<keel::u32>(qPos), keel::as<keel::u32>(len - qPos), pal.string});
-        } else {
-            outSpans.push_back({keel::as<keel::u32>(i), keel::as<keel::u32>(len - i), pal.preprocessor});
-        }
-        return;
-    }
-
-    const bool ci = config.caseInsensitiveKeywords;
-    auto isWordChar = [&](char ch) noexcept -> bool {
-        return IsIdentChar(ch) || (config.allowHyphenInIdentifiers && ch == '-');
-    };
-
-    while (i < len) {
-        // 1. Whitespace run
-        if (lineText[i] == ' ' || lineText[i] == '\t') {
-            const keel::usize start = i;
-            while (i < len && (lineText[i] == ' ' || lineText[i] == '\t')) {
-                ++i;
-            }
-            outSpans.push_back({keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), pal.identifier});
-            continue;
-        }
-
-        // 2. Block comment (checked BEFORE lineComment so "%{" / "--[[" / "#[[" match before "%" / "--" / "#")
-        if (!config.blockCommentStart.empty() &&
-            i + config.blockCommentStart.size() <= len &&
-            lineText.substr(i, config.blockCommentStart.size()) == config.blockCommentStart) {
-            const keel::usize start = i;
-            i += config.blockCommentStart.size();
-            if (!config.blockCommentEnd.empty()) {
-                const keel::usize endPos = lineText.find(config.blockCommentEnd, i);
-                if (endPos != keel::StringRef::npos) {
-                    i = endPos + config.blockCommentEnd.size();
-                } else {
-                    i = len;
-                    if (inOutBlockComment) {
-                        *inOutBlockComment = true;
-                    }
-                }
-            } else {
-                i = len;
-            }
-            outSpans.push_back({keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), pal.comment});
-            continue;
-        }
-
-        // 3. Single-line comment
-        if (!config.lineComment.empty() &&
-            i + config.lineComment.size() <= len &&
-            lineText.substr(i, config.lineComment.size()) == config.lineComment) {
-            outSpans.push_back({keel::as<keel::u32>(i), keel::as<keel::u32>(len - i), pal.comment});
-            break;
-        }
-
-        // 4. String / char / backtick literal & Rust lifetimes
-        const bool startsString = config.highlightStrings && (
-            lineText[i] == '"' ||
-            (lineText[i] == '\'' && config.singleQuoteStrings) ||
-            (lineText[i] == '`' && config.backtickStrings)
-        );
-        if (startsString) {
-            if (lineText[i] == '\'' && config.rustLifetimes) {
-                keel::usize charEnd = 0u;
-                if (TryMatchRustCharLiteral(lineText, i, charEnd)) {
-                    outSpans.push_back({keel::as<keel::u32>(i), keel::as<keel::u32>(charEnd - i), pal.string});
-                    i = charEnd;
-                    continue;
-                }
-                if (i + 1u < len && IsIdentStart(lineText[i + 1u])) {
-                    const keel::usize start = i;
-                    i += 2u;
-                    while (i < len && IsIdentChar(lineText[i])) ++i;
-                    outSpans.push_back({keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), pal.type});
-                    continue;
-                }
-                outSpans.push_back({keel::as<keel::u32>(i), 1u, config.highlightPunctuation ? pal.punctuation : pal.identifier});
-                ++i;
-                continue;
-            }
-            if (lineText[i] == '\'' && config.transposeApostrophe && i > 0) {
-                const char prev = lineText[i - 1];
-                if (IsIdentChar(prev) || prev == ')' || prev == ']' || prev == '}' || prev == '.') {
-                    outSpans.push_back({keel::as<keel::u32>(i), 1u, config.highlightPunctuation ? pal.punctuation : pal.identifier});
-                    ++i;
-                    continue;
-                }
-            }
-            const char quote = lineText[i];
-            const keel::usize start = i++;
-            while (i < len) {
-                if (quote != '`' && lineText[i] == '\\' && i + 1 < len) {
-                    i += 2;
-                    continue;
-                }
-                if (lineText[i] == quote) {
-                    ++i;
-                    break;
-                }
-                ++i;
-            }
-            Color strCol = pal.string;
-            if (config.highlightJsonKeys && quote == '"') {
-                keel::usize look = i;
-                while (look < len && (lineText[look] == ' ' || lineText[look] == '\t')) ++look;
-                if (look < len && lineText[look] == ':') {
-                    strCol = pal.type;
-                }
-            }
-            outSpans.push_back({keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), strCol});
-            continue;
-        }
-
-        // 5. CSS hex color literal (#rgb, #rrggbb, #rrggbbaa)
-        if (config.allowHyphenInIdentifiers && config.highlightNumbers && lineText[i] == '#' && i + 3u < len) {
-            keel::usize k = i + 1u;
-            while (k < len && IsHexDigitAscii(lineText[k])) ++k;
-            const keel::usize hexLen = k - (i + 1u);
-            const bool hexBoundary = (k == len) || !isWordChar(lineText[k]);
-            if (hexBoundary && (hexLen == 3u || hexLen == 4u || hexLen == 6u || hexLen == 8u)) {
-                outSpans.push_back({keel::as<keel::u32>(i), keel::as<keel::u32>(k - i), pal.number});
-                i = k;
-                continue;
-            }
-        }
-
-        // 6. Numeric literal (including Verilog sized literals 8'hFF, C++ digit separators 1'000, CSS units 16px)
-        if (config.highlightNumbers &&
-            (keel::is_ascii_digit(lineText[i]) ||
-             (lineText[i] == '.' && i + 1 < len && keel::is_ascii_digit(lineText[i + 1])))) {
-            const keel::usize start = i++;
-            while (i < len && (keel::is_ascii_alnum(lineText[i]) || lineText[i] == '.' || lineText[i] == '_' ||
-                               (!config.transposeApostrophe && lineText[i] == '\''))) {
-                ++i;
-            }
-            outSpans.push_back({keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), pal.number});
-            continue;
-        }
-
-        // 7. System tasks / $-prefixed builtins (e.g. Verilog $display, $clog2, $finish)
-        if (lineText[i] == '$' && !config.builtins.empty() && i + 1u < len && IsIdentStart(lineText[i + 1u])) {
-            keel::usize k = i + 2u;
-            while (k < len && IsIdentChar(lineText[k])) ++k;
-            const keel::StringRef sysTok = lineText.substr(i, k - i);
-            if (ContainsToken(config.builtins, sysTok, ci)) {
-                outSpans.push_back({keel::as<keel::u32>(i), keel::as<keel::u32>(k - i), pal.function});
-                i = k;
-                continue;
-            }
-        }
-
-        // 8. Identifier / keyword / type / builtin / unquoted key / function call (O(log K) on built-in tables!)
-        if (IsIdentStart(lineText[i])) {
-            const keel::usize start = i++;
-            while (i < len && isWordChar(lineText[i])) {
-                ++i;
-            }
-            const keel::StringRef word = lineText.substr(start, i - start);
-            // Word-delimited line comment keyword (e.g. "REM ..." in Windows Batch/CMD)
-            if (!config.lineCommentKeyword.empty() && word.size() == config.lineCommentKeyword.size()) {
-                bool isCmtKw = true;
-                for (keel::usize k = 0u; k < word.size(); ++k) {
-                    const char a = ci ? ToLowerAscii(word[k]) : word[k];
-                    const char b = ci ? ToLowerAscii(config.lineCommentKeyword[k]) : config.lineCommentKeyword[k];
-                    if (a != b) { isCmtKw = false; break; }
-                }
-                if (isCmtKw) {
-                    keel::usize prevIdx = start;
-                    while (prevIdx > 0u && (lineText[prevIdx - 1u] == ' ' || lineText[prevIdx - 1u] == '\t')) --prevIdx;
-                    const bool atStmtStart = (prevIdx == 0u) || lineText[prevIdx - 1u] == '&' || lineText[prevIdx - 1u] == '|' || lineText[prevIdx - 1u] == '(';
-                    if (atStmtStart) {
-                        outSpans.push_back({keel::as<keel::u32>(start), keel::as<keel::u32>(len - start), pal.comment});
-                        break;
-                    }
-                }
-            }
-            Color tokenColor = pal.identifier;
-            if (ContainsToken(config.keywords, word, ci)) {
-                tokenColor = pal.keyword;
-            } else if (ContainsToken(config.types, word, ci)) {
-                tokenColor = pal.type;
-            } else if (ContainsToken(config.builtins, word, ci)) {
-                tokenColor = pal.function;
-            } else {
-                keel::usize look = i;
-                while (look < len && (lineText[look] == ' ' || lineText[look] == '\t')) {
-                    ++look;
-                }
-                if (config.highlightUnquotedKeys && look < len && lineText[look] == ':' &&
-                    (look + 1u == len || lineText[look + 1u] == ' ' || lineText[look + 1u] == '\t')) {
-                    tokenColor = pal.type;
-                } else if (config.highlightFunctions && look < len && lineText[look] == '(') {
-                    tokenColor = pal.function;
-                }
-            }
-            outSpans.push_back({keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), tokenColor});
-            continue;
-        }
-
-        // 9. Punctuation / operators
-        const keel::usize start = i++;
-        while (i < len &&
-               lineText[i] != ' ' && lineText[i] != '\t' &&
-               lineText[i] != '"' &&
-               !(lineText[i] == '\'' && config.singleQuoteStrings) &&
-               !(lineText[i] == '`' && config.backtickStrings) &&
-               !(lineText[i] == '#' && config.allowHyphenInIdentifiers) &&
-               !(lineText[i] == '$' && !config.builtins.empty()) &&
-               !IsIdentStart(lineText[i]) &&
-               !keel::is_ascii_digit(lineText[i])) {
-            if (!config.blockCommentStart.empty() &&
-                i + config.blockCommentStart.size() <= len &&
-                lineText.substr(i, config.blockCommentStart.size()) == config.blockCommentStart) {
-                break;
-            }
-            if (!config.lineComment.empty() &&
-                i + config.lineComment.size() <= len &&
-                lineText.substr(i, config.lineComment.size()) == config.lineComment) {
-                break;
-            }
-            ++i;
-        }
-        outSpans.push_back({
-            keel::as<keel::u32>(start),
-            keel::as<keel::u32>(i - start),
-            config.highlightPunctuation ? pal.punctuation : pal.identifier
-        });
-    }
+        outSpans.push_back({tok.startCol, tok.length, col});
+        prevKind = tok.kind;
+        hasPrev = true;
+    });
 }
 
 void CppSyntaxHighlighter(

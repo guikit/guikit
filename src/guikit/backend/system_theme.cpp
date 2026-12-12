@@ -1,6 +1,7 @@
 #include "guikit/backend/system_theme.hpp"
 
 #include "keel/core.h"
+#include "keel/utf8.h"
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten/emscripten.h>
@@ -40,18 +41,7 @@ EM_JS(keel::i32, guikit_js_query_os_system_theme, (), {
         return false;
     }
     for (keel::usize i = 0u; i + needle.size() <= haystack.size(); ++i) {
-        bool match = true;
-        for (keel::usize j = 0u; j < needle.size(); ++j) {
-            char a = haystack[i + j];
-            char b = needle[j];
-            if (a >= 'A' && a <= 'Z') a = keel::as<char>(a + ('a' - 'A'));
-            if (b >= 'A' && b <= 'Z') b = keel::as<char>(b + ('a' - 'A'));
-            if (a != b) {
-                match = false;
-                break;
-            }
-        }
-        if (match) {
+        if (keel::ascii_equals_ignore_case(haystack.substr(i, needle.size()), needle)) {
             return true;
         }
     }

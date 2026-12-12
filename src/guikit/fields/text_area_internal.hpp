@@ -908,6 +908,73 @@ bool HandleTextDocumentInput(
     bool& outLostFocus
 );
 
+/// Resolves the 0-based `[outStartCol, outEndCol)` byte span of `diag` on 1-based `line1Based`
+/// exclusively through `syntaxCfg`'s unified tokenizer (`FindCodeEndOffset` / `TokenBoundsAt`).
+[[nodiscard]] inline bool ResolveDiagnosticLineColumns(
+    const CodeDiagnostic& diag,
+    keel::usize line1Based,
+    keel::StringRef lineText,
+    const SyntaxConfig& syntaxCfg,
+    bool inBlockCommentEnteringLine,
+    keel::usize& outStartCol,
+    keel::usize& outEndCol
+) noexcept {
+    if (diag.line == 0u) {
+        return false;
+    }
+    const keel::usize effEndLine = (diag.endLine >= diag.line) ? diag.endLine : diag.line;
+    if (line1Based < diag.line || line1Based > effEndLine) {
+        return false;
+    }
+
+    keel::usize firstNonWs = 0u;
+    while (firstNonWs < lineText.size() && keel::is_ascii_blank(lineText[firstNonWs])) {
+        ++firstNonWs;
+    }
+    const keel::usize codeEnd = syntaxCfg.FindCodeEndOffset(lineText, inBlockCommentEnteringLine);
+
+    if (effEndLine == diag.line) {
+        if (diag.endCol > diag.startCol) {
+            outStartCol = keel::min<keel::usize>(diag.startCol, lineText.size());
+            outEndCol = keel::min<keel::usize>(diag.endCol, lineText.size());
+            return true;
+        }
+        if (diag.hasColumn || diag.startCol > 0u) {
+            const keel::usize clampedCol = keel::min<keel::usize>(diag.startCol, lineText.size());
+            const keel::Utf8ByteRange tok = syntaxCfg.TokenBoundsAt(lineText, clampedCol, inBlockCommentEnteringLine);
+            outStartCol = tok.start;
+            outEndCol = (tok.end > tok.start)
+                ? tok.end
+                : ((tok.start < lineText.size()) ? keel::utf8_next_boundary(lineText, tok.start) : tok.start);
+            return true;
+        }
+        outStartCol = firstNonWs;
+        outEndCol = (codeEnd > firstNonWs) ? codeEnd : lineText.size();
+        return outEndCol > outStartCol || lineText.empty();
+    }
+
+    if (line1Based == diag.line) {
+        outStartCol = (diag.hasColumn || diag.startCol > 0u)
+            ? keel::min<keel::usize>(diag.startCol, lineText.size())
+            : firstNonWs;
+        outEndCol = (codeEnd > outStartCol) ? codeEnd : lineText.size();
+        return outEndCol > outStartCol;
+    }
+    if (line1Based == effEndLine) {
+        if (diag.endCol > 0u) {
+            outEndCol = keel::min<keel::usize>(diag.endCol, lineText.size());
+            outStartCol = (firstNonWs < outEndCol) ? firstNonWs : 0u;
+        } else {
+            outStartCol = firstNonWs;
+            outEndCol = codeEnd;
+        }
+        return outEndCol > outStartCol;
+    }
+    outStartCol = firstNonWs;
+    outEndCol = codeEnd;
+    return outEndCol > outStartCol;
+}
+
 void RenderTextArea(
     ICanvas& canvas,
     Rect bounds,

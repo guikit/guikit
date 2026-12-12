@@ -256,18 +256,19 @@ void TextBuffer::Insert(keel::StringRef utf8Text) {
                 return;
             } else {
                 bool allowAutoClose = true;
-                if (c == '\'' && safeCur > 0) {
-                    const char prev = text[safeCur - 1];
-                    const bool prevIdentOrClose =
-                        (prev >= 'a' && prev <= 'z') ||
-                        (prev >= 'A' && prev <= 'Z') ||
-                        (prev >= '0' && prev <= '9') ||
-                        prev == '_' || prev == ')' || prev == ']' || prev == '}' || prev == '.';
-                    if (prevIdentOrClose) {
-                        allowAutoClose = false; // e.g. MATLAB matrix transpose A' or A.'
+                if (c == '\'' && !autoCloseSingleQuotes) {
+                    allowAutoClose = false;
+                }
+                if (c == '\'' && safeCur > 0u) {
+                    const char prev = text[safeCur - 1u];
+                    const bool prevWordChar = keel::is_ascii_alnum(prev) || prev == '_' || keel::as<keel::u8>(prev) >= 0x80u;
+                    const bool prevPostfix = suppressPostfixQuoteAutoClose &&
+                                             (prev == ')' || prev == ']' || prev == '}' || prev == '.');
+                    if (prevWordChar || prevPostfix) {
+                        allowAutoClose = false;
                     }
                 }
-                if ((c == '"' || c == '\'') && safeCur > 0 && (text[safeCur - 1] == '\\' || text[safeCur - 1] == c)) {
+                if ((c == '"' || c == '\'') && safeCur > 0u && (text[safeCur - 1u] == '\\' || text[safeCur - 1u] == c)) {
                     allowAutoClose = false;
                 }
                 const bool nextOk = (safeCur == text.size()) ||

@@ -571,7 +571,7 @@ struct ArenaCompletionRow {
         keel::hash_append(markersHash, iv.line, iv.text, keel::as<keel::u8>(iv.variant));
     }
     for (const CodeDiagnostic& diag : o.diagnostics) {
-        keel::hash_append(markersHash, diag.line, diag.startCol, diag.endCol, keel::as<keel::u8>(diag.severity), diag.message);
+        keel::hash_append(markersHash, diag.line, diag.endLine, diag.startCol, diag.endCol, diag.hasColumn, keel::as<keel::u8>(diag.severity), diag.message);
     }
     for (keel::usize bp : d.breakpoints) {
         keel::hash_append(markersHash, bp);
@@ -918,7 +918,11 @@ TextAreaResponse RunTextAreaCore(
         }
     } else if (editorDirectFocused || ctx.HasActiveTextEdit(id)) {
         valStr = ctx.AllocString(ctx.EnsureTextEdit(id, valStr, /*multiline=*/true, effectiveReadOnly));
-        ctx.SetTextEditAutoClose(id, opts.autoCloseBrackets);
+        const bool allowSingleQuote = !opts.syntax.has_value() || !opts.syntax->enabled ||
+                                      (opts.syntax->highlightStrings && opts.syntax->singleQuoteStrings);
+        const bool suppressPostfixQuote = opts.syntax.has_value() && opts.syntax->enabled &&
+                                          opts.syntax->transposeApostrophe;
+        ctx.SetTextEditAutoClose(id, opts.autoCloseBrackets, allowSingleQuote, suppressPostfixQuote);
         ctx.SetTextEditIndentation(id, opts.tabSize, opts.insertSpaces);
     }
 
@@ -1063,6 +1067,12 @@ TextAreaResponse RunTextAreaCore(
                 if (resolvedLine >= 1u && resolvedLine <= lineCnt) {
                     CodeDiagnostic d = diag;
                     d.line = resolvedLine;
+                    if (diag.endLine > diag.line) {
+                        const keel::usize spanLines = diag.endLine - diag.line;
+                        d.endLine = keel::min<keel::usize>(resolvedLine + spanLines, lineCnt);
+                    } else if (diag.endLine != 0u) {
+                        d.endLine = resolvedLine;
+                    }
                     d.message = ctx.AllocString(diag.message);
                     d.code = ctx.AllocString(diag.code);
                     d.anchor = ctx.AllocString(diag.anchor);
@@ -3500,11 +3510,23 @@ TextAreaResponse RunTextAreaCore(
 
             if (!optsCopy.diagnostics.empty()) {
                 const TextLineRange lr = source.LineByteRange(vl.logicalLine);
+                const SyntaxConfig effSyntax = optsCopy.syntax.value_or(SyntaxConfig::Plain());
+                const bool lineInBlk = effSyntax.enabled
+                    ? ResolveBlockCommentStateAtLine(source, effSyntax, vl.logicalLine, docCacheKey, &state)
+                    : false;
+                const keel::StringRef fullLine = source.ReadSliceRef(
+                    lr.startByte,
+                    keel::min<keel::usize>(lr.contentBytes, kMaxSyntaxLineBytes),
+                    hitScratch
+                );
                 for (const CodeDiagnostic& diag : optsCopy.diagnostics) {
-                    if (diag.line == vl.logicalLine + 1u && !diag.message.empty()) {
+                    if (diag.message.empty()) {
+                        continue;
+                    }
+                    keel::usize dStart = 0u;
+                    keel::usize dEnd = 0u;
+                    if (ResolveDiagnosticLineColumns(diag, vl.logicalLine + 1u, fullLine, effSyntax, lineInBlk, dStart, dEnd)) {
                         const keel::usize col0 = vl.startCol + colInSub;
-                        const keel::usize dStart = diag.startCol;
-                        const keel::usize dEnd = (diag.endCol > diag.startCol) ? diag.endCol : lr.contentBytes;
                         if (col0 >= dStart && col0 <= dEnd) {
                             const auto tip = diag.code.empty()
                                 ? ctx.String(diag.message)

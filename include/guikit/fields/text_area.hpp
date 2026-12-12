@@ -36,13 +36,49 @@ enum class DiagnosticSeverity : keel::u8 {
 
 /// Represents an inline compiler, static analyzer, or runtime diagnostic marker (wavy underline + tooltip).
 struct CodeDiagnostic {
-    keel::usize line{1};                                        ///< 1-based line number
-    keel::u32 startCol{0};                                      ///< 0-based start column (0 = first non-whitespace char)
-    keel::u32 endCol{0};                                        ///< 0-based end column (0 = end of line)
+    keel::usize line{1};                                        ///< 1-based start line number
+    keel::u32 startCol{0};                                      ///< 0-based start column byte offset (0 = first non-whitespace char unless `hasColumn` is true)
+    keel::u32 endCol{0};                                        ///< 0-based end column byte offset (0 = auto-infer lexical token via `SyntaxConfig` when `hasColumn || startCol > 0`, else trimmed code line)
     DiagnosticSeverity severity{DiagnosticSeverity::Error};     ///< Diagnostic severity (Error, Warning, Info)
     keel::StringRef message{};                                  ///< Diagnostic message displayed in hover tooltip & status bar
     keel::StringRef code{};                                     ///< Optional diagnostic identifier (e.g. "C2065", "MLINT")
     keel::StringRef anchor{};                                   ///< Optional source code substring anchor for automatic line/column tracking
+    keel::usize endLine{0};                                     ///< Optional 1-based inclusive end line for multi-line LSP ranges (0 = single-line on `line`)
+    bool hasColumn{false};                                      ///< True when `startCol` is an explicit column (disambiguates point diagnostic at column 0 from whole-line diagnostic)
+
+    /// Creates a point/token diagnostic whose `[startCol, endCol)` token span is resolved automatically by `CodeEditor`'s active `SyntaxConfig`.
+    [[nodiscard]] static constexpr CodeDiagnostic AtToken(
+        keel::usize line1Based,
+        keel::u32 startCol0Based,
+        DiagnosticSeverity sev,
+        keel::StringRef msg,
+        keel::StringRef diagCode = {}
+    ) noexcept {
+        CodeDiagnostic d{};
+        d.line = line1Based;
+        d.startCol = startCol0Based;
+        d.endCol = 0u;
+        d.severity = sev;
+        d.message = msg;
+        d.code = diagCode;
+        d.hasColumn = true;
+        return d;
+    }
+
+    /// Creates a whole-line diagnostic underlining executable code on `line1Based` (excluding leading indentation and trailing comments).
+    [[nodiscard]] static constexpr CodeDiagnostic WholeLine(
+        keel::usize line1Based,
+        DiagnosticSeverity sev,
+        keel::StringRef msg,
+        keel::StringRef diagCode = {}
+    ) noexcept {
+        CodeDiagnostic d{};
+        d.line = line1Based;
+        d.severity = sev;
+        d.message = msg;
+        d.code = diagCode;
+        return d;
+    }
 };
 
 /// Represents an inline debugger variable value annotation rendered at the end of a source line.
