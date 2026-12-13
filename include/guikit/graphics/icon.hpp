@@ -62,7 +62,8 @@ enum class IconId : keel::u16 {
     ExternalLink,
     LineChart,
     Download,
-    Heatmap
+    Heatmap,
+    Swap
 };
 
 /// First-class Value Object representing an icon (procedural vector, asset file, or texture).
@@ -155,6 +156,7 @@ public:
     [[nodiscard]] static constexpr Icon LineChart()     noexcept { return Icon(IconId::LineChart); }
     [[nodiscard]] static constexpr Icon Download()      noexcept { return Icon(IconId::Download); }
     [[nodiscard]] static constexpr Icon Heatmap()       noexcept { return Icon(IconId::Heatmap); }
+    [[nodiscard]] static constexpr Icon Swap()          noexcept { return Icon(IconId::Swap); }
 
     // State queries
     [[nodiscard]] constexpr bool IsEmpty() const noexcept { return m_type == SourceType::None; }

@@ -508,6 +508,22 @@ void Icon::Draw(ICanvas& canvas, Rect bounds, Color tint) const {
                 break;
             }
 
+            case IconId::Swap: {
+                // Horizontal bidirectional swap arrows (top arrow right, bottom arrow left)
+                const keel::f32 lx = cx - s * 0.36f;
+                const keel::f32 rx = cx + s * 0.36f;
+                const keel::f32 ty = cy - s * 0.18f;
+                const keel::f32 by = cy + s * 0.18f;
+                const keel::f32 ah = s * 0.15f;
+                canvas.DrawLine(Vec2(lx, ty), Vec2(rx, ty), tint, stroke);
+                canvas.DrawLine(Vec2(rx - ah, ty - ah), Vec2(rx, ty), tint, stroke);
+                canvas.DrawLine(Vec2(rx - ah, ty + ah), Vec2(rx, ty), tint, stroke);
+                canvas.DrawLine(Vec2(rx, by), Vec2(lx, by), tint, stroke);
+                canvas.DrawLine(Vec2(lx + ah, by - ah), Vec2(lx, by), tint, stroke);
+                canvas.DrawLine(Vec2(lx + ah, by + ah), Vec2(lx, by), tint, stroke);
+                break;
+            }
+
             default:
                 break;
         }
