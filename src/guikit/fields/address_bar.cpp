@@ -22,7 +22,8 @@ enum class AddressBarPopupMode : keel::u8 {
     None = 0u,
     History = 1u,
     SegmentChildren = 2u,
-    Overflow = 3u
+    Overflow = 3u,
+    Completion = 4u
 };
 
 enum class SlotKind : keel::u8 {
@@ -56,6 +57,10 @@ struct AddressBarPersistState {
     bool draggingWord{false};
     keel::usize wordDragStart{0u};
     keel::usize wordDragEnd{0u};
+    keel::String lastCompletedQuery{};
+    keel::u64 lastCompletionRevision{0u};
+    bool completionDismissed{false};
+    bool completionInitialized{false};
 };
 
 struct AddressBarLayout {
@@ -558,7 +563,7 @@ AddressBarResult detail::AddressBar::Run(
     keel::StringSink text,
     keel::ArrayRef<AddressBarSegment> segments,
     keel::ArrayRef<AddressBarHistoryItem> history,
-    const AddressBarChildrenCallback& onChildren,
+    const AddressBarCallbacks& callbacks,
     const AddressBarOptions& opts,
     keel::SourceLocation loc
 ) {
@@ -571,7 +576,8 @@ AddressBarResult detail::AddressBar::Run(
 
     const bool effectiveDisabled = opts.disabled || ctx.IsDisabled();
     const bool hasHistory = !history.empty();
-    const bool hasChildrenCb = static_cast<bool>(onChildren);
+    const bool hasChildrenCb = static_cast<bool>(callbacks.onChildren);
+    const bool hasCompleteCb = static_cast<bool>(callbacks.onComplete);
     const keel::StringRef currentText = text.valid() ? text.as_ref() : keel::StringRef{};
 
     const Id id = ctx.MakeChildId(loc);
@@ -581,6 +587,9 @@ AddressBarResult detail::AddressBar::Run(
     const Vec2 mousePos = ctx.GetMousePos();
     const bool wasOpen = ctx.IsPopupOpen(id);
     if (!wasOpen && state.popupMode != AddressBarPopupMode::None) {
+        if (state.popupMode == AddressBarPopupMode::Completion && state.editing) {
+            state.completionDismissed = true;
+        }
         state.popupMode = AddressBarPopupMode::None;
         state.cachedChildren.clear();
         state.draggingScrollbar = false;
@@ -631,6 +640,7 @@ AddressBarResult detail::AddressBar::Run(
             case AddressBarPopupMode::History:
                 return history.size();
             case AddressBarPopupMode::SegmentChildren:
+            case AddressBarPopupMode::Completion:
                 return state.cachedChildren.size();
             case AddressBarPopupMode::Overflow:
                 return (prevLay.firstVisibleSegment > prevLay.hiddenStart)
@@ -657,6 +667,21 @@ AddressBarResult detail::AddressBar::Run(
                 out.childSegment = state.popupSegmentIdx;
                 out.selectedChildText = ctx.AllocString(e.text.as_ref());
                 out.selectedChildValue = ctx.AllocString(e.value.empty() ? e.text.as_ref() : e.value.as_ref());
+                out.response.changed = true;
+            }
+        } else if (state.popupMode == AddressBarPopupMode::Completion) {
+            if (rowIdx < state.cachedChildren.size()) {
+                const AddressBarEntry& e = state.cachedChildren[rowIdx];
+                const keel::StringRef chosen = e.value.empty() ? e.text.as_ref() : e.value.as_ref();
+                if (text.valid()) {
+                    text.assign(chosen);
+                }
+                state.editing = false;
+                state.editScrollX = 0.0f;
+                state.completionDismissed = false;
+                state.completionInitialized = false;
+                out.submittedText = true;
+                out.response.submitted = true;
                 out.response.changed = true;
             }
         } else if (state.popupMode == AddressBarPopupMode::Overflow) {
@@ -760,7 +785,9 @@ AddressBarResult detail::AddressBar::Run(
                 }
                 if (rowR.Contains(mousePos)) {
                     hoveredPopupRow = keel::as<keel::i32>(r);
-                    state.highlightedRow = hoveredPopupRow;
+                    if (state.popupMode != AddressBarPopupMode::Completion) {
+                        state.highlightedRow = hoveredPopupRow;
+                    }
                     if (ctx.IsMouseReleased()) {
                         ctx.ConsumeMouseClick();
                         commitPopupSelection(r);
@@ -771,10 +798,14 @@ AddressBarResult detail::AddressBar::Run(
         }
 
         if (isOpen) {
+            const bool isCompletionPopup = (state.popupMode == AddressBarPopupMode::Completion);
             if (ctx.ConsumeAction(KeyAction::Cancel)) {
+                if (isCompletionPopup) {
+                    state.completionDismissed = true;
+                }
                 closePopup();
                 ctx.RequestRepaint(2);
-            } else if (ctx.ConsumeAction(KeyAction::Confirm) && itemCount > 0u) {
+            } else if (!isCompletionPopup && ctx.ConsumeAction(KeyAction::Confirm) && itemCount > 0u) {
                 const keel::usize chosen = (state.highlightedRow >= 0 && keel::as<keel::usize>(state.highlightedRow) < itemCount)
                     ? keel::as<keel::usize>(state.highlightedRow)
                     : 0u;
@@ -785,14 +816,16 @@ AddressBarResult detail::AddressBar::Run(
                     : keel::min(state.highlightedRow + 1, keel::as<keel::i32>(itemCount - 1u));
                 state.highlightedRow = nxt;
                 scrollRowIntoView(keel::as<keel::usize>(nxt));
+                ctx.RequestRepaint(2);
             } else if (ctx.ConsumeKey(Key::Up) && itemCount > 0u) {
                 const keel::i32 prv = (state.highlightedRow <= 0) ? 0 : (state.highlightedRow - 1);
                 state.highlightedRow = prv;
                 scrollRowIntoView(keel::as<keel::usize>(prv));
-            } else if (ctx.ConsumeKey(Key::Home) && itemCount > 0u) {
+                ctx.RequestRepaint(2);
+            } else if (!isCompletionPopup && ctx.ConsumeKey(Key::Home) && itemCount > 0u) {
                 state.highlightedRow = 0;
                 scrollRowIntoView(0u);
-            } else if (ctx.ConsumeKey(Key::End) && itemCount > 0u) {
+            } else if (!isCompletionPopup && ctx.ConsumeKey(Key::End) && itemCount > 0u) {
                 state.highlightedRow = keel::as<keel::i32>(itemCount - 1u);
                 scrollRowIntoView(itemCount - 1u);
             }
@@ -852,7 +885,7 @@ AddressBarResult detail::AddressBar::Run(
                     state.popupMode = AddressBarPopupMode::SegmentChildren;
                     state.popupSegmentIdx = segIdx;
                     state.cachedChildren.clear();
-                    onChildren(segIdx, state.cachedChildren);
+                    callbacks.onChildren(segIdx, state.cachedChildren);
                     state.popupScrollY = 0.0f;
                     state.highlightedRow = -1;
                     keel::f32 maxW = 160.0f;
@@ -944,6 +977,10 @@ AddressBarResult detail::AddressBar::Run(
                 if (isOpen) closePopup();
                 state.editing = true;
                 state.editScrollX = 0.0f;
+                state.completionDismissed = false;
+                state.completionInitialized = false;
+                state.lastCompletedQuery = keel::String::from(currentText);
+                state.lastCompletionRevision = opts.completionRevision;
                 justEnteredEdit = true;
                 ctx.RequestFocus(id, FocusReason::Pointer);
                 keel::discard(ctx.EnsureTextEdit(id, currentText, /*multiline=*/false, /*readOnly=*/false));
@@ -964,6 +1001,11 @@ AddressBarResult detail::AddressBar::Run(
         if (effectiveDisabled || (!isFocused && !hasActiveEdit && !justEnteredEdit)) {
             state.editing = false;
             state.editScrollX = 0.0f;
+            state.completionDismissed = false;
+            state.completionInitialized = false;
+            if (isOpen && state.popupMode == AddressBarPopupMode::Completion) {
+                closePopup();
+            }
             ctx.RequestRepaint(2);
         } else {
             const keel::f32 fontSize = theme.GetFontSize(TextRole::LabelMedium, activeSize);
@@ -1034,36 +1076,131 @@ AddressBarResult detail::AddressBar::Run(
                 /*readOnly=*/false
             );
 
+            auto refreshCompletions = [&](keel::StringRef query) {
+                state.lastCompletedQuery = keel::String::from(query);
+                state.lastCompletionRevision = opts.completionRevision;
+                state.completionInitialized = true;
+                state.cachedChildren.clear();
+                callbacks.onComplete(query, state.cachedChildren);
+                if (!state.cachedChildren.empty() && prevBounds.w > 1.0f) {
+                    state.popupMode = AddressBarPopupMode::Completion;
+                    state.popupScrollY = 0.0f;
+                    state.highlightedRow = -1;
+                    const Rect pr = ComputePopupRect(
+                        ctx, prevBounds, prevBounds.w, keel::max(prevBounds.w, 420.0f),
+                        state.cachedChildren.size(), opts.maxVisiblePopupItems, m
+                    );
+                    ctx.OpenPopup(id, pr);
+                    isOpen = true;
+                } else if (isOpen && state.popupMode == AddressBarPopupMode::Completion) {
+                    closePopup();
+                }
+                ctx.RequestRepaint(2);
+            };
+
             if (ctx.ConsumeAction(KeyAction::Cancel)) {
                 state.editing = false;
                 state.editScrollX = 0.0f;
+                state.completionDismissed = false;
+                state.completionInitialized = false;
+                if (isOpen && state.popupMode == AddressBarPopupMode::Completion) {
+                    closePopup();
+                }
                 ctx.SetTextEditBuffer(id, currentText);
                 ctx.RequestRepaint(2);
             } else if (editSubmitted) {
+                keel::String chosenCopy;
+                keel::StringRef finalVal = editDisplayText;
+                if (isOpen &&
+                    state.popupMode == AddressBarPopupMode::Completion &&
+                    state.highlightedRow >= 0 &&
+                    keel::as<keel::usize>(state.highlightedRow) < state.cachedChildren.size()) {
+                    const AddressBarEntry& ce = state.cachedChildren[keel::as<keel::usize>(state.highlightedRow)];
+                    chosenCopy = ce.value.empty() ? ce.text.clone() : ce.value.clone();
+                    finalVal = chosenCopy.as_ref();
+                }
                 if (text.valid()) {
-                    text.assign(editDisplayText);
+                    text.assign(finalVal);
+                }
+                if (isOpen && state.popupMode == AddressBarPopupMode::Completion) {
+                    closePopup();
                 }
                 state.editing = false;
                 state.editScrollX = 0.0f;
+                state.completionDismissed = false;
+                state.completionInitialized = false;
                 out.submittedText = true;
                 out.response.submitted = true;
                 out.response.changed = true;
                 ctx.RequestRepaint(2);
             } else if (!isFocused && !justEnteredEdit) {
+                if (isOpen && state.popupMode == AddressBarPopupMode::Completion) {
+                    closePopup();
+                }
                 state.editing = false;
                 state.editScrollX = 0.0f;
+                state.completionDismissed = false;
+                state.completionInitialized = false;
                 ctx.RequestRepaint(2);
-            } else if (prevLay.innerRect.w > 2.0f) {
-                const keel::usize safeCur = keel::min(cursor, editDisplayText.size());
-                const keel::f32 curX = TextUtil::MeasureWidth(editDisplayText.substr(0u, safeCur), fontSize, canvas);
-                const keel::f32 fullW = TextUtil::MeasureWidth(editDisplayText, fontSize, canvas);
-                const keel::f32 visW = keel::max(1.0f, prevLay.innerRect.w - 4.0f);
-                if (curX < state.editScrollX) {
-                    state.editScrollX = curX;
-                } else if (curX > state.editScrollX + visW) {
-                    state.editScrollX = curX - visW;
+            } else {
+                // Handle Tab completion & manual trigger (Ctrl+Space / Down) & live/async refresh
+                if (hasCompleteCb && !justEnteredEdit) {
+                    bool appliedTab = false;
+                    if (isOpen &&
+                        state.popupMode == AddressBarPopupMode::Completion &&
+                        !state.cachedChildren.empty() &&
+                        ctx.ConsumeKey(Key::Tab)) {
+                        const keel::usize pickIdx =
+                            (state.highlightedRow >= 0 &&
+                             keel::as<keel::usize>(state.highlightedRow) < state.cachedChildren.size())
+                            ? keel::as<keel::usize>(state.highlightedRow)
+                            : 0u;
+                        const AddressBarEntry& ce = state.cachedChildren[pickIdx];
+                        keel::String nextBuf = !ce.tabValue.empty()
+                            ? ce.tabValue.clone()
+                            : (ce.value.empty() ? ce.text.clone() : ce.value.clone());
+                        ctx.SetTextEditBuffer(id, nextBuf.as_ref());
+                        ctx.SetTextEditCursor(id, nextBuf.size(), nextBuf.size());
+                        cursor = nextBuf.size();
+                        selAnchor = nextBuf.size();
+                        editDisplayText = ctx.AllocString(nextBuf.as_ref());
+                        state.completionDismissed = false;
+                        refreshCompletions(nextBuf.as_ref());
+                        appliedTab = true;
+                    }
+
+                    if (!appliedTab) {
+                        const KeyModifiers mods = ctx.GetKeyModifiers();
+                        const bool manualTrigger =
+                            ((mods.ctrl || mods.super) && ctx.ConsumeKey(Key::Space)) ||
+                            (!isOpen && ctx.ConsumeKey(Key::Down));
+                        const bool queryChanged = (editDisplayText != state.lastCompletedQuery.as_ref());
+                        const bool revChanged = (opts.completionRevision != state.lastCompletionRevision);
+
+                        if (manualTrigger) {
+                            state.completionDismissed = false;
+                            refreshCompletions(editDisplayText);
+                        } else if (queryChanged) {
+                            state.completionDismissed = false;
+                            refreshCompletions(editDisplayText);
+                        } else if (revChanged && !state.completionDismissed && state.completionInitialized) {
+                            refreshCompletions(editDisplayText);
+                        }
+                    }
                 }
-                state.editScrollX = keel::clamp(state.editScrollX, 0.0f, keel::max(0.0f, fullW - visW));
+
+                if (prevLay.innerRect.w > 2.0f) {
+                    const keel::usize safeCur = keel::min(cursor, editDisplayText.size());
+                    const keel::f32 curX = TextUtil::MeasureWidth(editDisplayText.substr(0u, safeCur), fontSize, canvas);
+                    const keel::f32 fullW = TextUtil::MeasureWidth(editDisplayText, fontSize, canvas);
+                    const keel::f32 visW = keel::max(1.0f, prevLay.innerRect.w - 4.0f);
+                    if (curX < state.editScrollX) {
+                        state.editScrollX = curX;
+                    } else if (curX > state.editScrollX + visW) {
+                        state.editScrollX = curX - visW;
+                    }
+                    state.editScrollX = keel::clamp(state.editScrollX, 0.0f, keel::max(0.0f, fullW - visW));
+                }
             }
         }
     }
@@ -1106,7 +1243,8 @@ AddressBarResult detail::AddressBar::Run(
                 }
                 popupItems[i] = si;
             }
-        } else if (state.popupMode == AddressBarPopupMode::SegmentChildren) {
+        } else if (state.popupMode == AddressBarPopupMode::SegmentChildren ||
+                   state.popupMode == AddressBarPopupMode::Completion) {
             for (keel::usize i = 0u; i < itemCount; ++i) {
                 SelectItem si{};
                 si.text = ctx.AllocString(state.cachedChildren[i].text.as_ref());
@@ -1116,7 +1254,7 @@ AddressBarResult detail::AddressBar::Run(
                 if (state.cachedChildren[i].icon.IsValid()) {
                     si.prefix.icon = state.cachedChildren[i].icon;
                 }
-                if (state.cachedChildren[i].active) {
+                if (state.popupMode == AddressBarPopupMode::SegmentChildren && state.cachedChildren[i].active) {
                     selectedIdx = i;
                 }
                 popupItems[i] = si;
@@ -1148,9 +1286,13 @@ AddressBarResult detail::AddressBar::Run(
             ? UiText("Empty")
             : ctx.AllocText(opts.emptyChildrenText);
 
+        keel::u64 itemsHash = itemCount;
+        for (keel::usize i = 0u; i < itemCount; ++i) {
+            itemsHash = keel::hash_args(itemsHash, itemsSpan[i].text.text, itemsSpan[i].suffix.text);
+        }
         ctx.SetOpenPopupVisualHash(keel::hash_args(
             popupRect.x, popupRect.y, popupRect.w, popupRect.h,
-            selectedIdx, effHover, popScrollY, sbHov, sbAct, itemCount,
+            selectedIdx, effHover, popScrollY, sbHov, sbAct, itemsHash,
             keel::to_underlying(state.popupMode), state.popupSegmentIdx
         ));
 

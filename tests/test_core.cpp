@@ -5719,6 +5719,122 @@ void TestAddressBarBreadcrumbsEditHistoryAndChildren() {
     CHECK(drv.Click("alpha_root"));
     drv.Settle(2u);
     CHECK(overflowClicked.has_value() && *overflowClicked == 1u);
+
+    // 8. Autocomplete during inline edit: live query, Tab -> tabValue, Down+Enter -> value,
+    //    2-step Esc (close popup then exit edit), and async completionRevision refresh.
+    keel::String compPath = keel::String::from("C:\\Users");
+    keel::Array<AddressBarSegment> compSegs;
+    compSegs.push_back({.text = "C:"});
+    compSegs.push_back({.text = "Users"});
+    keel::u64 compRev = 0u;
+    bool asyncReady = false;
+    bool compSubmitted = false;
+    bool compEditing = false;
+    Rect compBarRect{};
+
+    drv.SetViewport({520.0f, 320.0f});
+    drv.Mount([&](Context& ui) {
+        if (auto col = Column(ui, {.padding = Padding::All(16.0f), .width = SizeMode::Stretch})) {
+            const AddressBarResult r = AddressBar(
+                ui,
+                compPath,
+                compSegs.as_ref(),
+                keel::ArrayRef<AddressBarHistoryItem>{},
+                AddressBarCallbacks{
+                    .onComplete = [&](keel::StringRef query, keel::Array<AddressBarEntry>& out) {
+                        if (query == "C:\\P") {
+                            out.push_back({
+                                .text = keel::String::from("C:\\Projects"),
+                                .value = keel::String::from("C:\\Projects"),
+                                .tabValue = keel::String::from("C:\\Projects\\"),
+                                .icon = Icon::Folder()
+                            });
+                            out.push_back({
+                                .text = keel::String::from("C:\\ProgramData"),
+                                .value = keel::String::from("C:\\ProgramData"),
+                                .tabValue = keel::String::from("C:\\ProgramData\\"),
+                                .icon = Icon::Folder()
+                            });
+                        } else if (query == "C:\\Projects\\") {
+                            out.push_back({
+                                .text = keel::String::from("C:\\Projects\\numkit"),
+                                .value = keel::String::from("C:\\Projects\\numkit"),
+                                .icon = Icon::Folder()
+                            });
+                            out.push_back({
+                                .text = keel::String::from("C:\\Projects\\guikit"),
+                                .value = keel::String::from("C:\\Projects\\guikit"),
+                                .icon = Icon::Folder()
+                            });
+                        } else if (query == "async." && asyncReady) {
+                            out.push_back({
+                                .text = keel::String::from("async.fieldA"),
+                                .value = keel::String::from("async.fieldA"),
+                                .suffix = keel::String::from("3x3 double")
+                            });
+                        }
+                    }
+                },
+                {
+                    .completionRevision = compRev,
+                    .size = UiSize::Sm,
+                    .width = SizeMode::Stretch
+                }
+            );
+            compBarRect = r.response.rect;
+            compEditing = r.isEditing;
+            if (r.submittedText) compSubmitted = true;
+        }
+    });
+    drv.Settle(2u);
+    CHECK(!compEditing);
+
+    // Enter edit mode, type "C:\P" -> popup shows C:\Projects & C:\ProgramData; Tab fills C:\Projects\ -> shows numkit & guikit!
+    drv.Click({compBarRect.Right() - 24.0f, compBarRect.Center().y});
+    drv.Settle(2u);
+    CHECK(compEditing);
+    drv.TypeText("C:\\P");
+    drv.Settle(2u);
+    CHECK(drv.Exists("C:\\Projects"));
+    CHECK(drv.Exists("C:\\ProgramData"));
+    drv.PressKey(Key::Tab);
+    drv.Settle(2u);
+    CHECK(compEditing);
+    CHECK(drv.Exists("C:\\Projects\\numkit"));
+    CHECK(drv.Exists("C:\\Projects\\guikit"));
+
+    // Down twice selects "C:\Projects\guikit", Enter commits it!
+    drv.PressKey(Key::Down);
+    drv.PressKey(Key::Down);
+    drv.PressKey(Key::Enter);
+    drv.Settle(2u);
+    CHECK(!compEditing);
+    CHECK(compSubmitted);
+    CHECK(compPath == "C:\\Projects\\guikit");
+
+    // 2-step Esc & async completionRevision refresh
+    compSubmitted = false;
+    drv.Click({compBarRect.Right() - 24.0f, compBarRect.Center().y});
+    drv.Settle(2u);
+    CHECK(compEditing);
+    drv.TypeText("async.");
+    drv.Settle(2u);
+    CHECK(!drv.Exists("async.fieldA"));
+    asyncReady = true;
+    ++compRev;
+    drv.Settle(2u);
+    CHECK(drv.Exists("async.fieldA"));
+    CHECK(drv.Exists("3x3 double"));
+    // First Esc closes popup ONLY (stays in edit mode!)
+    drv.PressKey(Key::Escape);
+    drv.Settle(2u);
+    CHECK(compEditing);
+    CHECK(!drv.Exists("async.fieldA"));
+    // Second Esc exits edit mode without submitting
+    drv.PressKey(Key::Escape);
+    drv.Settle(2u);
+    CHECK(!compEditing);
+    CHECK(!compSubmitted);
 }
 
 int main() {

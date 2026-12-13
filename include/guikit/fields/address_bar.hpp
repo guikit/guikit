@@ -30,13 +30,14 @@ struct AddressBarSegment {
     bool openChildrenOnClick{false}; ///< Clicking the segment opens its `>` child menu (e.g. virtual root like "Workspace")
 };
 
-/// Owned entry populated on demand for `AddressBar` child/sibling dropdown menus (`>` chevrons).
+/// Owned entry populated on demand for `AddressBar` child/sibling (`>`) and autocomplete dropdown menus.
 struct AddressBarEntry {
     keel::String text{};
-    keel::String value{};  ///< Optional canonical value (defaults to `text` when empty)
-    keel::String suffix{}; ///< Optional muted right-aligned metadata (e.g. "3x3 double")
+    keel::String value{};    ///< Optional canonical value (defaults to `text` when empty)
+    keel::String tabValue{}; ///< Optional text inserted on `Tab` autocomplete (defaults to `value` / `text`)
+    keel::String suffix{};   ///< Optional muted right-aligned metadata (e.g. "3x3 double")
     Icon icon{};
-    bool active{false};    ///< Highlights entry as the currently active child/sibling
+    bool active{false};      ///< Highlights entry as the currently active child/sibling
 };
 
 /// Non-owning history entry passed to `AddressBar` for the trailing `▾` history dropdown.
@@ -51,6 +52,18 @@ using AddressBarChildrenCallback = keel::Function<void(
     keel::Array<AddressBarEntry>& outEntries
 )>;
 
+/// Lazy callback invoked while editing text in `AddressBar` to populate autocomplete suggestions.
+using AddressBarCompleteCallback = keel::Function<void(
+    keel::StringRef query,
+    keel::Array<AddressBarEntry>& outCompletions
+)>;
+
+/// Optional interactive callbacks for `guikit::AddressBar`.
+struct AddressBarCallbacks {
+    AddressBarChildrenCallback onChildren{};
+    AddressBarCompleteCallback onComplete{};
+};
+
 /// Configuration options for `guikit::AddressBar`.
 struct AddressBarOptions {
     Icon leadingIcon{};                                          ///< Optional leading icon inside the field (e.g. Folder)
@@ -60,6 +73,7 @@ struct AddressBarOptions {
     bool editable{true};                                         ///< Clicking empty trailing space switches to inline text input
     bool showTrailingSeparator{false};                           ///< Render a trailing separator chevron after the last segment
     keel::u32 maxVisiblePopupItems{10u};                         ///< Max visible rows before scrolling in dropdown popups
+    keel::u64 completionRevision{0u};                            ///< Bump to refresh open/active autocomplete asynchronously
     UiText tooltip{};                                            ///< Optional tooltip on hover
     bool disabled{false};                                        ///< Interaction suppression
     UiSize size{UiSize::Md};                                     ///< Control size token (`Xs`..`Xl`)
@@ -101,7 +115,7 @@ public:
         keel::StringSink text,
         keel::ArrayRef<AddressBarSegment> segments,
         keel::ArrayRef<AddressBarHistoryItem> history,
-        const AddressBarChildrenCallback& onChildren,
+        const AddressBarCallbacks& callbacks,
         const AddressBarOptions& opts = {},
         keel::SourceLocation loc = keel::SourceLocation::current()
     );
@@ -116,6 +130,21 @@ public:
 
 } // namespace detail
 
+/// Interactive breadcrumb + inline text-edit + history/child/autocomplete dropdown address bar widget.
+template <keel::WritableString S>
+AddressBarResult AddressBar(
+    Context& ui,
+    S& text,
+    keel::ArrayRef<AddressBarSegment> segments,
+    keel::ArrayRef<AddressBarHistoryItem> history,
+    AddressBarCallbacks callbacks,
+    AddressBarOptions opts = {},
+    keel::SourceLocation loc = keel::SourceLocation::current()
+) {
+    WidgetExecGuard guard(ui);
+    return detail::AddressBar::Run(ui, keel::StringSink(text), segments, history, callbacks, opts, loc);
+}
+
 /// Interactive breadcrumb + inline text-edit + history/child dropdown address bar widget.
 template <keel::WritableString S>
 AddressBarResult AddressBar(
@@ -128,7 +157,9 @@ AddressBarResult AddressBar(
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
     WidgetExecGuard guard(ui);
-    return detail::AddressBar::Run(ui, keel::StringSink(text), segments, history, onChildren, opts, loc);
+    AddressBarCallbacks cbs{};
+    cbs.onChildren = keel::move(onChildren);
+    return detail::AddressBar::Run(ui, keel::StringSink(text), segments, history, cbs, opts, loc);
 }
 
 /// Convenience overload accepting plain `StringRef` history entries.
@@ -149,12 +180,14 @@ AddressBarResult AddressBar(
     for (keel::usize i = 0u; i < history.size(); ++i) {
         items[i] = AddressBarHistoryItem{.text = history[i], .icon = opts.leadingIcon};
     }
+    AddressBarCallbacks cbs{};
+    cbs.onChildren = keel::move(onChildren);
     return detail::AddressBar::Run(
         ui,
         keel::StringSink(text),
         segments,
         keel::ArrayRef<AddressBarHistoryItem>(items, history.size()),
-        onChildren,
+        cbs,
         opts,
         loc
     );
