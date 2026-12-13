@@ -244,7 +244,7 @@ void detail::ProgressBar::Render(
         fmtText.text = fmt;
     }
 
-    (void)hovered;
+    keel::unused(hovered);
     const ControlSpec ctrl = EffectiveSliderControl(opts, size, theme);
     SliderControlMetrics cm = ComputeSliderControlMetrics(
         opts.textLeft, opts.textRight, fmtText, valBuf,

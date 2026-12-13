@@ -74,7 +74,7 @@ bool StateStore::Maintain(
             }
         }
         for (const auto& key : staleKeys) {
-            (void)m_states.remove(key);
+            keel::discard(m_states.remove(key));
             trimmedAny = true;
         }
     }

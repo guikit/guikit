@@ -442,7 +442,7 @@ Response RunTagInputImpl(
                 st.hoveredChipRemoveIdx = -1;
                 res.changed = true;
                 ctx.RequestFocus(id);
-                (void)ctx.EnsureTextEdit(id, st.editBuffer.as_ref(), /*multiline=*/false, /*readOnly=*/false);
+                keel::discard(ctx.EnsureTextEdit(id, st.editBuffer.as_ref(), /*multiline=*/false, /*readOnly=*/false));
             } else if (mouseJustPressed && st.clearHovered && optsCopy.clearable && !tags.empty()) {
                 tags.clear();
                 st.editBuffer.clear();
@@ -452,10 +452,10 @@ Response RunTagInputImpl(
                 ctx.SetTextEditBuffer(id, "");
                 res.changed = true;
                 ctx.RequestFocus(id);
-                (void)ctx.EnsureTextEdit(id, st.editBuffer.as_ref(), /*multiline=*/false, /*readOnly=*/false);
+                keel::discard(ctx.EnsureTextEdit(id, st.editBuffer.as_ref(), /*multiline=*/false, /*readOnly=*/false));
             } else {
                 ctx.RequestFocus(id);
-                (void)ctx.EnsureTextEdit(id, st.editBuffer.as_ref(), /*multiline=*/false, /*readOnly=*/false);
+                keel::discard(ctx.EnsureTextEdit(id, st.editBuffer.as_ref(), /*multiline=*/false, /*readOnly=*/false));
             }
         } else {
             ctx.RequestFocus(id);
@@ -554,7 +554,7 @@ Response RunTagInputImpl(
             ctx.RequestFocus(id);
             isFocused = true;
             res.focused = true;
-            (void)ctx.EnsureTextEdit(id, "", /*multiline=*/false, /*readOnly=*/false);
+            keel::discard(ctx.EnsureTextEdit(id, "", /*multiline=*/false, /*readOnly=*/false));
             cursor = 0;
             selAnchor = 0;
             ctx.SetTextEditCursor(id, 0, 0);

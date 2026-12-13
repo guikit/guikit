@@ -695,7 +695,7 @@ ReadoutResponse detail::Readout::Run(
 
         if (prevOpenMenu != ReadoutOpenMenu::None && prevOpenMenu != persist.openMenu) {
             bool closePrev = false;
-            (void)runZoneMenu(prevOpenMenu, closePrev, {}, menuOpts);
+            keel::discard(runZoneMenu(prevOpenMenu, closePrev, {}, menuOpts));
         }
 
         if (persist.openMenu != ReadoutOpenMenu::None) {

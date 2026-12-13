@@ -87,7 +87,7 @@ public:
     [[nodiscard]] virtual bool UsesMainLoopCallback() const noexcept { return false; }
 
     /// Starts an inverted main loop, calling `stepFn()` per frame until it returns `false`.
-    virtual void RunMainLoopCallback(keel::Function<bool()> stepFn) { (void)stepFn; }
+    virtual void RunMainLoopCallback(keel::Function<bool()> stepFn) { keel::unused(stepFn); }
 
     /// Makes the window's native GL/ES3 context current on the calling thread (no-op for `GraphicsApi::None`).
     virtual bool MakeContextCurrent() noexcept { return true; }

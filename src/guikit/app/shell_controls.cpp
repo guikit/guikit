@@ -118,7 +118,7 @@ bool ShellControls::RenderSidebarToggle(
 }
 
 void ShellControls::RenderThemeControls(MainWindow& win, ToolbarScope& tb, bool showShellStyle) {
-    (void)tb;
+    keel::unused(tb);
     Context& ui = win.GetUi();
 
     keel::usize scaleIdx = win.GetShellScaleIndex();
@@ -290,7 +290,7 @@ void ShellControls::RenderEngineControls(MainWindow& win, ToolbarScope& tb) {
                 .disabled = !canToggleCsd
             })) {
                 if (guikit::Switch(ui, customHeader, {.size = UiSize::Sm})) {
-                    (void)win.SetCustomTitleBar(customHeader);
+                    keel::discard(win.SetCustomTitleBar(customHeader));
                 }
             }
 

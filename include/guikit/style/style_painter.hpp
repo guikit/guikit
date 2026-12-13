@@ -416,8 +416,8 @@ public:
         bool roundedOverride = false,
         DockSeam dockSeam = DockSeam::None
     ) const noexcept {
-        (void)theme;
-        (void)roundedOverride;
+        keel::unused(theme);
+        keel::unused(roundedOverride);
         if (role == SurfaceRole::None || (role == SurfaceRole::DockEdge && dockSeam != DockSeam::None) || borderWidth <= 0.0f) {
             return 0.0f;
         }

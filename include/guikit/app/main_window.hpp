@@ -257,8 +257,8 @@ protected:
 
     /// Called when the window physical backbuffer dimensions change (`width` and `height` are device pixels).
     virtual void OnResize(keel::i32 width, keel::i32 height) {
-        (void)width;
-        (void)height;
+        keel::unused(width);
+        keel::unused(height);
     }
 
     /// Called when the user or OS requests the window to close.

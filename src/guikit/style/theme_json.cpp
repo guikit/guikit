@@ -2084,7 +2084,7 @@ keel::Result<UiTheme, keel::json::JsonError> UiTheme::FromJsonWithError(keel::St
     const ValueView root = docRes->root();
     ReadCtx ctx{jsonText, {}};
     if (!root.is_object()) {
-        (void)ctx.fail(root, JsonErrorCode::UnexpectedToken);
+        keel::discard(ctx.fail(root, JsonErrorCode::UnexpectedToken));
         return ctx.err;
     }
 

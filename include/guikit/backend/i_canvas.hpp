@@ -355,7 +355,7 @@ public:
     /// Pushes a rounded-rectangle clipping boundary (balanced by `PopClip()`).
     /// Backends without native rounded clipping fall back to rectangular `PushClip(clipRect)`.
     virtual void PushRoundedClip(Rect clipRect, keel::f32 cornerRadius) {
-        (void)cornerRadius;
+        keel::unused(cornerRadius);
         PushClip(clipRect);
     }
 
@@ -645,7 +645,7 @@ public:
         keel::f32 cornerRadius = 0.0f,
         keel::u8 opacity = 255
     ) {
-        (void)cornerRadius;
+        keel::unused(cornerRadius);
         if (pixels.Empty() || opacity == 0 || destRect.w <= 0.0f || destRect.h <= 0.0f) {
             return false;
         }

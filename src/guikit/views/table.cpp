@@ -1405,7 +1405,7 @@ TableScope detail::Table::Open(
             }
         }
         if (!interactingScrollbar) {
-            (void)InteractTouchScroll(
+            keel::discard(InteractTouchScroll(
                 ctx,
                 id,
                 data->frameRect,
@@ -1415,7 +1415,7 @@ TableScope detail::Table::Open(
                 maxScrollY,
                 true,
                 true
-            );
+            ));
         }
         state.scrollOffset.y = keel::clamp(state.scrollOffset.y, 0.0f, maxScrollY);
         state.scrollOffset.x = keel::clamp(state.scrollOffset.x, 0.0f, maxScrollX);
@@ -2003,7 +2003,7 @@ void detail::Table::Arrange(
     const keel::usize knownTotalRows = (data->opts.totalRows > 0)
         ? data->opts.totalRows
         : ((data->emittedRowCount > 0) ? data->emittedRowCount : data->state->prevTotalRows);
-    (void)ResolveTableScrollLayout(node, *data, knownTotalRows, theme);
+    keel::discard(ResolveTableScrollLayout(node, *data, knownTotalRows, theme));
 
     data->state->lastArrangedBounds = availableRect;
     if (data->bodyViewportRect.h > 0.0f) {
@@ -2299,7 +2299,7 @@ void detail::Table::RenderBody(
                 if (solidSelTheme) {
                     canvas.DrawRect(rowRect, theme.ResolveHighlightFill(pal.surfaceHover.WithAlphaF(0.65f), tableBodyHostBg, 10));
                 } else {
-                    (void)theme.Painter().DrawSelectionHighlight(canvas, theme, SelectionPaintParams{
+                    keel::discard(theme.Painter().DrawSelectionHighlight(canvas, theme, SelectionPaintParams{
                         .rect = rowRect,
                         .radius = 0.0f,
                         .hovered = true,
@@ -2307,7 +2307,7 @@ void detail::Table::RenderBody(
                         .disabled = rowRec.opts.disabled,
                         .dangerColor = dangerBg,
                         .hostBg = tableBodyHostBg
-                    });
+                    }));
                 }
             } else if (rowRec.opts.tint.has_value()) {
                 const Color tintCol = theme.GetSemanticAccent(*rowRec.opts.tint).WithAlpha(28);

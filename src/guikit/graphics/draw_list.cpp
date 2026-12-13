@@ -425,20 +425,20 @@ void DrawList::Replay(ICanvas& target) const {
                 }
                 break;
             case DrawCommandType::DrawImage:
-                (void)target.DrawImage(cmd.text, cmd.rect, cmd.p0, cmd.opacity);
+                keel::discard(target.DrawImage(cmd.text, cmd.rect, cmd.p0, cmd.opacity));
                 break;
             case DrawCommandType::DrawImageMask:
-                (void)target.DrawImageMask(cmd.text, cmd.rect, cmd.color, cmd.p0);
+                keel::discard(target.DrawImageMask(cmd.text, cmd.rect, cmd.color, cmd.p0));
                 break;
             case DrawCommandType::DrawPixels:
-                (void)target.DrawPixels(cmd.pixels, cmd.rect, cmd.p0, cmd.opacity);
+                keel::discard(target.DrawPixels(cmd.pixels, cmd.rect, cmd.p0, cmd.opacity));
                 break;
             case DrawCommandType::DrawTexture:
                 target.DrawTexture(cmd.handle, cmd.rect, cmd.flag ? keel::Optional<Rect>(cmd.auxRect) : keel::kNullOpt, cmd.color);
                 break;
             case DrawCommandType::DrawGpuShaderPass:
                 if (const auto* payload = static_cast<const DrawGpuPassPayload*>(cmd.payload)) {
-                    (void)target.DrawGpuShaderPass(payload->desc, payload->punchHole);
+                    keel::discard(target.DrawGpuShaderPass(payload->desc, payload->punchHole));
                 }
                 break;
         }
@@ -558,20 +558,20 @@ void DrawListRecorder::FlushToTarget() {
                 }
                 break;
             case DrawCommandType::DrawImage:
-                (void)m_target->DrawImage(cmd.text, cmd.rect, cmd.p0, cmd.opacity);
+                keel::discard(m_target->DrawImage(cmd.text, cmd.rect, cmd.p0, cmd.opacity));
                 break;
             case DrawCommandType::DrawImageMask:
-                (void)m_target->DrawImageMask(cmd.text, cmd.rect, cmd.color, cmd.p0);
+                keel::discard(m_target->DrawImageMask(cmd.text, cmd.rect, cmd.color, cmd.p0));
                 break;
             case DrawCommandType::DrawPixels:
-                (void)m_target->DrawPixels(cmd.pixels, cmd.rect, cmd.p0, cmd.opacity);
+                keel::discard(m_target->DrawPixels(cmd.pixels, cmd.rect, cmd.p0, cmd.opacity));
                 break;
             case DrawCommandType::DrawTexture:
                 m_target->DrawTexture(cmd.handle, cmd.rect, cmd.flag ? keel::Optional<Rect>(cmd.auxRect) : keel::kNullOpt, cmd.color);
                 break;
             case DrawCommandType::DrawGpuShaderPass:
                 if (const auto* payload = static_cast<const DrawGpuPassPayload*>(cmd.payload)) {
-                    (void)m_target->DrawGpuShaderPass(payload->desc, payload->punchHole);
+                    keel::discard(m_target->DrawGpuShaderPass(payload->desc, payload->punchHole));
                 }
                 break;
         }

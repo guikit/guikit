@@ -2774,7 +2774,7 @@ ConsoleResponse RunConsoleImpl(
 
     const bool wasPinnedBeforeSync =
         st.pendingScrollBottom || (st.lastMaxScrollY <= 2.0f) || (st.scrollY >= st.lastMaxScrollY - 6.0f);
-    (void)SyncConsoleBufferState(ctx, id, buffer, st, opts, forceReadOnly, effectiveDisabled);
+    keel::discard(SyncConsoleBufferState(ctx, id, buffer, st, opts, forceReadOnly, effectiveDisabled));
     if (interactivePrompt && !st.wasShowingPrompt && wasPinnedBeforeSync) {
         st.pendingScrollBottom = true;
     }
@@ -3418,7 +3418,7 @@ ConsoleResponse RunConsoleImpl(
 
     auto insertIntoPrompt = [&](keel::StringRef utf8) {
         if (utf8.empty() || !interactivePrompt) return;
-        (void)deletePromptSelectionIfAny();
+        keel::discard(deletePromptSelectionIfAny());
         const keel::StringRef curIn = buffer.Input();
         const keel::usize safeCur = keel::min(buffer.Cursor(), curIn.size());
         keel::String next = keel::String::from(curIn.substr(0u, safeCur));
@@ -3921,7 +3921,7 @@ ConsoleResponse RunConsoleImpl(
                 }
             }
         } else {
-            (void)ctx.ConsumePendingTextInput();
+            keel::discard(ctx.ConsumePendingTextInput());
         }
 
         ctx.ProcessPendingKeys([&](Key key, KeyModifiers mods) -> bool {

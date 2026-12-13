@@ -193,9 +193,9 @@ void DrawCheckerboardSwatch(ICanvas& canvas, Rect rect, Color color, keel::f32 r
 
 void FormatHexColor(Color c, bool showAlpha, char* buf, keel::usize bufSize) noexcept {
     if (showAlpha) {
-        (void)keel::format_buf(buf, bufSize, "#%02X%02X%02X%02X", c.r, c.g, c.b, c.a);
+        keel::discard(keel::format_buf(buf, bufSize, "#%02X%02X%02X%02X", c.r, c.g, c.b, c.a));
     } else {
-        (void)keel::format_buf(buf, bufSize, "#%02X%02X%02X", c.r, c.g, c.b);
+        keel::discard(keel::format_buf(buf, bufSize, "#%02X%02X%02X", c.r, c.g, c.b));
     }
 }
 

@@ -2445,7 +2445,7 @@ bool Context::UpdateScrollAreasRecursive(Node* node) {
         m_containerStack.pop_back();
     }
     if (isModal) {
-        (void)m_overlays.PopModal(true, node->id);
+        keel::discard(m_overlays.PopModal(true, node->id));
     }
     return scrollChanged;
 }

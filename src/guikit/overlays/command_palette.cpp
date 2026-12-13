@@ -709,7 +709,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
     res.ctx = &ctx;
 
     if (!isOpen) {
-        (void)detail::Modal::Open(ctx, isOpen, {}, keel::SourceLocation::current());
+        keel::discard(detail::Modal::Open(ctx, isOpen, {}, keel::SourceLocation::current()));
         if (st.wasOpen) {
             st.wasOpen = false;
             st.pendingInputFocus = false;

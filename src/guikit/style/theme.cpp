@@ -1549,7 +1549,7 @@ void UiTheme::SetSurfaceContrast(keel::f32 contrast) noexcept {
         vc.bgActive = scaleAwayFrom(vc.bgActive, bg, c);
         vc.border   = scaleAwayFrom(vc.border, bg, c);
     }
-    (void)isDark;
+    keel::unused(isDark);
 }
 
 void UiTheme::SetSyntaxPreset(SyntaxPreset sp) noexcept {

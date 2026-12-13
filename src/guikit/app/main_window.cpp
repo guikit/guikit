@@ -323,7 +323,7 @@ void MainWindow::ReleaseResources() noexcept {
     m_fbWidth = 0;
     m_fbHeight = 0;
     if (m_window) {
-        (void)m_window->MakeContextCurrent();
+        keel::discard(m_window->MakeContextCurrent());
         m_window->DetachCanvas();
     }
     m_canvas.reset();
@@ -395,7 +395,7 @@ void MainWindow::PrepareFrameTarget() {
     if (!m_window || !m_canvas) {
         return;
     }
-    (void)m_window->MakeContextCurrent();
+    keel::discard(m_window->MakeContextCurrent());
     m_window->BeginFrameTarget(*m_canvas, m_ui);
 
     if (!m_canvas->UsesCpuFramebuffer()) {
@@ -464,8 +464,8 @@ void MainWindow::PaceFrame(keel::f64 elapsedMs, bool presented) noexcept {
         }
     }
 #else
-    (void)elapsedMs;
-    (void)presented;
+    keel::unused(elapsedMs);
+    keel::unused(presented);
 #endif
 }
 

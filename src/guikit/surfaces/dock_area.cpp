@@ -1385,7 +1385,7 @@ void ArrangeDockFloat(Node* node, const Rect& availableRect, const UiTheme& them
                 fp->expandRect = Rect{};
             }
         }
-        (void)m;
+        keel::unused(m);
     }
 
     if (fp && fp->minimized) {

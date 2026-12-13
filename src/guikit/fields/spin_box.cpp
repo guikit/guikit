@@ -430,7 +430,7 @@ void FormatNumericValue(
         const keel::usize len = keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{:.2f}" : rawFmt, dv);
         ApplyNumberFormatInPlace(valBuf, len, nf);
     } else if (intValue != nullptr) {
-        (void)keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{}" : rawFmt, *intValue);
+        keel::discard(keel::format_buf(valBuf, bufSize, rawFmt.empty() ? "{}" : rawFmt, *intValue));
     }
 }
 

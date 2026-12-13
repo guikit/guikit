@@ -110,7 +110,7 @@ TabBarResponse RunTabBarImpl(
         cOpts.size = activeSize;
         cOpts.disabled = activeDisabled;
 
-        (void)carouselScope.emplace(guikit::Carousel(ctx, cOpts, loc));
+        keel::discard(carouselScope.emplace(guikit::Carousel(ctx, cOpts, loc)));
         barNode = carouselScope->GetNode();
     } else {
         const Id barId = ctx.MakeChildId(loc);
@@ -711,7 +711,7 @@ void detail::TabBar::RenderTab(
     bool focused,
     bool closeHovered
 ) {
-    (void)pressed;
+    keel::unused(pressed);
     const ComponentMetrics& m = theme.GetMetrics(size);
     const auto& pal = theme.palette;
     const keel::f32 labelFont = theme.ResolveFontSize(item.text, TextRole::LabelLarge, size);

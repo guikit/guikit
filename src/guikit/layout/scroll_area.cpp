@@ -456,7 +456,7 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
 
         const keel::f32 maxTouchY = allowV ? keel::max(0.0f, effContentY - sbViewport.h) : 0.0f;
         const keel::f32 maxTouchX = allowH ? keel::max(0.0f, sd.contentSize.x - sbViewport.w) : 0.0f;
-        (void)InteractTouchScroll(
+        keel::discard(InteractTouchScroll(
             ctx,
             node->id,
             node->computedRect,
@@ -466,7 +466,7 @@ void detail::ScrollArea::Update(Context& ctx, Node* node) {
             maxTouchY,
             allowH,
             allowV
-        );
+        ));
     }
 
     bool hovY = false, actY = false;

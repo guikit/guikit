@@ -149,8 +149,8 @@ Vec2 detail::Radio::Measure(
     const UiTheme& theme,
     keel::f32 /*availableWidth*/
 ) {
-    (void)opts;
-    (void)canvas;
+    keel::unused(opts);
+    keel::unused(canvas);
     const CheckboxMetrics& m = theme.GetCheckbox(size);
     const ControlSpec ctrl = EffectiveRadioControl(size, theme);
     return Control::Measure({m.boxSize, m.boxSize}, ctrl, theme);

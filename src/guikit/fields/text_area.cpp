@@ -2468,7 +2468,7 @@ TextAreaResponse RunTextAreaCore(
             }
         }
 
-        (void)InteractTouchScroll(
+        keel::discard(InteractTouchScroll(
             ctx,
             id,
             res.rect,
@@ -2478,7 +2478,7 @@ TextAreaResponse RunTextAreaCore(
             L.maxScrollY,
             !opts.wordWrap,
             !opts.autoHeight
-        );
+        ));
     }
 
     if (res.hovered && !effectiveDisabled && !consumedByCompPopup) {

@@ -105,13 +105,13 @@ void FormatRangeSliderPair(
 
     if (braceCount >= 2) {
         if (isInt) {
-            (void)keel::format_buf(
+            keel::discard(keel::format_buf(
                 outBuf,
                 bufSize,
                 format,
                 keel::round_i64(lowVal),
                 keel::round_i64(highVal)
-            );
+            ));
         } else {
             const keel::usize len = keel::format_buf(outBuf, bufSize, format, lowVal, highVal);
             ApplyNumberFormatInPlace(outBuf, len, nf);
@@ -123,7 +123,7 @@ void FormatRangeSliderPair(
     char highBuf[48]{};
     FormatSliderValue(lowBuf, sizeof(lowBuf), lowVal, isInt, format, nf);
     FormatSliderValue(highBuf, sizeof(highBuf), highVal, isInt, format, nf);
-    (void)keel::format_buf(outBuf, bufSize, "{} .. {}", keel::StringRef(lowBuf), keel::StringRef(highBuf));
+    keel::discard(keel::format_buf(outBuf, bufSize, "{} .. {}", keel::StringRef(lowBuf), keel::StringRef(highBuf)));
 }
 
 } // namespace

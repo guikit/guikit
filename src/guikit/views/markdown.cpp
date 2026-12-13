@@ -1412,7 +1412,7 @@ Vec2 detail::Markdown::Measure(
     const UiTheme& theme,
     keel::f32 availableWidth
 ) {
-    (void)size;
+    keel::unused(size);
     const auto doc = GetOrParseMarkdown(markdownText);
     const keel::f32 effZoom = (opts.zoom != nullptr) ? keel::clamp(*opts.zoom, 0.5f, 3.0f) : 1.0f;
 
@@ -1443,7 +1443,7 @@ void detail::Markdown::Render(
     bool disabled,
     const UiTheme& theme
 ) {
-    (void)size;
+    keel::unused(size);
     if (bounds.w <= 0.0f || bounds.h <= 0.0f) return;
 
     if (opts.background.IsBackgroundEnabled(false) || opts.border.color.HasAny() || opts.border.width > 0.0f) {
