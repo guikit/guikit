@@ -2733,6 +2733,15 @@ void TestDrawListAndImageCache() {
         CHECK(st.drawImageCount == 2u);
         CHECK(st.drawTextureCount == 1u);
     }
+
+    // 3. Procedural Icon::Swap() emits 6 stroke lines (bidirectional arrows, zero font dependency)
+    {
+        NullCanvas swapCanvas;
+        swapCanvas.Begin(64u, 64u, 1.0f);
+        Icon::Swap().Draw(swapCanvas, Rect(0.0f, 0.0f, 16.0f, 16.0f), Color(255, 255, 255, 255));
+        swapCanvas.End();
+        CHECK(swapCanvas.GetStats().drawLineCount == 6u);
+    }
 }
 
 void TestDesignSystemOrthogonalityAndCrossCombos() {
