@@ -20,7 +20,8 @@ enum class PopoverPlacement : keel::u8 {
     BottomStart,  ///< Below anchor, left edges aligned
     BottomEnd,    ///< Below anchor, right edges aligned
     TopStart,     ///< Above anchor, left edges aligned
-    TopEnd        ///< Above anchor, right edges aligned
+    TopEnd,       ///< Above anchor, right edges aligned
+    Overlay       ///< Placed directly over anchorRect (top-left aligned), ideal for inline editors
 };
 
 /// Configuration options for a non-modal out-of-flow `Popover` portal anchored to `anchorRect`.

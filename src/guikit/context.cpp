@@ -1601,6 +1601,10 @@ bool Context::HasPrevFrameModal(Id id) const noexcept {
     return m_overlays.HasPrevFrameModal(id);
 }
 
+bool Context::HasPrevFramePopover(Id id) const noexcept {
+    return m_overlays.HasPrevFramePopover(id);
+}
+
 bool Context::IsTopModal(Id id) const noexcept {
     return m_overlays.IsTopModal(id);
 }

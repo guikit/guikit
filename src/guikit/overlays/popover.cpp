@@ -12,10 +12,6 @@ struct PopoverPayload {
     Rect viewportRect{};
 };
 
-struct PopoverPersistState {
-    bool wasOpen{false};
-};
-
 struct PopoverButtonState {
     bool open{false};
 };
@@ -88,18 +84,17 @@ PopoverScope detail::Popover::Open(
     keel::SourceLocation loc
 ) {
     const Id id = ctx.MakeChildId(loc);
-    auto& state = ctx.GetOrCreateState<PopoverPersistState>(id);
+    const bool wasOpenPrevFrame = ctx.HasPrevFramePopover(id);
 
     if (!open) {
-        if (state.wasOpen) {
+        if (wasOpenPrevFrame) {
             ctx.ClearPopoverBlock(id);
             ctx.InvalidateAll();
         }
-        state.wasOpen = false;
         return PopoverScope(&ctx, nullptr, &open, {}, false);
     }
 
-    const bool justOpened = !state.wasOpen;
+    const bool justOpened = !wasOpenPrevFrame;
     const Rect viewportRect = opts.viewport.has_value()
         ? *opts.viewport
         : ctx.GetPopupViewportRect();
@@ -124,7 +119,6 @@ PopoverScope detail::Popover::Open(
 
             if (!insidePopover && !insideAnchor) {
                 open = false;
-                state.wasOpen = false;
                 res.changed = true;
                 ctx.ClearPopoverBlock(id);
                 if (opts.consumeOutsideClick) {
@@ -139,14 +133,11 @@ PopoverScope detail::Popover::Open(
     if (opts.closeOnEscape && !popupOpenOrDismissed && !ctx.HasModalAboveCurrentScope() &&
         ctx.IsTopPopover(id) && ctx.ConsumeAction(KeyAction::Cancel)) {
         open = false;
-        state.wasOpen = false;
         res.changed = true;
         ctx.ClearPopoverBlock(id);
         ctx.InvalidateAll();
         return PopoverScope(&ctx, nullptr, &open, res, true);
     }
-
-    state.wasOpen = true;
 
     Node* node = ctx.CreateNode(NodeType::Popover, id);
     node->direction = FlexDirection::Column;
@@ -252,6 +243,11 @@ Rect detail::Popover::ResolvePopoverRect(
     }
 
     PopoverPlacement resolvedPlacement = opts.placement;
+    if (resolvedPlacement == PopoverPlacement::Overlay) {
+        const keel::f32 ox = keel::clamp(anchor.x, vp.x + margin, keel::max(vp.x + margin, vp.Right() - margin - w));
+        const keel::f32 oy = keel::clamp(anchor.y, vp.y + margin, keel::max(vp.y + margin, vp.Bottom() - margin - h));
+        return Rect(keel::round(ox), keel::round(oy), keel::round(w), keel::round(h));
+    }
     if (resolvedPlacement == PopoverPlacement::Auto) {
         resolvedPlacement = (anchor.Center().x > vp.Center().x)
             ? PopoverPlacement::BottomEnd

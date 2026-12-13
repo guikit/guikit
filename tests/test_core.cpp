@@ -297,7 +297,7 @@ void TestFrameMetrics() {
     CHECK(metrics.GetRamUsageBytes() > 0u);
     CHECK(metrics.GetRamUsageMb() > 0.0f);
 #else
-    (void)mem;
+    keel::unused(mem);
 #endif
     CHECK(metrics.GetGpuBudgetPercent() >= 0.0f && metrics.GetGpuBudgetPercent() <= 100.0f);
     CHECK(metrics.GetRamUsageBytes() > 0);
@@ -963,7 +963,7 @@ void TestMainWindowHeadlessBackend() {
                 {.text = "Test Cmd", .category = "Test", .shortcut = "Ctrl+T"}
             }};
             if (auto sb = guikit::StatusBar(ui)) {
-                (void)shellControls.RenderCommandPalette(*this, sb, kCmds);
+                keel::discard(shellControls.RenderCommandPalette(*this, sb, kCmds));
                 shellControls.RenderTelemetryStatus(*this, sb, true);
             }
 
@@ -974,7 +974,7 @@ void TestMainWindowHeadlessBackend() {
             pass.shader.shaderId = "test.custom_shader";
             pass.shader.glslEs2 = "void main() {}";
             pass.params[0] = {1.0f, 2.0f, 3.0f, 4.0f};
-            (void)GetCanvas().DrawGpuShaderPass(pass);
+            keel::discard(GetCanvas().DrawGpuShaderPass(pass));
             const auto passes = GetCanvas().GetGpuShaderPasses();
             gpuPassCount = passes.size();
             if (!passes.empty()) {
@@ -1030,7 +1030,7 @@ void TestMainWindowHeadlessBackend() {
             keel::make_unique<MockPlatformWin>(),
             keel::make_unique<HeadlessCanvas>()
         );
-        (void)touchApp.Run();
+        keel::discard(touchApp.Run());
         CHECK(keel::abs(touchApp.rootDensity - 1.35f) < 1e-6f);
     }
 
@@ -2320,17 +2320,17 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
     // 7. Shared OS system theme query helper (QueryOsSystemTheme)
     {
         const keel::Optional<ThemeMode> probed = QueryOsSystemTheme();
-        (void)probed;
+        keel::unused(probed);
 #if !defined(_WIN32) && !defined(__APPLE__) && !defined(__EMSCRIPTEN__)
         const keel::Optional<keel::String> prevGtkTheme = keel::env_get("GTK_THEME");
-        (void)keel::env_set("GTK_THEME", "Adwaita:dark");
+        keel::discard(keel::env_set("GTK_THEME", "Adwaita:dark"));
         CHECK(QueryOsSystemTheme().has_value() && *QueryOsSystemTheme() == ThemeMode::Dark);
-        (void)keel::env_set("GTK_THEME", "Adwaita:light");
+        keel::discard(keel::env_set("GTK_THEME", "Adwaita:light"));
         CHECK(QueryOsSystemTheme().has_value() && *QueryOsSystemTheme() == ThemeMode::Light);
         if (prevGtkTheme.has_value()) {
-            (void)keel::env_set("GTK_THEME", *prevGtkTheme);
+            keel::discard(keel::env_set("GTK_THEME", *prevGtkTheme));
         } else {
-            (void)keel::env_unset("GTK_THEME");
+            keel::discard(keel::env_unset("GTK_THEME"));
         }
 #endif
     }
@@ -2709,7 +2709,7 @@ void TestDrawListAndImageCache() {
         vp.LineTo({30.0f, 30.0f});
         vp.Close();
         rec.DrawPath(vp, PathPaint{.fillColor = Color(80, 160, 240, 255), .renderFill = true});
-        (void)rec.DrawImage("assets/guikit-icon-inter850-1024.png", Rect(200.0f, 10.0f, 48.0f, 48.0f));
+        keel::discard(rec.DrawImage("assets/guikit-icon-inter850-1024.png", Rect(200.0f, 10.0f, 48.0f, 48.0f)));
         Icon::Mask("assets/guikit-icon-inter850-1024.png").Draw(rec, Rect(200.0f, 64.0f, 24.0f, 24.0f), Color(20, 30, 40, 255));
         CHECK(Icon::Mask("a.png") != Icon::File("a.png"));
         CHECK(Icon::Mask("a.png") == Icon::Mask("a.png"));
@@ -3077,14 +3077,14 @@ void TestStylePainterChromeDispatchAndPolish() {
             .hovered = true,
             .cornerRadius = 9.0f
         });
-        (void)glassTheme.Painter().DrawTabChrome(nc, glassTheme, TabPaintParams{
+        keel::discard(glassTheme.Painter().DrawTabChrome(nc, glassTheme, TabPaintParams{
             .bounds = Rect(24.0f, 240.0f, 96.0f, 30.0f),
             .style = TabChromeStyle::Pill,
             .active = true,
             .accentColor = glassTheme.palette.accent,
             .pillActiveColor = glassTheme.palette.surfaceElevated,
             .radius = 15.0f
-        });
+        }));
         CHECK(nc.GetStats().drawGlassRectCount >= 5u);
 
         static constexpr ChromeStyle kNonGlassStyles[4] = {
@@ -3408,8 +3408,8 @@ void TestMenuButtonAndSplitButton() {
             if (auto col = guikit::Column(ui, {.padding = Padding::All(20.0f)})) {
                 if (auto menu = guikit::MenuButton(ui, {.text = "Export", .icon = Icon::Save(), .variant = UiVariant::Primary})) {
                     scopeOpened = true;
-                    (void)menu.Item("PNG Image");
-                    (void)menu.Item("SVG Vector");
+                    keel::discard(menu.Item("PNG Image"));
+                    keel::discard(menu.Item("SVG Vector"));
                 }
             }
             ui.EndFrame(canvas);
@@ -3475,8 +3475,8 @@ void TestMenuButtonAndSplitButton() {
                     .variant = UiVariant::Success
                 })) {
                     splitScopeOpen = true;
-                    (void)sm.Item("Staging");
-                    (void)sm.Item("Production");
+                    keel::discard(sm.Item("Staging"));
+                    keel::discard(sm.Item("Production"));
                 }
             }
             ui.EndFrame(canvas);
@@ -4664,14 +4664,14 @@ void TestPixelGridAndPhysicalBevelConsistency() {
                     const bool isAct = (tabIdx == 0);
                     const Rect tabR(tabBarR.x + keel::as<keel::f32>(tabIdx) * 73.0f, tabBarR.y, 73.0f, tabBarR.h);
                     cap.rects.clear();
-                    (void)win98.Painter().DrawTabChrome(cap, win98, TabPaintParams{
+                    keel::discard(win98.Painter().DrawTabChrome(cap, win98, TabPaintParams{
                         .bounds = tabR,
                         .style = TabChromeStyle::Card,
                         .active = isAct,
                         .showSeparator = true,
                         .accentColor = win98.palette.accent,
                         .pillActiveColor = win98.palette.accent
-                    });
+                    }));
                     // 3 body rects + 8 bevel strips + 1 bottom cover/baseline rect = 12 rects
                     CHECK(cap.rects.size() == 12u);
                     for (keel::usize i = 3u; i < cap.rects.size(); ++i) {
@@ -4882,7 +4882,7 @@ void TestUiThemeCascadingJsonSerialization() {
         CHECK(pulseCustom.SaveJsonFile(themePath.as_ref(), /*pretty=*/true, /*minimalDiff=*/true).is_ok());
         const auto loaded = UiTheme::LoadJsonFile(themePath.as_ref());
         CHECK(loaded.is_ok() && themesEqual(pulseCustom, loaded.value()));
-        (void)keel::fs_remove_all(tmpDir->as_ref());
+        keel::discard(keel::fs_remove_all(tmpDir->as_ref()));
     }
 
     Assets::Register(
@@ -4893,7 +4893,7 @@ void TestUiThemeCascadingJsonSerialization() {
     );
     const auto fromAsset = UiTheme::LoadJsonAsset("themes/test_nord_glass.json");
     CHECK(fromAsset.has_value() && fromAsset->chrome.badgeShape == BadgeShape::Sharp);
-    (void)Assets::Unregister("themes/test_nord_glass.json");
+    keel::discard(Assets::Unregister("themes/test_nord_glass.json"));
 
     // 4. Exact line & column diagnostics on both syntax errors and nested schema/token validation errors
     const auto syntaxErr = UiTheme::FromJsonWithError("{\n  \"base\": \"Dark\",\n  \"palette\": {\n    \"accent\": ???\n  }\n}");
@@ -5351,13 +5351,13 @@ void TestTerminalChromeAndCommanderPreset() {
         i18nUi.SetLocale(Locale::English(&liveCat));
         for (keel::i32 frame = 0; frame < 3; ++frame) {
             i18nUi.BeginFrame({320.0f, 120.0f});
-            (void)guikit::Button(i18nUi, i18nUi.TrOr("Save", "Fallback"));
+            keel::discard(guikit::Button(i18nUi, i18nUi.TrOr("Save", "Fallback")));
             i18nUi.EndFrame(i18nCanvas);
         }
         CHECK(!i18nUi.HasDirtyDamage());
         CHECK(liveCat.LoadJson(R"({"Save": "Сохранить"})"));
         i18nUi.BeginFrame({320.0f, 120.0f});
-        (void)guikit::Button(i18nUi, i18nUi.TrOr("Save", "Fallback"));
+        keel::discard(guikit::Button(i18nUi, i18nUi.TrOr("Save", "Fallback")));
         i18nUi.EndFrame(i18nCanvas);
         CHECK(i18nUi.HasDirtyDamage());
     }
@@ -5437,7 +5437,7 @@ void TestTerminalChromeAndCommanderPreset() {
                     selRect = guikit::Select(cmdUi, selIdx, selItems, {.maxVisibleItems = 3}).rect;
                     for (keel::i32 r = 0; r < 12; ++r) {
                         auto scope = cmdUi.IdScope(r);
-                        (void)guikit::Text(cmdUi, "Row");
+                        keel::discard(guikit::Text(cmdUi, "Row"));
                     }
                 }
                 if (auto sb = guikit::StatusBar(cmdUi, {})) {
@@ -5472,6 +5472,58 @@ void TestTerminalChromeAndCommanderPreset() {
         CHECK(keel::abs((gradTextRect.y - gradBoxRect.y) - 7.0f) < 0.01f);
         CHECK(selRect.w > 0.0f);
     }
+}
+
+void TestPopoverOverlayPlacementAndConditionalReopen() {
+    using namespace guikit;
+    keel::println("  -> TestPopoverOverlayPlacementAndConditionalReopen...");
+
+    bool popOpen = true;
+    Rect anchor(120.0f, 80.0f, 92.0f, 24.0f);
+    Rect lastPopRect{};
+
+    TestDriver drv({640.0f, 400.0f});
+    drv.Mount([&](Context& ui) {
+        if (popOpen) {
+            if (auto pop = Popover(ui, popOpen, {
+                .anchorRect = anchor,
+                .placement = PopoverPlacement::Overlay,
+                .offset = 0.0f,
+                .closeOnClickOutside = true,
+                .closeOnEscape = false
+            })) {
+                lastPopRect = pop.response.rect;
+                Text(ui, "InlineVal");
+            }
+        }
+    });
+
+    drv.Settle(2u);
+    CHECK(popOpen);
+    CHECK(keel::abs(lastPopRect.x - anchor.x) < 1.0f);
+    CHECK(keel::abs(lastPopRect.y - anchor.y) < 1.0f);
+
+    // Close popover conditionally (so Popover is NOT invoked while closed for a frame),
+    // then reopen on a different anchor with an unconsumed click at another position:
+    // HasPrevFramePopover must report justOpened == true and NOT auto-dismiss on open frame!
+    popOpen = false;
+    drv.Settle(2u);
+
+    anchor = Rect(260.0f, 140.0f, 92.0f, 24.0f);
+    popOpen = true;
+    drv.GetContext().OnMouseMove({10.0f, 10.0f});
+    drv.GetContext().OnMouseDown(MouseButton::Left);
+    drv.StepFrame();
+    drv.GetContext().OnMouseUp(MouseButton::Left);
+    drv.Settle(2u);
+    CHECK(popOpen);
+    CHECK(keel::abs(lastPopRect.x - anchor.x) < 1.0f);
+    CHECK(keel::abs(lastPopRect.y - anchor.y) < 1.0f);
+
+    // Subsequent outside click MUST dismiss the open popover cleanly.
+    drv.Click({10.0f, 10.0f});
+    drv.Settle(2u);
+    CHECK(!popOpen);
 }
 
 int main() {
@@ -5513,6 +5565,7 @@ int main() {
     TestPixelGridAndPhysicalBevelConsistency();
     TestUiThemeCascadingJsonSerialization();
     TestTerminalChromeAndCommanderPreset();
+    TestPopoverOverlayPlacementAndConditionalReopen();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Core tests passed successfully!");

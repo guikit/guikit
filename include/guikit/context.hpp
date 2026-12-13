@@ -980,6 +980,7 @@ public:
     void BeginPopoverScope(Id id) noexcept;
     void EndPopoverScope(bool stillOpen = true, Id id = Id::Null()) noexcept;
     void ClearPopoverBlock(Id id) noexcept;
+    [[nodiscard]] bool HasPrevFramePopover(Id id) const noexcept;
     [[nodiscard]] bool IsTopPopover(Id id) const noexcept;
 
     [[nodiscard]] bool IsInModalScope() const noexcept { return m_overlays.IsInModalScope(); }
