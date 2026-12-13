@@ -167,6 +167,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/overlays/command_palette.cpp
     src/guikit/layout/split_view.cpp
     src/guikit/actions/breadcrumb.cpp
+    src/guikit/fields/address_bar.cpp
     src/guikit/fields/date_picker.cpp
     src/guikit/display/level_meter.cpp
     src/guikit/display/canvas_widget.cpp

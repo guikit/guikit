@@ -5535,6 +5535,192 @@ void TestPopoverOverlayPlacementAndConditionalReopen() {
     CHECK(!popOpen);
 }
 
+void TestAddressBarBreadcrumbsEditHistoryAndChildren() {
+    using namespace guikit;
+    keel::println("  -> TestAddressBarBreadcrumbsEditHistoryAndChildren...");
+
+    keel::String path = keel::String::from("C:\\Users\\Projects\\matlab");
+    keel::Array<AddressBarSegment> segs;
+    segs.push_back({.text = "C:"});
+    segs.push_back({.text = "Users"});
+    segs.push_back({.text = "Projects"});
+    segs.push_back({.text = "matlab"});
+
+    keel::Array<AddressBarHistoryItem> hist;
+    hist.push_back({.text = "C:\\Users\\Projects\\matlab", .icon = Icon::Folder()});
+    hist.push_back({.text = "C:\\Temp\\work", .icon = Icon::Folder()});
+
+    keel::Optional<keel::usize> lastClickedSeg;
+    keel::Optional<keel::usize> lastHistIdx;
+    keel::Optional<keel::usize> lastChildParent;
+    keel::String lastChildVal;
+    bool lastSubmitted = false;
+    bool currentlyEditing = false;
+    Rect barRect{};
+
+    TestDriver drv({640.0f, 320.0f});
+    drv.Mount([&](Context& ui) {
+        if (auto col = Column(ui, {.padding = Padding::All(16.0f), .width = SizeMode::Stretch})) {
+            const AddressBarResult r = AddressBar(
+                ui,
+                path,
+                segs.as_ref(),
+                hist.as_ref(),
+                [](keel::usize segIdx, keel::Array<AddressBarEntry>& out) {
+                    if (segIdx == 2u) {
+                        out.push_back({.text = keel::String::from("matlab"), .icon = Icon::Folder(), .active = true});
+                        out.push_back({.text = keel::String::from("numkit"), .icon = Icon::Folder(), .active = false});
+                    }
+                },
+                {
+                    .leadingIcon = Icon::Folder(),
+                    .showTrailingSeparator = true,
+                    .size = UiSize::Sm,
+                    .width = SizeMode::Stretch
+                }
+            );
+            barRect = r.response.rect;
+            currentlyEditing = r.isEditing;
+            if (r.clickedSegment.has_value()) lastClickedSeg = r.clickedSegment;
+            if (r.selectedHistory.has_value()) lastHistIdx = r.selectedHistory;
+            if (r.childSegment.has_value()) {
+                lastChildParent = r.childSegment;
+                lastChildVal = keel::String::from(r.selectedChildValue);
+            }
+            if (r.submittedText) lastSubmitted = true;
+        }
+    });
+
+    drv.Settle(2u);
+    CHECK(barRect.w > 200.0f);
+    CHECK(!currentlyEditing);
+    CHECK(drv.Exists("Users"));
+    CHECK(drv.Exists("Projects"));
+    CHECK(drv.Exists("matlab"));
+
+    // 1. Click breadcrumb segment "Users" -> clickedSegment == 1
+    CHECK(drv.Click("Users"));
+    drv.Settle(2u);
+    CHECK(lastClickedSeg.has_value() && *lastClickedSeg == 1u);
+
+    // 2. Click chevron `>` between "Projects" and "matlab" -> opens children dropdown and selects "numkit"
+    const Rect projR = drv.GetBounds("Projects");
+    const Rect matR = drv.GetBounds("matlab");
+    CHECK(projR.w > 1.0f && matR.w > 1.0f && matR.x > projR.Right());
+    drv.Click({(projR.Right() + matR.x) * 0.5f, projR.Center().y});
+    drv.Settle(2u);
+    CHECK(drv.Exists("numkit"));
+    CHECK(drv.Click("numkit"));
+    drv.Settle(2u);
+    CHECK(lastChildParent.has_value() && *lastChildParent == 2u);
+    CHECK(lastChildVal == "numkit");
+
+    // 3. Click empty trailing area -> enters text edit mode, Escape cancels without changing text
+    drv.Click({barRect.Right() - 48.0f, barRect.Center().y});
+    drv.Settle(2u);
+    CHECK(currentlyEditing);
+    drv.TypeText("X:\\Cancelled");
+    drv.PressKey(Key::Escape);
+    drv.Settle(2u);
+    CHECK(!currentlyEditing);
+    CHECK(!lastSubmitted);
+    CHECK(path == "C:\\Users\\Projects\\matlab");
+
+    // 4. Click empty trailing area -> enters text edit mode, type new path, Enter submits
+    drv.Click({barRect.Right() - 48.0f, barRect.Center().y});
+    drv.Settle(2u);
+    CHECK(currentlyEditing);
+    drv.TypeText("D:\\Data\\Run1");
+    drv.PressKey(Key::Enter);
+    drv.Settle(2u);
+    CHECK(!currentlyEditing);
+    CHECK(lastSubmitted);
+    CHECK(path == "D:\\Data\\Run1");
+
+    // 5. Click trailing history chevron `▾` -> opens history dropdown and picks "C:\Temp\work"
+    drv.Click({barRect.Right() - 12.0f, barRect.Center().y});
+    drv.Settle(2u);
+    CHECK(drv.Exists("C:\\Temp\\work"));
+    CHECK(drv.Click("C:\\Temp\\work"));
+    drv.Settle(2u);
+    CHECK(lastHistIdx.has_value() && *lastHistIdx == 1u);
+    CHECK(path == "C:\\Temp\\work");
+
+    // 6. Virtual root segment with openChildrenOnClick + entry suffix opens dropdown directly on segment click
+    segs[0u].openChildrenOnClick = true;
+    keel::Optional<keel::usize> rootChildSeg;
+    keel::String rootChildVal;
+    drv.Mount([&](Context& ui) {
+        if (auto col = Column(ui, {.padding = Padding::All(16.0f), .width = SizeMode::Stretch})) {
+            const AddressBarResult r = AddressBar(
+                ui,
+                path,
+                segs.as_ref(),
+                hist.as_ref(),
+                [](keel::usize segIdx, keel::Array<AddressBarEntry>& out) {
+                    if (segIdx == 0u) {
+                        out.push_back({
+                            .text = keel::String::from("D:"),
+                            .value = keel::String::from("D:/"),
+                            .suffix = keel::String::from("NVMe"),
+                            .active = false
+                        });
+                    }
+                },
+                {.size = UiSize::Sm, .width = SizeMode::Stretch}
+            );
+            if (r.childSegment.has_value()) {
+                rootChildSeg = r.childSegment;
+                rootChildVal = keel::String::from(r.selectedChildValue);
+            }
+        }
+    });
+    drv.Settle(2u);
+    CHECK(drv.Click("C:"));
+    drv.Settle(2u);
+    CHECK(drv.Exists("D:"));
+    CHECK(drv.Exists("NVMe"));
+    CHECK(drv.Click("D:"));
+    drv.Settle(2u);
+    CHECK(rootChildSeg.has_value() && *rootChildSeg == 0u);
+    CHECK(rootChildVal == "D:/");
+
+    // 7. Narrow AddressBar pins virtual root (`openChildrenOnClick`) before `... > leaf`
+    keel::Array<AddressBarSegment> deepSegs;
+    deepSegs.push_back({.text = "Workspace", .openChildrenOnClick = true});
+    deepSegs.push_back({.text = "alpha_root"});
+    deepSegs.push_back({.text = "beta_mid"});
+    deepSegs.push_back({.text = "gamma_mid"});
+    deepSegs.push_back({.text = "leaf"});
+    keel::Optional<keel::usize> overflowClicked;
+    drv.SetViewport({260.0f, 320.0f});
+    drv.Mount([&](Context& ui) {
+        if (auto col = Column(ui, {.padding = Padding::All(12.0f), .width = SizeMode::Stretch})) {
+            const AddressBarResult r = AddressBar(
+                ui,
+                path,
+                deepSegs.as_ref(),
+                keel::ArrayRef<AddressBarHistoryItem>{},
+                AddressBarChildrenCallback{},
+                {.size = UiSize::Sm, .width = SizeMode::Stretch}
+            );
+            if (r.clickedSegment.has_value()) {
+                overflowClicked = r.clickedSegment;
+            }
+        }
+    });
+    drv.Settle(2u);
+    CHECK(drv.Exists("Workspace"));
+    CHECK(drv.Exists("..."));
+    CHECK(drv.Exists("leaf"));
+    CHECK(drv.Click("..."));
+    drv.Settle(2u);
+    CHECK(drv.Exists("alpha_root"));
+    CHECK(drv.Click("alpha_root"));
+    drv.Settle(2u);
+    CHECK(overflowClicked.has_value() && *overflowClicked == 1u);
+}
+
 int main() {
     keel::println("[RUN] Testing GuiKit Core Foundation...");
 
@@ -5575,6 +5761,7 @@ int main() {
     TestUiThemeCascadingJsonSerialization();
     TestTerminalChromeAndCommanderPreset();
     TestPopoverOverlayPlacementAndConditionalReopen();
+    TestAddressBarBreadcrumbsEditHistoryAndChildren();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Core tests passed successfully!");

@@ -102,6 +102,7 @@
 #include "guikit/actions/sidebar_menu.hpp"
 
 // 5. Fields (text & selection inputs)
+#include "guikit/fields/address_bar.hpp"
 #include "guikit/fields/input_field.hpp"
 #include "guikit/fields/text_area.hpp"
 #include "guikit/fields/select.hpp"

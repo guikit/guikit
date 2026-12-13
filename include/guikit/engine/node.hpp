@@ -165,6 +165,7 @@ enum class NodeType : keel::u16 {
     Readout         = 240,
     HybridSlider    = 241,
     Console         = 242,
+    AddressBar      = 243,
 
     // --- User Extension Base (1000+) ---
     User          = 1000
@@ -494,6 +495,7 @@ struct Node {
             case NodeType::Readout:         return "Readout";
             case NodeType::HybridSlider:    return "HybridSlider";
             case NodeType::Console:         return "Console";
+            case NodeType::AddressBar:      return "AddressBar";
             default:
                 if (keel::as<keel::u16>(type) >= keel::as<keel::u16>(NodeType::User)) {
                     return !text.empty() ? text : keel::StringRef("UserWidget");
