@@ -103,12 +103,12 @@ struct BuiltInTokenBank {
         "hann", "hamming", "blackman", "chebwin", "pi", "inf", "Inf", "nan", "NaN",
         "eps", "true", "false", "disp", "fprintf", "sprintf", "error"
     });
-    keel::StaticArray<keel::StringRef, 11> matlabFoldOpen = MakeSortedTokens<11>({
-        "function", "if", "for", "while", "switch", "try", "parfor", "classdef",
-        "methods", "properties", "events"
+    keel::StaticArray<keel::StringRef, 14> matlabFoldOpen = MakeSortedTokens<14>({
+        "arguments", "classdef", "enumeration", "events", "for", "function", "if",
+        "methods", "parfor", "properties", "spmd", "switch", "try", "while"
     });
-    keel::StaticArray<keel::StringRef, 3> matlabNestedFoldOpen = MakeSortedTokens<3>({
-        "events", "methods", "properties"
+    keel::StaticArray<keel::StringRef, 5> matlabNestedFoldOpen = MakeSortedTokens<5>({
+        "arguments", "enumeration", "events", "methods", "properties"
     });
     keel::StaticArray<keel::StringRef, 1> matlabFoldClose = MakeSortedTokens<1>({
         "end"

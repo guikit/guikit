@@ -25694,8 +25694,16 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                 CHECK(!ml.IsIncompleteMultiline("for i = 1:3\n  x = A(1:end);\nend"));
                 CHECK(!ml.IsIncompleteMultiline("methods(t)"));
                 CHECK(!ml.IsIncompleteMultiline("properties(t)"));
+                CHECK(!ml.IsIncompleteMultiline("arguments(x)"));
+                CHECK(!ml.IsIncompleteMultiline("enumeration(x)"));
+                CHECK(ml.IsIncompleteMultiline("spmd\n  x = 1;"));
+                CHECK(!ml.IsIncompleteMultiline("spmd\n  x = 1;\nend"));
+                CHECK(ml.IsIncompleteMultiline("function y = f(x)\n  arguments\n    x double\n  end"));
+                CHECK(!ml.IsIncompleteMultiline("function y = f(x)\n  arguments\n    x double\n  end\n  y = x;\nend"));
                 CHECK(ml.IsIncompleteMultiline("classdef Foo\n  properties\n    x\n  end"));
                 CHECK(!ml.IsIncompleteMultiline("classdef Foo\n  properties\n    x\n  end\nend"));
+                CHECK(ml.IsIncompleteMultiline("classdef Color\n  enumeration\n    Red, Blue\n  end"));
+                CHECK(!ml.IsIncompleteMultiline("classdef Color\n  enumeration\n    Red, Blue\n  end\nend"));
                 CHECK(ml.IsIncompleteMultiline("A = [1, 2;"));
                 CHECK(!ml.IsIncompleteMultiline("A = B' + C'"));
                 CHECK(ml.IsIncompleteMultiline("%{\n  block comment"));
@@ -25822,6 +25830,58 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                     CHECK(mlSubmitted[5u].as_ref() == "for i = 1:2\n  disp(i)\nend");
                 }
                 CHECK(mlBuf.Input() == "tail_var");
+
+                // 7) `SetInput` normalizes CRLF -> LF and preserves cursor mapping;
+                //    editing line 0 of a tall 30-line prompt keeps viewport at top instead of yanking to bottom!
+                mlBuf.SetInput("line0\r\nline1", 8u); // byte 8 in "line0\r\nline1" is right after 'l' of line1
+                CHECK(mlBuf.Input() == "line0\nline1");
+                CHECK(mlBuf.Cursor() == 7u);
+
+                keel::String tallPrompt;
+                for (keel::usize li = 0u; li < 30u; ++li) {
+                    if (li > 0u) tallPrompt.push_back('\n');
+                    tallPrompt.append(keel::format("row_{:02d} = {};", li, li));
+                }
+                mlBuf.SetInput(tallPrompt.as_ref(), 0u);
+                mldrv.Settle(2u);
+                mldrv.PressChord(Key::Home, {.ctrl = true});
+                mldrv.Settle(2u);
+                const keel::f32 scrollAtTop = mlRes.scrollY;
+                CHECK(mlRes.maxScrollY > 40.0f);
+                CHECK(scrollAtTop < mlRes.maxScrollY * 0.5f);
+                mldrv.TypeText("x");
+                mldrv.Settle(2u);
+                CHECK(mlRes.scrollY <= scrollAtTop + 2.0f);
+                mldrv.PressKey(Key::Backspace);
+                mldrv.Settle(2u);
+                CHECK(mlRes.scrollY <= scrollAtTop + 2.0f);
+
+                // 8) Echoed multi-line block comment `%{ ... %}` carries comment color across lines via groupId
+                mlBuf.ClearInput();
+                mlBuf.Clear();
+                mlBuf.AppendCommand(">> ", "%{\nblk_comment_body\n%}\nnormal_ident");
+                mldrv.Settle(2u);
+                Color openBlkCol{};
+                Color bodyBlkCol{};
+                Color identCol{};
+                bool sawOpenBlk = false;
+                bool sawBodyBlk = false;
+                bool sawIdent = false;
+                for (const FoundText& ft : mldrv.RenderedTexts()) {
+                    if (ft.Text() == "%{") {
+                        openBlkCol = ft.color;
+                        sawOpenBlk = true;
+                    } else if (ft.Text() == "blk_comment_body") {
+                        bodyBlkCol = ft.color;
+                        sawBodyBlk = true;
+                    } else if (ft.Text() == "normal_ident") {
+                        identCol = ft.color;
+                        sawIdent = true;
+                    }
+                }
+                CHECK(sawOpenBlk && sawBodyBlk && sawIdent);
+                CHECK(bodyBlkCol == openBlkCol);
+                CHECK(bodyBlkCol != identCol);
             }
 
             // 11f. Regression: `Response::submitted` base-slice inheritance, `wordWrap` Command prompt/syntax split

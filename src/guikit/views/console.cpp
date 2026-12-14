@@ -1004,6 +1004,7 @@ void ConsoleBuffer::AppendCommand(
     CloseOpenStreamTail();
 
     const keel::String contIndent = ResolvePromptLinePrefix(prompt, continuationPrompt, 1u);
+    const keel::u32 cmdGroupId = m_nextGroupId++;
 
     bool first = true;
     keel::usize start = 0u;
@@ -1016,6 +1017,7 @@ void ConsoleBuffer::AppendCommand(
         }
         slot.kind = ConsoleEntryKind::Command;
         slot.promptVariant = promptVariant;
+        slot.groupId = cmdGroupId;
         first = false;
     };
 
@@ -1269,8 +1271,28 @@ keel::String ConsoleBuffer::ExportPlainText(bool includePrefixes) const {
 }
 
 void ConsoleBuffer::SetInput(keel::StringRef text, keel::usize cursorPos) {
-    m_input = keel::String::from(text);
-    m_cursor = ClampUtf8Pos(m_input.as_ref(), cursorPos);
+    keel::String clean;
+    clean.reserve(text.size());
+    keel::usize mappedCursor = 0u;
+    const keel::usize clampedIn = keel::min(cursorPos, text.size());
+    for (keel::usize i = 0u; i < text.size(); ++i) {
+        if (i == clampedIn) {
+            mappedCursor = clean.size();
+        }
+        if (text[i] == '\r') {
+            if (i + 1u < text.size() && text[i + 1u] == '\n') {
+                continue;
+            }
+            clean.push_back('\n');
+        } else {
+            clean.push_back(text[i]);
+        }
+    }
+    if (clampedIn >= text.size()) {
+        mappedCursor = clean.size();
+    }
+    m_input = keel::move(clean);
+    m_cursor = ClampUtf8Pos(m_input.as_ref(), mappedCursor);
     ++m_inputRevision;
 }
 
@@ -2397,6 +2419,19 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
 
         keel::Array<TextSpan> spans;
         spans.reserve(32u);
+        keel::Array<SyntaxToken> blkScratch;
+        const bool trackBlockComments =
+            opts.syntax.enabled && opts.syntaxHighlighter == nullptr &&
+            !opts.syntax.blockCommentStart.empty() && !opts.syntax.blockCommentEnd.empty();
+
+        bool hasPromptBlkState = false;
+        keel::usize trackedPromptSub = 0u;
+        bool trackedPromptInBlk = false;
+
+        keel::u32 trackedCmdGroup = 0u;
+        keel::usize trackedCmdRaw = 0u;
+        bool trackedCmdInBlk = false;
+
         const ConsoleTextPos promptCaretPos = p->showPrompt
             ? PromptByteToPos(buffer, st, filteredCount, p->livePrompt, p->contPrompt, buffer.Cursor())
             : ConsoleTextPos{};
@@ -2453,14 +2488,15 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                 }
             }
 
+            const keel::String fullLine = BuildVisibleLineText(
+                buffer, st, vi, p->showPrompt, p->livePrompt, p->contPrompt, opts.showPrefixes
+            );
+            const keel::usize segEnd = opts.wordWrap
+                ? keel::min(fullLine.size(), segByteStart + wrappedRows[rowIdx].byteLen)
+                : fullLine.size();
+
             // 2. Search match highlights (`Ctrl+F`)
             if (st.searchOpen && !st.searchMatches.empty()) {
-                const keel::String fullLine = BuildVisibleLineText(
-                    buffer, st, vi, p->showPrompt, p->livePrompt, p->contPrompt, opts.showPrefixes
-                );
-                const keel::usize segEnd = opts.wordWrap
-                    ? (segByteStart + wrappedRows[rowIdx].byteLen)
-                    : fullLine.size();
                 for (keel::usize mi = 0u; mi < st.searchMatches.size(); ++mi) {
                     const ConsoleSearchMatch& m = st.searchMatches[mi];
                     if (m.visLine < vi) continue;
@@ -2482,12 +2518,6 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
 
             // 3. Mouse / keyboard text selection highlight
             if (drawSel && vi >= selA.line && vi <= selB.line) {
-                const keel::String fullLine = BuildVisibleLineText(
-                    buffer, st, vi, p->showPrompt, p->livePrompt, p->contPrompt, opts.showPrefixes
-                );
-                const keel::usize segEnd = opts.wordWrap
-                    ? (segByteStart + wrappedRows[rowIdx].byteLen)
-                    : fullLine.size();
                 const keel::usize lineSel0 = (vi == selA.line) ? keel::min(selA.col, fullLine.size()) : 0u;
                 const keel::usize lineSel1 = (vi == selB.line) ? keel::min(selB.col, fullLine.size()) : fullLine.size();
                 const keel::usize c0 = keel::max(lineSel0, segByteStart);
@@ -2503,13 +2533,6 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
             }
 
             // 4. Unified Foreground Text, Prefix Gutter, Spans/Syntax, Hover Location Underline & Caret
-            const keel::String fullLine = BuildVisibleLineText(
-                buffer, st, vi, p->showPrompt, p->livePrompt, p->contPrompt, opts.showPrefixes
-            );
-            const keel::usize segEnd = opts.wordWrap
-                ? keel::min(fullLine.size(), segByteStart + wrappedRows[rowIdx].byteLen)
-                : fullLine.size();
-
             if (isLivePrompt) {
                 const keel::usize subLine = vi - filteredCount;
                 const auto& sp = st.promptLines[subLine];
@@ -2535,7 +2558,22 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                 }
                 if (segEnd > pfxLen) {
                     const keel::usize cStart = keel::max(segByteStart, pfxLen);
-                    bool inBlk = ResolvePromptBlockCommentBeforeLine(buffer, st, subLine, opts);
+                    bool inBlk = false;
+                    if (trackBlockComments) {
+                        if (!hasPromptBlkState || subLine < trackedPromptSub) {
+                            trackedPromptInBlk = ResolvePromptBlockCommentBeforeLine(buffer, st, subLine, opts);
+                            trackedPromptSub = subLine;
+                            hasPromptBlkState = true;
+                        } else if (subLine > trackedPromptSub) {
+                            const keel::StringRef curIn = buffer.Input();
+                            for (keel::usize k = trackedPromptSub; k < subLine && k < st.promptLines.size(); ++k) {
+                                const auto& ksp = st.promptLines[k];
+                                opts.syntax.TokenizeLine(curIn.substr(ksp.startByte, ksp.lenBytes), blkScratch, &trackedPromptInBlk);
+                            }
+                            trackedPromptSub = subLine;
+                        }
+                        inBlk = trackedPromptInBlk;
+                    }
                     PopulateCommandSpans(lineBody, vi, opts, theme, spans, &inBlk);
                     DrawSpannedSlice(
                         canvas,
@@ -2613,7 +2651,42 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                 if (segEnd > bodyStart && !ln.text.empty()) {
                     const keel::usize b0 = keel::max(segByteStart, bodyStart);
                     if (ln.kind == ConsoleEntryKind::Command) {
-                        PopulateCommandSpans(ln.text.as_ref(), vi, opts, theme, spans);
+                        bool cmdInBlk = false;
+                        if (trackBlockComments && ln.groupId > 0u) {
+                            const keel::usize rawIdx = st.filteredIndices[vi];
+                            if (trackedCmdGroup != ln.groupId || rawIdx < trackedCmdRaw) {
+                                keel::usize grpStart = rawIdx;
+                                while (grpStart > 0u &&
+                                       buffer.Line(grpStart - 1u).groupId == ln.groupId &&
+                                       buffer.Line(grpStart - 1u).kind == ConsoleEntryKind::Command) {
+                                    --grpStart;
+                                }
+                                trackedCmdGroup = ln.groupId;
+                                trackedCmdRaw = rawIdx;
+                                trackedCmdInBlk = false;
+                                if (grpStart < rawIdx) {
+                                    bool anyBlkStart = false;
+                                    for (keel::usize k = grpStart; k < rawIdx; ++k) {
+                                        if (buffer.Line(k).text.as_ref().find(opts.syntax.blockCommentStart) != keel::StringRef::npos) {
+                                            anyBlkStart = true;
+                                            break;
+                                        }
+                                    }
+                                    if (anyBlkStart) {
+                                        for (keel::usize k = grpStart; k < rawIdx; ++k) {
+                                            opts.syntax.TokenizeLine(buffer.Line(k).text.as_ref(), blkScratch, &trackedCmdInBlk);
+                                        }
+                                    }
+                                }
+                            } else if (rawIdx > trackedCmdRaw) {
+                                for (keel::usize k = trackedCmdRaw; k < rawIdx; ++k) {
+                                    opts.syntax.TokenizeLine(buffer.Line(k).text.as_ref(), blkScratch, &trackedCmdInBlk);
+                                }
+                                trackedCmdRaw = rawIdx;
+                            }
+                            cmdInBlk = trackedCmdInBlk;
+                        }
+                        PopulateCommandSpans(ln.text.as_ref(), vi, opts, theme, spans, &cmdInBlk);
                         DrawSpannedSlice(
                             canvas,
                             ln.text.as_ref(),
@@ -3666,17 +3739,37 @@ ConsoleResponse RunConsoleImpl(
     auto insertIntoPrompt = [&](keel::StringRef utf8) {
         if (utf8.empty() || !interactivePrompt) return;
         keel::discard(deletePromptSelectionIfAny());
+        keel::String sanitized;
+        keel::StringRef toInsert = utf8;
+        const bool singleLine = (opts.multilineMode == ConsoleMultilineMode::SingleLine);
+        if (utf8.find('\r') != keel::StringRef::npos || (singleLine && utf8.find('\n') != keel::StringRef::npos)) {
+            sanitized.reserve(utf8.size());
+            for (keel::usize i = 0u; i < utf8.size(); ++i) {
+                if (utf8[i] == '\r') {
+                    if (i + 1u < utf8.size() && utf8[i + 1u] == '\n') {
+                        continue;
+                    }
+                    sanitized.push_back(singleLine ? ' ' : '\n');
+                } else if (utf8[i] == '\n' && singleLine) {
+                    sanitized.push_back(' ');
+                } else {
+                    sanitized.push_back(utf8[i]);
+                }
+            }
+            toInsert = sanitized.as_ref();
+        }
+        if (toInsert.empty()) return;
         const keel::StringRef curIn = buffer.Input();
         const keel::usize safeCur = keel::min(buffer.Cursor(), curIn.size());
         keel::String next = keel::String::from(curIn.substr(0u, safeCur));
-        next.append(utf8);
+        next.append(toInsert);
         next.append(curIn.substr(safeCur));
-        ConsoleInternalAccess::MutateInputRaw(buffer, keel::move(next), safeCur + utf8.size());
+        ConsoleInternalAccess::MutateInputRaw(buffer, keel::move(next), safeCur + toInsert.size());
         st.browsingHistory = false;
         st.historyJustRecalled = false;
         st.preferredCaretX = -1.0f;
         st.pendingEnsureCaretX = true;
-    st.pendingEnsureCaretY = true;
+        st.pendingEnsureCaretY = true;
     };
 
     auto insertNewlineWithAutoIndent = [&]() {
@@ -4237,9 +4330,38 @@ ConsoleResponse RunConsoleImpl(
         const bool textWritable = interactivePrompt;
         ctx.RegisterCustomTextEdit(id, /*multiline=*/true, /*readOnly=*/!textWritable);
         if (textWritable && res.rect.w > 0.0f && res.rect.h > 0.0f) {
+            const ConsoleTextPos cpos = PromptByteToPos(
+                buffer, st, filteredCount, livePrompt, contPrompt, buffer.Cursor()
+            );
+            const keel::String cLine = BuildVisibleLineText(
+                buffer, st, cpos.line, interactivePrompt, livePrompt, contPrompt, opts.showPrefixes
+            );
+            keel::f32 imeX = textRect.x - st.scrollX +
+                             MeasureMonoWidth(canvas, cLine.as_ref().substr(0u, keel::min(cpos.col, cLine.size())), fontSize);
+            keel::f32 imeY = textRect.y + keel::as<keel::f32>(cpos.line) * lineHeight - st.scrollY;
+            if (opts.wordWrap && cpos.line + 1u < st.lineFirstWrapRow.size() && !st.wrappedRows.empty()) {
+                const keel::usize r0 = st.lineFirstWrapRow[cpos.line];
+                const keel::usize r1 = st.lineFirstWrapRow[cpos.line + 1u];
+                keel::usize targetRow = r0;
+                for (keel::usize r = r0; r < r1 && r < st.wrappedRows.size(); ++r) {
+                    const ConsoleWrappedSegment& seg = st.wrappedRows[r];
+                    if (cpos.col >= seg.byteStart && (cpos.col < seg.byteStart + seg.byteLen || r + 1u == r1)) {
+                        targetRow = r;
+                        break;
+                    }
+                }
+                if (targetRow < st.wrappedRows.size()) {
+                    const ConsoleWrappedSegment& seg = st.wrappedRows[targetRow];
+                    const keel::usize clampedCol = keel::clamp(cpos.col, seg.byteStart, cLine.size());
+                    imeX = textRect.x + MeasureMonoWidth(
+                        canvas, cLine.as_ref().substr(seg.byteStart, clampedCol - seg.byteStart), fontSize
+                    );
+                    imeY = textRect.y + keel::as<keel::f32>(targetRow) * lineHeight - st.scrollY;
+                }
+            }
             const Rect caretTarget(
-                textRect.x,
-                keel::max(textRect.y, textRect.Bottom() - lineHeight),
+                keel::clamp(imeX, textRect.x, textRect.Right()),
+                keel::clamp(imeY, textRect.y, keel::max(textRect.y, textRect.Bottom() - lineHeight)),
                 2.0f,
                 lineHeight
             );
@@ -4256,7 +4378,8 @@ ConsoleResponse RunConsoleImpl(
                         st.wasCompPopupOpen = false;
                         if (ctx.IsPopupOpen(id)) ctx.ClosePopup();
                     }
-                    scrollToPromptNow = true;
+                    ctx.ResetCursorBlink();
+                    ctx.RequestRepaint(2);
                     res.inputChanged = true;
                 }
             }
@@ -4434,7 +4557,9 @@ ConsoleResponse RunConsoleImpl(
                     }
                     if (deletePromptSelectionIfAny()) {
                         st.pendingEnsureCaretX = true;
-                        scrollToPromptNow = true;
+                        st.pendingEnsureCaretY = true;
+                        ctx.ResetCursorBlink();
+                        ctx.RequestRepaint(2);
                         res.inputChanged = true;
                     }
                 }
@@ -4447,7 +4572,8 @@ ConsoleResponse RunConsoleImpl(
                     if (opts.multilineMode != ConsoleMultilineMode::SingleLine) {
                         insertNewlineWithAutoIndent();
                         buffer.ClearCompletions();
-                        scrollToPromptNow = true;
+                        ctx.ResetCursorBlink();
+                        ctx.RequestRepaint(2);
                         res.inputChanged = true;
                     } else {
                         submitPromptCommand();
@@ -4465,7 +4591,8 @@ ConsoleResponse RunConsoleImpl(
                     if (shouldContinue) {
                         insertNewlineWithAutoIndent();
                         buffer.ClearCompletions();
-                        scrollToPromptNow = true;
+                        ctx.ResetCursorBlink();
+                        ctx.RequestRepaint(2);
                         res.inputChanged = true;
                     } else {
                         submitPromptCommand();
@@ -4512,7 +4639,8 @@ ConsoleResponse RunConsoleImpl(
                     if (shouldContinue) {
                         insertNewlineWithAutoIndent();
                         buffer.ClearCompletions();
-                        scrollToPromptNow = true;
+                        ctx.ResetCursorBlink();
+                        ctx.RequestRepaint(2);
                         res.inputChanged = true;
                     } else {
                         submitPromptCommand();
@@ -4553,7 +4681,9 @@ ConsoleResponse RunConsoleImpl(
                             st.historyJustRecalled = false;
                             st.preferredCaretX = -1.0f;
                             st.pendingEnsureCaretX = true;
-                            scrollToPromptNow = true;
+                            st.pendingEnsureCaretY = true;
+                            ctx.ResetCursorBlink();
+                            ctx.RequestRepaint(2);
                             res.inputChanged = true;
                             return true;
                         }
@@ -4571,7 +4701,9 @@ ConsoleResponse RunConsoleImpl(
                         st.historyJustRecalled = false;
                         st.preferredCaretX = -1.0f;
                         st.pendingEnsureCaretX = true;
-                        scrollToPromptNow = true;
+                        st.pendingEnsureCaretY = true;
+                        ctx.ResetCursorBlink();
+                        ctx.RequestRepaint(2);
                         res.inputChanged = true;
                     }
                     return true;
@@ -4586,7 +4718,9 @@ ConsoleResponse RunConsoleImpl(
                             st.historyJustRecalled = false;
                             st.preferredCaretX = -1.0f;
                             st.pendingEnsureCaretX = true;
-                            scrollToPromptNow = true;
+                            st.pendingEnsureCaretY = true;
+                            ctx.ResetCursorBlink();
+                            ctx.RequestRepaint(2);
                             res.inputChanged = true;
                             return true;
                         }
@@ -4604,7 +4738,9 @@ ConsoleResponse RunConsoleImpl(
                         st.historyJustRecalled = false;
                         st.preferredCaretX = -1.0f;
                         st.pendingEnsureCaretX = true;
-                        scrollToPromptNow = true;
+                        st.pendingEnsureCaretY = true;
+                        ctx.ResetCursorBlink();
+                        ctx.RequestRepaint(2);
                         res.inputChanged = true;
                     }
                     return true;
