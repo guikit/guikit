@@ -58,6 +58,9 @@ void SerializeNodeRecursive(const DockLayout& layout, keel::u32 idx, keel::Strin
         out.push_back(')');
     } else {
         out.push_back(n.orientation == Orientation::Horizontal ? 'H' : 'V');
+        if (n.collapsed) {
+            out.push_back('C');
+        }
         out.push_back('(');
         AppendCompactFloat(out, ClampRatio(n.ratio));
         out.push_back(',');
@@ -66,6 +69,66 @@ void SerializeNodeRecursive(const DockLayout& layout, keel::u32 idx, keel::Strin
         SerializeNodeRecursive(layout, n.second, out);
         out.push_back(')');
     }
+}
+
+[[nodiscard]] bool IsSubtreeCollapsedRec(
+    keel::ArrayRef<DockNode> nodes,
+    keel::u32 idx,
+    keel::u32 depth = 0u
+) noexcept {
+    if (idx >= nodes.size() || depth > 64u) return false;
+    const DockNode& n = nodes[idx];
+    if (n.collapsed) return true;
+    if (n.kind == DockNodeKind::Tabs) return false;
+    return IsSubtreeCollapsedRec(nodes, n.first, depth + 1u) &&
+           IsSubtreeCollapsedRec(nodes, n.second, depth + 1u);
+}
+
+[[nodiscard]] bool HasExpandedTabOutside(
+    keel::ArrayRef<DockNode> nodes,
+    keel::u32 idx,
+    keel::u32 excludeIdx,
+    keel::u32 depth = 0u
+) noexcept {
+    if (idx >= nodes.size() || depth > 64u || idx == excludeIdx) return false;
+    const DockNode& n = nodes[idx];
+    if (n.collapsed) return false;
+    if (n.kind == DockNodeKind::Tabs) return true;
+    return HasExpandedTabOutside(nodes, n.first, excludeIdx, depth + 1u) ||
+           HasExpandedTabOutside(nodes, n.second, excludeIdx, depth + 1u);
+}
+
+bool ClearSubtreeCollapsedRec(
+    keel::Array<DockNode>& nodes,
+    keel::u32 idx,
+    keel::u32 depth = 0u
+) noexcept {
+    if (idx >= nodes.size() || depth > 64u) return false;
+    DockNode& n = nodes[idx];
+    bool changed = false;
+    if (n.collapsed) {
+        n.collapsed = false;
+        changed = true;
+    }
+    if (n.kind == DockNodeKind::Split) {
+        changed = ClearSubtreeCollapsedRec(nodes, n.first, depth + 1u) || changed;
+        changed = ClearSubtreeCollapsedRec(nodes, n.second, depth + 1u) || changed;
+    }
+    return changed;
+}
+
+[[nodiscard]] keel::usize CountSubtreePanelsRec(
+    keel::ArrayRef<DockNode> nodes,
+    keel::u32 idx,
+    keel::u32 depth = 0u
+) noexcept {
+    if (idx >= nodes.size() || depth > 64u) return 0u;
+    const DockNode& n = nodes[idx];
+    if (n.kind == DockNodeKind::Tabs) {
+        return n.panelIds.size();
+    }
+    return CountSubtreePanelsRec(nodes, n.first, depth + 1u) +
+           CountSubtreePanelsRec(nodes, n.second, depth + 1u);
 }
 
 class LayoutParser {
@@ -245,6 +308,11 @@ private:
         }
         if (tag == 'H' || tag == 'V') {
             ++m_pos;
+            bool isCollapsed = false;
+            if (!AtEnd() && Peek() == 'C') {
+                isCollapsed = true;
+                ++m_pos;
+            }
             if (!Consume('(')) return false;
             keel::f32 ratio = 0.5f;
             if (!ParseFloat(ratio)) return false;
@@ -256,6 +324,7 @@ private:
             splitNode.kind = DockNodeKind::Split;
             splitNode.orientation = (tag == 'H') ? Orientation::Horizontal : Orientation::Vertical;
             splitNode.ratio = ClampRatio(ratio);
+            splitNode.collapsed = isCollapsed;
             outNodes.push_back(keel::move(splitNode));
 
             keel::u32 firstIdx = kDockInvalidNode;
@@ -473,10 +542,10 @@ bool DockLayout::IsPanelActive(keel::StringRef id) const noexcept {
     }
     const keel::u32 nodeIdx = FindPanelNode(id);
     if (nodeIdx != kDockInvalidNode && nodeIdx < m_nodes.size()) {
-        const DockNode& n = m_nodes[nodeIdx];
-        if (n.collapsed) {
+        if (IsPanelCollapsed(id)) {
             return false;
         }
+        const DockNode& n = m_nodes[nodeIdx];
         if (n.activeTab < n.panelIds.size() && n.panelIds[n.activeTab].as_ref() == id) {
             return true;
         }
@@ -542,6 +611,35 @@ void DockLayout::CompactNodes() {
     const keel::u32 newRoot = copyRec(copyRec, m_rootIndex, 0u);
     m_nodes = keel::move(compacted);
     m_rootIndex = newRoot;
+    EnsureAtLeastOneExpanded();
+}
+
+bool DockLayout::UncollapsePathToRoot(keel::u32 nodeIdx) noexcept {
+    bool changed = false;
+    keel::u32 cur = nodeIdx;
+    keel::u32 depth = 0u;
+    while (cur != kDockInvalidNode && cur < m_nodes.size() && depth < 64u) {
+        if (m_nodes[cur].collapsed) {
+            m_nodes[cur].collapsed = false;
+            changed = true;
+        }
+        cur = FindParentSplit(cur);
+        ++depth;
+    }
+    return changed;
+}
+
+void DockLayout::EnsureAtLeastOneExpanded() noexcept {
+    if (m_rootIndex >= m_nodes.size()) {
+        return;
+    }
+    if (HasExpandedTabOutside(m_nodes, m_rootIndex, kDockInvalidNode)) {
+        return;
+    }
+    const keel::u32 firstTab = FindFirstTabNode();
+    if (firstTab != kDockInvalidNode) {
+        keel::discard(UncollapsePathToRoot(firstTab));
+    }
 }
 
 void DockLayout::EraseClosedRecord(keel::StringRef id) {
@@ -892,7 +990,7 @@ bool DockLayout::DockPanelToRoot(keel::StringRef id, DockSide side, keel::f32 ra
         if (firstTab != kDockInvalidNode && firstTab < m_nodes.size()) {
             m_nodes[firstTab].panelIds.push_back(DockPanelId(id));
             m_nodes[firstTab].activeTab = m_nodes[firstTab].panelIds.size() - 1u;
-            m_nodes[firstTab].collapsed = false;
+            keel::discard(UncollapsePathToRoot(firstTab));
             RecordGroupActivity(id);
             ++m_revision;
             return true;
@@ -973,7 +1071,7 @@ bool DockLayout::MovePanelToNode(
         }
         dst.panelIds[pos] = DockPanelId(id);
         dst.activeTab = pos;
-        dst.collapsed = false;
+        keel::discard(UncollapsePathToRoot(resolvedTarget));
         if (dst.group.empty() && dst.panelIds.size() == 1u) {
             dst.group = MakeDockGroupId(PanelGroup(id));
         }
@@ -1133,9 +1231,9 @@ bool DockLayout::SetActivePanel(keel::StringRef id) {
         DockNode& tab = m_nodes[nodeIdx];
         for (keel::usize i = 0; i < tab.panelIds.size(); ++i) {
             if (tab.panelIds[i].as_ref() == id) {
-                if (tab.activeTab != i || tab.collapsed) {
+                const bool uncollapsed = UncollapsePathToRoot(nodeIdx);
+                if (tab.activeTab != i || uncollapsed) {
                     tab.activeTab = i;
-                    tab.collapsed = false;
                     ++m_revision;
                 }
                 RecordGroupActivity(id);
@@ -1147,39 +1245,120 @@ bool DockLayout::SetActivePanel(keel::StringRef id) {
 }
 
 bool DockLayout::IsNodeCollapsed(keel::u32 nodeIdx) const noexcept {
-    if (nodeIdx >= m_nodes.size() || m_nodes[nodeIdx].kind != DockNodeKind::Tabs) {
+    if (nodeIdx >= m_nodes.size()) {
         return false;
     }
     return m_nodes[nodeIdx].collapsed;
 }
 
-bool DockLayout::SetNodeCollapsed(keel::u32 nodeIdx, bool collapsed) noexcept {
-    if (nodeIdx >= m_nodes.size() || m_nodes[nodeIdx].kind != DockNodeKind::Tabs) {
+bool DockLayout::IsSubtreeCollapsed(keel::u32 nodeIdx) const noexcept {
+    if (nodeIdx >= m_nodes.size()) {
         return false;
     }
-    if (m_nodes[nodeIdx].collapsed != collapsed) {
-        m_nodes[nodeIdx].collapsed = collapsed;
+    return IsSubtreeCollapsedRec(m_nodes, nodeIdx);
+}
+
+bool DockLayout::CanCollapseNode(keel::u32 nodeIdx) const noexcept {
+    if (nodeIdx >= m_nodes.size() || m_rootIndex >= m_nodes.size()) {
+        return false;
+    }
+    return HasExpandedTabOutside(m_nodes, m_rootIndex, nodeIdx);
+}
+
+bool DockLayout::SetNodeCollapsed(keel::u32 nodeIdx, bool collapsed) noexcept {
+    if (nodeIdx >= m_nodes.size()) {
+        return false;
+    }
+    if (collapsed) {
+        if (!CanCollapseNode(nodeIdx)) {
+            return false;
+        }
+        if (!m_nodes[nodeIdx].collapsed) {
+            m_nodes[nodeIdx].collapsed = true;
+            ++m_revision;
+            return true;
+        }
+        return false;
+    }
+    bool changed = UncollapsePathToRoot(nodeIdx);
+    if (m_nodes[nodeIdx].kind == DockNodeKind::Split && IsSubtreeCollapsedRec(m_nodes, nodeIdx)) {
+        changed = ClearSubtreeCollapsedRec(m_nodes, nodeIdx) || changed;
+    }
+    if (changed) {
         ++m_revision;
-        return true;
+    }
+    return changed;
+}
+
+bool DockLayout::ToggleNodeCollapsed(keel::u32 nodeIdx) noexcept {
+    if (nodeIdx >= m_nodes.size()) {
+        return false;
+    }
+    return SetNodeCollapsed(nodeIdx, !IsSubtreeCollapsed(nodeIdx));
+}
+
+bool DockLayout::IsPanelCollapsed(keel::StringRef id) const noexcept {
+    keel::u32 cur = FindPanelNode(id);
+    keel::u32 depth = 0u;
+    while (cur != kDockInvalidNode && cur < m_nodes.size() && depth < 64u) {
+        if (m_nodes[cur].collapsed) {
+            return true;
+        }
+        cur = FindParentSplit(cur);
+        ++depth;
     }
     return false;
 }
 
-bool DockLayout::ToggleNodeCollapsed(keel::u32 nodeIdx) noexcept {
-    if (nodeIdx >= m_nodes.size() || m_nodes[nodeIdx].kind != DockNodeKind::Tabs) {
-        return false;
-    }
-    m_nodes[nodeIdx].collapsed = !m_nodes[nodeIdx].collapsed;
-    ++m_revision;
-    return true;
-}
-
-bool DockLayout::IsPanelCollapsed(keel::StringRef id) const noexcept {
-    return IsNodeCollapsed(FindPanelNode(id));
-}
-
 bool DockLayout::SetPanelCollapsed(keel::StringRef id, bool collapsed) noexcept {
     return SetNodeCollapsed(FindPanelNode(id), collapsed);
+}
+
+bool DockLayout::ExpandAllCollapsed() noexcept {
+    bool changed = false;
+    for (auto& n : m_nodes) {
+        if (n.collapsed) {
+            n.collapsed = false;
+            changed = true;
+        }
+    }
+    if (changed) {
+        ++m_revision;
+    }
+    return changed;
+}
+
+keel::u32 DockLayout::FindCommonAncestor(keel::u32 nodeA, keel::u32 nodeB) const noexcept {
+    if (nodeA >= m_nodes.size() || nodeB >= m_nodes.size()) {
+        return kDockInvalidNode;
+    }
+    keel::SmallArray<keel::u32, 16> pathA;
+    keel::u32 cur = nodeA;
+    keel::u32 depth = 0u;
+    while (cur != kDockInvalidNode && cur < m_nodes.size() && depth < 64u) {
+        pathA.push_back(cur);
+        cur = FindParentSplit(cur);
+        ++depth;
+    }
+    cur = nodeB;
+    depth = 0u;
+    while (cur != kDockInvalidNode && cur < m_nodes.size() && depth < 64u) {
+        for (keel::usize i = 0u; i < pathA.size(); ++i) {
+            if (pathA[i] == cur) {
+                return cur;
+            }
+        }
+        cur = FindParentSplit(cur);
+        ++depth;
+    }
+    return kDockInvalidNode;
+}
+
+keel::usize DockLayout::SubtreePanelCount(keel::u32 nodeIdx) const noexcept {
+    if (nodeIdx >= m_nodes.size()) {
+        return 0u;
+    }
+    return CountSubtreePanelsRec(m_nodes, nodeIdx);
 }
 
 bool DockLayout::BringFloatToFront(keel::StringRef id) {
@@ -1287,6 +1466,7 @@ bool DockLayout::LoadLayout(keel::StringRef serialized) {
 
     m_nodes = keel::move(parsedNodes);
     m_rootIndex = parsedRoot;
+    EnsureAtLeastOneExpanded();
     m_floating = keel::move(parsedFloating);
     m_closedPanels.clear();
     m_closedHistory.clear();

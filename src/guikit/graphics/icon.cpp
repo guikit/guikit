@@ -524,6 +524,53 @@ void Icon::Draw(ICanvas& canvas, Rect bounds, Color tint) const {
                 break;
             }
 
+            case IconId::PanelLeft:
+            case IconId::PanelRight:
+            case IconId::PanelBottom: {
+                // IDE layout panel toggle glyph (outer rounded frame + highlighted sidebar/bottom strip)
+                const keel::f32 bw = s * 0.78f;
+                const keel::f32 bh = s * 0.68f;
+                const keel::f32 x0 = cx - bw * 0.5f;
+                const keel::f32 y0 = cy - bh * 0.5f;
+                const keel::f32 st = keel::max(1.25f, s * 0.095f);
+                const keel::f32 rad = keel::max(1.5f, s * 0.13f);
+                const Color stripFill = tint.WithAlphaF(0.32f);
+                if (m_id == IconId::PanelLeft) {
+                    const keel::f32 divX = x0 + bw * 0.35f;
+                    canvas.DrawRect(Rect(x0 + st * 0.5f, y0 + st * 0.5f, divX - x0 - st * 0.5f, bh - st), stripFill);
+                    canvas.DrawLine(Vec2(divX, y0 + st * 0.5f), Vec2(divX, y0 + bh - st * 0.5f), tint, st);
+                } else if (m_id == IconId::PanelRight) {
+                    const keel::f32 divX = x0 + bw * 0.65f;
+                    canvas.DrawRect(Rect(divX, y0 + st * 0.5f, x0 + bw - divX - st * 0.5f, bh - st), stripFill);
+                    canvas.DrawLine(Vec2(divX, y0 + st * 0.5f), Vec2(divX, y0 + bh - st * 0.5f), tint, st);
+                } else {
+                    const keel::f32 divY = y0 + bh * 0.62f;
+                    canvas.DrawRect(Rect(x0 + st * 0.5f, divY, bw - st, y0 + bh - divY - st * 0.5f), stripFill);
+                    canvas.DrawLine(Vec2(x0 + st * 0.5f, divY), Vec2(x0 + bw - st * 0.5f, divY), tint, st);
+                }
+                canvas.DrawRoundRect(Rect(x0, y0, bw, bh), rad, Color::Transparent(), tint, st);
+                break;
+            }
+
+            case IconId::Table: {
+                // Monochrome table/grid icon (header band + 2x2 data cells)
+                const keel::f32 bw = s * 0.76f;
+                const keel::f32 bh = s * 0.70f;
+                const keel::f32 x0 = cx - bw * 0.5f;
+                const keel::f32 y0 = cy - bh * 0.5f;
+                const keel::f32 st = keel::max(1.2f, s * 0.09f);
+                const keel::f32 rad = keel::max(1.5f, s * 0.12f);
+                const keel::f32 hdrY = y0 + bh * 0.34f;
+                const keel::f32 midY = y0 + bh * 0.67f;
+                const keel::f32 midX = x0 + bw * 0.44f;
+                canvas.DrawRect(Rect(x0 + st * 0.5f, y0 + st * 0.5f, bw - st, hdrY - y0 - st * 0.5f), tint.WithAlphaF(0.24f));
+                canvas.DrawLine(Vec2(x0 + st * 0.5f, hdrY), Vec2(x0 + bw - st * 0.5f, hdrY), tint, st);
+                canvas.DrawLine(Vec2(x0 + st * 0.5f, midY), Vec2(x0 + bw - st * 0.5f, midY), tint, st);
+                canvas.DrawLine(Vec2(midX, hdrY), Vec2(midX, y0 + bh - st * 0.5f), tint, st);
+                canvas.DrawRoundRect(Rect(x0, y0, bw, bh), rad, Color::Transparent(), tint, st);
+                break;
+            }
+
             default:
                 break;
         }

@@ -1793,6 +1793,73 @@ void TestDockLayoutTreeAndSerialization() {
     CHECK(!parsedCol.IsPanelCollapsed("props"));
     CHECK(parsedCol.IsPanelActive("props"));
     CHECK(!parsedCol.IsPanelActive("inspector"));
+
+    // Model invariant: cannot collapse the last remaining expanded group
+    DockLayout invLayout;
+    CHECK(invLayout.LoadLayout("H(0.3,T(0;a),T(0;b))"));
+    CHECK(invLayout.CanCollapseNode(invLayout.FindPanelNode("a")));
+    CHECK(invLayout.SetPanelCollapsed("a", true));
+    CHECK(!invLayout.CanCollapseNode(invLayout.FindPanelNode("b")));
+    CHECK(!invLayout.SetPanelCollapsed("b", true));
+    CHECK(!invLayout.IsPanelCollapsed("b"));
+
+    // Closing the only expanded sibling promotes and auto-expands the remaining collapsed group
+    CHECK(invLayout.ClosePanel("b"));
+    CHECK(!invLayout.IsPanelCollapsed("a"));
+    CHECK(invLayout.IsPanelActive("a"));
+    CHECK(!invLayout.SetPanelCollapsed("a", true));
+
+    // LoadLayout sanitizes all-collapsed serialized layouts and ExpandAllCollapsed resets all
+    DockLayout allCol;
+    CHECK(allCol.LoadLayout("H(0.5,TC(0;x),TC(0;y))"));
+    CHECK(!allCol.IsPanelCollapsed("x") || !allCol.IsPanelCollapsed("y"));
+    CHECK(allCol.LoadLayout("TC(0;solo)"));
+    CHECK(!allCol.IsPanelCollapsed("solo"));
+    CHECK(allCol.IsPanelActive("solo"));
+    CHECK(colLayout.ExpandAllCollapsed());
+    CHECK(!colLayout.IsPanelCollapsed("inspector"));
+    CHECK(!colLayout.ExpandAllCollapsed());
+
+    // 11. Split-node collapse (HC/VC codec), FindCommonAncestor, accordion state preservation
+    DockLayout splitCol;
+    CHECK(splitCol.LoadLayout("H(0.22,V(0.5,T(0;files),T(0;workspace)),V(0.7,T(0;editor),T(0;cmd)))"));
+    const keel::u32 fNode = splitCol.FindPanelNode("files");
+    const keel::u32 wNode = splitCol.FindPanelNode("workspace");
+    const keel::u32 leftSplit = splitCol.FindCommonAncestor(fNode, wNode);
+    CHECK(leftSplit != kDockInvalidNode);
+    CHECK(splitCol.SubtreePanelCount(leftSplit) == 2u);
+    CHECK(splitCol.CanCollapseNode(leftSplit));
+    // Collapse workspace leaf first, then collapse the enclosing V split -> preserves accordion state
+    CHECK(splitCol.SetPanelCollapsed("workspace", true));
+    CHECK(splitCol.SetNodeCollapsed(leftSplit, true));
+    CHECK(splitCol.IsNodeCollapsed(leftSplit));
+    CHECK(splitCol.IsSubtreeCollapsed(leftSplit));
+    CHECK(splitCol.IsPanelCollapsed("files"));
+    CHECK(splitCol.IsPanelCollapsed("workspace"));
+    CHECK(!splitCol.IsPanelActive("files"));
+    CHECK(!splitCol.IsPanelActive("workspace"));
+    CHECK(splitCol.IsPanelActive("editor"));
+    const keel::String savedSplitCol = splitCol.SaveLayout();
+    CHECK(savedSplitCol.contains("VC("));
+    DockLayout parsedSplitCol;
+    CHECK(parsedSplitCol.LoadLayout(savedSplitCol.as_ref()));
+    CHECK(parsedSplitCol.SaveLayout() == savedSplitCol);
+    CHECK(parsedSplitCol.IsPanelCollapsed("files"));
+    CHECK(parsedSplitCol.IsPanelCollapsed("workspace"));
+    // Expanding the V split restores files expanded while keeping workspace folded at bottom
+    const keel::u32 parsedLeft = parsedSplitCol.FindCommonAncestor(
+        parsedSplitCol.FindPanelNode("files"),
+        parsedSplitCol.FindPanelNode("workspace")
+    );
+    CHECK(parsedSplitCol.SetNodeCollapsed(parsedLeft, false));
+    CHECK(!parsedSplitCol.IsPanelCollapsed("files"));
+    CHECK(parsedSplitCol.IsPanelActive("files"));
+    CHECK(parsedSplitCol.IsPanelCollapsed("workspace"));
+    // Activating workspace from a collapsed V split uncollapses both V and workspace
+    CHECK(parsedSplitCol.SetNodeCollapsed(parsedLeft, true));
+    CHECK(parsedSplitCol.SetActivePanel("workspace"));
+    CHECK(!parsedSplitCol.IsPanelCollapsed("workspace"));
+    CHECK(!parsedSplitCol.IsPanelCollapsed("files"));
 }
 
 void TestWrapBalancedEqualColumnsAndMultiLineTabBar() {
@@ -1914,6 +1981,112 @@ void TestWrapBalancedEqualColumnsAndMultiLineTabBar() {
     }
 }
 
+void TestDockSplitCollapseAndExpandAnimation() {
+    using namespace guikit;
+
+    struct RailRectCaptureCanvas final : public NullCanvas {
+        keel::Array<Rect> leftRects;
+
+        void DrawRect(Rect rect, Color fill) override {
+            NullCanvas::DrawRect(rect, fill);
+            if (rect.x <= 4.0f && rect.w >= 20.0f && rect.h >= 200.0f) {
+                leftRects.push_back(rect);
+            }
+        }
+    };
+
+    Context ui;
+    RailRectCaptureCanvas canvas;
+    DockLayout layout;
+    CHECK(layout.LoadLayout("H(0.25,V(0.5,T(0;files),T(0;workspace)),T(0;editor))"));
+    const keel::u32 leftSplit = layout.FindCommonAncestor(
+        layout.FindPanelNode("files"),
+        layout.FindPanelNode("workspace")
+    );
+    CHECK(leftSplit != kDockInvalidNode);
+
+    Rect filesRect{};
+    Rect workspaceRect{};
+    Rect editorRect{};
+
+    auto runFrame = [&](keel::f64 timeSec) {
+        filesRect = Rect{};
+        workspaceRect = Rect{};
+        editorRect = Rect{};
+        canvas.leftRects.clear();
+        ui.SetCurrentTime(timeSec);
+        ui.BeginFrame({1000.0f, 800.0f});
+        if (auto dock = DockArea(ui, layout, {
+            .sashSize = 5.0f,
+            .minPaneSize = 100.0f,
+            .collapsible = true,
+            .animateLayout = true,
+            .width = SizeMode::Stretch,
+            .height = SizeMode::Stretch
+        })) {
+            if (auto p = dock.Panel("files", {.title = "Files"})) {
+                filesRect = Button(ui, {.text = "FilesProbe", .width = SizeMode::Stretch, .height = SizeMode::Stretch}).rect;
+            }
+            if (auto p = dock.Panel("workspace", {.title = "Workspace"})) {
+                workspaceRect = Button(ui, {.text = "WorkspaceProbe", .width = SizeMode::Stretch, .height = SizeMode::Stretch}).rect;
+            }
+            if (auto p = dock.Panel("editor", {.title = "Editor"})) {
+                editorRect = Button(ui, {.text = "EditorProbe", .width = SizeMode::Stretch, .height = SizeMode::Stretch}).rect;
+            }
+        }
+        ui.EndFrame(canvas);
+    };
+
+    // 1. Baseline expanded state
+    runFrame(1.00);
+    runFrame(1.01);
+    CHECK(filesRect.w > 220.0f);
+    CHECK(workspaceRect.w > 220.0f);
+    CHECK(filesRect.Bottom() < workspaceRect.y);
+
+    // 2. Collapse V(files, workspace) split -> rail must animate from FULL union height (~798px), never half-height!
+    CHECK(layout.SetNodeCollapsed(leftSplit, true));
+    runFrame(1.02); // Triggers layout animation (t = 0)
+    runFrame(1.08); // Mid-collapse animation (~37.5% elapsed)
+    bool sawFullHeightSlidingRail = false;
+    for (keel::usize i = 0u; i < canvas.leftRects.size(); ++i) {
+        const Rect& r = canvas.leftRects[i];
+        if (r.h > 750.0f && r.w > 45.0f && r.w < 220.0f) {
+            sawFullHeightSlidingRail = true;
+            break;
+        }
+    }
+    CHECK(sawFullHeightSlidingRail);
+
+    // 3. Settle collapsed rail
+    runFrame(2.00);
+    bool sawSettledRail = false;
+    for (keel::usize i = 0u; i < canvas.leftRects.size(); ++i) {
+        const Rect& r = canvas.leftRects[i];
+        if (r.h > 750.0f && r.w >= 26.0f && r.w <= 40.0f) {
+            sawSettledRail = true;
+            break;
+        }
+    }
+    CHECK(sawSettledRail);
+
+    // 4. Expand V(files, workspace) split -> BOTH files and workspace animate smoothly in lockstep with zero overlap
+    CHECK(layout.SetNodeCollapsed(leftSplit, false));
+    runFrame(2.01); // Triggers expand animation from merged rail (t = 0, w ~ 34px)
+    runFrame(2.06); // Mid-expand animation computed in EndFrame (~31% elapsed)
+    runFrame(2.07); // Immediate-mode widget .rect reflects previous EndFrame (t = 2.06)
+    CHECK(filesRect.w > 50.0f && filesRect.w < 225.0f);
+    CHECK(workspaceRect.w > 50.0f && workspaceRect.w < 225.0f);
+    CHECK_NEAR(filesRect.w, workspaceRect.w, 2.0f);
+    CHECK(filesRect.Bottom() < workspaceRect.y);
+
+    // 5. Settle fully expanded
+    runFrame(3.00);
+    runFrame(3.01);
+    CHECK(filesRect.w > 225.0f);
+    CHECK(workspaceRect.w > 225.0f);
+}
+
 int main() {
     keel::println("[RUN] Testing GuiKit Layout Solver...");
 
@@ -1940,6 +2113,7 @@ int main() {
     TestRowAndColumnJustifySpaceBetween();
     TestGridZeroRunGapIndependentOfColumnGap();
     TestDockLayoutTreeAndSerialization();
+    TestDockSplitCollapseAndExpandAnimation();
     TestWrapBalancedEqualColumnsAndMultiLineTabBar();
 
     if (g_failures == 0) {

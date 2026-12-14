@@ -9,6 +9,7 @@
 #include "guikit/layout/scroll_area.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "keel/math.h"
+#include "keel/utf8.h"
 
 namespace guikit {
 
@@ -71,6 +72,7 @@ struct PrevTabGeo {
     bool expandable{true};
     bool active{false};
     bool disabled{false};
+    bool truncated{false};
 };
 
 struct PrevGroupGeo {
@@ -82,6 +84,7 @@ struct PrevGroupGeo {
     Rect tabBarRect{};
     Rect tabStripRect{};
     Rect overflowBtnRect{};
+    Rect groupCollapseBtnRect{};
     Rect collapseBtnRect{};
     Rect floatBtnRect{};
     Rect expandBtnRect{};
@@ -89,7 +92,10 @@ struct PrevGroupGeo {
     bool hasOverflow{false};
     bool collapsed{false};
     bool collapsible{false};
+    keel::u32 collapseTargetNode{kDockInvalidNode};
     DockSide collapseSide{DockSide::Left};
+    keel::u32 groupCollapseTargetNode{kDockInvalidNode};
+    DockSide groupCollapseSide{DockSide::Left};
     bool activeFloatable{true};
     bool activeExpandable{true};
     keel::f32 scrollX{0.0f};
@@ -128,6 +134,8 @@ struct PaneAnimState {
     DockPanelId keyPanelId{};
     Rect fromRect{};
     Rect currentRect{};
+    bool fromCollapsedRail{false};
+    DockSide collapsedRailSide{DockSide::Center};
 };
 
 struct DockAreaPersistState {
@@ -171,6 +179,7 @@ struct DockAreaPersistState {
     Rect floatResizeStartBounds{};
 
     // Tab-bar trailing action button hover state
+    keel::u32 hoveredTabGroupCollapseNode{kDockInvalidNode};
     keel::u32 hoveredTabCollapseNode{kDockInvalidNode};
     keel::u32 hoveredTabFloatNode{kDockInvalidNode};
     keel::u32 hoveredTabExpandNode{kDockInvalidNode};
@@ -261,6 +270,7 @@ struct LaidOutGroup {
     Rect tabBarRect{};
     Rect tabStripRect{};
     Rect overflowBtnRect{};
+    Rect groupCollapseBtnRect{};
     Rect collapseBtnRect{};
     Rect floatBtnRect{};
     Rect expandBtnRect{};
@@ -271,8 +281,10 @@ struct LaidOutGroup {
     bool hasOverflow{false};
     bool collapsed{false};
     DockSide collapseSide{DockSide::Left};
+    DockSide groupCollapseSide{DockSide::Left};
     bool overflowHovered{false};
     bool overflowOpen{false};
+    bool groupCollapseBtnHovered{false};
     bool collapseBtnHovered{false};
     bool floatBtnHovered{false};
     bool expandBtnHovered{false};
@@ -416,6 +428,16 @@ struct ExpandedModalPayload {
     return nullptr;
 }
 
+[[nodiscard]] keel::StringRef SliceUtf8Codepoints(keel::StringRef text, keel::usize maxCodepoints) noexcept {
+    keel::usize offset = 0u;
+    keel::usize count = 0u;
+    while (offset < text.size() && count < maxCodepoints) {
+        keel::discard(keel::utf8_decode_next(text, offset));
+        ++count;
+    }
+    return text.substr(0u, offset);
+}
+
 [[nodiscard]] bool IsSubtreeCollapsed(
     keel::ArrayRef<DockNode> nodes,
     keel::u32 idx,
@@ -423,32 +445,62 @@ struct ExpandedModalPayload {
 ) noexcept {
     if (idx >= nodes.size() || depth > 64u) return false;
     const DockNode& n = nodes[idx];
+    if (n.collapsed) return true;
     if (n.kind == DockNodeKind::Tabs) {
-        return n.collapsed;
+        return false;
     }
     return IsSubtreeCollapsed(nodes, n.first, depth + 1u) &&
            IsSubtreeCollapsed(nodes, n.second, depth + 1u);
 }
 
-[[nodiscard]] keel::f32 ComputeCollapsedSubtreeSpan(
+[[nodiscard]] bool SubtreeAllPanelsCollapsible(
+    const DockAreaPayload& payload,
     keel::ArrayRef<DockNode> nodes,
     keel::u32 idx,
-    Orientation axis,
-    keel::f32 railPx,
-    keel::f32 lockedSashPx,
     keel::u32 depth = 0u
 ) noexcept {
-    if (idx >= nodes.size() || depth > 64u) return railPx;
+    if (idx >= nodes.size() || depth > 64u) return false;
     const DockNode& n = nodes[idx];
     if (n.kind == DockNodeKind::Tabs) {
-        return railPx;
+        if (n.panelIds.empty()) return false;
+        for (keel::usize ti = 0u; ti < n.panelIds.size(); ++ti) {
+            const RegisteredPanelEntry* meta = FindRegisteredPanel(payload, n.panelIds[ti].as_ref());
+            if (meta && !meta->collapsible) {
+                return false;
+            }
+        }
+        return true;
     }
-    const keel::f32 a = ComputeCollapsedSubtreeSpan(nodes, n.first, axis, railPx, lockedSashPx, depth + 1u);
-    const keel::f32 b = ComputeCollapsedSubtreeSpan(nodes, n.second, axis, railPx, lockedSashPx, depth + 1u);
-    if (n.orientation == axis) {
-        return a + b + lockedSashPx;
+    return SubtreeAllPanelsCollapsible(payload, nodes, n.first, depth + 1u) &&
+           SubtreeAllPanelsCollapsible(payload, nodes, n.second, depth + 1u);
+}
+
+struct CollapsedRailTabRef {
+    DockPanelId panelId{};
+    DockGroupId group{};
+    bool active{false};
+};
+
+void CollectCollapsedSubtreeTabs(
+    keel::ArrayRef<DockNode> nodes,
+    keel::u32 idx,
+    keel::SmallArray<CollapsedRailTabRef, 16>& outTabs,
+    keel::u32 depth = 0u
+) {
+    if (idx >= nodes.size() || depth > 64u) return;
+    const DockNode& n = nodes[idx];
+    if (n.kind == DockNodeKind::Tabs) {
+        for (keel::usize ti = 0u; ti < n.panelIds.size(); ++ti) {
+            outTabs.push_back(CollapsedRailTabRef{
+                .panelId = n.panelIds[ti],
+                .group = n.group,
+                .active = (!n.collapsed && ti == n.activeTab)
+            });
+        }
+        return;
     }
-    return keel::max(a, b);
+    CollectCollapsedSubtreeTabs(nodes, n.first, outTabs, depth + 1u);
+    CollectCollapsedSubtreeTabs(nodes, n.second, outTabs, depth + 1u);
 }
 
 [[nodiscard]] keel::f32 ComputeMinSubtreeSpan(
@@ -457,18 +509,25 @@ struct ExpandedModalPayload {
     Orientation axis,
     keel::f32 minPane,
     keel::f32 sashPx,
+    bool collapsible = false,
     keel::f32 railPx = 34.0f,
+    keel::f32 lockedSashPx = 2.0f,
     keel::u32 depth = 0u
 ) noexcept {
     if (idx >= nodes.size() || depth > 64u) return minPane;
+    if (collapsible && IsSubtreeCollapsed(nodes, idx)) {
+        return railPx;
+    }
     const DockNode& n = nodes[idx];
     if (n.kind == DockNodeKind::Tabs) {
-        return n.collapsed ? railPx : minPane;
+        return minPane;
     }
-    const keel::f32 a = ComputeMinSubtreeSpan(nodes, n.first, axis, minPane, sashPx, railPx, depth + 1u);
-    const keel::f32 b = ComputeMinSubtreeSpan(nodes, n.second, axis, minPane, sashPx, railPx, depth + 1u);
+    const keel::f32 a = ComputeMinSubtreeSpan(nodes, n.first, axis, minPane, sashPx, collapsible, railPx, lockedSashPx, depth + 1u);
+    const keel::f32 b = ComputeMinSubtreeSpan(nodes, n.second, axis, minPane, sashPx, collapsible, railPx, lockedSashPx, depth + 1u);
     if (n.orientation == axis) {
-        return a + b + sashPx;
+        const bool childLocked = collapsible &&
+            (IsSubtreeCollapsed(nodes, n.first) || IsSubtreeCollapsed(nodes, n.second));
+        return a + b + (childLocked ? lockedSashPx : sashPx);
     }
     return keel::max(a, b);
 }
@@ -1032,6 +1091,13 @@ struct OuterEdgeRects {
     return out;
 }
 
+[[nodiscard]] Rect ProjectFromCollapsedRail(Rect fromRect, DockSide fromSide, Rect targetRect) noexcept {
+    const bool wasVertRail = (fromSide == DockSide::Left || fromSide == DockSide::Right);
+    return wasVertRail
+        ? Rect(fromRect.x, targetRect.y, fromRect.w, targetRect.h)
+        : Rect(targetRect.x, fromRect.y, targetRect.w, fromRect.h);
+}
+
 void TriggerLayoutAnimation(DockAreaPersistState& st, const DockLayout& layout, const UiTheme& theme, keel::f64 nowSec, bool enabled) {
     if (!enabled || theme.animationScale <= 0.001f || st.prevGroups.empty()) {
         st.animating = false;
@@ -1040,24 +1106,18 @@ void TriggerLayoutAnimation(DockAreaPersistState& st, const DockLayout& layout, 
         return;
     }
 
-    // Snapshot previous rendered rect per active/first panel ID in each group
+    // Snapshot previous rendered rect per panel ID in every group so composite split collapse/expand
+    // and tab splits animate cleanly from their exact previous bounds (never teleporting or stretching).
     st.paneAnims.clear();
     for (const auto& grp : st.prevGroups) {
-        DockPanelId key{};
         for (const auto& t : grp.tabs) {
-            if (t.active) {
-                key = t.panelId;
-                break;
-            }
-        }
-        if (key.empty() && !grp.tabs.empty()) {
-            key = grp.tabs[0].panelId;
-        }
-        if (!key.empty()) {
+            if (t.panelId.empty()) continue;
             st.paneAnims.push_back(PaneAnimState{
-                .keyPanelId = key,
+                .keyPanelId = t.panelId,
                 .fromRect = grp.groupRect,
-                .currentRect = grp.groupRect
+                .currentRect = grp.groupRect,
+                .fromCollapsedRail = grp.collapsed,
+                .collapsedRailSide = grp.collapseSide
             });
         }
     }
@@ -1794,6 +1854,283 @@ void SortDockAreaChildrenForZOrder(Node* dockNode, const DockAreaPayload& payloa
     for (Node* c : floats) append(c);
 }
 
+struct CollapseHints {
+    keel::u32 primaryTarget{kDockInvalidNode};
+    DockSide primarySide{DockSide::Center};
+    keel::u32 groupTarget{kDockInvalidNode};
+    DockSide groupSide{DockSide::Center};
+};
+
+struct DockArrangeCtx {
+    DockAreaPayload& payload;
+    DockLayout& layout;
+    DockAreaPersistState& st;
+    const DockAreaOptions& opts;
+    const UiTheme& theme;
+    const ComponentMetrics& m;
+    keel::Arena& arena;
+    keel::usize maxGroups;
+    keel::f32 railPx;
+    keel::f32 paneBorder;
+};
+
+// Emits a single unified compact rail for any collapsed `Tabs` leaf OR collapsed `Split` subtree
+// (eliminates split 50/50 voids and duplicate expand buttons when collapsing a multi-panel sidebar).
+void EmitCollapsedRail(
+    const DockArrangeCtx& actx,
+    keel::u32 railNodeIdx,
+    Rect targetRect,
+    DockSide railSide
+) noexcept {
+    const auto nodes = actx.layout.Nodes();
+    if (railNodeIdx >= nodes.size()) return;
+    const DockNode& rn = nodes[railNodeIdx];
+    const bool isSingleLeaf = (rn.kind == DockNodeKind::Tabs);
+
+    keel::SmallArray<CollapsedRailTabRef, 16> railTabs;
+    if (isSingleLeaf) {
+        for (keel::usize ti = 0u; ti < rn.panelIds.size(); ++ti) {
+            railTabs.push_back(CollapsedRailTabRef{
+                .panelId = rn.panelIds[ti],
+                .group = rn.group,
+                .active = (ti == rn.activeTab)
+            });
+        }
+    } else {
+        CollectCollapsedSubtreeTabs(nodes, railNodeIdx, railTabs);
+    }
+
+    Rect groupRect = targetRect;
+    if (actx.st.animating && actx.payload.animProgress < 1.0f && !railTabs.empty()) {
+        bool matchedAny = false;
+        bool allFromCollapsedRail = true;
+        bool sameFromSide = true;
+        DockSide fromRailSide = DockSide::Center;
+        keel::f32 minX = 0.0f;
+        keel::f32 minY = 0.0f;
+        keel::f32 maxR = 0.0f;
+        keel::f32 maxB = 0.0f;
+
+        for (const auto& ref : railTabs) {
+            for (const auto& pa : actx.st.paneAnims) {
+                if (pa.keyPanelId == ref.panelId) {
+                    if (!matchedAny) {
+                        minX = pa.fromRect.x;
+                        minY = pa.fromRect.y;
+                        maxR = pa.fromRect.Right();
+                        maxB = pa.fromRect.Bottom();
+                        fromRailSide = pa.collapsedRailSide;
+                        matchedAny = true;
+                    } else {
+                        minX = keel::min(minX, pa.fromRect.x);
+                        minY = keel::min(minY, pa.fromRect.y);
+                        maxR = keel::max(maxR, pa.fromRect.Right());
+                        maxB = keel::max(maxB, pa.fromRect.Bottom());
+                        if (pa.collapsedRailSide != fromRailSide) {
+                            sameFromSide = false;
+                        }
+                    }
+                    if (!pa.fromCollapsedRail) {
+                        allFromCollapsedRail = false;
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (matchedAny) {
+            Rect startRect(minX, minY, keel::max(0.0f, maxR - minX), keel::max(0.0f, maxB - minY));
+            if (allFromCollapsedRail && sameFromSide && fromRailSide != DockSide::Center && fromRailSide != railSide) {
+                startRect = ProjectFromCollapsedRail(startRect, fromRailSide, targetRect);
+            }
+            groupRect = LerpRect(startRect, targetRect, EaseOutCubic(actx.payload.animProgress));
+            for (const auto& ref : railTabs) {
+                for (auto& pa : actx.st.paneAnims) {
+                    if (pa.keyPanelId == ref.panelId) {
+                        pa.currentRect = groupRect;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    const keel::usize tabCount = railTabs.size();
+    const Rect tabBarRect(
+        groupRect.x + actx.paneBorder,
+        groupRect.y + actx.paneBorder,
+        keel::max(0.0f, groupRect.w - actx.paneBorder * 2.0f),
+        keel::max(0.0f, groupRect.h - actx.paneBorder * 2.0f)
+    );
+
+    LaidOutTab* laidTabs = (tabCount > 0u) ? actx.arena.alloc_array<LaidOutTab>(tabCount) : nullptr;
+    PrevGroupGeo prevGrp{};
+    prevGrp.nodeIdx = railNodeIdx;
+    prevGrp.activePanelId = (tabCount > 0u) ? railTabs[0u].panelId : DockPanelId{};
+    prevGrp.group = isSingleLeaf ? rn.group : DockGroupId{};
+    prevGrp.allowTabMerge = isSingleLeaf && (tabCount > 0u);
+    if (isSingleLeaf) {
+        for (keel::usize ti = 0u; ti < tabCount; ++ti) {
+            const RegisteredPanelEntry* tMeta = FindRegisteredPanel(actx.payload, railTabs[ti].panelId.as_ref());
+            if (tMeta) {
+                if (prevGrp.group.empty() && !tMeta->group.empty()) {
+                    prevGrp.group = tMeta->group;
+                }
+                if (!HasDockFlag(tMeta->dragFlags, DockDragFlags::TabMerge)) {
+                    prevGrp.allowTabMerge = false;
+                }
+            }
+        }
+    }
+    prevGrp.groupRect = groupRect;
+    prevGrp.tabBarRect = tabBarRect;
+    prevGrp.tabStripRect = tabBarRect;
+    prevGrp.contentRect = Rect{};
+    prevGrp.collapsed = true;
+    prevGrp.collapsible = true;
+    prevGrp.collapseTargetNode = railNodeIdx;
+    prevGrp.collapseSide = railSide;
+    prevGrp.activeFloatable = false;
+    prevGrp.activeExpandable = false;
+
+    Rect tabStripRect = tabBarRect;
+    Rect collapseBtnRect{};
+    if (tabCount > 0u) {
+        const bool isVerticalRail = (railSide == DockSide::Left || railSide == DockSide::Right);
+        const keel::f32 innerRailBand = keel::max(24.0f, actx.railPx - actx.paneBorder * 2.0f);
+        if (isVerticalRail) {
+            const keel::f32 bandW = keel::min(tabBarRect.w, innerRailBand);
+            const keel::f32 bandX = (railSide == DockSide::Right) ? (tabBarRect.Right() - bandW) : tabBarRect.x;
+            const keel::f32 btnSz = keel::clamp(bandW - 6.0f, 20.0f, 28.0f);
+            const keel::f32 bx = keel::round(bandX + (bandW - btnSz) * 0.5f);
+            collapseBtnRect = Rect(bx, tabBarRect.y + 4.0f, btnSz, btnSz);
+            keel::f32 ty = collapseBtnRect.Bottom() + 10.0f;
+            tabStripRect = Rect(bandX, ty - 2.0f, bandW, keel::max(0.0f, tabBarRect.Bottom() - ty + 2.0f));
+            for (keel::usize ti = 0u; ti < tabCount; ++ti) {
+                const CollapsedRailTabRef& ref = railTabs[ti];
+                const RegisteredPanelEntry* meta = FindRegisteredPanel(actx.payload, ref.panelId.as_ref());
+                const bool fitsVert = (ty + 4.0f < tabStripRect.Bottom());
+                const Rect tr = fitsVert ? Rect(bx, ty, btnSz, btnSz) : Rect{};
+                const bool isHovered = fitsVert && (actx.st.hoveredTabId == ref.panelId);
+                laidTabs[ti] = LaidOutTab{
+                    .panelId = ref.panelId,
+                    .meta = meta,
+                    .tabRect = tr,
+                    .closeRect = Rect{},
+                    .active = ref.active,
+                    .hovered = isHovered,
+                    .closeHovered = false,
+                    .beingDragged = false
+                };
+                if (fitsVert) {
+                    prevGrp.tabs.push_back(PrevTabGeo{
+                        .panelId = ref.panelId,
+                        .group = meta ? meta->group : ref.group,
+                        .dragFlags = meta ? meta->dragFlags : DockDragFlags::Freeform,
+                        .tabRect = tr,
+                        .closeRect = Rect{},
+                        .closable = false,
+                        .expandable = !meta || meta->expandable,
+                        .active = ref.active,
+                        .disabled = (meta && meta->disabled),
+                        .truncated = false
+                    });
+                }
+                ty += btnSz + 4.0f;
+            }
+        } else {
+            const keel::f32 bandH = keel::min(tabBarRect.h, innerRailBand);
+            const keel::f32 bandY = (railSide == DockSide::Bottom) ? (tabBarRect.Bottom() - bandH) : tabBarRect.y;
+            const keel::f32 actBtnSz = keel::clamp(bandH - 8.0f, 18.0f, 24.0f);
+            collapseBtnRect = Rect(
+                keel::round(tabBarRect.Right() - actBtnSz - 4.0f),
+                keel::round(bandY + (bandH - actBtnSz) * 0.5f),
+                actBtnSz,
+                actBtnSz
+            );
+            tabStripRect = Rect(tabBarRect.x, bandY, keel::max(0.0f, collapseBtnRect.x - tabBarRect.x - 4.0f), bandH);
+            keel::f32 tx = tabStripRect.x + 4.0f;
+            const keel::f32 th = keel::max(18.0f, bandH - 6.0f);
+            const keel::f32 ty = keel::round(bandY + (bandH - th) * 0.5f);
+            for (keel::usize ti = 0u; ti < tabCount; ++ti) {
+                const CollapsedRailTabRef& ref = railTabs[ti];
+                const RegisteredPanelEntry* meta = FindRegisteredPanel(actx.payload, ref.panelId.as_ref());
+                const UiText lbl = (meta && !meta->title.empty()) ? meta->title : UiText(ref.panelId.as_ref());
+                const keel::f32 fontSize = actx.theme.ResolveFontSize(lbl, TextRole::LabelMedium, actx.opts.size);
+                keel::f32 naturalW = actx.m.paddingX * 1.4f + TextUtil::MeasureWidth(lbl, fontSize, actx.payload.canvas);
+                if (meta && meta->icon.IsValid()) naturalW += actx.m.iconSize + 5.0f;
+                if (meta && !meta->badge.empty()) {
+                    naturalW += TextUtil::MeasureWidth(meta->badge, actx.m.fontSize * 0.76f, actx.payload.canvas) + 15.0f;
+                }
+                const keel::f32 remainW = tabStripRect.Right() - tx - 2.0f;
+                const bool fitsHoriz = (remainW >= 24.0f);
+                const keel::f32 desiredW = keel::max(56.0f, keel::round(naturalW));
+                const keel::f32 tw = fitsHoriz ? keel::min(desiredW, remainW) : 0.0f;
+                const bool truncated = fitsHoriz && (tw + 0.5f < naturalW);
+                const Rect tr = fitsHoriz ? Rect(tx, ty, tw, th) : Rect{};
+                const bool isHovered = fitsHoriz && (actx.st.hoveredTabId == ref.panelId);
+                laidTabs[ti] = LaidOutTab{
+                    .panelId = ref.panelId,
+                    .meta = meta,
+                    .tabRect = tr,
+                    .closeRect = Rect{},
+                    .active = ref.active,
+                    .hovered = isHovered,
+                    .closeHovered = false,
+                    .beingDragged = false
+                };
+                if (fitsHoriz) {
+                    prevGrp.tabs.push_back(PrevTabGeo{
+                        .panelId = ref.panelId,
+                        .group = meta ? meta->group : ref.group,
+                        .dragFlags = meta ? meta->dragFlags : DockDragFlags::Freeform,
+                        .tabRect = tr,
+                        .closeRect = Rect{},
+                        .closable = false,
+                        .expandable = !meta || meta->expandable,
+                        .active = ref.active,
+                        .disabled = (meta && meta->disabled),
+                        .truncated = truncated
+                    });
+                }
+                tx += tw + 4.0f;
+            }
+        }
+    }
+
+    prevGrp.tabStripRect = tabStripRect;
+    prevGrp.collapseBtnRect = collapseBtnRect;
+    if (actx.payload.groupCount < actx.maxGroups) {
+        actx.payload.groups[actx.payload.groupCount++] = LaidOutGroup{
+            .nodeIdx = railNodeIdx,
+            .groupRect = groupRect,
+            .tabBarRect = tabBarRect,
+            .tabStripRect = tabStripRect,
+            .overflowBtnRect = Rect{},
+            .groupCollapseBtnRect = Rect{},
+            .collapseBtnRect = collapseBtnRect,
+            .floatBtnRect = Rect{},
+            .expandBtnRect = Rect{},
+            .contentRect = Rect{},
+            .tabs = laidTabs,
+            .tabCount = tabCount,
+            .showTabBar = true,
+            .hasOverflow = false,
+            .collapsed = true,
+            .collapseSide = railSide,
+            .groupCollapseSide = railSide,
+            .overflowHovered = false,
+            .overflowOpen = false,
+            .groupCollapseBtnHovered = false,
+            .collapseBtnHovered = (actx.st.hoveredTabCollapseNode == railNodeIdx),
+            .floatBtnHovered = false,
+            .expandBtnHovered = false,
+            .activeExpanded = false
+        };
+    }
+    actx.st.prevGroups.push_back(keel::move(prevGrp));
+}
+
 void ArrangeDockArea(
     Node* node,
     const Rect& availableRect,
@@ -1849,8 +2186,41 @@ void ArrangeDockArea(
     st.prevSashes.clear();
     st.prevFloats.clear();
 
-    // Recursive tree layout
-    auto layoutRec = [&](auto&& self, keel::u32 idx, Rect rect, DockSide edgeHint, keel::u32 depth) -> void {
+    const SurfaceRole paneRole = isFloatingShell ? SurfaceRole::Flat : SurfaceRole::DockEdge;
+    const keel::f32 paneBorderW = isFloatingShell ? keel::max(1.0f, theme.shell.panelBorderWidth) : 1.0f;
+    const keel::f32 paneBorder = theme.Painter().GetSurfaceFrameInset(
+        theme,
+        paneRole,
+        paneBorderW,
+        isFloatingShell && (theme.shell.panelRadius > 0.01f),
+        DockSeam::None
+    );
+
+    const DockArrangeCtx actx{
+        .payload = *payload,
+        .layout = layout,
+        .st = st,
+        .opts = opts,
+        .theme = theme,
+        .m = m,
+        .arena = arena,
+        .maxGroups = maxGroups,
+        .railPx = railPx,
+        .paneBorder = paneBorder
+    };
+
+    // Recursive tree layout:
+    // `hints.primaryTarget/Side` tracks the collapsible subtree & direction offered by an ancestor
+    // Split (inherited by the remaining expanded child when its sibling collapses). When both
+    // children of an orthogonal composite Split are expanded, the leading child (`first`) also
+    // receives `hints.groupTarget/Side` for a 1-click directional outer-group collapse button.
+    auto layoutRec = [&](
+        auto&& self,
+        keel::u32 idx,
+        Rect rect,
+        const CollapseHints& hints,
+        keel::u32 depth
+    ) -> void {
         const auto nodes = layout.Nodes();
         if (idx >= nodes.size() || depth > 64u) return;
         const DockNode& dn = nodes[idx];
@@ -1867,16 +2237,18 @@ void ArrangeDockArea(
                 : keel::min(sashPx, totalSpan);
             const keel::f32 availSpan = keel::max(0.0f, totalSpan - effSash);
 
-            const keel::f32 minFirst = ComputeMinSubtreeSpan(nodes, dn.first, dn.orientation, minPane, sashPx, railPx);
-            const keel::f32 minSecond = ComputeMinSubtreeSpan(nodes, dn.second, dn.orientation, minPane, sashPx, railPx);
+            const keel::f32 minFirst = ComputeMinSubtreeSpan(
+                nodes, dn.first, dn.orientation, minPane, sashPx, opts.collapsible, railPx, lockedSashPx
+            );
+            const keel::f32 minSecond = ComputeMinSubtreeSpan(
+                nodes, dn.second, dn.orientation, minPane, sashPx, opts.collapsible, railPx, lockedSashPx
+            );
 
             keel::f32 firstSpan = 0.0f;
             if (firstCollapsed && !secondCollapsed) {
-                const keel::f32 reqSpan = ComputeCollapsedSubtreeSpan(nodes, dn.first, dn.orientation, railPx, lockedSashPx);
-                firstSpan = keel::min(reqSpan, availSpan);
+                firstSpan = keel::min(railPx, availSpan);
             } else if (secondCollapsed && !firstCollapsed) {
-                const keel::f32 reqSpan = ComputeCollapsedSubtreeSpan(nodes, dn.second, dn.orientation, railPx, lockedSashPx);
-                firstSpan = keel::max(0.0f, availSpan - keel::min(reqSpan, availSpan));
+                firstSpan = keel::max(0.0f, availSpan - keel::min(railPx, availSpan));
             } else {
                 const keel::f32 r = ClampSplitForMinSizes(dn.ratio, availSpan, minFirst, minSecond);
                 firstSpan = keel::round(availSpan * r);
@@ -1915,12 +2287,59 @@ void ArrangeDockArea(
                 .locked = sashLocked
             });
 
-            self(self, dn.first, firstR, isHoriz ? DockSide::Left : DockSide::Top, depth + 1u);
-            self(self, dn.second, secondR, isHoriz ? DockSide::Right : DockSide::Bottom, depth + 1u);
+            const DockSide firstEdge = isHoriz ? DockSide::Left : DockSide::Top;
+            const DockSide secondEdge = isHoriz ? DockSide::Right : DockSide::Bottom;
+            const bool ancIsHorizEdge = (hints.primarySide == DockSide::Left || hints.primarySide == DockSide::Right);
+            const bool ancIsVertEdge = (hints.primarySide == DockSide::Top || hints.primarySide == DockSide::Bottom);
+            const bool orthogonalComposite = (hints.primaryTarget != kDockInvalidNode) &&
+                ((isHoriz && ancIsVertEdge) || (!isHoriz && ancIsHorizEdge));
+
+            if (firstCollapsed && !secondCollapsed) {
+                EmitCollapsedRail(actx, dn.first, firstR, firstEdge);
+            } else {
+                CollapseHints nextHints{};
+                nextHints.primarySide = firstEdge;
+                if (secondCollapsed && hints.primaryTarget != kDockInvalidNode) {
+                    nextHints.primaryTarget = hints.primaryTarget;
+                    nextHints.primarySide = hints.primarySide;
+                } else if (opts.collapsible &&
+                           layout.CanCollapseNode(dn.first) &&
+                           SubtreeAllPanelsCollapsible(*payload, nodes, dn.first)) {
+                    nextHints.primaryTarget = dn.first;
+                    nextHints.primarySide = firstEdge;
+                    if (!secondCollapsed) {
+                        if (orthogonalComposite) {
+                            nextHints.groupTarget = hints.primaryTarget;
+                            nextHints.groupSide = hints.primarySide;
+                        } else if (hints.groupTarget != kDockInvalidNode) {
+                            nextHints.groupTarget = hints.groupTarget;
+                            nextHints.groupSide = hints.groupSide;
+                        }
+                    }
+                }
+                self(self, dn.first, firstR, nextHints, depth + 1u);
+            }
+
+            if (secondCollapsed && !firstCollapsed) {
+                EmitCollapsedRail(actx, dn.second, secondR, secondEdge);
+            } else {
+                CollapseHints nextHints{};
+                nextHints.primarySide = secondEdge;
+                if (firstCollapsed && hints.primaryTarget != kDockInvalidNode) {
+                    nextHints.primaryTarget = hints.primaryTarget;
+                    nextHints.primarySide = hints.primarySide;
+                } else if (opts.collapsible &&
+                           layout.CanCollapseNode(dn.second) &&
+                           SubtreeAllPanelsCollapsible(*payload, nodes, dn.second)) {
+                    nextHints.primaryTarget = dn.second;
+                    nextHints.primarySide = secondEdge;
+                }
+                self(self, dn.second, secondR, nextHints, depth + 1u);
+            }
             return;
         }
 
-        // Leaf Tab Group
+        // Expanded Leaf Tab Group
         Rect groupRect = rect;
         if (st.animating && payload->animProgress < 1.0f) {
             const DockPanelId key = (dn.activeTab < dn.panelIds.size())
@@ -1928,7 +2347,10 @@ void ArrangeDockArea(
                 : (dn.panelIds.empty() ? DockPanelId{} : dn.panelIds[0]);
             for (auto& pa : st.paneAnims) {
                 if (pa.keyPanelId == key) {
-                    groupRect = LerpRect(pa.fromRect, rect, EaseOutCubic(payload->animProgress));
+                    const Rect startRect = pa.fromCollapsedRail
+                        ? ProjectFromCollapsedRail(pa.fromRect, pa.collapsedRailSide, rect)
+                        : pa.fromRect;
+                    groupRect = LerpRect(startRect, rect, EaseOutCubic(payload->animProgress));
                     pa.currentRect = groupRect;
                     break;
                 }
@@ -1936,30 +2358,14 @@ void ArrangeDockArea(
         }
 
         const keel::usize tabCount = dn.panelIds.size();
-        bool groupPanelsCollapsible = (tabCount > 0u);
-        for (keel::usize ti = 0u; ti < tabCount; ++ti) {
-            const RegisteredPanelEntry* tMeta = FindRegisteredPanel(*payload, dn.panelIds[ti].as_ref());
-            if (tMeta && !tMeta->collapsible) {
-                groupPanelsCollapsible = false;
-                break;
-            }
-        }
-        const bool canCollapseGroup = opts.collapsible && (edgeHint != DockSide::Center) && groupPanelsCollapsible;
-        const bool isCollapsedRail = canCollapseGroup && dn.collapsed;
+        const bool canCollapseGroup = opts.collapsible &&
+            (hints.primaryTarget != kDockInvalidNode) &&
+            (hints.primarySide != DockSide::Center) &&
+            SubtreeAllPanelsCollapsible(*payload, nodes, idx) &&
+            layout.CanCollapseNode(hints.primaryTarget);
 
-        const bool showBar = isCollapsedRail || opts.showTabBarForSingle || (dn.panelIds.size() > 1u);
-        const SurfaceRole paneRole = isFloatingShell ? SurfaceRole::Flat : SurfaceRole::DockEdge;
-        const keel::f32 paneBorderW = isFloatingShell ? keel::max(1.0f, theme.shell.panelBorderWidth) : 1.0f;
-        const keel::f32 paneBorder = theme.Painter().GetSurfaceFrameInset(
-            theme,
-            paneRole,
-            paneBorderW,
-            isFloatingShell && (theme.shell.panelRadius > 0.01f),
-            DockSeam::None
-        );
-        const keel::f32 barH = isCollapsedRail
-            ? keel::max(0.0f, groupRect.h - paneBorder * 2.0f)
-            : (showBar ? keel::min(m.defaultHeight, keel::max(0.0f, groupRect.h - paneBorder * 2.0f)) : 0.0f);
+        const bool showBar = opts.showTabBarForSingle || (dn.panelIds.size() > 1u);
+        const keel::f32 barH = showBar ? keel::min(m.defaultHeight, keel::max(0.0f, groupRect.h - paneBorder * 2.0f)) : 0.0f;
 
         const Rect tabBarRect(
             groupRect.x + paneBorder,
@@ -1967,14 +2373,12 @@ void ArrangeDockArea(
             keel::max(0.0f, groupRect.w - paneBorder * 2.0f),
             barH
         );
-        const Rect contentRect = isCollapsedRail
-            ? Rect{}
-            : Rect(
-                groupRect.x + paneBorder,
-                tabBarRect.Bottom(),
-                keel::max(0.0f, groupRect.w - paneBorder * 2.0f),
-                keel::max(0.0f, groupRect.Bottom() - paneBorder - tabBarRect.Bottom())
-            );
+        const Rect contentRect(
+            groupRect.x + paneBorder,
+            tabBarRect.Bottom(),
+            keel::max(0.0f, groupRect.w - paneBorder * 2.0f),
+            keel::max(0.0f, groupRect.Bottom() - paneBorder - tabBarRect.Bottom())
+        );
 
         const DockPanelId activeId = (dn.activeTab < tabCount)
             ? dn.panelIds[dn.activeTab]
@@ -2004,18 +2408,28 @@ void ArrangeDockArea(
                 }
             }
         }
+        const bool canGroupCollapse = canCollapseGroup &&
+            (hints.groupTarget != kDockInvalidNode) &&
+            (hints.groupTarget != hints.primaryTarget) &&
+            (hints.groupSide != DockSide::Center) &&
+            (hints.groupSide != hints.primarySide) &&
+            layout.CanCollapseNode(hints.groupTarget);
         prevGrp.groupRect = groupRect;
         prevGrp.tabBarRect = tabBarRect;
         prevGrp.tabStripRect = tabBarRect;
         prevGrp.contentRect = contentRect;
-        prevGrp.collapsed = isCollapsedRail;
+        prevGrp.collapsed = false;
         prevGrp.collapsible = canCollapseGroup;
-        prevGrp.collapseSide = edgeHint;
+        prevGrp.collapseTargetNode = canCollapseGroup ? hints.primaryTarget : kDockInvalidNode;
+        prevGrp.collapseSide = hints.primarySide;
+        prevGrp.groupCollapseTargetNode = canGroupCollapse ? hints.groupTarget : kDockInvalidNode;
+        prevGrp.groupCollapseSide = hints.groupSide;
         prevGrp.activeFloatable = activeFloatable && !activeDisabledTab;
         prevGrp.activeExpandable = activeExpandable && !activeDisabledTab;
 
         Rect tabStripRect = tabBarRect;
         Rect overflowBtnRect{};
+        Rect groupCollapseBtnRect{};
         Rect collapseBtnRect{};
         Rect floatBtnRect{};
         Rect expandBtnRect{};
@@ -2023,104 +2437,18 @@ void ArrangeDockArea(
         keel::f32 scrollX = 0.0f;
         keel::f32 maxScrollX = 0.0f;
 
-        if (isCollapsedRail && tabCount > 0u) {
-            const bool isVerticalRail = (edgeHint == DockSide::Left || edgeHint == DockSide::Right);
-            if (isVerticalRail) {
-                const keel::f32 btnSz = keel::clamp(tabBarRect.w - 6.0f, 20.0f, 28.0f);
-                const keel::f32 bx = keel::round(tabBarRect.Center().x - btnSz * 0.5f);
-                collapseBtnRect = Rect(bx, tabBarRect.y + 4.0f, btnSz, btnSz);
-                keel::f32 ty = collapseBtnRect.Bottom() + 10.0f;
-                tabStripRect = Rect(tabBarRect.x, ty - 2.0f, tabBarRect.w, keel::max(0.0f, tabBarRect.Bottom() - ty + 2.0f));
-                for (keel::usize ti = 0u; ti < tabCount; ++ti) {
-                    const DockPanelId& pid = dn.panelIds[ti];
-                    const RegisteredPanelEntry* meta = FindRegisteredPanel(*payload, pid.as_ref());
-                    const Rect tr(bx, ty, btnSz, btnSz);
-                    const bool isActive = (ti == dn.activeTab);
-                    const bool isHovered = (st.hoveredTabId == pid);
-                    laidTabs[ti] = LaidOutTab{
-                        .panelId = pid,
-                        .meta = meta,
-                        .tabRect = tr,
-                        .closeRect = Rect{},
-                        .active = isActive,
-                        .hovered = isHovered,
-                        .closeHovered = false,
-                        .beingDragged = false
-                    };
-                    prevGrp.tabs.push_back(PrevTabGeo{
-                        .panelId = pid,
-                        .group = meta ? meta->group : dn.group,
-                        .dragFlags = meta ? meta->dragFlags : DockDragFlags::Freeform,
-                        .tabRect = tr,
-                        .closeRect = Rect{},
-                        .closable = false,
-                        .expandable = !meta || meta->expandable,
-                        .active = isActive,
-                        .disabled = (meta && meta->disabled)
-                    });
-                    ty += btnSz + 4.0f;
-                }
-            } else {
-                // Horizontal collapsed rail (Top / Bottom)
-                const keel::f32 actBtnSz = keel::clamp(tabBarRect.h - 8.0f, 18.0f, 24.0f);
-                collapseBtnRect = Rect(
-                    keel::round(tabBarRect.Right() - actBtnSz - 4.0f),
-                    keel::round(tabBarRect.Center().y - actBtnSz * 0.5f),
-                    actBtnSz,
-                    actBtnSz
-                );
-                tabStripRect = Rect(tabBarRect.x, tabBarRect.y, keel::max(0.0f, collapseBtnRect.x - tabBarRect.x - 4.0f), tabBarRect.h);
-                keel::f32 tx = tabStripRect.x + 4.0f;
-                const keel::f32 th = keel::max(18.0f, tabBarRect.h - 6.0f);
-                const keel::f32 ty = keel::round(tabBarRect.Center().y - th * 0.5f);
-                for (keel::usize ti = 0u; ti < tabCount; ++ti) {
-                    const DockPanelId& pid = dn.panelIds[ti];
-                    const RegisteredPanelEntry* meta = FindRegisteredPanel(*payload, pid.as_ref());
-                    const UiText lbl = (meta && !meta->title.empty()) ? meta->title : UiText(pid.as_ref());
-                    const keel::f32 fontSize = theme.ResolveFontSize(lbl, TextRole::LabelMedium, opts.size);
-                    keel::f32 tw = m.paddingX * 1.4f + TextUtil::MeasureWidth(lbl, fontSize, payload->canvas);
-                    if (meta && meta->icon.IsValid()) tw += m.iconSize + 5.0f;
-                    if (meta && !meta->badge.empty()) {
-                        tw += TextUtil::MeasureWidth(meta->badge, m.fontSize * 0.76f, payload->canvas) + 15.0f;
-                    }
-                    tw = keel::clamp(keel::round(tw), 56.0f, keel::max(56.0f, tabStripRect.Right() - tx - 2.0f));
-                    const Rect tr(tx, ty, tw, th);
-                    const bool isActive = (ti == dn.activeTab);
-                    const bool isHovered = (st.hoveredTabId == pid);
-                    laidTabs[ti] = LaidOutTab{
-                        .panelId = pid,
-                        .meta = meta,
-                        .tabRect = tr,
-                        .closeRect = Rect{},
-                        .active = isActive,
-                        .hovered = isHovered,
-                        .closeHovered = false,
-                        .beingDragged = false
-                    };
-                    prevGrp.tabs.push_back(PrevTabGeo{
-                        .panelId = pid,
-                        .group = meta ? meta->group : dn.group,
-                        .dragFlags = meta ? meta->dragFlags : DockDragFlags::Freeform,
-                        .tabRect = tr,
-                        .closeRect = Rect{},
-                        .closable = false,
-                        .expandable = !meta || meta->expandable,
-                        .active = isActive,
-                        .disabled = (meta && meta->disabled)
-                    });
-                    tx += tw + 4.0f;
-                }
-            }
-        } else if (showBar && tabCount > 0u && tabBarRect.w > 4.0f) {
+        if (showBar && tabCount > 0u && tabBarRect.w > 4.0f) {
             const bool wantExpandBtn = opts.expandable && prevGrp.activeExpandable;
             const bool wantFloatBtn = opts.tearable && prevGrp.activeFloatable;
             const bool wantCollapseBtn = canCollapseGroup && !activeDisabledTab;
+            const bool wantGroupCollapseBtn = canGroupCollapse && !activeDisabledTab && (tabBarRect.w >= 165.0f);
             const keel::f32 actBtnSz = keel::clamp(tabBarRect.h - 8.0f, 16.0f, 20.0f);
             const keel::f32 actGap = 2.0f;
             keel::f32 actionsW = 0.0f;
-            if (wantExpandBtn)   actionsW += actBtnSz + 3.0f;
-            if (wantFloatBtn)    actionsW += actBtnSz + (actionsW > 0.0f ? actGap : 3.0f);
-            if (wantCollapseBtn) actionsW += actBtnSz + (actionsW > 0.0f ? actGap : 3.0f);
+            if (wantExpandBtn)        actionsW += actBtnSz + 3.0f;
+            if (wantFloatBtn)         actionsW += actBtnSz + (actionsW > 0.0f ? actGap : 3.0f);
+            if (wantCollapseBtn)      actionsW += actBtnSz + (actionsW > 0.0f ? actGap : 3.0f);
+            if (wantGroupCollapseBtn) actionsW += actBtnSz + (actionsW > 0.0f ? actGap : 3.0f);
             const bool showActionBtns = (actionsW > 0.0f) && (tabBarRect.w >= 140.0f);
             const keel::f32 rightActionReserve = showActionBtns ? (actionsW + 4.0f) : 0.0f;
 
@@ -2223,6 +2551,11 @@ void ArrangeDockArea(
                 if (wantCollapseBtn) {
                     rx -= actBtnSz;
                     collapseBtnRect = Rect(keel::round(rx), by, actBtnSz, actBtnSz);
+                    rx -= actGap;
+                }
+                if (wantGroupCollapseBtn) {
+                    rx -= actBtnSz;
+                    groupCollapseBtnRect = Rect(keel::round(rx), by, actBtnSz, actBtnSz);
                 }
             }
 
@@ -2263,6 +2596,7 @@ void ArrangeDockArea(
 
         prevGrp.tabStripRect = tabStripRect;
         prevGrp.overflowBtnRect = overflowBtnRect;
+        prevGrp.groupCollapseBtnRect = groupCollapseBtnRect;
         prevGrp.collapseBtnRect = collapseBtnRect;
         prevGrp.floatBtnRect = floatBtnRect;
         prevGrp.expandBtnRect = expandBtnRect;
@@ -2277,6 +2611,7 @@ void ArrangeDockArea(
                 .tabBarRect = tabBarRect,
                 .tabStripRect = tabStripRect,
                 .overflowBtnRect = overflowBtnRect,
+                .groupCollapseBtnRect = groupCollapseBtnRect,
                 .collapseBtnRect = collapseBtnRect,
                 .floatBtnRect = floatBtnRect,
                 .expandBtnRect = expandBtnRect,
@@ -2285,10 +2620,12 @@ void ArrangeDockArea(
                 .tabCount = tabCount,
                 .showTabBar = showBar,
                 .hasOverflow = hasOverflow,
-                .collapsed = isCollapsedRail,
-                .collapseSide = edgeHint,
+                .collapsed = false,
+                .collapseSide = hints.primarySide,
+                .groupCollapseSide = hints.groupSide,
                 .overflowHovered = (st.hoveredOverflowNode == idx),
                 .overflowOpen = (st.openOverflowNode == idx),
+                .groupCollapseBtnHovered = (st.hoveredTabGroupCollapseNode == idx),
                 .collapseBtnHovered = (st.hoveredTabCollapseNode == idx),
                 .floatBtnHovered = (st.hoveredTabFloatNode == idx),
                 .expandBtnHovered = (st.hoveredTabExpandNode == idx),
@@ -2297,15 +2634,15 @@ void ArrangeDockArea(
         }
         st.prevGroups.push_back(keel::move(prevGrp));
 
-        // Arrange the active panel's content node inside contentRect (unless collapsed or expanded in modal overlay)
-        if (!isCollapsedRail && !activeIsExpanded && activeMeta && activeMeta->contentNode && !activeMeta->isFloating) {
+        // Arrange the active panel's content node inside contentRect (unless currently expanded in modal overlay)
+        if (!activeIsExpanded && activeMeta && activeMeta->contentNode && !activeMeta->isFloating) {
             activeMeta->contentNode->computedRect = contentRect;
             Solver::Arrange(activeMeta->contentNode, contentRect, theme, payload->canvas);
         }
     };
 
     if (layout.RootIndex() != kDockInvalidNode) {
-        layoutRec(layoutRec, layout.RootIndex(), innerRect, DockSide::Center, 0u);
+        layoutRec(layoutRec, layout.RootIndex(), innerRect, CollapseHints{}, 0u);
     }
     st.scrollEnsureActiveNode = kDockInvalidNode;
 
@@ -2360,6 +2697,139 @@ void ArrangeDockArea(
 
     // Ensure child linked list is strictly z-ordered (docked first, then floating by ascending zOrder)
     SortDockAreaChildrenForZOrder(node, *payload);
+}
+
+void DrawCollapsedRail(
+    ICanvas& canvas,
+    const UiTheme& theme,
+    const DockAreaPayload& payload,
+    const LaidOutGroup& grp,
+    bool isFloatingShell,
+    keel::f32 paneRadius,
+    keel::f32 paneFrameInset,
+    bool areaDisabled
+) noexcept {
+    const auto& pal = theme.palette;
+    const DockAreaOptions& opts = payload.opts;
+    if (isFloatingShell && paneRadius > 0.5f && canvas.SupportsRoundedClip()) {
+        canvas.PushRoundedClip(
+            Rect(
+                grp.groupRect.x + paneFrameInset,
+                grp.groupRect.y + paneFrameInset,
+                keel::max(0.0f, grp.groupRect.w - paneFrameInset * 2.0f),
+                keel::max(0.0f, grp.groupRect.h - paneFrameInset * 2.0f)
+            ),
+            keel::max(0.0f, paneRadius - paneFrameInset)
+        );
+    } else {
+        canvas.PushClip(grp.tabBarRect);
+    }
+    canvas.DrawRect(grp.tabBarRect, pal.surfaceElevated.WithAlphaF(0.75f));
+
+    const bool isVerticalRail = (grp.collapseSide == DockSide::Left || grp.collapseSide == DockSide::Right);
+    // Expand-back button
+    if (grp.collapseBtnRect.w > 4.0f) {
+        const Rect cb = grp.collapseBtnRect;
+        if (grp.collapseBtnHovered && !areaDisabled) {
+            canvas.DrawRoundRect(cb, 5.0f, pal.surfaceHover);
+        }
+        const keel::f32 icSz = keel::clamp(keel::min(cb.w, cb.h) * 0.56f, 10.0f, 14.0f);
+        const Rect icR(cb.Center().x - icSz * 0.5f, cb.Center().y - icSz * 0.5f, icSz, icSz);
+        DrawCollapseDirectionIcon(
+            canvas,
+            icR,
+            grp.collapseSide,
+            true,
+            areaDisabled ? pal.textDisabled : (grp.collapseBtnHovered ? pal.textPrimary : pal.textSecondary)
+        );
+    }
+
+    if (isVerticalRail && grp.collapseBtnRect.h > 4.0f) {
+        const keel::f32 divY = grp.collapseBtnRect.Bottom() + 5.0f;
+        theme.Painter().DrawDivider(
+            canvas,
+            theme,
+            Vec2(grp.tabStripRect.x + 5.0f, divY),
+            Vec2(grp.tabStripRect.Right() - 5.0f, divY),
+            pal.borderSubtle,
+            1.0f
+        );
+    }
+
+    // Collapsed rail tab buttons (strictly clipped to `tabStripRect` so overflow never overlaps `collapseBtnRect`)
+    if (grp.tabStripRect.w > 2.0f && grp.tabStripRect.h > 2.0f) {
+        canvas.PushClip(grp.tabStripRect);
+        const ComponentMetrics& m = theme.GetMetrics(opts.size);
+        for (keel::usize ti = 0u; ti < grp.tabCount; ++ti) {
+            const LaidOutTab& t = grp.tabs[ti];
+            const Rect tr = t.tabRect;
+            if (tr.w <= 2.0f || tr.h <= 2.0f) continue;
+
+            const bool isHov = t.hovered && !areaDisabled;
+            if (isHov) {
+                canvas.DrawRoundRect(tr, 5.0f, pal.surfaceHover);
+            } else if (t.active) {
+                canvas.DrawRoundRect(tr, 5.0f, pal.surfaceActive.WithAlphaF(0.55f));
+            }
+
+            // Subtle active accent indicator on outer rail edge
+            if (t.active) {
+                if (isVerticalRail) {
+                    const keel::f32 ix = (grp.collapseSide == DockSide::Left) ? grp.tabBarRect.x : (grp.tabBarRect.Right() - 2.0f);
+                    canvas.DrawRect(Rect(ix, tr.y + 4.0f, 2.0f, keel::max(4.0f, tr.h - 8.0f)), pal.accent);
+                } else {
+                    const keel::f32 iy = (grp.collapseSide == DockSide::Top) ? grp.tabBarRect.y : (grp.tabBarRect.Bottom() - 2.0f);
+                    canvas.DrawRect(Rect(tr.x + 4.0f, iy, keel::max(4.0f, tr.w - 8.0f), 2.0f), pal.accent);
+                }
+            }
+
+            const Color fg = areaDisabled
+                ? pal.textDisabled
+                : ((isHov || t.active) ? pal.textPrimary : pal.textSecondary);
+
+            if (isVerticalRail) {
+                if (t.meta && t.meta->icon.IsValid()) {
+                    const keel::f32 icSz = keel::clamp(m.iconSize, 12.0f, 16.0f);
+                    const Rect icR(tr.Center().x - icSz * 0.5f, tr.Center().y - icSz * 0.5f, icSz, icSz);
+                    t.meta->icon.Draw(canvas, icR, fg);
+                } else {
+                    const keel::StringRef raw = (t.meta && !t.meta->title.empty()) ? t.meta->title.text : t.panelId.as_ref();
+                    const keel::StringRef abbr = SliceUtf8Codepoints(raw, 2u);
+                    canvas.DrawTextBox(abbr, tr, 10.5f, fg, 0.5f, 0.5f);
+                }
+                if (t.meta && !t.meta->badge.empty()) {
+                    const Rect dotR(tr.Right() - 8.0f, tr.y + 2.0f, 6.0f, 6.0f);
+                    canvas.DrawRoundRect(dotR, 3.0f, pal.accent);
+                }
+            } else {
+                // Horizontal rail button: icon + title + optional badge
+                keel::f32 cx = tr.x + 6.0f;
+                if (t.meta && t.meta->icon.IsValid()) {
+                    const keel::f32 icSz = keel::clamp(m.iconSize * 0.9f, 11.0f, 14.0f);
+                    const Rect icR(cx, tr.Center().y - icSz * 0.5f, icSz, icSz);
+                    t.meta->icon.Draw(canvas, icR, fg);
+                    cx += icSz + 5.0f;
+                }
+                const UiText lbl = (t.meta && !t.meta->title.empty()) ? t.meta->title : UiText(t.panelId.as_ref());
+                const keel::f32 fontSize = theme.ResolveFontSize(lbl, TextRole::LabelMedium, opts.size);
+                keel::f32 badgeReserve = 0.0f;
+                if (t.meta && !t.meta->badge.empty()) {
+                    const keel::f32 bwBadge = TextUtil::MeasureWidth(t.meta->badge, m.fontSize * 0.76f, payload.canvas) + 10.0f;
+                    if (tr.Right() - cx - bwBadge - 14.0f > 18.0f) {
+                        badgeReserve = bwBadge + 6.0f;
+                        const Rect bRect(tr.Right() - bwBadge - 5.0f, tr.Center().y - 8.0f, bwBadge, 16.0f);
+                        canvas.DrawRoundRect(bRect, 4.0f, pal.accent.WithAlphaF(0.18f));
+                        canvas.DrawTextBox(t.meta->badge.text, bRect, m.fontSize * 0.76f, pal.accent, 0.5f, 0.5f);
+                    }
+                }
+                const Rect textR(cx, tr.y, keel::max(4.0f, tr.Right() - cx - badgeReserve - 4.0f), tr.h);
+                canvas.DrawTextBox(lbl.text, textR, fontSize, fg, 0.0f, 0.5f);
+            }
+        }
+        canvas.PopClip();
+    }
+
+    canvas.PopClip();
 }
 
 void RenderDockArea(
@@ -2426,107 +2896,7 @@ void RenderDockArea(
         theme.Painter().DrawSurfaceBg(canvas, theme, surfParams);
 
         if (grp.collapsed && grp.tabBarRect.w > 2.0f && grp.tabBarRect.h > 2.0f) {
-            canvas.PushClip(grp.tabBarRect);
-            canvas.DrawRect(grp.tabBarRect, pal.surfaceElevated.WithAlphaF(0.75f));
-
-            const bool isVerticalRail = (grp.collapseSide == DockSide::Left || grp.collapseSide == DockSide::Right);
-            // Expand-back button
-            if (grp.collapseBtnRect.w > 4.0f) {
-                const Rect cb = grp.collapseBtnRect;
-                if (grp.collapseBtnHovered && !node->disabled) {
-                    canvas.DrawRoundRect(cb, 5.0f, pal.surfaceHover);
-                }
-                const keel::f32 icSz = keel::clamp(keel::min(cb.w, cb.h) * 0.56f, 10.0f, 14.0f);
-                const Rect icR(cb.Center().x - icSz * 0.5f, cb.Center().y - icSz * 0.5f, icSz, icSz);
-                DrawCollapseDirectionIcon(
-                    canvas,
-                    icR,
-                    grp.collapseSide,
-                    true,
-                    node->disabled ? pal.textDisabled : (grp.collapseBtnHovered ? pal.textPrimary : pal.textSecondary)
-                );
-            }
-
-            if (isVerticalRail && grp.collapseBtnRect.h > 4.0f) {
-                const keel::f32 divY = grp.collapseBtnRect.Bottom() + 5.0f;
-                theme.Painter().DrawDivider(
-                    canvas,
-                    theme,
-                    Vec2(grp.tabBarRect.x + 5.0f, divY),
-                    Vec2(grp.tabBarRect.Right() - 5.0f, divY),
-                    pal.borderSubtle,
-                    1.0f
-                );
-            }
-
-            // Collapsed rail tab buttons
-            const ComponentMetrics& m = theme.GetMetrics(opts.size);
-            for (keel::usize ti = 0u; ti < grp.tabCount; ++ti) {
-                const LaidOutTab& t = grp.tabs[ti];
-                const Rect tr = t.tabRect;
-                if (tr.w <= 2.0f || tr.h <= 2.0f) continue;
-
-                const bool isHov = t.hovered && !node->disabled;
-                if (isHov) {
-                    canvas.DrawRoundRect(tr, 5.0f, pal.surfaceHover);
-                } else if (t.active) {
-                    canvas.DrawRoundRect(tr, 5.0f, pal.surfaceActive.WithAlphaF(0.55f));
-                }
-
-                // Subtle active accent indicator on outer rail edge
-                if (t.active) {
-                    if (isVerticalRail) {
-                        const keel::f32 ix = (grp.collapseSide == DockSide::Left) ? grp.tabBarRect.x : (grp.tabBarRect.Right() - 2.0f);
-                        canvas.DrawRect(Rect(ix, tr.y + 4.0f, 2.0f, keel::max(4.0f, tr.h - 8.0f)), pal.accent);
-                    } else {
-                        const keel::f32 iy = (grp.collapseSide == DockSide::Top) ? grp.tabBarRect.y : (grp.tabBarRect.Bottom() - 2.0f);
-                        canvas.DrawRect(Rect(tr.x + 4.0f, iy, keel::max(4.0f, tr.w - 8.0f), 2.0f), pal.accent);
-                    }
-                }
-
-                const Color fg = node->disabled
-                    ? pal.textDisabled
-                    : ((isHov || t.active) ? pal.textPrimary : pal.textSecondary);
-
-                if (isVerticalRail) {
-                    if (t.meta && t.meta->icon.IsValid()) {
-                        const keel::f32 icSz = keel::clamp(m.iconSize, 12.0f, 16.0f);
-                        const Rect icR(tr.Center().x - icSz * 0.5f, tr.Center().y - icSz * 0.5f, icSz, icSz);
-                        t.meta->icon.Draw(canvas, icR, fg);
-                    } else {
-                        const keel::StringRef raw = (t.meta && !t.meta->title.empty()) ? t.meta->title.text : t.panelId.as_ref();
-                        const keel::StringRef abbr = raw.size() > 2u ? raw.substr(0u, 2u) : raw;
-                        canvas.DrawTextBox(abbr, tr, 10.5f, fg, 0.5f, 0.5f);
-                    }
-                    if (t.meta && !t.meta->badge.empty()) {
-                        const Rect dotR(tr.Right() - 8.0f, tr.y + 2.0f, 6.0f, 6.0f);
-                        canvas.DrawRoundRect(dotR, 3.0f, pal.accent);
-                    }
-                } else {
-                    // Horizontal rail button: icon + title + optional badge
-                    keel::f32 cx = tr.x + 6.0f;
-                    if (t.meta && t.meta->icon.IsValid()) {
-                        const keel::f32 icSz = keel::clamp(m.iconSize * 0.9f, 11.0f, 14.0f);
-                        const Rect icR(cx, tr.Center().y - icSz * 0.5f, icSz, icSz);
-                        t.meta->icon.Draw(canvas, icR, fg);
-                        cx += icSz + 5.0f;
-                    }
-                    const UiText lbl = (t.meta && !t.meta->title.empty()) ? t.meta->title : UiText(t.panelId.as_ref());
-                    const keel::f32 fontSize = theme.ResolveFontSize(lbl, TextRole::LabelMedium, opts.size);
-                    keel::f32 badgeReserve = 0.0f;
-                    if (t.meta && !t.meta->badge.empty()) {
-                        const keel::f32 bwBadge = TextUtil::MeasureWidth(t.meta->badge, m.fontSize * 0.76f, payload->canvas) + 10.0f;
-                        badgeReserve = bwBadge + 6.0f;
-                        const Rect bRect(tr.Right() - bwBadge - 5.0f, tr.Center().y - 8.0f, bwBadge, 16.0f);
-                        canvas.DrawRoundRect(bRect, 4.0f, pal.accent.WithAlphaF(0.18f));
-                        canvas.DrawTextBox(t.meta->badge.text, bRect, m.fontSize * 0.76f, pal.accent, 0.5f, 0.5f);
-                    }
-                    const Rect textR(cx, tr.y, keel::max(4.0f, tr.Right() - cx - badgeReserve - 4.0f), tr.h);
-                    canvas.DrawTextBox(lbl.text, textR, fontSize, fg, 0.0f, 0.5f);
-                }
-            }
-
-            canvas.PopClip();
+            DrawCollapsedRail(canvas, theme, *payload, grp, isFloatingShell, paneRadius, paneFrameInset, node->disabled);
         } else if (grp.showTabBar && grp.tabBarRect.w > 2.0f && grp.tabBarRect.h > 2.0f) {
             if (isFloatingShell && paneRadius > 0.5f && canvas.SupportsRoundedClip()) {
                 canvas.PushRoundedClip(
@@ -2567,6 +2937,22 @@ void RenderDockArea(
                     canvas,
                     icR,
                     node->disabled ? pal.textDisabled : ((grp.overflowHovered || grp.overflowOpen) ? pal.textPrimary : pal.textSecondary)
+                );
+            }
+
+            if (grp.groupCollapseBtnRect.w > 4.0f) {
+                const Rect gb = grp.groupCollapseBtnRect;
+                if (grp.groupCollapseBtnHovered && !node->disabled) {
+                    canvas.DrawRoundRect(gb, 4.0f, pal.surfaceHover);
+                }
+                const keel::f32 icSz = keel::clamp(gb.w * 0.60f, 10.0f, 13.0f);
+                const Rect icR(gb.Center().x - icSz * 0.5f, gb.Center().y - icSz * 0.5f, icSz, icSz);
+                DrawCollapseDirectionIcon(
+                    canvas,
+                    icR,
+                    grp.groupCollapseSide,
+                    false,
+                    node->disabled ? pal.textDisabled : (grp.groupCollapseBtnHovered ? pal.textPrimary : pal.textSecondary)
                 );
             }
 
@@ -3148,6 +3534,27 @@ void UpdateIdleHitTest(
             return;
         }
 
+        // Outer composite-group 1-click Collapse button (`<` / `>` / `v` on leading pane of stacked sidebar)
+        if (opts.collapsible &&
+            grp.groupCollapseTargetNode != kDockInvalidNode &&
+            grp.groupCollapseBtnRect.Contains(mouse)) {
+            st.hoveredTabGroupCollapseNode = grp.nodeIdx;
+            ctx.SetCursor(CursorType::Pointer);
+            ctx.SetTooltip(
+                ctx.Tr("guikit.dock.collapse_group", "Collapse group"),
+                grp.groupCollapseBtnRect
+            );
+            if (ctx.IsMouseClicked()) {
+                if (layout.ToggleNodeCollapsed(grp.groupCollapseTargetNode)) {
+                    out.layoutChanged = true;
+                    out.structuralChange = true;
+                    ctx.InvalidateAll();
+                }
+                ctx.ConsumeMouseClick();
+            }
+            return;
+        }
+
         // Trailing Collapse / Expand rail button
         if (opts.collapsible && grp.collapsible && grp.collapseBtnRect.Contains(mouse)) {
             st.hoveredTabCollapseNode = grp.nodeIdx;
@@ -3159,7 +3566,10 @@ void UpdateIdleHitTest(
                 grp.collapseBtnRect
             );
             if (ctx.IsMouseClicked()) {
-                if (layout.ToggleNodeCollapsed(grp.nodeIdx)) {
+                const keel::u32 targetIdx = (grp.collapseTargetNode != kDockInvalidNode)
+                    ? grp.collapseTargetNode
+                    : grp.nodeIdx;
+                if (layout.ToggleNodeCollapsed(targetIdx)) {
                     out.layoutChanged = true;
                     out.structuralChange = true;
                     ctx.InvalidateAll();
@@ -3171,22 +3581,24 @@ void UpdateIdleHitTest(
 
         // Collapsed rail tab buttons: single click expands group & activates that exact tab!
         if (grp.collapsed) {
-            for (keel::usize ti = 0; ti < grp.tabs.size(); ++ti) {
-                const PrevTabGeo& t = grp.tabs[ti];
-                if (!t.tabRect.Contains(mouse)) continue;
-                st.hoveredTabId = t.panelId;
-                if (t.disabled) return;
-                ctx.SetCursor(CursorType::Pointer);
-                if (ctx.IsMouseClicked()) {
-                    if (layout.SetActivePanel(t.panelId.as_ref())) {
-                        st.lastActivePanelId = t.panelId;
-                        out.layoutChanged = true;
-                        out.structuralChange = true;
-                        ctx.InvalidateAll();
+            if (grp.tabStripRect.Contains(mouse)) {
+                for (keel::usize ti = 0; ti < grp.tabs.size(); ++ti) {
+                    const PrevTabGeo& t = grp.tabs[ti];
+                    if (!t.tabRect.Contains(mouse)) continue;
+                    st.hoveredTabId = t.panelId;
+                    if (t.disabled) return;
+                    ctx.SetCursor(CursorType::Pointer);
+                    if (ctx.IsMouseClicked()) {
+                        if (layout.SetActivePanel(t.panelId.as_ref())) {
+                            st.lastActivePanelId = t.panelId;
+                            out.layoutChanged = true;
+                            out.structuralChange = true;
+                            ctx.InvalidateAll();
+                        }
+                        ctx.ConsumeMouseClick();
                     }
-                    ctx.ConsumeMouseClick();
+                    return;
                 }
-                return;
             }
             return;
         }
@@ -3514,6 +3926,7 @@ DockAreaScope OpenDockAreaImpl(
     const bool prevFloatRedockHover = st.hoveredFloatRedock;
     const bool prevFloatExpandHover = st.hoveredFloatExpand;
     const keel::u32 prevOverflowHover = st.hoveredOverflowNode;
+    const keel::u32 prevTabGroupCollapseHover = st.hoveredTabGroupCollapseNode;
     const keel::u32 prevTabCollapseHover = st.hoveredTabCollapseNode;
     const keel::u32 prevTabFloatHover = st.hoveredTabFloatNode;
     const keel::u32 prevTabExpandHover = st.hoveredTabExpandNode;
@@ -3528,6 +3941,7 @@ DockAreaScope OpenDockAreaImpl(
     st.hoveredFloatRedock = false;
     st.hoveredFloatExpand = false;
     st.hoveredOverflowNode = kDockInvalidNode;
+    st.hoveredTabGroupCollapseNode = kDockInvalidNode;
     st.hoveredTabCollapseNode = kDockInvalidNode;
     st.hoveredTabFloatNode = kDockInvalidNode;
     st.hoveredTabExpandNode = kDockInvalidNode;
@@ -3539,6 +3953,10 @@ DockAreaScope OpenDockAreaImpl(
 
     if (!opts.expandable && layout.HasExpandedPanel()) {
         layout.RestoreExpanded();
+    }
+    if (!opts.collapsible && layout.ExpandAllCollapsed()) {
+        outcome.layoutChanged = true;
+        outcome.structuralChange = true;
     }
 
     if (st.openOverflowNode != kDockInvalidNode) {
@@ -3639,6 +4057,7 @@ DockAreaScope OpenDockAreaImpl(
         (prevFloatRedockHover != st.hoveredFloatRedock) ||
         (prevFloatExpandHover != st.hoveredFloatExpand) ||
         (prevOverflowHover != st.hoveredOverflowNode) ||
+        (prevTabGroupCollapseHover != st.hoveredTabGroupCollapseNode) ||
         (prevTabCollapseHover != st.hoveredTabCollapseNode) ||
         (prevTabFloatHover != st.hoveredTabFloatNode) ||
         (prevTabExpandHover != st.hoveredTabExpandNode) ||
@@ -3709,6 +4128,7 @@ DockAreaScope OpenDockAreaImpl(
         st.hoveredFloatClose,
         st.hoveredFloatRedock,
         st.hoveredFloatExpand,
+        st.hoveredTabGroupCollapseNode,
         st.hoveredTabCollapseNode,
         st.hoveredTabFloatNode,
         st.hoveredTabExpandNode,
@@ -3865,14 +4285,22 @@ DockPanelScope detail::DockArea::OpenPanel(
         payload->layoutChanged = true;
     }
 
-    // Show tab tooltip on hover (also show panel title as tooltip when hovering compact collapsed vertical rail icon)
+    if (!opts.collapsible && layout->IsPanelCollapsed(panelId)) {
+        if (layout->SetPanelCollapsed(panelId, false)) {
+            payload->layoutChanged = true;
+            ctx.InvalidateAll();
+        }
+    }
+
+    // Show tab tooltip on hover (also show panel title as tooltip on vertical collapsed rail icons or truncated horizontal rail tabs)
     if (st.hoveredTabId.as_ref() == panelId && !st.hoveredTabClose && !st.tabDragging) {
         for (const auto& grp : st.prevGroups) {
             for (const auto& t : grp.tabs) {
                 if (t.panelId.as_ref() == panelId) {
+                    const bool isVerticalRail = (grp.collapseSide == DockSide::Left || grp.collapseSide == DockSide::Right);
                     if (!opts.tooltip.empty()) {
                         ctx.SetTooltip(opts.tooltip, t.tabRect);
-                    } else if (grp.collapsed) {
+                    } else if (grp.collapsed && (isVerticalRail || t.truncated)) {
                         ctx.SetTooltip(opts.title.empty() ? UiText(panelId) : opts.title, t.tabRect);
                     }
                     break;

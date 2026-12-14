@@ -98,7 +98,7 @@ struct DockNode {
     DockGroupId group{};                              ///< Typed group owning this tab leaf (empty = unrestricted)
     keel::SmallArray<DockPanelId, 8> panelIds;        ///< Ordered tab IDs when `kind == DockNodeKind::Tabs`
     keel::usize activeTab{0};                         ///< Selected tab index within `panelIds`
-    bool collapsed{false};                            ///< When true, `Tabs` node collapses into a compact icon/tab rail
+    bool collapsed{false};                            ///< When true, `Tabs` or `Split` subtree collapses into a single compact rail
 };
 
 /// In-window floating card state for a torn-off dock panel.
@@ -144,7 +144,8 @@ public:
     /// Returns true if `id` was explicitly closed via `ClosePanel()` (prevents auto-dock resurrection).
     [[nodiscard]] bool IsPanelClosed(keel::StringRef id) const noexcept;
 
-    /// Returns true if `id` is the active tab of its docked group or is an open non-minimized floating card.
+    /// Returns true if `id` is the active tab of a non-collapsed docked group, an open non-minimized
+    /// floating card, or the currently expanded overlay panel.
     [[nodiscard]] bool IsPanelActive(keel::StringRef id) const noexcept;
 
     /// Docks (or moves) `id` relative to `targetPanelId` (or the root when `targetPanelId` is empty).
@@ -213,12 +214,23 @@ public:
     /// Activates `id` in its tab group (or brings it to front if floating). Uncollapses the hosting group if collapsed.
     bool SetActivePanel(keel::StringRef id);
 
-    /// Queries or updates collapsed compact-rail state for a docked `Tabs` node or the group hosting `id`.
+    /// Queries or updates collapsed compact-rail state for any docked `Tabs` or `Split` node (or the panel `id`).
+    /// Collapsing a `Split` preserves the internal accordion `collapsed` state of its descendants.
+    /// Invariant: at least one docked `Tabs` group remains expanded in a non-empty docked tree.
     [[nodiscard]] bool IsNodeCollapsed(keel::u32 nodeIdx) const noexcept;
+    [[nodiscard]] bool IsSubtreeCollapsed(keel::u32 nodeIdx) const noexcept;
+    [[nodiscard]] bool CanCollapseNode(keel::u32 nodeIdx) const noexcept;
     bool SetNodeCollapsed(keel::u32 nodeIdx, bool collapsed) noexcept;
     bool ToggleNodeCollapsed(keel::u32 nodeIdx) noexcept;
     [[nodiscard]] bool IsPanelCollapsed(keel::StringRef id) const noexcept;
     bool SetPanelCollapsed(keel::StringRef id, bool collapsed) noexcept;
+    bool ExpandAllCollapsed() noexcept;
+
+    /// Returns the lowest common ancestor node index of `nodeA` and `nodeB`, or `kDockInvalidNode`.
+    [[nodiscard]] keel::u32 FindCommonAncestor(keel::u32 nodeA, keel::u32 nodeB) const noexcept;
+
+    /// Returns total docked panel count inside subtree `nodeIdx`.
+    [[nodiscard]] keel::usize SubtreePanelCount(keel::u32 nodeIdx) const noexcept;
 
     /// Raises floating card `id` above all other floating cards.
     bool BringFloatToFront(keel::StringRef id);
@@ -266,7 +278,7 @@ public:
     [[nodiscard]] keel::u64 Revision() const noexcept { return m_revision; }
 
     /// Serializes the layout to a compact, human-readable text format:
-    /// - Dock tree only: `H(0.22,T(0;files),V(0.72,T(0;editor,preview),T(0;log,terminal)))`
+    /// - Dock tree only: `H(0.22,VC(0.5,T(0;files),T(0;ws)),V(0.72,T(0;editor),TC(0;log)))` (`TC`/`HC`/`VC` = collapsed rail)
     /// - With floating cards: `D2(H(...);F(inspector,420,80,320,260))`
     [[nodiscard]] keel::String SaveLayout() const;
 
@@ -306,6 +318,8 @@ private:
     bool RemoveFromFloating(keel::StringRef id);
     void EraseClosedRecord(keel::StringRef id);
     keel::u32 FindParentSplit(keel::u32 childIdx) const noexcept;
+    bool UncollapsePathToRoot(keel::u32 nodeIdx) noexcept;
+    void EnsureAtLeastOneExpanded() noexcept;
     void CompactNodes();
     keel::u32 NextZOrder() const noexcept;
 

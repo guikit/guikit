@@ -31,7 +31,7 @@ struct MainWindowConfig {
     bool reactiveMode = true;
     bool gpuShaders = true;
     keel::i32 msaaSamples = 0;  ///< Optional default framebuffer MSAA sample count (0 = off, 4 = 4x MSAA)
-    bool debugShortcuts = true; ///< Enables Ctrl+I / Ctrl+Shift+C (Inspect) and Ctrl+B (Bounds)
+    bool debugShortcuts = true; ///< Enables Ctrl+I / Ctrl+Shift+C (Inspect) and Ctrl+Shift+B (Bounds)
     bool scaleShortcuts = true; ///< Enables Ctrl+Plus / Ctrl+Minus / Ctrl+0 UI shell scaling
     bool autoShellScope = true; ///< Wraps OnRender() in a root Column with shellTheme (shell zoom is always frame-wide)
     keel::i32 idleHeartbeatMs = 500;  ///< Periodic wakeup interval in reactive mode (-1 to disable)

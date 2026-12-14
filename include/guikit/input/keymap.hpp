@@ -126,8 +126,11 @@ enum class KeyAction : keel::u8 {
     Rename,             ///< Rename selected item/node (default: F2)
     QuickOpen,          ///< Open quick file/item switcher (default: Primary+P)
     CommandPalette,     ///< Open command palette (default: Primary+K or Primary+Shift+P)
-    ToggleDebugBounds,  ///< Toggle developer layout bounds overlay (default: Primary+B)
-    ToggleInspector,    ///< Toggle interactive element inspector (default: Primary+I or Primary+Shift+C)
+    ToggleDebugBounds,      ///< Toggle developer layout bounds overlay (default: Primary+Shift+B)
+    ToggleInspector,        ///< Toggle interactive element inspector (default: Primary+I or Primary+Shift+C)
+    TogglePrimarySidebar,   ///< Toggle primary/left sidebar panel (default: Primary+B)
+    ToggleBottomPanel,      ///< Toggle bottom dock/console panel (default: Primary+J)
+    ToggleSecondarySidebar, ///< Toggle secondary/right sidebar panel (default: Primary+Alt+B)
 
     // Clipboard & Selection
     Copy,               ///< Copy selection to clipboard (default: Primary+C)
@@ -420,8 +423,11 @@ namespace detail {
         case KeyAction::Rename:            return "Rename";
         case KeyAction::QuickOpen:         return "QuickOpen";
         case KeyAction::CommandPalette:    return "CommandPalette";
-        case KeyAction::ToggleDebugBounds: return "ToggleDebugBounds";
-        case KeyAction::ToggleInspector:   return "ToggleInspector";
+        case KeyAction::ToggleDebugBounds:      return "ToggleDebugBounds";
+        case KeyAction::ToggleInspector:        return "ToggleInspector";
+        case KeyAction::TogglePrimarySidebar:   return "TogglePrimarySidebar";
+        case KeyAction::ToggleBottomPanel:      return "ToggleBottomPanel";
+        case KeyAction::ToggleSecondarySidebar: return "ToggleSecondarySidebar";
         case KeyAction::Copy:              return "Copy";
         case KeyAction::Cut:               return "Cut";
         case KeyAction::Paste:             return "Paste";
@@ -497,8 +503,11 @@ namespace detail {
         case KeyAction::Rename:            return "Rename";
         case KeyAction::QuickOpen:         return "Quick Open";
         case KeyAction::CommandPalette:    return "Command Palette";
-        case KeyAction::ToggleDebugBounds: return "Toggle Layout Bounds";
-        case KeyAction::ToggleInspector:   return "Toggle Widget Inspector";
+        case KeyAction::ToggleDebugBounds:      return "Toggle Layout Bounds";
+        case KeyAction::ToggleInspector:        return "Toggle Widget Inspector";
+        case KeyAction::TogglePrimarySidebar:   return "Toggle Primary Sidebar";
+        case KeyAction::ToggleBottomPanel:      return "Toggle Bottom Panel";
+        case KeyAction::ToggleSecondarySidebar: return "Toggle Secondary Sidebar";
         case KeyAction::Copy:              return "Copy";
         case KeyAction::Cut:               return "Cut";
         case KeyAction::Paste:             return "Paste";
@@ -575,6 +584,9 @@ namespace detail {
         case KeyAction::CommandPalette:
         case KeyAction::ToggleDebugBounds:
         case KeyAction::ToggleInspector:
+        case KeyAction::TogglePrimarySidebar:
+        case KeyAction::ToggleBottomPanel:
+        case KeyAction::ToggleSecondarySidebar:
             return "Shell";
 
         case KeyAction::Copy:
@@ -857,8 +869,11 @@ public:
         km.Bind(KeyAction::Rename,            KeyChord(Key::F2));
         km.Bind(KeyAction::QuickOpen,         KeyChord::Primary(Key::P));
         km.Bind(KeyAction::CommandPalette,    KeyChord::Primary(Key::K), KeyChord::Primary(Key::P, true));
-        km.Bind(KeyAction::ToggleDebugBounds, KeyChord::Primary(Key::B));
-        km.Bind(KeyAction::ToggleInspector,   KeyChord::Primary(Key::I), KeyChord::Primary(Key::C, true));
+        km.Bind(KeyAction::ToggleDebugBounds,      KeyChord::Primary(Key::B, true));
+        km.Bind(KeyAction::ToggleInspector,        KeyChord::Primary(Key::I), KeyChord::Primary(Key::C, true));
+        km.Bind(KeyAction::TogglePrimarySidebar,   KeyChord::Primary(Key::B));
+        km.Bind(KeyAction::ToggleBottomPanel,      KeyChord::Primary(Key::J));
+        km.Bind(KeyAction::ToggleSecondarySidebar, KeyChord::Primary(Key::B, false, true));
 
         // Clipboard & Selection
         km.Bind(KeyAction::Copy,            KeyChord::Primary(Key::C));

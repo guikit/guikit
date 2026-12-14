@@ -4843,7 +4843,7 @@ using namespace guikit;
 // Definition of a 3rd party user-defined widget
 struct MyCustomBadge {
     static Response Run(Context& ctx, keel::StringRef text, UiVariant variant = UiVariant::Success, keel::SourceLocation loc = keel::SourceLocation::current()) {
-        (void)variant;
+        keel::unused(variant);
         const Id id = ctx.MakeChildId(loc);
         Node* node = ctx.CreateNode(NodeType::Custom, id);
         node->text = ctx.AllocString(text);
@@ -9649,7 +9649,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
             spy.hasLine3 = false;
             spy.Begin(640u, 320u);
             gUi.BeginFrame({640.0f, 320.0f});
-            (void)CodeEditor(gUi, src, {
+            keel::discard(CodeEditor(gUi, src, {
                 .showLineNumbers = true,
                 .width = 520.0f,
                 .height = 240.0f,
@@ -9658,7 +9658,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
                 .breakpointPlacement = altPlacement,
                 .breakpoints = bps,
                 .executionLine = 3u
-            });
+            }));
             gUi.EndFrame(spy);
             spy.End();
             CHECK(spy.hasBp && spy.hasLine3);
@@ -10708,7 +10708,7 @@ void TestTreeViewAndTreeItemWorkflow() {
                         sunkenBg = outer->backgroundColor;
                         sunkenRole = outer->GetSurfaceRole();
                     }
-                    (void)guikit::TreeItem(ui, "Item");
+                    keel::discard(guikit::TreeItem(ui, "Item"));
                 }
                 if (auto tree = guikit::TreeView(ui, {.width = 240.0f, .height = 120.0f, .border = {.width = 0.0f}})) {
                     const Node* outer = (tree.GetNode() && tree.GetNode()->parent) ? tree.GetNode()->parent : nullptr;
@@ -10716,7 +10716,7 @@ void TestTreeViewAndTreeItemWorkflow() {
                         borderlessBg = outer->backgroundColor;
                         borderlessRole = outer->GetSurfaceRole();
                     }
-                    (void)guikit::TreeItem(ui, "Item");
+                    keel::discard(guikit::TreeItem(ui, "Item"));
                 }
                 ui.EndFrame(canvas);
                 CHECK(sunkenRole == SurfaceRole::Sunken);
@@ -12109,7 +12109,7 @@ void TestReviewP0AndP1Regressions() {
                         if (auto rootNode = guikit::TreeItem(ui, {.text = "Root", .defaultOpen = true})) {
                             if (auto subNode = guikit::TreeItem(ui, {.text = "SubFolder", .defaultOpen = false})) {
                                 childFolderVisible = subNode.open;
-                                (void)guikit::TreeItem(ui, {.text = "Leaf.cpp"});
+                                keel::discard(guikit::TreeItem(ui, {.text = "Leaf.cpp"}));
                             }
                         }
                     }
@@ -13118,7 +13118,7 @@ int main() {
                 w98Ui.OnMouseMove({rW98.rect.Right() - 20.0f, rW98.rect.y + 20.0f});
                 w98Ui.OnMouseDown(guikit::MouseButton::Left);
                 w98Ui.BeginFrame({800.0f, 600.0f});
-                (void)guikit::CommandPalette(w98Ui, w98Open, kW98Cmds);
+                keel::discard(guikit::CommandPalette(w98Ui, w98Open, kW98Cmds));
                 w98Ui.EndFrame(spy);
                 w98Ui.OnMouseUp(guikit::MouseButton::Left);
                 CHECK(!w98Open);
@@ -13262,7 +13262,7 @@ int main() {
 
                 bool outOpen = true;
                 outUi.BeginFrame({800.0f, 600.0f});
-                (void)guikit::CommandPalette(outUi, outOpen, kOutCmds);
+                keel::discard(guikit::CommandPalette(outUi, outOpen, kOutCmds));
                 outUi.EndFrame(outSpy);
 
                 // Non-highlighted row #1 category ("ViewCat") must render with opaque semantic primary ink (not Transparent!)
@@ -13311,7 +13311,7 @@ int main() {
                 keel::String dynamicStr("Workspace");
                 copiedInline = keel::FixedString<>(dynamicStr.as_ref());
                 keel::FixedString<> overwriteStack = keel::FixedString<>(keel::StringRef(""));
-                (void)overwriteStack;
+                keel::unused(overwriteStack);
             }
             CHECK(copiedInline == "Workspace");
             CHECK(keel::StringRef(copiedInline.c_str()) == "Workspace");
@@ -15781,7 +15781,7 @@ void TestExternalStlDuckTypedInterop() {
                 rInput   = guikit::InputField(ui, stdInput, {.width = AxisSize::Auto()});
                 if (auto boxZ = ui.Zone({.scale = optScale})) {
                     if (auto scaledBox = guikit::Box(ui)) {
-                        (void)scaledBox;
+                        keel::unused(scaledBox);
                     }
                 }
             rCode    = guikit::CodeEditor(ui, stdCode, {
@@ -16104,7 +16104,7 @@ void TestBoundedCachesAndInactiveStateTrimming() {
         for (keel::i32 f = 0; f < 2; ++f) {
             ui.AdvanceTime(0.016);
             ui.BeginFrame({480.0f, 360.0f});
-            (void)guikit::CodeEditor(ui, codeSource, {.rows = 6});
+            keel::discard(guikit::CodeEditor(ui, codeSource, {.rows = 6}));
             rebuiltMdHeight = guikit::Markdown(ui, mdSource).rect.h;
             ui.EndFrame(canvas);
         }
@@ -16736,7 +16736,7 @@ void TestApiPolish() {
                     .width = 240.0f,
                     .height = 140.0f
                 })) {
-                    (void)guikit::Button(ui, {.text = "Inner Btn"});
+                    keel::discard(guikit::Button(ui, {.text = "Inner Btn"}));
                     childBtnRect = guikit::Button(ui, {.text = "Child"}).rect;
                     const Response zoneRes = zone.GetResponse();
                     zoneRect = zoneRes.rect;
@@ -18226,12 +18226,12 @@ void TestTagAndReadoutWidgets() {
                     .style = TagStyle::Outline,
                     .variant = UiVariant::Warning
                 });
-                (void)guikit::Tag(ui, "Solid Pill", {
+                keel::discard(guikit::Tag(ui, "Solid Pill", {
                     .icon = Icon::Target(),
                     .pill = true,
                     .style = TagStyle::Solid,
                     .variant = UiVariant::Primary
-                });
+                }));
             }
             ui.EndFrame(canvas);
         };
@@ -18527,7 +18527,7 @@ void TestMenuBarAndCascadingMenus() {
                     anyMenuOpen = mb.IsAnyMenuOpen();
 
                     if (auto file = mb.Menu("File")) {
-                        (void)file.Item("New", {.shortcut = "Ctrl+N", .icon = Icon::Plus()});
+                        keel::discard(file.Item("New", {.shortcut = "Ctrl+N", .icon = Icon::Plus()}));
                         file.Separator();
                         file.Separator(); // duplicate separator must be collapsed
                         if (auto exp = file.SubMenu("Export", {.icon = Icon::Save()})) {
@@ -18537,24 +18537,24 @@ void TestMenuBarAndCascadingMenus() {
                             }
                         }
                         file.Separator();
-                        (void)file.Item("Exit", {.variant = UiVariant::Danger});
+                        keel::discard(file.Item("Exit", {.variant = UiVariant::Danger}));
                     }
                     if (auto edit = mb.Menu("Edit")) {
-                        (void)edit.Item("Undo", {.shortcut = "Ctrl+Z", .disabled = true});
+                        keel::discard(edit.Item("Undo", {.shortcut = "Ctrl+Z", .disabled = true}));
                         if (edit.Item("Copy", {.shortcut = "Ctrl+C"})) {
                             copyTriggered = true;
                         }
                     }
                     if (auto view = mb.Menu("View")) {
                         view.Section("OVERLAYS");
-                        (void)view.Checkbox("Show Grid", showGrid, {.keepOpen = true});
+                        keel::discard(view.Checkbox("Show Grid", showGrid, {.keepOpen = true}));
                         view.Separator();
                         view.Section("MODE");
-                        (void)view.Radio("Standard", modeVal, 0);
-                        (void)view.Radio("Compact", modeVal, 1);
+                        keel::discard(view.Radio("Standard", modeVal, 0));
+                        keel::discard(view.Radio("Compact", modeVal, 1));
                     }
                     mb.Spacer();
-                    (void)guikit::Tag(ui, "Ready", {.size = UiSize::Xs, .variant = UiVariant::Success});
+                    keel::discard(guikit::Tag(ui, "Ready", {.size = UiSize::Xs, .variant = UiVariant::Success}));
                 }
             }
             ui.EndFrame(canvas);
@@ -18715,7 +18715,7 @@ void TestMenuBarAndCascadingMenus() {
                     if (auto tools = mb.Menu("Tools", {.maxHeight = 260.0f})) {
                         tools.Section("SCROLLABLE TOOLBOX");
                         for (keel::i32 i = 0; i < 16; ++i) {
-                            (void)tools.Item(ui.Format("Tool Item {}", i + 1));
+                            keel::discard(tools.Item(ui.Format("Tool Item {}", i + 1)));
                         }
                     }
                 }
@@ -18768,7 +18768,7 @@ void TestMenuBarAndCascadingMenus() {
                     if (auto mb = guikit::MenuBar(ui)) {
                         mbNode = mb.GetNode();
                         if (auto f = mb.Menu("File")) {
-                            (void)f.Item("Open");
+                            keel::discard(f.Item("Open"));
                         }
                     }
                     if (auto body = guikit::Card(ui, {
@@ -18841,7 +18841,7 @@ void TestMenuBarAndCascadingMenus() {
                 if (auto mb = guikit::MenuBar(ui, {.style = MenuBarStyle::Surface})) {
                     surfaceMb = mb.GetNode();
                     if (auto f = mb.Menu("File")) {
-                        (void)f.Item("Open");
+                        keel::discard(f.Item("Open"));
                     }
                 }
             }
@@ -18955,7 +18955,7 @@ void TestPlatformWindowBackendAndStandaloneFreeType() {
                 }
                 if (pumpCount > 3) {
                     if (callbacks.onCloseRequested) {
-                        (void)callbacks.onCloseRequested();
+                        keel::discard(callbacks.onCloseRequested());
                     }
                     return false;
                 }
@@ -19000,7 +19000,7 @@ void TestPlatformWindowBackendAndStandaloneFreeType() {
             ++framesRendered;
             if (auto col = guikit::Column(ui, {.padding = Padding::All(12.0f)})) {
                 guikit::Heading(ui, {.label = "Platform Bridge"});
-                (void)guikit::Button(ui, {.text = "OK"});
+                keel::discard(guikit::Button(ui, {.text = "OK"}));
             }
             ui.SetCursor(CursorType::Pointer);
         });
@@ -19030,14 +19030,14 @@ void TestPlatformWindowBackendAndStandaloneFreeType() {
             MainWindow winB(cfg, keel::move(winBImpl), keel::make_unique<NullCanvas>(), GraphicsApi::None);
             winA.SetRenderCallback([&](Context& ui) {
                 ++framesA;
-                (void)guikit::Button(ui, {.text = "Win A"});
+                keel::discard(guikit::Button(ui, {.text = "Win A"}));
                 if (framesA >= 2) {
                     winA.Close();
                 }
             });
             winB.SetRenderCallback([&](Context& ui) {
                 ++framesB;
-                (void)guikit::Button(ui, {.text = "Win B"});
+                keel::discard(guikit::Button(ui, {.text = "Win B"}));
             });
 
             MainWindow* list[2] = {&winA, &winB};
@@ -21272,7 +21272,7 @@ void TestDockAreaInteractiveWorkflow() {
                         v1Rect = p.Bounds();
                     }
                     if (l5.HasPanel("s3")) {
-                        (void)dock.Panel("s3", {.title = "s3.m", .group = "scripts", .dragFlags = DockDragFlags::Document});
+                        keel::discard(dock.Panel("s3", {.title = "s3.m", .group = "scripts", .dragFlags = DockDragFlags::Document}));
                     }
                 }
                 ui5.EndFrame(cv5);
@@ -21456,6 +21456,160 @@ void TestDockAreaInteractiveWorkflow() {
             CHECK(!l6.IsPanelCollapsed("files"));
             CHECK(l6.FindPanelNode("props") == l6.FindPanelNode("files"));
             CHECK(l6.IsPanelActive("props"));
+
+            // Toggling DockAreaOptions::collapsible true -> false auto-expands remaining collapsed panels
+            CHECK(l6.IsPanelCollapsed("log"));
+            ui6.BeginFrame({1000.0f, 600.0f});
+            logRuns6 = 0;
+            if (auto dock = DockArea(ui6, l6, {
+                .tearable = false,
+                .collapsible = false,
+                .animateLayout = false,
+                .width = SizeMode::Stretch,
+                .height = SizeMode::Stretch
+            })) {
+                if (auto p = dock.Panel("files", {.title = "Files"})) { keel::unused(p); }
+                if (auto p = dock.Panel("editor", {.title = "Editor", .collapsible = false})) { keel::unused(p); }
+                if (auto p = dock.Panel("inspector", {.title = "Inspector"})) { keel::unused(p); }
+                if (auto p = dock.Panel("props", {.title = "Props"})) { keel::unused(p); }
+                if (auto p = dock.Panel("log", {.title = "Log"})) { ++logRuns6; keel::unused(p); }
+            }
+            ui6.EndFrame(canvas);
+            CHECK(!l6.IsPanelCollapsed("log"));
+            CHECK(logRuns6 == 1);
+        }
+
+        // 10. Nested orthogonal split H(V(files, workspace), V(editor, console)), Cyrillic rail abbr,
+        //     non-collapsible panel auto-expand, and horizontal rail overflow clip
+        {
+            Context ui7;
+            DockLayout l7;
+            CHECK(l7.LoadLayout("H(0.24,V(0.5,T(0;files),T(0;workspace)),V(0.75,T(0;editor),T(0;c1,c2,c3,c4,c5,c6)))"));
+            Rect editorRect7{};
+            keel::i32 filesRuns7 = 0, wsRuns7 = 0, editorRuns7 = 0, c1Runs7 = 0;
+
+            auto frame7 = [&]() {
+                filesRuns7 = wsRuns7 = editorRuns7 = c1Runs7 = 0;
+                ui7.BeginFrame({900.0f, 600.0f});
+                if (auto dock = DockArea(ui7, l7, {
+                    .tearable = false,
+                    .collapsible = true,
+                    .collapsedRailSize = 36.0f,
+                    .animateLayout = false,
+                    .width = SizeMode::Stretch,
+                    .height = SizeMode::Stretch
+                })) {
+                    // Cyrillic title with no icon tests UTF-8-safe 2-codepoint rail abbreviation
+                    if (auto p = dock.Panel("files", {.title = "\xD0\xA4\xD0\xB0\xD0\xB9\xD0\xBB\xD1\x8B"})) {
+                        ++filesRuns7;
+                        keel::unused(p);
+                    }
+                    if (auto p = dock.Panel("workspace", {.title = "Workspace", .icon = Icon::Folder()})) {
+                        ++wsRuns7;
+                        keel::unused(p);
+                    }
+                    if (auto p = dock.Panel("editor", {.title = "Editor", .collapsible = false})) {
+                        ++editorRuns7;
+                        editorRect7 = p.Bounds();
+                    }
+                    if (auto p = dock.Panel("c1", {.title = "Command Window"})) { ++c1Runs7; keel::unused(p); }
+                    if (auto p = dock.Panel("c2", {.title = "Output Log"})) { keel::unused(p); }
+                    if (auto p = dock.Panel("c3", {.title = "Diagnostics"})) { keel::unused(p); }
+                    if (auto p = dock.Panel("c4", {.title = "Breakpoints"})) { keel::unused(p); }
+                    if (auto p = dock.Panel("c5", {.title = "Profiler"})) { keel::unused(p); }
+                    if (auto p = dock.Panel("c6", {.title = "Terminal"})) { keel::unused(p); }
+                }
+                ui7.EndFrame(canvas);
+            };
+
+            frame7();
+            frame7();
+            const keel::f32 baseEditorW = editorRect7.w;
+            CHECK(filesRuns7 == 1 && wsRuns7 == 1 && editorRuns7 == 1 && c1Runs7 == 1);
+
+            // Non-collapsible panel forced collapsed via model API auto-expands on render
+            CHECK(l7.SetPanelCollapsed("editor", true));
+            frame7();
+            CHECK(!l7.IsPanelCollapsed("editor"));
+            CHECK(editorRuns7 == 1);
+
+            // 1-click outer-group collapse button `<` on top pane ("files") of H(0.24, V(files, workspace), ...)
+            // At 900px width, left column is ~214px; buttons from right: Expand (~190..210), ^ (~168..188), < (~146..166)
+            const Vec2 groupCollapseBtn{156.0f, 16.0f};
+            ui7.OnMouseMove(groupCollapseBtn);
+            frame7();
+            ui7.OnMouseDown(MouseButton::Left);
+            frame7();
+            ui7.OnMouseUp(MouseButton::Left);
+            frame7();
+            frame7();
+            CHECK(l7.IsPanelCollapsed("files"));
+            CHECK(l7.IsPanelCollapsed("workspace"));
+            CHECK(filesRuns7 == 0 && wsRuns7 == 0 && editorRuns7 == 1);
+            // Expanding via single '>' restores BOTH files and workspace
+            ui7.OnMouseMove({18.0f, 18.0f});
+            frame7();
+            ui7.OnMouseDown(MouseButton::Left);
+            frame7();
+            ui7.OnMouseUp(MouseButton::Left);
+            frame7();
+            frame7();
+            CHECK(!l7.IsPanelCollapsed("files") && !l7.IsPanelCollapsed("workspace"));
+            CHECK(filesRuns7 == 1 && wsRuns7 == 1);
+
+            // Collapse BOTH stacked left panels (files + workspace) + bottom 6-tab group
+            CHECK(l7.SetPanelCollapsed("files", true));
+            CHECK(l7.SetPanelCollapsed("workspace", true));
+            CHECK(l7.SetPanelCollapsed("c1", true));
+            frame7();
+            frame7();
+            CHECK(filesRuns7 == 0 && wsRuns7 == 0 && c1Runs7 == 0 && editorRuns7 == 1);
+            // Outer H split collapses entire left V column to a single ~36px merged rail -> editor grows by > 160px
+            CHECK(editorRect7.w > baseEditorW + 160.0f);
+
+            // Click the compact 2nd icon ("workspace") directly below "files" in the unified left rail
+            const Vec2 wsMergedRailIcon{18.0f, 88.0f};
+            ui7.OnMouseMove(wsMergedRailIcon);
+            frame7();
+            ui7.OnMouseDown(MouseButton::Left);
+            frame7();
+            ui7.OnMouseUp(MouseButton::Left);
+            frame7();
+            frame7();
+            CHECK(!l7.IsPanelCollapsed("workspace"));
+            CHECK(l7.IsPanelCollapsed("files"));
+            CHECK(wsRuns7 == 1 && filesRuns7 == 0);
+
+            // Collapse enclosing V split directly (preserving files collapsed & workspace expanded) and restore via single '>' button
+            const keel::u32 leftV = l7.FindCommonAncestor(l7.FindPanelNode("files"), l7.FindPanelNode("workspace"));
+            CHECK(leftV != kDockInvalidNode);
+            CHECK(l7.SetNodeCollapsed(leftV, true));
+            frame7();
+            frame7();
+            CHECK(wsRuns7 == 0 && filesRuns7 == 0);
+            const Vec2 leftExpandBtn{18.0f, 18.0f};
+            ui7.OnMouseMove(leftExpandBtn);
+            frame7();
+            ui7.OnMouseDown(MouseButton::Left);
+            frame7();
+            ui7.OnMouseUp(MouseButton::Left);
+            frame7();
+            frame7();
+            CHECK(!l7.IsPanelCollapsed("workspace"));
+            CHECK(l7.IsPanelCollapsed("files"));
+            CHECK(wsRuns7 == 1 && filesRuns7 == 0);
+
+            // Click the right-edge expand button on the crowded 6-tab horizontal bottom rail
+            const Vec2 bottomExpandBtn{882.0f, 582.0f};
+            ui7.OnMouseMove(bottomExpandBtn);
+            frame7();
+            ui7.OnMouseDown(MouseButton::Left);
+            frame7();
+            ui7.OnMouseUp(MouseButton::Left);
+            frame7();
+            frame7();
+            CHECK(!l7.IsPanelCollapsed("c1"));
+            CHECK(c1Runs7 == 1);
         }
     }
 
@@ -21800,7 +21954,7 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
                     if (auto mb = guikit::MenuBar(ui, {.style = MenuBarStyle::Compact, .size = UiSize::Sm})) {
                         menuRect = mb.response.rect;
                         if (auto m = mb.Menu("File")) {
-                            (void)m.Item("New");
+                            keel::discard(m.Item("New"));
                         }
                     }
                     hb.Spacer();
@@ -22073,7 +22227,7 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
                         .subtitle = "Secondary Info",
                         .controlsPlacement = WindowControlsPlacement::Right
                     })) {
-                        (void)hb;
+                        keel::unused(hb);
                     }
                 }
                 hUi.EndFrame(spy);
@@ -22130,10 +22284,10 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
                         mbNode = mbUi.GetCurrentContainer();
                         anyOpen = mb.IsAnyMenuOpen();
                         if (auto f = mb.Menu("File")) {
-                            (void)f.Item("New");
+                            keel::discard(f.Item("New"));
                         }
                         if (auto e = mb.Menu("Edit")) {
-                            (void)e.Item("Copy");
+                            keel::discard(e.Item("Copy"));
                         }
                         if (auto v = mb.Menu("View")) {
                             if (v.Item("Toggle Grid")) viewItemFired = true;
@@ -22145,7 +22299,7 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
                             if (h.Item("About GuiKit")) helpItemFired = true;
                         }
                         mb.Spacer();
-                        (void)guikit::Tag(mbUi, "Ready", {.size = UiSize::Xs});
+                        keel::discard(guikit::Tag(mbUi, "Ready", {.size = UiSize::Xs}));
                     }
                 }
                 mbUi.EndFrame(canvas);
@@ -22270,7 +22424,13 @@ void TestPhase1InputAndWindowStack() {
     CHECK(km.Matches(KeyAction::QuickOpen, KeyChord::Primary(Key::P).key, KeyChord::Primary(Key::P).mods));
     CHECK(km.Matches(KeyAction::CommandPalette, KeyChord::Primary(Key::K).key, KeyChord::Primary(Key::K).mods));
     CHECK(km.Matches(KeyAction::CommandPalette, KeyChord::Primary(Key::P, true).key, KeyChord::Primary(Key::P, true).mods));
-    CHECK(km.Matches(KeyAction::ToggleDebugBounds, KeyChord::Primary(Key::B).key, KeyChord::Primary(Key::B).mods));
+    CHECK(km.Matches(KeyAction::ToggleDebugBounds, KeyChord::Primary(Key::B, true).key, KeyChord::Primary(Key::B, true).mods));
+    CHECK(km.Matches(KeyAction::TogglePrimarySidebar, KeyChord::Primary(Key::B).key, KeyChord::Primary(Key::B).mods));
+    CHECK(km.Matches(KeyAction::ToggleBottomPanel, KeyChord::Primary(Key::J).key, KeyChord::Primary(Key::J).mods));
+    CHECK(km.Matches(KeyAction::ToggleSecondarySidebar, KeyChord::Primary(Key::B, false, true).key, KeyChord::Primary(Key::B, false, true).mods));
+    CHECK(ParseKeyAction("TogglePrimarySidebar") == KeyAction::TogglePrimarySidebar);
+    CHECK(ParseKeyAction("ToggleBottomPanel") == KeyAction::ToggleBottomPanel);
+    CHECK(ParseKeyAction("ToggleSecondarySidebar") == KeyAction::ToggleSecondarySidebar);
     CHECK(km.Matches(KeyAction::ToggleInspector, KeyChord::Primary(Key::I).key, KeyChord::Primary(Key::I).mods));
     CHECK(km.Matches(KeyAction::ToggleInspector, KeyChord::Primary(Key::C, true).key, KeyChord::Primary(Key::C, true).mods));
     CHECK(km.Matches(KeyAction::Confirm, Key::NumpadEnter, {}));
@@ -22319,8 +22479,8 @@ void TestPhase2FocusOverlayAndScopes() {
                 }
                 if (auto tv = guikit::TreeView(ui, {.selectedIndex = treeSel, .height = 120.0f})) {
                     treeRect = tv.GetBounds();
-                    (void)guikit::TreeItem(ui, "Node 0");
-                    (void)guikit::TreeItem(ui, "Node 1");
+                    keel::discard(guikit::TreeItem(ui, "Node 0"));
+                    keel::discard(guikit::TreeItem(ui, "Node 1"));
                 }
             }
             ui.EndFrame(canvas);
@@ -23088,7 +23248,7 @@ void TestPhase5DragDropTreeVirtualizationAndTable() {
                 const Response rejBtn = guikit::Button(ui, "Incompatible Target", {.width = 240.0f});
                 rejectRect = rejBtn.rect;
                 if (auto rdst = guikit::BeginDropTarget(ui, rejBtn)) {
-                    (void)rdst.AcceptPayload<UnrelatedPayload>();
+                    keel::discard(rdst.AcceptPayload<UnrelatedPayload>());
                 }
             }
             ui.EndFrame(canvas);
@@ -23179,7 +23339,7 @@ void TestPhase5DragDropTreeVirtualizationAndTable() {
                 if (auto closed = tv.Item("Closed Archive", {.defaultOpen = false})) {
                     collapsedSubtreeEntered = true;
                     for (keel::usize k = 0; k < 10000u; ++k) {
-                        (void)tv.Leaf("Unreachable");
+                        keel::discard(tv.Leaf("Unreachable"));
                     }
                 }
 
@@ -23449,7 +23609,7 @@ void TestV1OverhaulReviewRegressions() {
                         lastCheckChanged = branch.checkChanged;
                     }
                     if (branch) {
-                        (void)tv.Leaf("Child Leaf");
+                        keel::discard(tv.Leaf("Child Leaf"));
                     }
                 }
             }
@@ -23701,7 +23861,7 @@ void TestV1OverhaulReviewRegressions() {
             // Runtime SetWindowIconAsset with poisoned temporary string
             {
                 keel::SmallString<64> runtimeAsset{"custom/runtime_asset.png"};
-                (void)app.SetWindowIconAsset(runtimeAsset.as_ref());
+                keel::discard(app.SetWindowIconAsset(runtimeAsset.as_ref()));
                 runtimeAsset.assign("OVERWRITTEN______________________");
             }
             CHECK(app.GetConfig().iconAsset.as_ref() == "custom/runtime_asset.png");
@@ -23989,7 +24149,7 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
     CHECK(Locale::FromTag("de_AT@euro").tag.as_ref() == "de-DE");
     CHECK(Locale::FromTag("fr-CA").tag.as_ref() == "fr-FR");
     CHECK(Locale::FromTag("en_GB").tag.as_ref() == "en-US");
-    (void)QueryOsLocaleTag();
+    keel::discard(QueryOsLocaleTag());
 
     // 4. Context::Tr positional {0}/{1} reordering, TrPlural, TrCtx, FormatNumber, FormatDate
     {
@@ -24076,7 +24236,7 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
 
         // Default Context{} keeps ISO YYYY-MM-DD
         ui.BeginFrame({800.0f, 600.0f});
-        (void)guikit::DatePicker(ui, dt);
+        keel::discard(guikit::DatePicker(ui, dt));
         ui.EndFrame(canvas);
         CHECK(detail::DatePicker::FormatDateTime(dt, DatePickerMode::Date, false, ui.GetLocale().dateTime).as_ref() == "2026-12-03");
 
@@ -24092,7 +24252,7 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
             ui.BeginFrame({800.0f, 600.0f});
             if (auto col = guikit::Column(ui, {.gap = 8.0f, .padding = Padding::All(10.0f)})) {
                 inputRes = guikit::InputField(ui, editVal, {.placeholder = ui.GetStrings().findPlaceholder});
-                (void)guikit::Button(ui, {.text = ui.GetStrings().copy});
+                keel::discard(guikit::Button(ui, {.text = ui.GetStrings().copy}));
                 rootFmt = keel::FixedString<32>(ui.FormatDate(dt));
 
                 if (auto zRu = ui.Zone(Locale::Russian(&ruCat))) {
@@ -24189,12 +24349,12 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
             numUi.SetLocale(loc);
             numUi.BeginFrame({900.0f, 700.0f});
             if (auto col = guikit::Column(numUi, {.gap = 8.0f, .padding = Padding::All(12.0f)})) {
-                (void)guikit::Knob(numUi, knobVal, 0.0, 10.0, {.step = 0.1, .showValue = true});
-                (void)guikit::RangeSlider(numUi, rangeLo, rangeHi, 0.0, 10.0, {.valueFormat = "{:.2f} .. {:.2f} Hz"});
-                (void)guikit::HybridSlider(numUi, hybEnabled, hybVal, 0.0, 10.0, {.valueFormat = "{:.1f} dB"});
-                (void)guikit::Readout(numUi, "Sensor", 42.75, readoutUnit, readoutPrec);
-                (void)guikit::LevelMeter(numUi, -12.5, -60.0, 0.0, {.showValue = true});
-                (void)guikit::Histogram(numUi, histData, histTp, {.showRangeReadout = true});
+                keel::discard(guikit::Knob(numUi, knobVal, 0.0, 10.0, {.step = 0.1, .showValue = true}));
+                keel::discard(guikit::RangeSlider(numUi, rangeLo, rangeHi, 0.0, 10.0, {.valueFormat = "{:.2f} .. {:.2f} Hz"}));
+                keel::discard(guikit::HybridSlider(numUi, hybEnabled, hybVal, 0.0, 10.0, {.valueFormat = "{:.1f} dB"}));
+                keel::discard(guikit::Readout(numUi, "Sensor", 42.75, readoutUnit, readoutPrec));
+                keel::discard(guikit::LevelMeter(numUi, -12.5, -60.0, 0.0, {.showValue = true}));
+                keel::discard(guikit::Histogram(numUi, histData, histTp, {.showRangeReadout = true}));
             }
             numUi.EndFrame(spyCanvas);
         };
@@ -24233,9 +24393,9 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
             numUi.BeginFrame({900.0f, 700.0f});
             if (auto col = guikit::Column(numUi, {.gap = 8.0f, .padding = Padding::All(12.0f)})) {
                 // Russian locale has groupSeparator=' ' and decimalSeparator=',' -> Readout renders "+12 845,75"
-                (void)guikit::Readout(numUi, "Telemetry", 12845.75, readoutUnit, readoutPrec, {}, {.showPlusSign = true});
+                keel::discard(guikit::Readout(numUi, "Telemetry", 12845.75, readoutUnit, readoutPrec, {}, {.showPlusSign = true}));
                 // Per-widget SpinBox override forces '.' even inside Russian locale
-                (void)guikit::SpinBox(numUi, spinOverrideVal, {.numberFormat = NumberFormat{.decimalSeparator = '.'}});
+                keel::discard(guikit::SpinBox(numUi, spinOverrideVal, {.numberFormat = NumberFormat{.decimalSeparator = '.'}}));
 
                 // Lightweight ZoneOptions override without constructing a Locale
                 if (auto zFmt = numUi.Zone({
@@ -24331,7 +24491,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
             ui.BeginFrame(winSize);
             if (auto row = Row(ui, {.gap = 0.0f, .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
                 if (auto side = Box(ui, {.width = sidebarW, .height = SizeMode::Stretch})) {
-                    (void)side;
+                    keel::unused(side);
                 }
                 const Response res = Scene(
                     ui,
@@ -24468,7 +24628,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
 
         ui.BeginFrame({800.0f, 600.0f});
         if (auto z = ui.Zone({.builtinLocale = BuiltinLocale::Russian, .mode = ThemeMode::Light})) {
-            (void)Scene(
+            keel::discard(Scene(
                 ui,
                 {.width = 300.0f, .height = 200.0f},
                 [&](SceneScope& sc) {
@@ -24477,21 +24637,21 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                     // Nested Zone inside deferred OnPaint must pop cleanly and not leak onto sibling/root callbacks!
                     if (auto innerZ = ui.Zone({.builtinLocale = BuiltinLocale::German})) {
                         innerPaintSeenToday = keel::String::from(ui.GetStrings().today);
-                        (void)innerZ;
+                        keel::unused(innerZ);
                     }
                     sc.DrawRect(Rect(0.0f, 0.0f, 50.0f, 50.0f), ui.GetThemePalette().accent);
                 }
-            );
+            ));
 
             ui.OnAfterLayout([&]() {
                 afterLayoutZoneMode = ui.GetThemeMode();
                 afterLayoutZoneNum = keel::String::from(ui.FormatNumber(1234.5, 1));
                 if (auto innerZ = ui.Zone({.builtinLocale = BuiltinLocale::French, .mode = ThemeMode::Dark})) {
                     CHECK(ui.GetThemeMode() == ThemeMode::Dark);
-                    (void)innerZ;
+                    keel::unused(innerZ);
                 }
             });
-            (void)z;
+            keel::unused(z);
         }
 
         // Root-level OnAfterLayout registered outside Zone must still see Dark + English!
@@ -24623,10 +24783,10 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
             NullCanvas canvas;
             for (keel::i32 f = 0; f < 2; ++f) {
                 ui.BeginFrame({400.0f, 300.0f});
-                (void)Scene(ui, {.showScrollbars = false, .showControls = false},
-                            [g = DtorCounter(&sceneDtors)](SceneScope& sc) { (void)g; (void)sc; });
-                ui.OnAfterLayout([g = DtorCounter(&hookDtors)]() { (void)g; });
-                ui.RegisterOverlay([g = DtorCounter(&ovDtors)](ICanvas&) { (void)g; });
+                keel::discard(Scene(ui, {.showScrollbars = false, .showControls = false},
+                            [g = DtorCounter(&sceneDtors)](SceneScope& sc) { keel::unused(g, sc); }));
+                ui.OnAfterLayout([g = DtorCounter(&hookDtors)]() { keel::unused(g); });
+                ui.RegisterOverlay([g = DtorCounter(&ovDtors)](ICanvas&) { keel::unused(g); });
                 ui.EndFrame(canvas);
             }
             // Frame 1's arena objects were destroyed on Frame 2's BeginFrame; Frame 2's destroy on ~Context()
@@ -24644,8 +24804,8 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
     {
         // (a) Narrow left DockArea pane (22% of 1200dp = ~264dp): submenu opens cleanly to the right across sash
         DockLayout dockLayout;
-        (void)dockLayout.DockPanel("left_ws", DockSide::Left, {}, 0.22f);
-        (void)dockLayout.DockPanel("right_cmd", DockSide::Right, {}, 0.78f);
+        keel::discard(dockLayout.DockPanel("left_ws", DockSide::Left, {}, 0.22f));
+        keel::discard(dockLayout.DockPanel("right_cmd", DockSide::Right, {}, 0.78f));
 
         Rect capturedDockPopupVp{};
         TestDriver drv({1200.0f, 800.0f});
@@ -24655,10 +24815,10 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                     capturedDockPopupVp = ui.GetPopupViewportRect();
                     const Response btn = Button(ui, "HeaderTrigger");
                     if (auto menu = ContextMenuOnRightClick(ui, btn, {.size = UiSize::Sm})) {
-                        (void)menu.Item("ValueItem");
+                        keel::discard(menu.Item("ValueItem"));
                         if (auto sub = menu.SubMenu("StatisticsMenu")) {
-                            (void)sub.Item("SubMinItem");
-                            (void)sub.Item("SubMaxItem");
+                            keel::discard(sub.Item("SubMinItem"));
+                            keel::discard(sub.Item("SubMaxItem"));
                         }
                     }
                 }
@@ -24699,9 +24859,9 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                     Spacer(ui, 110.0f);
                     const Response btn = Button(ui, "PhoneTrigger");
                     if (auto menu = ContextMenuOnRightClick(ui, btn, {.size = UiSize::Sm})) {
-                        (void)menu.Item("ParentRowLabel");
+                        keel::discard(menu.Item("ParentRowLabel"));
                         if (auto sub = menu.SubMenu("StatsSubTrigger")) {
-                            (void)sub.Item("ConfinedSubRow");
+                            keel::discard(sub.Item("ConfinedSubRow"));
                         }
                     }
                 }
@@ -24737,7 +24897,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                     if (auto nestedRow = Row(ui, {.gap = 6.0f, .width = SizeMode::Fit})) {
                         Heading(ui, {.label = "NestedHdr", .level = HeadingLevel::H6, .width = SizeMode::Fit});
                         Text(ui, "NestedTxt");
-                        (void)Button(ui, {.text = "GhostAct", .size = UiSize::Xs, .style = ButtonStyle::Ghost});
+                        keel::discard(Button(ui, {.text = "GhostAct", .size = UiSize::Xs, .style = ButtonStyle::Ghost}));
                     }
                     hb.Spacer();
                 }
@@ -24750,7 +24910,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                 })) {
                     if (auto mb1 = MenuBar(ui, {.style = MenuBarStyle::Compact, .size = UiSize::Sm})) {
                         if (auto m = mb1.Menu("CustomBgMenu")) {
-                            (void)m.Item("Entry1");
+                            keel::discard(m.Item("Entry1"));
                         }
                     }
                 }
@@ -24761,11 +24921,11 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                 })) {
                     if (auto mb2 = MenuBar(ui, {.style = MenuBarStyle::Compact, .size = UiSize::Sm})) {
                         if (auto m = mb2.Menu("ToolbarMenu")) {
-                            (void)m.Item("Entry2");
+                            keel::discard(m.Item("Entry2"));
                         }
                     }
                     tb.Separator();
-                    (void)Button(ui, {.text = "ToolBtn", .size = UiSize::Sm});
+                    keel::discard(Button(ui, {.text = "ToolBtn", .size = UiSize::Sm}));
                 }
             }
         }, 2u);
@@ -24886,16 +25046,16 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                         tblMd.TextCellAt(0u, "CellFastMd");
                     }
                 }
-                (void)CodeEditor(ui, codeSm, {
+                keel::discard(CodeEditor(ui, codeSm, {
                     .size = UiSize::Sm,
                     .width = 110.0f,
                     .height = 100.0f
-                });
-                (void)CodeEditor(ui, codeMd, {
+                }));
+                keel::discard(CodeEditor(ui, codeMd, {
                     .size = UiSize::Md,
                     .width = 110.0f,
                     .height = 100.0f
-                });
+                }));
             }
         }, 2u);
 
@@ -25024,12 +25184,12 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         UiTheme brokenCustom = UiTheme::Nord();
         brokenCustom.palette.surfaceHover = brokenCustom.palette.surfaceElevated;
         HighlightSpyCanvas spy;
-        (void)brokenCustom.Painter().DrawSelectionHighlight(spy, brokenCustom, SelectionPaintParams{
+        keel::discard(brokenCustom.Painter().DrawSelectionHighlight(spy, brokenCustom, SelectionPaintParams{
             .rect = Rect(0.0f, 0.0f, 120.0f, 24.0f),
             .radius = 4.0f,
             .hovered = true,
             .hostBg = brokenCustom.palette.surfaceElevated
-        });
+        }));
         const Color drawnOnElev = compositeOver(spy.lastFill, brokenCustom.palette.surfaceElevated);
         CHECK(maxChannelDelta(drawnOnElev, brokenCustom.palette.surfaceElevated.WithAlpha(255u)) >= 12);
     }
@@ -25054,7 +25214,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                     .title = "Test App",
                     .size = UiSize::Sm
                 })) {
-                    (void)hb;
+                    keel::unused(hb);
                 }
                 if (auto tb = Toolbar(ui, {
                     .style = ToolbarStyle::Header,
@@ -25086,7 +25246,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                     }
                     Spacer(ui);
                     if (auto rmb = MenuButton(ui, {.text = "More", .size = UiSize::Sm})) {
-                        (void)rmb.Item("Action A", {.keepOpen = true});
+                        keel::discard(rmb.Item("Action A", {.keepOpen = true}));
                     }
                 }
             }
@@ -25190,11 +25350,11 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
             TestDriver cdrv({680.0f, 360.0f});
             cdrv.GetContext().SetTheme(th);
             cdrv.Mount([&](Context& ui) {
-                (void)Console(ui, contrastBuf, {
+                keel::discard(Console(ui, contrastBuf, {
                     .prompt = ">> ",
                     .syntax = SyntaxConfig::Matlab(),
                     .size = UiSize::Sm
-                });
+                }));
             });
 
             bool sawErr = false;
@@ -25607,11 +25767,11 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                         .emptyPlaceholder = "EMPTY_AFTER_CLEAR",
                         .size = UiSize::Sm
                     });
-                    (void)Console(ui, constClearBuf, {
+                    keel::discard(Console(ui, constClearBuf, {
                         .emptyPlaceholder = "MONITOR_EMPTY_AFTER_CLEAR",
                         .wordWrap = true,
                         .size = UiSize::Sm
-                    });
+                    }));
                 }
                 if (clrRes.submitted) {
                     if (clrRes.submittedCommand == "clear") {
@@ -25916,7 +26076,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                         .title = "C:\\GUIKIT\\BUNDLE",
                         .active = true
                     })) {
-                        (void)Button(ui, {.text = "F5 Copy"});
+                        keel::discard(Button(ui, {.text = "F5 Copy"}));
                         static const keel::StaticArray<TableColumn, 2> kCols = {{
                             {.title = "Name", .flex = 1.0f},
                             {.title = "Size", .width = 80.0f}
@@ -25934,7 +26094,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                             }
                         }
                         if (auto tree = TreeView(ui, {.selectedIndex = selectedTreeIdx, .height = 70.0f})) {
-                            (void)tree.Leaf({.text = UiText("DIR_ITEM", Color::Hex(0x55FFFFFF))});
+                            keel::discard(tree.Leaf({.text = UiText("DIR_ITEM", Color::Hex(0x55FFFFFF))}));
                         }
                     }
 
@@ -26118,11 +26278,11 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                         .active = true
                     })) {
                         Text(ui, "Deck First Child");
-                        (void)Checkbox(ui, "Shields", chkOn);
-                        (void)Radio(ui, "Warp", radioChoice, 1);
+                        keel::discard(Checkbox(ui, "Shields", chkOn));
+                        keel::discard(Radio(ui, "Warp", radioChoice, 1));
                         static constexpr keel::StaticArray<keel::StringRef, 2> kModes = {"Alpha", "Beta"};
-                        (void)Select(ui, selIdx, kModes, {.width = 160.0f});
-                        (void)InputField(ui, cmdInput, {.width = 160.0f, .style = FieldStyle::Borderless});
+                        keel::discard(Select(ui, selIdx, kModes, {.width = 160.0f}));
+                        keel::discard(InputField(ui, cmdInput, {.width = 160.0f, .style = FieldStyle::Borderless}));
                     }
                     if (auto m = Modal(ui, modalOpen, {.backdropOpacity = 0.0f})) {
                         if (auto dlg = Card(ui, {.width = 260.0f, .surface = SurfaceRole::Raised, .title = "ALERT-DLG"})) {
@@ -26313,7 +26473,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                         .bindToWindow = false,
                         .size = UiSize::Sm
                     })) {
-                        (void)hb;
+                        keel::unused(hb);
                     }
                     if (auto tb = Toolbar(ui, {.size = UiSize::Sm})) {
                         if (auto mb = MenuButton(ui, {
@@ -26321,20 +26481,20 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                             .icon = Icon::Search(),
                             .size = UiSize::Sm
                         })) {
-                            (void)mb;
+                            keel::unused(mb);
                         }
-                        (void)tb.Action({
+                        keel::discard(tb.Action({
                             .text = "Stream",
                             .icon = Icon::Play(),
                             .variant = UiVariant::Success
-                        });
+                        }));
                     }
                     Spacer(ui);
                     if (auto sb = StatusBar(ui, {.size = UiSize::Sm})) {
                         Text(ui, "Lines: 528/4601   History: 5   Zoom: 110%", {.role = TextRole::BodySmall});
                         sb.Spacer();
-                        (void)sb.Action({.text = "Bottom", .icon = Icon::ChevronDown()});
-                        (void)sb.Action({.text = "Focus Prompt", .icon = Icon::Edit()});
+                        keel::discard(sb.Action({.text = "Bottom", .icon = Icon::ChevronDown()}));
+                        keel::discard(sb.Action({.text = "Focus Prompt", .icon = Icon::Edit()}));
                     }
                 }
             }
@@ -26719,7 +26879,7 @@ void TestKeymapSystemAndAccelerators() {
         if (diskRes.is_ok()) {
             CHECK(diskRes.value() == custom);
         }
-        (void)keel::fs_remove(tmpPath.as_ref());
+        keel::discard(keel::fs_remove(tmpPath.as_ref()));
     }
 
     // 3. Keymap::ResolveIn contextual isolation & FindConflict
@@ -26751,7 +26911,7 @@ void TestKeymapSystemAndAccelerators() {
             static const CommandPaletteItem items[] = {
                 {.text = "Save Project", .category = "File", .action = KeyAction::Save}
             };
-            (void)CommandPalette(ui, paletteOpen, items);
+            keel::discard(CommandPalette(ui, paletteOpen, items));
         });
         drv.Settle(2u);
 
@@ -26918,7 +27078,7 @@ void TestKeymapSystemAndAccelerators() {
         drv.Settle(2u);
 
         // ToggleDebugBounds is claimed by closed MenuBar item, NOT stolen by shell fallback!
-        drv.PressChord(KeyChord::Primary(Key::B));
+        drv.PressChord(KeyChord::Primary(Key::B, true));
         CHECK(menuBoundsHits == 1);
         CHECK(shellBoundsHits == 0);
 
@@ -26948,9 +27108,9 @@ void TestKeymapSystemAndAccelerators() {
                 });
             }
             if (auto col = Column(ui, {.gap = 6.0f})) {
-                (void)InputField(ui, searchText);
+                keel::discard(InputField(ui, searchText));
                 btnARect = Button(ui, "Focus Target A").rect;
-                (void)Button(ui, "Focus Target B");
+                keel::discard(Button(ui, "Focus Target B"));
             }
         });
         drv.Settle(2u);
@@ -27167,7 +27327,7 @@ void TestMobileTouchUxAndSafeArea() {
         drv.Settle(2u);
 
         CHECK(liveZoom > baseZoom * 1.8f);
-        (void)livePan;
+        keel::unused(livePan);
         drv.Ui().OnTouchUp(11, {320.0f, 150.0f});
         drv.Ui().OnTouchUp(10, {120.0f, 150.0f});
         drv.StepFrame();
@@ -27187,7 +27347,7 @@ void TestMobileTouchUxAndSafeArea() {
             if (btn.clicked) primaryClicked = true;
             if (btn.rightClicked) menuOpen = true;
             if (auto menu = ContextMenu(ui, menuOpen)) {
-                (void)menu.Item("Inspect");
+                keel::discard(menu.Item("Inspect"));
             }
         });
         drv.Settle(2u);
@@ -28393,7 +28553,7 @@ void TestCompositeFocusAnchoredOverlayAndEditorSearch() {
             edOpts.diagnostics = keel::ArrayRef<CodeDiagnostic>(diags, 2u);
             edOpts.width = 600.0f;
             edOpts.height = 180.0f;
-            (void)CodeEditor(ui, doc, edOpts);
+            keel::discard(CodeEditor(ui, doc, edOpts));
         });
 
         // Hover over `inputParser` on line 1 -> shows tooltip; hover over `% trailing comment` on line 1 -> NO diagnostic tooltip!

@@ -87,6 +87,7 @@ inline constexpr TranslationEntry kBuiltinRu[] = {
     {"guikit.editor.fold_block",             "Свернуть блок"},
     {"guikit.editor.unfold_block",           "Развернуть блок"},
     {"guikit.dock.collapse_panel",           "Свернуть панель"},
+    {"guikit.dock.collapse_group",           "Свернуть группу"},
     {"guikit.dock.expand_panel",             "Развернуть панель"}
 };
 

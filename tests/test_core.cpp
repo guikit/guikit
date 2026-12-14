@@ -2742,6 +2742,18 @@ void TestDrawListAndImageCache() {
         swapCanvas.End();
         CHECK(swapCanvas.GetStats().drawLineCount == 6u);
     }
+
+    // 4. Procedural IDE layout & monochrome Table icons draw cleanly without font dependency
+    {
+        for (const Icon ic : {Icon::PanelLeft(), Icon::PanelBottom(), Icon::PanelRight(), Icon::Table()}) {
+            NullCanvas icCanvas;
+            icCanvas.Begin(64u, 64u, 1.0f);
+            ic.Draw(icCanvas, Rect(0.0f, 0.0f, 16.0f, 16.0f), Color(255, 255, 255, 255));
+            icCanvas.End();
+            CHECK(icCanvas.GetStats().drawRoundRectCount >= 1u);
+            CHECK(icCanvas.GetStats().drawLineCount >= 1u);
+        }
+    }
 }
 
 void TestDesignSystemOrthogonalityAndCrossCombos() {

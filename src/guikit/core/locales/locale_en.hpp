@@ -87,6 +87,7 @@ inline constexpr TranslationEntry kBuiltinEn[] = {
     {"guikit.editor.fold_block",             "Fold Block"},
     {"guikit.editor.unfold_block",           "Unfold Block"},
     {"guikit.dock.collapse_panel",           "Collapse panel"},
+    {"guikit.dock.collapse_group",           "Collapse group"},
     {"guikit.dock.expand_panel",             "Expand panel"}
 };
 

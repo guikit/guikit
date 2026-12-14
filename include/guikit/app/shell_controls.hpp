@@ -41,7 +41,7 @@ public:
     /// Renders the UI scale selector (`75%..200%`), theme preset selector, and optional `Docked/Floating` shell selector.
     void RenderThemeControls(MainWindow& win, ToolbarScope& tb, bool showShellStyle = true);
 
-    /// Renders the `Bounds` (`Ctrl+B`) and `Inspect` (`Ctrl+I`) debug overlay toggles.
+    /// Renders the `Bounds` (`Ctrl+Shift+B`) and `Inspect` (`Ctrl+I`) debug overlay toggles.
     void RenderDebugControls(MainWindow& win, ToolbarScope& tb);
 
     /// Renders the compact `Engine` popover trigger and its floating pipeline settings menu.

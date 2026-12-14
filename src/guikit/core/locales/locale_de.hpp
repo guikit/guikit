@@ -87,6 +87,7 @@ inline constexpr TranslationEntry kBuiltinDe[] = {
     {"guikit.editor.fold_block",             "Block einklappen"},
     {"guikit.editor.unfold_block",           "Block ausklappen"},
     {"guikit.dock.collapse_panel",           "Panel einklappen"},
+    {"guikit.dock.collapse_group",           "Gruppe einklappen"},
     {"guikit.dock.expand_panel",             "Panel ausklappen"}
 };
 
