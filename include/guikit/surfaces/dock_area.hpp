@@ -98,6 +98,7 @@ struct DockNode {
     DockGroupId group{};                              ///< Typed group owning this tab leaf (empty = unrestricted)
     keel::SmallArray<DockPanelId, 8> panelIds;        ///< Ordered tab IDs when `kind == DockNodeKind::Tabs`
     keel::usize activeTab{0};                         ///< Selected tab index within `panelIds`
+    bool collapsed{false};                            ///< When true, `Tabs` node collapses into a compact icon/tab rail
 };
 
 /// In-window floating card state for a torn-off dock panel.
@@ -209,8 +210,15 @@ public:
     /// Returns floating card `id` back into the docked tree using its remembered target (or first tab group / root).
     bool RedockPanel(keel::StringRef id);
 
-    /// Activates `id` in its tab group (or brings it to front if floating).
+    /// Activates `id` in its tab group (or brings it to front if floating). Uncollapses the hosting group if collapsed.
     bool SetActivePanel(keel::StringRef id);
+
+    /// Queries or updates collapsed compact-rail state for a docked `Tabs` node or the group hosting `id`.
+    [[nodiscard]] bool IsNodeCollapsed(keel::u32 nodeIdx) const noexcept;
+    bool SetNodeCollapsed(keel::u32 nodeIdx, bool collapsed) noexcept;
+    bool ToggleNodeCollapsed(keel::u32 nodeIdx) noexcept;
+    [[nodiscard]] bool IsPanelCollapsed(keel::StringRef id) const noexcept;
+    bool SetPanelCollapsed(keel::StringRef id, bool collapsed) noexcept;
 
     /// Raises floating card `id` above all other floating cards.
     bool BringFloatToFront(keel::StringRef id);
@@ -322,6 +330,7 @@ struct DockPanelOptions {
     DockDragFlags dragFlags{DockDragFlags::Freeform};   ///< Allowed drag/drop/split/float capabilities
     bool closable{false};
     bool expandable{true};
+    bool collapsible{true};                           ///< Allow collapsing this panel's dock group into a compact rail when `DockAreaOptions::collapsible` is true
     keel::Optional<keel::f32> gap{0.0f};
     keel::Optional<Padding> padding{Padding::All(0.0f)};
     bool scrollable{false};
@@ -338,6 +347,8 @@ struct DockAreaOptions {
     bool reorderable{true};            ///< Allow dragging tabs within a tab group to reorder
     bool dockable{true};               ///< Allow dragging tabs between groups and splitting panes/edges
     bool tearable{true};               ///< Allow detaching a panel into an in-window floating card
+    bool collapsible{false};           ///< Allow collapsing edge/tool dock groups into compact sidebar-style tab rails
+    keel::f32 collapsedRailSize{34.0f};///< Thickness of collapsed dock rail in logical dp (width for vertical rails, height for horizontal rails)
     bool expandable{true};             ///< Allow double-clicking a tab or clicking Expand to open in modal/fullscreen
     bool expandCloseOnBackdrop{true};  ///< Clicking the dimmed backdrop outside the expanded modal restores the panel
     bool expandCloseOnEscape{true};    ///< Pressing Escape while a panel is expanded restores the panel to dock

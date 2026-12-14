@@ -48,7 +48,7 @@ void SerializeNodeRecursive(const DockLayout& layout, keel::u32 idx, keel::Strin
     if (idx >= nodes.size()) return;
     const DockNode& n = nodes[idx];
     if (n.kind == DockNodeKind::Tabs) {
-        out.append("T(");
+        out.append(n.collapsed ? "TC(" : "T(");
         out.append(keel::format("{}", n.activeTab).as_ref());
         out.push_back(';');
         for (keel::usize i = 0; i < n.panelIds.size(); ++i) {
@@ -211,6 +211,11 @@ private:
         const char tag = m_src[m_pos];
         if (tag == 'T') {
             ++m_pos;
+            bool isCollapsed = false;
+            if (!AtEnd() && Peek() == 'C') {
+                isCollapsed = true;
+                ++m_pos;
+            }
             if (!Consume('(')) return false;
             keel::usize activeTab = 0u;
             if (!ParseUsize(activeTab)) return false;
@@ -218,6 +223,7 @@ private:
 
             DockNode node{};
             node.kind = DockNodeKind::Tabs;
+            node.collapsed = isCollapsed;
             while (true) {
                 DockPanelId pid{};
                 if (!ParsePanelId(pid)) return false;
@@ -350,6 +356,7 @@ DockLayout DockLayout::Clone() const {
         cn.second = n.second;
         cn.group = n.group;
         cn.activeTab = n.activeTab;
+        cn.collapsed = n.collapsed;
         for (const auto& pid : n.panelIds) {
             cn.panelIds.push_back(pid);
         }
@@ -467,6 +474,9 @@ bool DockLayout::IsPanelActive(keel::StringRef id) const noexcept {
     const keel::u32 nodeIdx = FindPanelNode(id);
     if (nodeIdx != kDockInvalidNode && nodeIdx < m_nodes.size()) {
         const DockNode& n = m_nodes[nodeIdx];
+        if (n.collapsed) {
+            return false;
+        }
         if (n.activeTab < n.panelIds.size() && n.panelIds[n.activeTab].as_ref() == id) {
             return true;
         }
@@ -515,6 +525,7 @@ void DockLayout::CompactNodes() {
         copy.ratio = ClampRatio(m_nodes[oldIdx].ratio);
         copy.group = m_nodes[oldIdx].group;
         copy.activeTab = m_nodes[oldIdx].activeTab;
+        copy.collapsed = m_nodes[oldIdx].collapsed;
         for (const auto& pid : m_nodes[oldIdx].panelIds) {
             copy.panelIds.push_back(pid);
         }
@@ -881,6 +892,7 @@ bool DockLayout::DockPanelToRoot(keel::StringRef id, DockSide side, keel::f32 ra
         if (firstTab != kDockInvalidNode && firstTab < m_nodes.size()) {
             m_nodes[firstTab].panelIds.push_back(DockPanelId(id));
             m_nodes[firstTab].activeTab = m_nodes[firstTab].panelIds.size() - 1u;
+            m_nodes[firstTab].collapsed = false;
             RecordGroupActivity(id);
             ++m_revision;
             return true;
@@ -961,6 +973,7 @@ bool DockLayout::MovePanelToNode(
         }
         dst.panelIds[pos] = DockPanelId(id);
         dst.activeTab = pos;
+        dst.collapsed = false;
         if (dst.group.empty() && dst.panelIds.size() == 1u) {
             dst.group = MakeDockGroupId(PanelGroup(id));
         }
@@ -1120,8 +1133,9 @@ bool DockLayout::SetActivePanel(keel::StringRef id) {
         DockNode& tab = m_nodes[nodeIdx];
         for (keel::usize i = 0; i < tab.panelIds.size(); ++i) {
             if (tab.panelIds[i].as_ref() == id) {
-                if (tab.activeTab != i) {
+                if (tab.activeTab != i || tab.collapsed) {
                     tab.activeTab = i;
+                    tab.collapsed = false;
                     ++m_revision;
                 }
                 RecordGroupActivity(id);
@@ -1130,6 +1144,42 @@ bool DockLayout::SetActivePanel(keel::StringRef id) {
         }
     }
     return BringFloatToFront(id);
+}
+
+bool DockLayout::IsNodeCollapsed(keel::u32 nodeIdx) const noexcept {
+    if (nodeIdx >= m_nodes.size() || m_nodes[nodeIdx].kind != DockNodeKind::Tabs) {
+        return false;
+    }
+    return m_nodes[nodeIdx].collapsed;
+}
+
+bool DockLayout::SetNodeCollapsed(keel::u32 nodeIdx, bool collapsed) noexcept {
+    if (nodeIdx >= m_nodes.size() || m_nodes[nodeIdx].kind != DockNodeKind::Tabs) {
+        return false;
+    }
+    if (m_nodes[nodeIdx].collapsed != collapsed) {
+        m_nodes[nodeIdx].collapsed = collapsed;
+        ++m_revision;
+        return true;
+    }
+    return false;
+}
+
+bool DockLayout::ToggleNodeCollapsed(keel::u32 nodeIdx) noexcept {
+    if (nodeIdx >= m_nodes.size() || m_nodes[nodeIdx].kind != DockNodeKind::Tabs) {
+        return false;
+    }
+    m_nodes[nodeIdx].collapsed = !m_nodes[nodeIdx].collapsed;
+    ++m_revision;
+    return true;
+}
+
+bool DockLayout::IsPanelCollapsed(keel::StringRef id) const noexcept {
+    return IsNodeCollapsed(FindPanelNode(id));
+}
+
+bool DockLayout::SetPanelCollapsed(keel::StringRef id, bool collapsed) noexcept {
+    return SetNodeCollapsed(FindPanelNode(id), collapsed);
 }
 
 bool DockLayout::BringFloatToFront(keel::StringRef id) {

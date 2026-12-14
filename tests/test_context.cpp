@@ -21363,6 +21363,100 @@ void TestDockAreaInteractiveWorkflow() {
             CHECK(l5.ReopenPanel("s3"));
             CHECK(l5.FindPanelNode("s3") == l5.FindPanelNode("s2"));
         }
+
+        // 9. Collapsible sidebar-style dock rails: collapse/expand, O(0) culling, rail tab click, and DnD onto rail
+        {
+            Context ui6;
+            DockLayout l6;
+            CHECK(l6.LoadLayout("H(0.25,T(0;files),V(0.75,H(0.65,T(0;editor),T(0;inspector,props)),T(0;log)))"));
+            Rect editorRect6{}, filesRect6{}, inspRect6{}, logRect6{};
+            keel::i32 filesRuns6 = 0, inspRuns6 = 0, propsRuns6 = 0, logRuns6 = 0;
+
+            auto frame6 = [&]() {
+                filesRuns6 = inspRuns6 = propsRuns6 = logRuns6 = 0;
+                ui6.BeginFrame({1000.0f, 600.0f});
+                if (auto dock = DockArea(ui6, l6, {
+                    .tearable = false,
+                    .collapsible = true,
+                    .collapsedRailSize = 36.0f,
+                    .animateLayout = false,
+                    .width = SizeMode::Stretch,
+                    .height = SizeMode::Stretch
+                })) {
+                    if (auto p = dock.Panel("files", {.title = "Files", .icon = Icon::Folder()})) {
+                        ++filesRuns6;
+                        filesRect6 = p.Bounds();
+                    }
+                    if (auto p = dock.Panel("editor", {.title = "Editor", .collapsible = false})) {
+                        editorRect6 = p.Bounds();
+                    }
+                    if (auto p = dock.Panel("inspector", {.title = "Inspector", .icon = Icon::Settings()})) {
+                        ++inspRuns6;
+                        inspRect6 = p.Bounds();
+                    }
+                    if (auto p = dock.Panel("props", {.title = "Props", .icon = Icon::Info()})) {
+                        ++propsRuns6;
+                        inspRect6 = p.Bounds();
+                    }
+                    if (auto p = dock.Panel("log", {.title = "Log", .icon = Icon::Warning()})) {
+                        ++logRuns6;
+                        logRect6 = p.Bounds();
+                    }
+                }
+                ui6.EndFrame(canvas);
+            };
+
+            frame6();
+            frame6();
+            const keel::f32 origEditorW = editorRect6.w;
+            const keel::f32 origEditorH = editorRect6.h;
+            CHECK(filesRuns6 == 1);
+            CHECK(inspRuns6 == 1);
+            CHECK(logRuns6 == 1);
+
+            // Collapse left, right, and bottom tool groups -> editor grows dramatically, collapsed panels run 0 times
+            CHECK(l6.SetPanelCollapsed("files", true));
+            CHECK(l6.SetPanelCollapsed("inspector", true));
+            CHECK(l6.SetPanelCollapsed("log", true));
+            frame6();
+            frame6();
+            CHECK(filesRuns6 == 0);
+            CHECK(inspRuns6 == 0);
+            CHECK(propsRuns6 == 0);
+            CHECK(logRuns6 == 0);
+            CHECK(editorRect6.w > origEditorW + 300.0f);
+            CHECK(editorRect6.h > origEditorH + 60.0f);
+
+            // Click the 2nd icon button ("Props") in the right collapsed vertical rail -> expands & activates "props"!
+            const Vec2 propsRailBtn{982.0f, 76.0f};
+            ui6.OnMouseMove(propsRailBtn);
+            frame6();
+            ui6.OnMouseDown(MouseButton::Left);
+            frame6();
+            ui6.OnMouseUp(MouseButton::Left);
+            frame6();
+            frame6();
+            CHECK(!l6.IsPanelCollapsed("props"));
+            CHECK(l6.IsPanelActive("props"));
+            CHECK(propsRuns6 == 1);
+            CHECK(inspRuns6 == 0);
+
+            // Drag "props" tab onto collapsed left rail ("files") -> merges & auto-expands left rail!
+            CHECK(l6.IsPanelCollapsed("files"));
+            const Vec2 propsTabPos{inspRect6.x + 120.0f, 16.0f};
+            ui6.OnMouseMove(propsTabPos);
+            frame6();
+            ui6.OnMouseDown(MouseButton::Left);
+            frame6();
+            ui6.OnMouseMove({18.0f, 120.0f});
+            frame6();
+            ui6.OnMouseUp(MouseButton::Left);
+            frame6();
+            frame6();
+            CHECK(!l6.IsPanelCollapsed("files"));
+            CHECK(l6.FindPanelNode("props") == l6.FindPanelNode("files"));
+            CHECK(l6.IsPanelActive("props"));
+        }
     }
 
     keel::println("  [PASS] TestDockAreaInteractiveWorkflow completed");

@@ -85,7 +85,9 @@ inline constexpr TranslationEntry kBuiltinEn[] = {
     {"guikit.editor.go_to_line",             "Go to Line..."},
     {"guikit.editor.toggle_comment",         "Toggle Comment"},
     {"guikit.editor.fold_block",             "Fold Block"},
-    {"guikit.editor.unfold_block",           "Unfold Block"}
+    {"guikit.editor.unfold_block",           "Unfold Block"},
+    {"guikit.dock.collapse_panel",           "Collapse panel"},
+    {"guikit.dock.expand_panel",             "Expand panel"}
 };
 
 [[nodiscard]] inline Locale MakeLocaleEn(

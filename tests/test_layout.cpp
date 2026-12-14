@@ -1765,6 +1765,34 @@ void TestDockLayoutTreeAndSerialization() {
     CHECK(!specFloat.LoadLayout("D2(T(0;a);F(b,10,10,-50,200))"));                 // negative width
     CHECK(!specFloat.LoadLayout("T(0;a) trailing"));                               // trailing garbage
     CHECK(specFloat.SaveLayout() == beforeBad);
+
+    // 10. Collapsible compact rail state, Clone(), and TC(...) codec round-trip
+    DockLayout colLayout;
+    CHECK(colLayout.LoadLayout("H(0.22,T(0;files),V(0.72,H(0.65,T(0;editor),T(0;inspector,props)),T(0;log)))"));
+    CHECK(!colLayout.IsPanelCollapsed("inspector"));
+    CHECK(colLayout.IsPanelActive("inspector"));
+    CHECK(colLayout.SetPanelCollapsed("inspector", true));
+    CHECK(colLayout.IsPanelCollapsed("inspector"));
+    CHECK(colLayout.IsPanelCollapsed("props"));
+    CHECK(!colLayout.IsPanelActive("inspector"));
+    CHECK(!colLayout.IsPanelActive("props"));
+    CHECK(colLayout.IsPanelActive("editor"));
+
+    const keel::String savedCol = colLayout.SaveLayout();
+    CHECK(savedCol.contains("TC(0;inspector,props)"));
+    DockLayout clonedCol = colLayout.Clone();
+    CHECK(clonedCol.IsPanelCollapsed("inspector"));
+    DockLayout parsedCol;
+    CHECK(parsedCol.LoadLayout(savedCol.as_ref()));
+    CHECK(parsedCol.IsPanelCollapsed("inspector"));
+    CHECK(!parsedCol.IsPanelActive("inspector"));
+    CHECK(parsedCol.SaveLayout() == savedCol);
+
+    // Activating a tab inside a collapsed group auto-expands it and selects that tab
+    CHECK(parsedCol.SetActivePanel("props"));
+    CHECK(!parsedCol.IsPanelCollapsed("props"));
+    CHECK(parsedCol.IsPanelActive("props"));
+    CHECK(!parsedCol.IsPanelActive("inspector"));
 }
 
 void TestWrapBalancedEqualColumnsAndMultiLineTabBar() {

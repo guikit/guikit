@@ -85,7 +85,9 @@ inline constexpr TranslationEntry kBuiltinDe[] = {
     {"guikit.editor.go_to_line",             "Gehe zu Zeile..."},
     {"guikit.editor.toggle_comment",         "Kommentar umschalten"},
     {"guikit.editor.fold_block",             "Block einklappen"},
-    {"guikit.editor.unfold_block",           "Block ausklappen"}
+    {"guikit.editor.unfold_block",           "Block ausklappen"},
+    {"guikit.dock.collapse_panel",           "Panel einklappen"},
+    {"guikit.dock.expand_panel",             "Panel ausklappen"}
 };
 
 [[nodiscard]] constexpr UiStrings MakeUiStringsDe() noexcept {
