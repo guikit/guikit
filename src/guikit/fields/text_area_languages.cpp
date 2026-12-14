@@ -107,6 +107,9 @@ struct BuiltInTokenBank {
         "function", "if", "for", "while", "switch", "try", "parfor", "classdef",
         "methods", "properties", "events"
     });
+    keel::StaticArray<keel::StringRef, 3> matlabNestedFoldOpen = MakeSortedTokens<3>({
+        "events", "methods", "properties"
+    });
     keel::StaticArray<keel::StringRef, 1> matlabFoldClose = MakeSortedTokens<1>({
         "end"
     });
@@ -601,6 +604,7 @@ struct BuiltInTokenBank {
            VerifyStrictlySorted(b.matlabTypes) &&
            VerifyStrictlySorted(b.matlabBuiltins) &&
            VerifyStrictlySorted(b.matlabFoldOpen) &&
+           VerifyStrictlySorted(b.matlabNestedFoldOpen) &&
            VerifyStrictlySorted(b.matlabFoldClose) &&
            VerifyStrictlySorted(b.jsonKeywords) &&
            VerifyStrictlySorted(b.pythonKeywords) &&
@@ -814,6 +818,7 @@ SyntaxConfig SyntaxConfig::Cpp() noexcept {
         .languageName = "C++20",
         .keywords = kTokenBank.cppKeywords,
         .types = kTokenBank.cppTypes,
+        .lineContinuation = "\\",
         .lineComment = "//",
         .sectionPrefix = "// ===",
         .blockCommentStart = "/*",
@@ -834,7 +839,10 @@ SyntaxConfig SyntaxConfig::Matlab() noexcept {
         .types = kTokenBank.matlabTypes,
         .builtins = kTokenBank.matlabBuiltins,
         .foldOpenKeywords = kTokenBank.matlabFoldOpen,
+        .nestedFoldOpenKeywords = kTokenBank.matlabNestedFoldOpen,
         .foldCloseKeywords = kTokenBank.matlabFoldClose,
+        .lineContinuation = "...",
+        .lineContinuationToEol = true,
         .lineComment = "%",
         .sectionPrefix = "%%",
         .blockCommentStart = "%{",
@@ -874,6 +882,7 @@ SyntaxConfig SyntaxConfig::Python() noexcept {
         .keywords = kTokenBank.pythonKeywords,
         .types = kTokenBank.pythonTypes,
         .builtins = kTokenBank.pythonBuiltins,
+        .lineContinuation = "\\",
         .lineComment = "#",
         .sectionPrefix = "# %%",
         .blockCommentStart = "\"\"\"",
@@ -913,6 +922,7 @@ SyntaxConfig SyntaxConfig::TypeScript() noexcept {
         .keywords = kTokenBank.tsKeywords,
         .types = kTokenBank.tsTypes,
         .builtins = kTokenBank.jsBuiltins,
+        .lineContinuation = "\\",
         .lineComment = "//",
         .sectionPrefix = "// ===",
         .blockCommentStart = "/*",
@@ -932,6 +942,7 @@ SyntaxConfig SyntaxConfig::JavaScript() noexcept {
         .languageName = "JavaScript",
         .keywords = kTokenBank.jsKeywords,
         .builtins = kTokenBank.jsBuiltins,
+        .lineContinuation = "\\",
         .lineComment = "//",
         .sectionPrefix = "// ===",
         .blockCommentStart = "/*",
@@ -952,6 +963,7 @@ SyntaxConfig SyntaxConfig::Glsl() noexcept {
         .keywords = kTokenBank.glslKeywords,
         .types = kTokenBank.glslTypes,
         .builtins = kTokenBank.glslBuiltins,
+        .lineContinuation = "\\",
         .lineComment = "//",
         .sectionPrefix = "// ===",
         .blockCommentStart = "/*",
@@ -1135,6 +1147,7 @@ SyntaxConfig SyntaxConfig::Cmake() noexcept {
         .builtins = kTokenBank.cmakeBuiltins,
         .foldOpenKeywords = kTokenBank.cmakeFoldOpen,
         .foldCloseKeywords = kTokenBank.cmakeFoldClose,
+        .lineContinuation = "\\",
         .lineComment = "#",
         .sectionPrefix = "# ===",
         .blockCommentStart = "#[[",
@@ -1157,6 +1170,7 @@ SyntaxConfig SyntaxConfig::Shell() noexcept {
         .builtins = kTokenBank.shellBuiltins,
         .foldOpenKeywords = kTokenBank.shellFoldOpen,
         .foldCloseKeywords = kTokenBank.shellFoldClose,
+        .lineContinuation = "\\",
         .lineComment = "#",
         .sectionPrefix = "# ===",
         .blockCommentStart = "",
@@ -1177,6 +1191,7 @@ SyntaxConfig SyntaxConfig::PowerShell() noexcept {
         .keywords = kTokenBank.psKeywords,
         .types = kTokenBank.psTypes,
         .builtins = kTokenBank.psBuiltins,
+        .lineContinuation = "`",
         .lineComment = "#",
         .sectionPrefix = "#region",
         .blockCommentStart = "<#",
@@ -1200,6 +1215,7 @@ SyntaxConfig SyntaxConfig::Batch() noexcept {
         .builtins = kTokenBank.batchBuiltins,
         .foldOpenKeywords = kTokenBank.batchFoldOpen,
         .foldCloseKeywords = kTokenBank.batchFoldClose,
+        .lineContinuation = "^",
         .lineComment = "::",
         .lineCommentKeyword = "rem",
         .sectionPrefix = ":: ===",

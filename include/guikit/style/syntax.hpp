@@ -61,7 +61,10 @@ struct SyntaxConfig {
     keel::ArrayRef<keel::StringRef> types{};                    ///< Built-in and library type identifiers
     keel::ArrayRef<keel::StringRef> builtins{};                 ///< Built-in standard library functions / constants
     keel::ArrayRef<keel::StringRef> foldOpenKeywords{};         ///< Block opening keywords (e.g. function, if, for in MATLAB)
+    keel::ArrayRef<keel::StringRef> nestedFoldOpenKeywords{};   ///< Subset of `foldOpenKeywords` that only open a block inside an enclosing block (e.g. MATLAB methods, properties, events)
     keel::ArrayRef<keel::StringRef> foldCloseKeywords{};        ///< Block closing keywords (e.g. end in MATLAB)
+    keel::StringRef lineContinuation{};                         ///< Trailing line-continuation marker (e.g. "..." in MATLAB, "\\" in Python/C++/Shell, "`" in PowerShell, "^" in Batch)
+    bool lineContinuationToEol{false};                          ///< True when `lineContinuation` treats the rest of the line as a continuation comment (MATLAB `... comment`)
     keel::StringRef lineComment{"//"};                          ///< Single-line comment prefix (empty to disable)
     keel::StringRef lineCommentKeyword{};                       ///< Optional word-delimited line comment keyword (e.g. "rem" in Batch)
     keel::StringRef sectionPrefix{};                            ///< Section header prefix (e.g. "%%" in MATLAB)
@@ -218,6 +221,11 @@ struct SyntaxConfig {
         keel::StringRef lineText,
         bool inBlockCommentEnteringLine = false
     ) const noexcept;
+
+    /// Returns true if `code` is syntactically incomplete and a REPL should continue input on a new line
+    /// (unclosed block comment, unclosed `()`/`[]`/`{}`, unclosed `foldOpenKeywords`/`foldCloseKeywords`
+    /// block at top bracket depth, or trailing `lineContinuation` on the final line).
+    [[nodiscard]] bool IsIncompleteMultiline(keel::StringRef code) const noexcept;
 
     /// Returns the `[start, end)` byte range of the lexical token covering `byteCol` on `lineText`
     /// (delegates to `keel::utf8_word_bounds_at` when `!enabled`).

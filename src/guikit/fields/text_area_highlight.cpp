@@ -305,6 +305,19 @@ void TokenizeLineInto(
             break;
         }
 
+        // 3b. To-EOL line continuation marker (e.g. MATLAB `...` treats remainder of line as comment)
+        if (!config.lineContinuation.empty() && config.lineContinuationToEol &&
+            i + config.lineContinuation.size() <= len &&
+            lineText.substr(i, config.lineContinuation.size()) == config.lineContinuation) {
+            const keel::usize contLen = config.lineContinuation.size();
+            emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(contLen), SyntaxTokenKind::Punctuation});
+            i += contLen;
+            if (i < len) {
+                emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(len - i), SyntaxTokenKind::Comment});
+            }
+            break;
+        }
+
         // 4. String / char / backtick literal & Rust lifetimes
         const bool startsString = config.highlightStrings && (
             lineText[i] == '"' ||
@@ -385,6 +398,12 @@ void TokenizeLineInto(
             const keel::usize start = i++;
             while (i < len && (keel::is_ascii_alnum(lineText[i]) || lineText[i] == '.' || lineText[i] == '_' ||
                                (!config.transposeApostrophe && lineText[i] == '\''))) {
+                if (lineText[i] == '.' && !config.lineContinuation.empty() &&
+                    config.lineContinuation[0u] == '.' &&
+                    i + config.lineContinuation.size() <= len &&
+                    lineText.substr(i, config.lineContinuation.size()) == config.lineContinuation) {
+                    break;
+                }
                 ++i;
             }
             emit(SyntaxToken{keel::as<keel::u32>(start), keel::as<keel::u32>(i - start), SyntaxTokenKind::Number});
@@ -451,10 +470,18 @@ void TokenizeLineInto(
             continue;
         }
 
-        // 9. Structural delimiters (individual 1-byte tokens) & contiguous operator runs
+        // 9. Structural delimiters (individual 1-byte tokens), exact line-continuation markers & contiguous operator runs
         if (IsStructuralDelimiter(lineText[i])) {
             emit(SyntaxToken{keel::as<keel::u32>(i), 1u, SyntaxTokenKind::Punctuation});
             ++i;
+            continue;
+        }
+        if (!config.lineContinuation.empty() &&
+            i + config.lineContinuation.size() <= len &&
+            lineText.substr(i, config.lineContinuation.size()) == config.lineContinuation) {
+            const keel::usize contLen = config.lineContinuation.size();
+            emit(SyntaxToken{keel::as<keel::u32>(i), keel::as<keel::u32>(contLen), SyntaxTokenKind::Punctuation});
+            i += contLen;
             continue;
         }
 
@@ -477,6 +504,11 @@ void TokenizeLineInto(
             if (!config.lineComment.empty() &&
                 i + config.lineComment.size() <= len &&
                 lineText.substr(i, config.lineComment.size()) == config.lineComment) {
+                break;
+            }
+            if (!config.lineContinuation.empty() &&
+                i + config.lineContinuation.size() <= len &&
+                lineText.substr(i, config.lineContinuation.size()) == config.lineContinuation) {
                 break;
             }
             ++i;
@@ -764,6 +796,138 @@ keel::usize SyntaxConfig::FindCodeEndOffset(
         }
     });
     return codeEnd;
+}
+
+bool SyntaxConfig::IsIncompleteMultiline(keel::StringRef code) const noexcept {
+    if (code.empty()) {
+        return false;
+    }
+
+    auto trimTrailingWs = [](keel::StringRef s) noexcept -> keel::StringRef {
+        while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) {
+            s.remove_suffix(1u);
+        }
+        return s;
+    };
+
+    if (!enabled) {
+        if (lineContinuation.empty()) {
+            return false;
+        }
+        keel::usize lastLineStart = 0u;
+        const keel::usize lastNl = code.rfind('\n');
+        if (lastNl != keel::StringRef::npos) {
+            lastLineStart = lastNl + 1u;
+        }
+        const keel::StringRef lastLine = trimTrailingWs(code.substr(lastLineStart));
+        return lastLine.size() >= lineContinuation.size() &&
+               lastLine.substr(lastLine.size() - lineContinuation.size()) == lineContinuation;
+    }
+
+    bool inBlockComment = false;
+    keel::i32 bracketDepth = 0;
+    keel::i32 blockDepth = 0;
+    bool lastLineContinues = false;
+    const bool ci = caseInsensitiveKeywords;
+
+    auto processLine = [&](keel::StringRef line) noexcept {
+        while (!line.empty() && line.back() == '\r') {
+            line.remove_suffix(1u);
+        }
+        lastLineContinues = false;
+        if (line.empty()) {
+            return;
+        }
+        if (line.size() > kMaxSyntaxLineBytes) {
+            return;
+        }
+
+        bool prevWasDot = false;
+        bool sawToEolContinuation = false;
+        SyntaxToken lastNonWsTok{};
+        bool hasLastNonWsTok = false;
+
+        TokenizeLineInto<false>(line, *this, &inBlockComment, [&](SyntaxToken tok) noexcept {
+            if (tok.length == 0u || tok.kind == SyntaxTokenKind::Whitespace) {
+                return;
+            }
+            const keel::StringRef text = line.substr(tok.startCol, tok.length);
+            lastNonWsTok = tok;
+            hasLastNonWsTok = true;
+
+            if (tok.kind == SyntaxTokenKind::Comment) {
+                return;
+            }
+
+            if (tok.kind == SyntaxTokenKind::Punctuation) {
+                if (!lineContinuation.empty() && lineContinuationToEol && text == lineContinuation) {
+                    sawToEolContinuation = true;
+                    prevWasDot = false;
+                    return;
+                }
+                if (tok.length == 1u) {
+                    const char ch = text[0u];
+                    if (ch == '(' || ch == '[' || ch == '{') {
+                        ++bracketDepth;
+                    } else if (ch == ')' || ch == ']' || ch == '}') {
+                        if (bracketDepth > 0) {
+                            --bracketDepth;
+                        }
+                    }
+                }
+                prevWasDot = (!text.empty() && text.back() == '.');
+                return;
+            }
+
+            if (tok.kind == SyntaxTokenKind::Identifier) {
+                if (bracketDepth == 0 && !prevWasDot) {
+                    if (!foldOpenKeywords.empty() && detail::ta_impl::ContainsToken(foldOpenKeywords, text, ci)) {
+                        const bool nestedOnly = !nestedFoldOpenKeywords.empty() &&
+                                                detail::ta_impl::ContainsToken(nestedFoldOpenKeywords, text, ci);
+                        if (!nestedOnly || blockDepth > 0) {
+                            ++blockDepth;
+                        }
+                    } else if (!foldCloseKeywords.empty() && detail::ta_impl::ContainsToken(foldCloseKeywords, text, ci)) {
+                        if (blockDepth > 0) {
+                            --blockDepth;
+                        }
+                    }
+                }
+                prevWasDot = false;
+                return;
+            }
+
+            prevWasDot = false;
+        });
+
+        if (sawToEolContinuation) {
+            lastLineContinues = true;
+        } else if (!lineContinuation.empty() && !lineContinuationToEol && hasLastNonWsTok) {
+            if (lastNonWsTok.kind == SyntaxTokenKind::Punctuation) {
+                const keel::StringRef text = line.substr(lastNonWsTok.startCol, lastNonWsTok.length);
+                if (text == lineContinuation) {
+                    lastLineContinues = true;
+                }
+            } else if (lastNonWsTok.kind == SyntaxTokenKind::Preprocessor) {
+                const keel::StringRef text = trimTrailingWs(line.substr(lastNonWsTok.startCol, lastNonWsTok.length));
+                if (text.size() >= lineContinuation.size() &&
+                    text.substr(text.size() - lineContinuation.size()) == lineContinuation) {
+                    lastLineContinues = true;
+                }
+            }
+        }
+    };
+
+    keel::usize start = 0u;
+    for (keel::usize i = 0u; i < code.size(); ++i) {
+        if (code[i] == '\n') {
+            processLine(code.substr(start, i - start));
+            start = i + 1u;
+        }
+    }
+    processLine(code.substr(start));
+
+    return inBlockComment || bracketDepth > 0 || blockDepth > 0 || lastLineContinues;
 }
 
 keel::Utf8ByteRange SyntaxConfig::TokenBoundsAt(

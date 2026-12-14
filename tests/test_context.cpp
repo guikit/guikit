@@ -25633,7 +25633,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
             CHECK(sawEmptySubmit);
             CHECK(enterBuf.History().empty());
 
-            // Multi-line `Ctrl+V` paste drains one command per ready frame without overwriting `submittedCommand`
+            // Multi-line `Ctrl+V` paste under `ExecuteCompleteBlocks` drains one complete command per ready frame
             ConsoleBuffer pasteBuf;
             bool pasteBusy = false;
             keel::Array<keel::String> executedCmds;
@@ -25644,6 +25644,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                     .prompt = ">> ",
                     .showPrompt = !pasteBusy,
                     .busy = pasteBusy,
+                    .pasteMode = ConsolePasteMode::ExecuteCompleteBlocks,
                     .size = UiSize::Sm
                 });
                 if (pres.submitted) {
@@ -25679,6 +25680,149 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
             CHECK(pasteBuf.Line(1u).text.as_ref() == "ans = 1");
             CHECK(pasteBuf.Line(2u).text.as_ref() == "b = 2;");
             CHECK(pasteBuf.Line(3u).text.as_ref() == "ans = 2");
+
+            // 11g. Language-agnostic `SyntaxConfig::IsIncompleteMultiline`, multi-line live prompt editing,
+            //      `Shift+Enter` / `Ctrl+Enter` / `Up`/`Down`, and `InsertBlock` vs `ExecuteCompleteBlocks` paste!
+            {
+                const SyntaxConfig ml = SyntaxConfig::Matlab();
+                CHECK(ml.IsIncompleteMultiline("a = 1 + ..."));
+                CHECK(ml.IsIncompleteMultiline("a = 1 + ... trailing comment"));
+                CHECK(ml.IsIncompleteMultiline("a = 1..."));
+                CHECK(!ml.IsIncompleteMultiline("a = '1 + ...'"));
+                CHECK(!ml.IsIncompleteMultiline("a = 1 % for i = 1:3"));
+                CHECK(ml.IsIncompleteMultiline("for i = 1:3\n  x = A(1:end);"));
+                CHECK(!ml.IsIncompleteMultiline("for i = 1:3\n  x = A(1:end);\nend"));
+                CHECK(!ml.IsIncompleteMultiline("methods(t)"));
+                CHECK(!ml.IsIncompleteMultiline("properties(t)"));
+                CHECK(ml.IsIncompleteMultiline("classdef Foo\n  properties\n    x\n  end"));
+                CHECK(!ml.IsIncompleteMultiline("classdef Foo\n  properties\n    x\n  end\nend"));
+                CHECK(ml.IsIncompleteMultiline("A = [1, 2;"));
+                CHECK(!ml.IsIncompleteMultiline("A = B' + C'"));
+                CHECK(ml.IsIncompleteMultiline("%{\n  block comment"));
+                CHECK(!ml.IsIncompleteMultiline("%{\n  block comment\n%}"));
+                CHECK(!ml.IsIncompleteMultiline("s.end"));
+
+                const SyntaxConfig py = SyntaxConfig::Python();
+                CHECK(py.IsIncompleteMultiline("x = 1 + \\"));
+                CHECK(!py.IsIncompleteMultiline("x = 1 + \\ # comment"));
+                CHECK(py.IsIncompleteMultiline("x = (1 +"));
+                CHECK(!py.IsIncompleteMultiline("x = (1 + 2)"));
+
+                const SyntaxConfig cpp = SyntaxConfig::Cpp();
+                CHECK(cpp.IsIncompleteMultiline("#define FOO(x) \\"));
+                CHECK(!cpp.IsIncompleteMultiline("int x = 1;"));
+                CHECK(cpp.IsIncompleteMultiline("/* unclosed"));
+
+                const SyntaxConfig sh = SyntaxConfig::Shell();
+                CHECK(sh.IsIncompleteMultiline("echo hello \\"));
+                CHECK(sh.IsIncompleteMultiline("if true; then"));
+                CHECK(!sh.IsIncompleteMultiline("if true; then\n  echo hi\nfi"));
+
+                CHECK(SyntaxConfig::PowerShell().IsIncompleteMultiline("Get-ChildItem `"));
+                CHECK(SyntaxConfig::Batch().IsIncompleteMultiline("echo hello ^"));
+
+                // Interactive multi-line prompt: auto-continue on `...`, Shift+Enter, Ctrl+Enter,
+                // Up/Down caret line movement vs history cycling, Ctrl+A/C clean copy, and both paste modes
+                ConsoleBuffer mlBuf;
+                keel::Array<keel::String> mlSubmitted;
+                ConsolePasteMode curPasteMode = ConsolePasteMode::InsertBlock;
+                bool mlBusy = false;
+                ConsoleResponse mlRes{};
+                TestDriver mldrv({560.0f, 280.0f});
+                mldrv.Mount([&](Context& ui) {
+                    mlRes = Console(ui, mlBuf, {
+                        .prompt = ">> ",
+                        .syntax = SyntaxConfig::Matlab(),
+                        .showPrompt = !mlBusy,
+                        .busy = mlBusy,
+                        .multilineMode = ConsoleMultilineMode::Auto,
+                        .pasteMode = curPasteMode,
+                        .size = UiSize::Sm
+                    });
+                    if (mlRes.submitted) {
+                        mlSubmitted.push_back(keel::String::from(mlRes.submittedCommand));
+                    }
+                });
+                mldrv.Click(mlRes.rect.Center());
+
+                // 1) Auto-continuation on MATLAB `...`
+                mldrv.TypeText("a = 1 + ...");
+                mldrv.PressKey(Key::Enter);
+                mldrv.Settle(2u);
+                CHECK(mlSubmitted.empty());
+                CHECK(mlBuf.Input() == "a = 1 + ...\n");
+                mldrv.TypeText("2;");
+                mldrv.PressKey(Key::Enter);
+                mldrv.Settle(2u);
+                CHECK(mlSubmitted.size() == 1u);
+                CHECK(mlSubmitted[0u].as_ref() == "a = 1 + ...\n2;");
+                CHECK(mlBuf.Input().empty());
+
+                // 2) `Shift+Enter` inserts newline on complete line; `Up`/`Down` moves inside multi-line prompt
+                mldrv.TypeText("x = 1;");
+                mldrv.PressChord(Key::Enter, {.shift = true});
+                mldrv.TypeText("y = 2;");
+                mldrv.Settle(2u);
+                CHECK(mlBuf.Input() == "x = 1;\ny = 2;");
+                mldrv.PressKey(Key::Up);
+                mldrv.TypeText("0");
+                mldrv.Settle(2u);
+                CHECK(mlBuf.Input() == "x = 1;0\ny = 2;");
+                mldrv.PressKey(Key::Backspace);
+                // Ctrl+A + Ctrl+C copies clean multi-line code without prompt prefixes
+                mldrv.PressChord(Key::A, {.ctrl = true});
+                mldrv.PressChord(Key::C, {.ctrl = true});
+                mldrv.Settle(1u);
+                CHECK(mldrv.GetContext().GetClipboardText() == "x = 1;\ny = 2;");
+                mldrv.PressKey(Key::Enter);
+                mldrv.Settle(2u);
+                CHECK(mlSubmitted.size() == 2u);
+                CHECK(mlSubmitted[1u].as_ref() == "x = 1;\ny = 2;");
+
+                // 3) History recall cycles multi-line blocks smoothly on consecutive Up presses
+                mldrv.PressKey(Key::Up);
+                mldrv.Settle(1u);
+                CHECK(mlBuf.Input() == "x = 1;\ny = 2;");
+                mldrv.PressKey(Key::Up);
+                mldrv.Settle(1u);
+                CHECK(mlBuf.Input() == "a = 1 + ...\n2;");
+                mldrv.PressKey(Key::Escape);
+                mldrv.Settle(1u);
+                CHECK(mlBuf.Input().empty());
+
+                // 4) Default `InsertBlock` paste inserts full multi-line expression without auto-running
+                mldrv.GetContext().SetClipboardText("t = table( ...\r\n  [1; 2], ...\r\n  {'A'; 'B'} ...\r\n);\r\n");
+                mldrv.PressChord(Key::V, {.ctrl = true});
+                mldrv.Settle(2u);
+                CHECK(mlSubmitted.size() == 2u); // NOT auto-executed!
+                CHECK(mlBuf.Input() == "t = table( ...\n  [1; 2], ...\n  {'A'; 'B'} ...\n);");
+                mldrv.PressKey(Key::Enter);
+                mldrv.Settle(2u);
+                CHECK(mlSubmitted.size() == 3u);
+                CHECK(mlSubmitted[2u].as_ref() == "t = table( ...\n  [1; 2], ...\n  {'A'; 'B'} ...\n);");
+
+                // 5) `Ctrl+Enter` force-submits even an incomplete block
+                mldrv.TypeText("for i = 1:3");
+                mldrv.PressChord(Key::Enter, {.ctrl = true});
+                mldrv.Settle(2u);
+                CHECK(mlSubmitted.size() == 4u);
+                CHECK(mlSubmitted[3u].as_ref() == "for i = 1:3");
+
+                // 6) `ExecuteCompleteBlocks` paste groups multi-line `...` and `for..end` cleanly without chopping lines!
+                curPasteMode = ConsolePasteMode::ExecuteCompleteBlocks;
+                mldrv.Settle(1u);
+                mldrv.GetContext().SetClipboardText(
+                    "t = table( ...\n  [1; 2] ...\n);\nfor i = 1:2\n  disp(i)\nend\ntail_var"
+                );
+                mldrv.PressChord(Key::V, {.ctrl = true});
+                mldrv.Settle(4u);
+                CHECK(mlSubmitted.size() == 6u);
+                if (mlSubmitted.size() >= 6u) {
+                    CHECK(mlSubmitted[4u].as_ref() == "t = table( ...\n  [1; 2] ...\n);");
+                    CHECK(mlSubmitted[5u].as_ref() == "for i = 1:2\n  disp(i)\nend");
+                }
+                CHECK(mlBuf.Input() == "tail_var");
+            }
 
             // 11f. Regression: `Response::submitted` base-slice inheritance, `wordWrap` Command prompt/syntax split
             //      + wrapped Tab-completion popup Y-anchor, and dirty-rect popup damage on `Key::Down`!

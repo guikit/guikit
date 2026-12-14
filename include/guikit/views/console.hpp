@@ -52,6 +52,19 @@ enum class ConsoleDiagnosticStyle : keel::u8 {
     TextOnly = 1  ///< Pure WCAG-contrast semantic ink without background tint
 };
 
+/// Controls multi-line input and `Enter` / `Shift+Enter` submission behavior in `guikit::Console`.
+enum class ConsoleMultilineMode : keel::u8 {
+    Auto       = 0, ///< `Enter` continues on a new line while input is incomplete (`isInputComplete` or `syntax.IsIncompleteMultiline`), `Shift+Enter` always adds `\n`, `Primary+Enter` forces submit
+    ShiftEnter = 1, ///< `Enter` always submits immediately, `Shift+Enter` inserts `\n`
+    SingleLine = 2  ///< Strict single-line prompt (`Enter` always submits, newlines stripped from live input)
+};
+
+/// Controls how multi-line clipboard text (`Ctrl+V`) is handled in `guikit::Console`.
+enum class ConsolePasteMode : keel::u8 {
+    InsertBlock           = 0, ///< Insert full multi-line text into the live prompt without auto-executing (safe bracketed-paste UX)
+    ExecuteCompleteBlocks = 1  ///< Split pasted text into syntactically complete multi-line commands (respecting continuations/blocks/brackets) and execute them sequentially, leaving any trailing fragment without `\n` in the prompt
+};
+
 /// Structured clickable source-file hyperlink span within a `ConsoleLine`
 /// (byte offsets into `ConsoleLine::text`, or into the full `\n`-joined `text` passed to `ConsoleBuffer::AppendWithLocations`).
 struct ConsoleLocationSpan {
@@ -132,11 +145,13 @@ public:
     );
 
     /// Appends an echoed REPL command (`prompt` + `code`, supporting multi-line code blocks).
+    /// When `continuationPrompt` is empty, continuation lines are padded with spaces matching `prompt` width.
     void AppendCommand(
         keel::StringRef prompt,
         keel::StringRef code,
         UiVariant promptVariant = UiVariant::Primary,
-        keel::StringRef prefix = {}
+        keel::StringRef prefix = {},
+        keel::StringRef continuationPrompt = {}
     );
 
     /// Appends a raw streaming output chunk (supports partial lines without `\n`, `\r` in-place line overwrite,
@@ -262,6 +277,7 @@ private:
 struct ConsoleOptions {
     // 1. Prompt, Syntax & Semantic Highlighting
     UiText prompt{">> "};                                                    ///< Live prompt prefix (`showPrompt && !readOnly`)
+    UiText continuationPrompt{};                                             ///< Optional continuation-line prefix for multi-line prompts (empty = spaces matching `prompt` width)
     UiText emptyPlaceholder{};                                               ///< Optional placeholder when buffer is empty & prompt hidden
     UiVariant promptVariant{UiVariant::Primary};                             ///< Semantic color variant for active prompt (`Primary` or `Warning` for debug)
     SyntaxConfig syntax{SyntaxConfig::Plain()};                              ///< Declarative syntax highlighting for live prompt & `Command` entries
@@ -284,6 +300,9 @@ struct ConsoleOptions {
     bool enableContextMenu{true};                                            ///< Enable built-in right-click context menu
     bool autoEchoCommand{true};                                              ///< Automatically `AppendCommand` to `ConsoleBuffer` on `Enter`
     bool submitEmpty{false};                                                 ///< Emit `submitted = true` when `Enter` is pressed on an empty/whitespace line
+    ConsoleMultilineMode multilineMode{ConsoleMultilineMode::Auto};          ///< Multi-line editing & `Enter` / `Shift+Enter` submission mode
+    ConsolePasteMode pasteMode{ConsolePasteMode::InsertBlock};               ///< Multi-line clipboard paste behavior (`InsertBlock` vs `ExecuteCompleteBlocks`)
+    keel::FunctionRef<bool(keel::StringRef)> isInputComplete{};              ///< Optional host completeness predicate for `Auto` / `ExecuteCompleteBlocks` (defaults to `!syntax.IsIncompleteMultiline(input)`)
     keel::Optional<CursorBlinkMode> cursorMode{keel::kNullOpt};              ///< Optional caret visibility/blink mode override
     keel::FunctionRef<void(MenuScope&)> contextMenu{};                       ///< Optional callback appending custom entries to the built-in right-click menu
     bool disabled{false};                                                    ///< Disables interaction
