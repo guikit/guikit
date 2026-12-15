@@ -452,6 +452,7 @@ struct DockPanelOptions {
     keel::StringRef defaultTargetGroup{};               ///< Optional fallback target group (e.g. `"scripts"`) when `defaultTarget` is empty/absent
     keel::f32 defaultRatio{0.25f};                      ///< Fallback split ratio when docking via `defaultSide`
     bool closable{false};
+    bool deferClose{false};                             ///< When true, close 'x' / middle-click emits `Closed()` without mutating `DockLayout` (e.g. for unsaved-changes confirmation)
     bool expandable{true};
     bool collapsible{true};                           ///< Allow collapsing this panel's dock group into a compact rail when `DockAreaOptions::collapsible` is true
     keel::Optional<keel::f32> gap{0.0f};
@@ -508,7 +509,8 @@ public:
         Rect bounds,
         detail::Node* outerContainer = nullptr,
         detail::Node* modalContainer = nullptr,
-        bool expanded = false
+        bool expanded = false,
+        Response tabResponse = {}
     ) noexcept
         : ContainerScope(ctx, node)
         , m_outerContainer(outerContainer)
@@ -518,7 +520,8 @@ public:
         , m_floating(floating)
         , m_expanded(expanded)
         , m_closed(closed)
-        , m_bounds(bounds) {}
+        , m_bounds(bounds)
+        , m_tabResponse(tabResponse) {}
 
     ~DockPanelScope() noexcept {
         ClosePanel();
@@ -536,7 +539,8 @@ public:
         , m_floating(other.m_floating)
         , m_expanded(other.m_expanded)
         , m_closed(other.m_closed)
-        , m_bounds(other.m_bounds) {
+        , m_bounds(other.m_bounds)
+        , m_tabResponse(other.m_tabResponse) {
         other.m_outerContainer = nullptr;
         other.m_modalContainer = nullptr;
         other.m_hasIdScope = false;
@@ -544,6 +548,7 @@ public:
         other.m_floating = false;
         other.m_expanded = false;
         other.m_closed = false;
+        other.m_tabResponse = {};
     }
 
     DockPanelScope& operator=(DockPanelScope&& other) noexcept {
@@ -558,6 +563,7 @@ public:
             m_expanded = other.m_expanded;
             m_closed = other.m_closed;
             m_bounds = other.m_bounds;
+            m_tabResponse = other.m_tabResponse;
             other.m_outerContainer = nullptr;
             other.m_modalContainer = nullptr;
             other.m_hasIdScope = false;
@@ -565,6 +571,7 @@ public:
             other.m_floating = false;
             other.m_expanded = false;
             other.m_closed = false;
+            other.m_tabResponse = {};
         }
         return *this;
     }
@@ -580,6 +587,9 @@ public:
     [[nodiscard]] constexpr bool IsClosed() const noexcept { return m_closed; }
     [[nodiscard]] constexpr bool Closed() const noexcept { return m_closed; }
     [[nodiscard]] constexpr Rect Bounds() const noexcept { return m_bounds; }
+    /// Interaction response for this panel's tab header (or floating card title bar),
+    /// populated even when the panel is an inactive tab (`ContextMenuOnRightClick(ui, p.TabResponse())`).
+    [[nodiscard]] constexpr const Response& TabResponse() const noexcept { return m_tabResponse; }
 
 private:
     void ClosePanel() noexcept {
@@ -612,6 +622,7 @@ private:
     bool m_expanded{false};
     bool m_closed{false};
     Rect m_bounds{};
+    Response m_tabResponse{};
 };
 
 /// RAII scope returned by `guikit::DockArea(ui, layout, opts)`.

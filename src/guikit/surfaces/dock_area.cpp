@@ -73,6 +73,7 @@ struct PrevTabGeo {
     Rect tabRect{};
     Rect closeRect{};
     bool closable{false};
+    bool deferClose{false};
     bool expandable{true};
     bool active{false};
     bool disabled{false};
@@ -133,6 +134,7 @@ struct PrevFloatGeo {
     Rect closeRect{};
     keel::u32 zOrder{0u};
     bool closable{false};
+    bool deferClose{false};
     bool expandable{true};
     bool minimized{false};
 };
@@ -253,6 +255,7 @@ struct RegisteredPanelEntry {
     UiText badge{};
     UiText tooltip{};
     bool closable{false};
+    bool deferClose{false};
     bool expandable{true};
     bool collapsible{true};
     bool disabled{false};
@@ -321,6 +324,7 @@ struct DockAreaPayload {
     ICanvas* canvas{nullptr};
     Id expandedModalId{};
     DockPanelId closedPanelThisFrame{};
+    DockPanelId rightClickedTabThisFrame{};
     DockPanelId activePanelId{};
     bool layoutChanged{false};
 
@@ -2710,6 +2714,7 @@ void ArrangeDockArea(
                     .tabRect = tr,
                     .closeRect = cr,
                     .closable = closable,
+                    .deferClose = (meta && meta->deferClose),
                     .expandable = !meta || meta->expandable,
                     .active = isActive,
                     .disabled = (meta && meta->disabled)
@@ -2814,6 +2819,7 @@ void ArrangeDockArea(
             .closeRect = closeR,
             .zOrder = fc.zOrder,
             .closable = (meta && meta->closable),
+            .deferClose = (meta && meta->deferClose),
             .expandable = !meta || meta->expandable,
             .minimized = fc.minimized
         });
@@ -3240,6 +3246,7 @@ void RenderDockArea(
 
 struct DockInteractOutcome {
     DockPanelId closedPanel{};
+    DockPanelId rightClickedTab{};
     bool layoutChanged{false};
     bool structuralChange{false};
 };
@@ -3287,11 +3294,15 @@ void UpdateOverflowPopup(
                 const Rect rowR(popupRect.x + pad, popupRect.y + pad + keel::as<keel::f32>(idxRow) * rowH, popupRect.w - pad * 2.0f, rowH);
                 const DockPanelId targetId = ovNode.panelIds[idxRow];
                 bool itemClosable = false;
+                bool itemDeferClose = false;
+                bool itemDisabled = false;
                 for (const auto& grp : st.prevGroups) {
                     if (grp.nodeIdx != st.openOverflowNode) continue;
                     for (const auto& t : grp.tabs) {
                         if (t.panelId == targetId) {
                             itemClosable = t.closable;
+                            itemDeferClose = t.deferClose;
+                            itemDisabled = t.disabled;
                             break;
                         }
                     }
@@ -3300,18 +3311,48 @@ void UpdateOverflowPopup(
                 const keel::f32 btnSz = 16.0f;
                 const Rect closeR(rowR.Right() - btnSz - 6.0f, rowR.Center().y - btnSz * 0.5f, btnSz, btnSz);
                 st.hoveredOverflowItemClose = itemClosable && closeR.Contains(mouse);
-                ctx.SetCursor(CursorType::Pointer);
+                if (!itemDisabled) {
+                    ctx.SetCursor(CursorType::Pointer);
+                }
 
-                if (ctx.IsMouseClicked()) {
-                    if (st.hoveredOverflowItemClose) {
+                if (!itemDisabled && ctx.IsRightMouseClicked()) {
+                    out.rightClickedTab = targetId;
+                    st.openOverflowNode = kDockInvalidNode;
+                    ctx.ClosePopup();
+                    ctx.ConsumeMouseClick();
+                    ctx.InvalidateAll();
+                } else if (!itemDisabled && itemClosable && ctx.IsMiddleMouseClicked()) {
+                    out.closedPanel = targetId;
+                    if (itemDeferClose) {
+                        st.openOverflowNode = kDockInvalidNode;
+                        ctx.ClosePopup();
+                    } else {
                         layout.ClosePanel(targetId.as_ref());
-                        out.closedPanel = targetId;
                         out.layoutChanged = true;
                         out.structuralChange = true;
                         if (st.openOverflowNode >= layout.Nodes().size() ||
                             layout.Nodes()[st.openOverflowNode].kind != DockNodeKind::Tabs) {
                             st.openOverflowNode = kDockInvalidNode;
                             ctx.ClosePopup();
+                        }
+                    }
+                    ctx.ConsumeMouseClick();
+                    ctx.InvalidateAll();
+                } else if (!itemDisabled && ctx.IsMouseClicked()) {
+                    if (st.hoveredOverflowItemClose) {
+                        out.closedPanel = targetId;
+                        if (itemDeferClose) {
+                            st.openOverflowNode = kDockInvalidNode;
+                            ctx.ClosePopup();
+                        } else {
+                            layout.ClosePanel(targetId.as_ref());
+                            out.layoutChanged = true;
+                            out.structuralChange = true;
+                            if (st.openOverflowNode >= layout.Nodes().size() ||
+                                layout.Nodes()[st.openOverflowNode].kind != DockNodeKind::Tabs) {
+                                st.openOverflowNode = kDockInvalidNode;
+                                ctx.ClosePopup();
+                            }
                         }
                     } else {
                         layout.SetActivePanel(targetId.as_ref());
@@ -3325,7 +3366,8 @@ void UpdateOverflowPopup(
                 }
             }
         }
-    } else if (ctx.IsMouseClicked() && !st.openOverflowAnchorRect.Contains(mouse)) {
+    } else if ((ctx.IsMouseClicked() || ctx.IsRightMouseClicked() || ctx.IsMiddleMouseClicked()) &&
+               !st.openOverflowAnchorRect.Contains(mouse)) {
         st.openOverflowNode = kDockInvalidNode;
         ctx.ClosePopup();
         ctx.InvalidateAll();
@@ -3573,10 +3615,12 @@ void ApplyCommonDropTarget(
             st.hoveredFloatClose = true;
             ctx.SetCursor(CursorType::Pointer);
             if (ctx.IsMouseClicked()) {
-                layout.ClosePanel(fg.panelId.as_ref());
                 out.closedPanel = fg.panelId;
-                out.layoutChanged = true;
-                out.structuralChange = true;
+                if (!fg.deferClose) {
+                    layout.ClosePanel(fg.panelId.as_ref());
+                    out.layoutChanged = true;
+                    out.structuralChange = true;
+                }
                 ctx.ConsumeMouseClick();
                 ctx.InvalidateAll();
             }
@@ -3630,10 +3674,12 @@ void ApplyCommonDropTarget(
 
         if (fg.titleRect.Contains(mouse)) {
             if (fg.closable && ctx.IsMiddleMouseClicked()) {
-                layout.ClosePanel(fg.panelId.as_ref());
                 out.closedPanel = fg.panelId;
-                out.layoutChanged = true;
-                out.structuralChange = true;
+                if (!fg.deferClose) {
+                    layout.ClosePanel(fg.panelId.as_ref());
+                    out.layoutChanged = true;
+                    out.structuralChange = true;
+                }
                 ctx.ConsumeMouseClick();
                 ctx.InvalidateAll();
             } else if (fgCanRedock && ctx.IsMouseDoubleClicked()) {
@@ -3643,6 +3689,10 @@ void ApplyCommonDropTarget(
                     ctx.InvalidateAll();
                 }
                 ctx.ConsumeMouseClick();
+            } else if (ctx.IsRightMouseClicked()) {
+                out.rightClickedTab = fg.panelId;
+                ctx.ConsumeMouseClick();
+                ctx.InvalidateAll();
             } else if (ctx.IsMouseClicked()) {
                 if (const DockFloatCard* fc = layout.FindFloatCard(fg.panelId.as_ref())) {
                     st.activeFloatMoveId = fg.panelId;
@@ -3829,6 +3879,10 @@ void UpdateIdleHitTest(
                             ctx.InvalidateAll();
                         }
                         ctx.ConsumeMouseClick();
+                    } else if (ctx.IsRightMouseClicked()) {
+                        out.rightClickedTab = t.panelId;
+                        ctx.ConsumeMouseClick();
+                        ctx.InvalidateAll();
                     }
                     return;
                 }
@@ -3884,22 +3938,30 @@ void UpdateIdleHitTest(
             st.hoveredTabId = t.panelId;
             if (t.disabled) return;
 
-            if (t.closable && t.closeRect.Contains(mouse)) {
+            if (ctx.IsRightMouseClicked()) {
+                out.rightClickedTab = t.panelId;
+                ctx.ConsumeMouseClick();
+                ctx.InvalidateAll();
+            } else if (t.closable && t.closeRect.Contains(mouse)) {
                 st.hoveredTabClose = true;
                 ctx.SetCursor(CursorType::Pointer);
                 if (ctx.IsMouseClicked()) {
-                    layout.ClosePanel(t.panelId.as_ref());
                     out.closedPanel = t.panelId;
-                    out.layoutChanged = true;
-                    out.structuralChange = true;
+                    if (!t.deferClose) {
+                        layout.ClosePanel(t.panelId.as_ref());
+                        out.layoutChanged = true;
+                        out.structuralChange = true;
+                    }
                     ctx.ConsumeMouseClick();
                     ctx.InvalidateAll();
                 }
             } else if (t.closable && ctx.IsMiddleMouseClicked()) {
-                layout.ClosePanel(t.panelId.as_ref());
                 out.closedPanel = t.panelId;
-                out.layoutChanged = true;
-                out.structuralChange = true;
+                if (!t.deferClose) {
+                    layout.ClosePanel(t.panelId.as_ref());
+                    out.layoutChanged = true;
+                    out.structuralChange = true;
+                }
                 ctx.ConsumeMouseClick();
                 ctx.InvalidateAll();
             } else if (opts.expandable && t.expandable && ctx.IsMouseDoubleClicked()) {
@@ -4342,6 +4404,7 @@ DockAreaScope OpenDockAreaImpl(
     payload->canvas = ctx.GetCanvas();
     payload->expandedModalId = idExpandedModal;
     payload->closedPanelThisFrame = outcome.closedPanel;
+    payload->rightClickedTabThisFrame = outcome.rightClickedTab;
     payload->activePanelId = st.lastActivePanelId;
     payload->layoutChanged = outcome.layoutChanged || (layout.Revision() != revBefore);
     payload->animProgress = animProgress;
@@ -4505,7 +4568,7 @@ DockPanelScope detail::DockArea::OpenPanel(
 
     // Synchronize optional external `bool& open`
     if (externalOpen != nullptr) {
-        if (closedThisFrame) {
+        if (closedThisFrame && !opts.deferClose) {
             *externalOpen = false;
         } else if (!*externalOpen) {
             if (layout->HasPanel(panelId)) {
@@ -4517,7 +4580,7 @@ DockPanelScope detail::DockArea::OpenPanel(
         }
     }
 
-    if (closedThisFrame) {
+    if (closedThisFrame && !opts.deferClose) {
         return DockPanelScope(&ctx, nullptr, false, false, false, true, Rect{});
     }
 
@@ -4595,6 +4658,7 @@ DockPanelScope detail::DockArea::OpenPanel(
     entry->badge = ctx.AllocText(opts.badge);
     entry->tooltip = ctx.AllocText(opts.tooltip);
     entry->closable = opts.closable;
+    entry->deferClose = opts.deferClose;
     entry->expandable = opts.expandable;
     entry->collapsible = opts.collapsible;
     entry->disabled = opts.disabled || dockNode->disabled;
@@ -4602,7 +4666,12 @@ DockPanelScope detail::DockArea::OpenPanel(
     entry->floatZOrder = fc ? fc->zOrder : 0u;
     entry->contentNode = nullptr;
 
-    // Look up previous-frame content bounds for caller queries (`p.Bounds()`)
+    // Look up previous-frame content bounds (`p.Bounds()`) and tab header response (`p.TabResponse()`)
+    constexpr keel::u64 kTabRespSeed = keel::hash_args("guikit::DockArea::TabResponse");
+    Response tabRes{};
+    tabRes.id = Id(keel::hash_args(dockNode->id.value, kTabRespSeed, panelId));
+    tabRes.rightClicked = (payload->rightClickedTabThisFrame.as_ref() == panelId);
+
     Rect prevBounds{};
     if (isExpanded) {
         prevBounds = st.expandedContentRect;
@@ -4610,6 +4679,8 @@ DockPanelScope detail::DockArea::OpenPanel(
         for (const auto& fg : st.prevFloats) {
             if (fg.panelId.as_ref() == panelId) {
                 prevBounds = fg.contentRect;
+                tabRes.rect = fg.titleRect;
+                tabRes.hovered = (st.hoveredFloatId.as_ref() == panelId);
                 break;
             }
         }
@@ -4618,6 +4689,8 @@ DockPanelScope detail::DockArea::OpenPanel(
             for (const auto& t : grp.tabs) {
                 if (t.panelId.as_ref() == panelId) {
                     prevBounds = grp.contentRect;
+                    tabRes.rect = t.tabRect;
+                    tabRes.hovered = (st.hoveredTabId.as_ref() == panelId);
                     break;
                 }
             }
@@ -4626,7 +4699,7 @@ DockPanelScope detail::DockArea::OpenPanel(
 
     // Lazy execution: skip building child widget tree for hidden/inactive tabs (and occluded panes in fullscreen)
     if (!isVisible) {
-        return DockPanelScope(&ctx, nullptr, false, false, isFloating, false, prevBounds);
+        return DockPanelScope(&ctx, nullptr, false, false, isFloating, closedThisFrame, prevBounds, nullptr, nullptr, false, tabRes);
     }
 
     // Wrap visible panel body in stable IdScope(panelId) so internal widget state (scroll, focus, cursor)
@@ -4745,7 +4818,8 @@ DockPanelScope detail::DockArea::OpenPanel(
             prevBounds,
             outerCard,
             modalNode,
-            /*expanded=*/true
+            /*expanded=*/true,
+            tabRes
         );
     }
 
@@ -4817,7 +4891,7 @@ DockPanelScope detail::DockArea::OpenPanel(
             panelNode = scrollNode;
         }
 
-        return DockPanelScope(&ctx, panelNode, /*hasIdScope=*/true, /*active=*/true, /*floating=*/true, /*closed=*/false, prevBounds, outerFloatContainer);
+        return DockPanelScope(&ctx, panelNode, /*hasIdScope=*/true, /*active=*/true, /*floating=*/true, /*closed=*/closedThisFrame, prevBounds, outerFloatContainer, nullptr, false, tabRes);
     } else if (opts.scrollable) {
         panelNode = CreateDockScrollAreaNode(ctx, panelNodeId, panelDisabled, opts, panelId);
     } else {
@@ -4834,7 +4908,7 @@ DockPanelScope detail::DockArea::OpenPanel(
     entry->contentNode = panelNode;
     ctx.FinishContainer(panelNode);
 
-    return DockPanelScope(&ctx, panelNode, /*hasIdScope=*/true, /*active=*/true, isFloating, /*closed=*/false, prevBounds);
+    return DockPanelScope(&ctx, panelNode, /*hasIdScope=*/true, /*active=*/true, isFloating, /*closed=*/closedThisFrame, prevBounds, nullptr, nullptr, false, tabRes);
 }
 
 } // namespace guikit

@@ -521,6 +521,9 @@ void TreeViewScope::Finalize() noexcept {
     }
 
     if (p->state) {
+        if (p->opts.selectedIndex && !p->selectionChanged) {
+            *p->opts.selectedIndex = p->state->selectedIndex;
+        }
         p->state->prevTotalVisible = p->visibleItemCount;
         p->state->selNav = p->currSelNav;
         p->state->pendingOpenId = Id::Null();
@@ -802,27 +805,39 @@ TreeViewScope detail::TreeView::Open(
     TreeViewState& st = ctx.GetOrCreatePersistentState<TreeViewState>(idTree);
     auto& scrollState = ctx.GetOrCreatePersistentState<ScrollState>(idScroll);
 
+    bool externalSelIdxChanged = false;
     if (opts.multiSelect) {
         if (opts.selectedIndices.valid()) {
             SyncExternalTreeSelIn(st, opts.selectedIndices);
             if (opts.selectedIndex) {
+                if (*opts.selectedIndex != st.selectedIndex) {
+                    externalSelIdxChanged = true;
+                }
                 st.selectedIndex = *opts.selectedIndex;
             }
             if (opts.selectedId) {
                 st.selectedId = *opts.selectedId;
+            } else if (externalSelIdxChanged) {
+                st.selectedId = Id::Null();
             }
         } else if (opts.selectedIndex && *opts.selectedIndex != st.selectedIndex) {
+            externalSelIdxChanged = true;
             if (*opts.selectedIndex >= 0) {
                 SetSingleTreeSel(st, keel::as<keel::usize>(*opts.selectedIndex), opts.selectedId ? *opts.selectedId : Id::Null());
             } else {
                 st.selectedIndex = -1;
+                st.selectedId = Id::Null();
                 st.selectionAnchor = -1;
                 st.selectedIndices.clear();
             }
         }
     } else {
-        if (opts.selectedIndex != nullptr) {
+        if (opts.selectedIndex != nullptr && *opts.selectedIndex != st.selectedIndex) {
+            externalSelIdxChanged = true;
             st.selectedIndex = *opts.selectedIndex;
+            if (opts.selectedId == nullptr) {
+                st.selectedId = Id::Null();
+            }
         }
         if (opts.selectedId != nullptr) {
             st.selectedId = *opts.selectedId;
@@ -853,6 +868,25 @@ TreeViewScope detail::TreeView::Open(
     const keel::f32 rowStep = keel::max(1.0f, effRowH + effRowGap);
     const keel::f32 prevScrollViewH = keel::max(effRowH, st.lastViewportHeight);
 
+    auto scrollRowIntoView = [&](keel::i32 visIdx) {
+        const keel::f32 topPad = opts.padding.has_value()
+            ? theme.ResolvePadding(*opts.padding, activeSize, density).top
+            : ((opts.columns.size() > 0) ? (opts.gridLines ? 0.0f : 4.0f * density) : 6.0f * density);
+        const keel::f32 rTop = topPad + keel::as<keel::f32>(visIdx) * rowStep;
+        const keel::f32 rBot = rTop + effRowH;
+        if (rTop < scrollState.offset.y) {
+            scrollState.offset.y = keel::max(0.0f, rTop - topPad);
+        } else if (rBot > scrollState.offset.y + prevScrollViewH) {
+            scrollState.offset.y = keel::max(0.0f, rBot - prevScrollViewH);
+        }
+    };
+
+    if ((externalSelIdxChanged || opts.scrollToSelected) && st.selectedIndex >= 0) {
+        scrollRowIntoView(st.selectedIndex);
+        ctx.InvalidateAll();
+        ctx.RequestRepaint(2);
+    }
+
     // Handle keyboard navigation across all visible tree items (O(1) even for 50,000+ virtualized rows!)
     const Rect prevTreeBounds = ctx.GetPrevFrameBounds(idTree);
     const bool treeHovered = prevTreeBounds.w > 0.0f && ctx.IsRectHovered(idTree, prevTreeBounds);
@@ -863,19 +897,6 @@ TreeViewScope detail::TreeView::Open(
 
     bool keySelectionChanged = false;
     if (!activeDisabled && anyRowFocused && !ctx.WantsTextInput() && st.prevTotalVisible > 0) {
-        auto scrollRowIntoView = [&](keel::i32 visIdx) {
-            const keel::f32 topPad = opts.padding.has_value()
-                ? theme.ResolvePadding(*opts.padding, activeSize, density).top
-                : ((opts.columns.size() > 0) ? (opts.gridLines ? 0.0f : 4.0f * density) : 6.0f * density);
-            const keel::f32 rTop = topPad + keel::as<keel::f32>(visIdx) * rowStep;
-            const keel::f32 rBot = rTop + effRowH;
-            if (rTop < scrollState.offset.y) {
-                scrollState.offset.y = keel::max(0.0f, rTop - topPad);
-            } else if (rBot > scrollState.offset.y + prevScrollViewH) {
-                scrollState.offset.y = keel::max(0.0f, rBot - prevScrollViewH);
-            }
-        };
-
         auto selectVisibleAt = [&](keel::i32 visIdx, bool extendRange) {
             visIdx = keel::clamp(visIdx, 0, st.prevTotalVisible - 1);
             if (opts.multiSelect && extendRange && st.selectionAnchor >= 0) {

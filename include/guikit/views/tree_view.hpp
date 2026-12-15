@@ -67,6 +67,7 @@ struct TreeViewOptions {
     bool showToolbar{false};                                        ///< Show Expand All / Collapse All buttons in the header bar
     keel::ValueSink<keel::i32> selectedIndex{};                           ///< Optional bound 0-based index of the primary selected item (-1 = none)
     keel::ValueSink<Id> selectedId{};                                     ///< Optional bound Id of the primary selected item
+    bool scrollToSelected{false};                                   ///< One-shot hint to scroll the selected row into view this frame
     bool multiSelect{false};                                        ///< Enable Ctrl+Click toggle, Shift+Click range & Ctrl+A multi-selection
     keel::IndexListSink selectedIndices{};                                ///< Optional bound list of selected visible traversal indices when `multiSelect = true`
     keel::ValueSink<keel::i32> sortColumn{};                              ///< Optional bound sorted column index (-1 = none)

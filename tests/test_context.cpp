@@ -12360,6 +12360,7 @@ void TestCompositeFocusAnchoredOverlayAndEditorSearch();
 void TestTextWidgetMouseCursors();
 void TestDockRestoreOuterEdgeAndDefaultPlacement();
 void TestDockEdgeRegionsAndEmptySlots();
+void TestDockTabResponseContextMenu();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15421,6 +15422,7 @@ int main() {
     TestTextWidgetMouseCursors();
     TestDockRestoreOuterEdgeAndDefaultPlacement();
     TestDockEdgeRegionsAndEmptySlots();
+    TestDockTabResponseContextMenu();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -29803,6 +29805,181 @@ void TestDockEdgeRegionsAndEmptySlots() {
     }
 
     keel::println("  [PASS] TestDockEdgeRegionsAndEmptySlots completed");
+}
+
+void TestDockTabResponseContextMenu() {
+    using namespace guikit;
+    keel::println("  -> TestDockTabResponseContextMenu...");
+
+    TestDriver drv({960.0f, 520.0f});
+    DockLayout layout;
+    CHECK(layout.DockPanelInGroup("doc_1", "scripts", DockSide::Center, {}, 0.5f));
+    CHECK(layout.DockPanelInGroup("doc_2", "scripts"));
+    CHECK(layout.DockPanelInGroup("doc_3", "scripts"));
+    CHECK(layout.SetActivePanel("doc_1"));
+
+    static constexpr keel::StringRef kIds[3]    = {"doc_1", "doc_2", "doc_3"};
+    static constexpr keel::StringRef kTitles[3] = {"alpha.m", "beta.m", "gamma.m"};
+    Response tabRes[3]{};
+    keel::String activeIdSnapshot;
+    keel::String clickedMenuDoc;
+
+    drv.Mount([&](Context& ui) {
+        if (auto dock = DockArea(ui, layout, {
+            .tearable = true,
+            .animateLayout = false,
+            .width = SizeMode::Stretch,
+            .height = SizeMode::Stretch
+        })) {
+            activeIdSnapshot = keel::String::from(dock.ActivePanelId());
+            for (keel::usize i = 0u; i < 3u; ++i) {
+                auto p = dock.Panel(kIds[i], {
+                    .title = kTitles[i],
+                    .group = "scripts",
+                    .dragFlags = DockDragFlags::Document,
+                    .closable = true
+                });
+                tabRes[i] = p.TabResponse();
+                if (auto menu = ContextMenuOnRightClick(ui, p.TabResponse())) {
+                    if (menu.Item(ui.Format("Inspect {}", kTitles[i]))) {
+                        clickedMenuDoc = keel::String::from(kIds[i]);
+                    }
+                }
+                if (p) {
+                    Text(ui, ui.Format("Body of {}", kTitles[i]));
+                }
+            }
+        }
+    });
+    drv.Settle(2u);
+
+    // Every tab (active and inactive) receives a distinct valid Id and non-empty tabRect
+    CHECK(tabRes[0].id.IsValid() && tabRes[1].id.IsValid() && tabRes[2].id.IsValid());
+    CHECK(tabRes[0].id != tabRes[1].id && tabRes[1].id != tabRes[2].id && tabRes[0].id != tabRes[2].id);
+    CHECK(tabRes[0].rect.w > 20.0f && tabRes[1].rect.w > 20.0f && tabRes[2].rect.w > 20.0f);
+    CHECK(layout.IsPanelActive("doc_1") && !layout.IsPanelActive("doc_2"));
+    CHECK(drv.Exists("Body of alpha.m"));
+    CHECK(!drv.Exists("Body of beta.m"));
+
+    // Right-click INACTIVE tab `beta.m` (`doc_2`) -> opens `Inspect beta.m` WITHOUT changing active tab!
+    drv.RightClick(tabRes[1].rect.Center());
+    drv.Settle(2u);
+    CHECK(layout.IsPanelActive("doc_1") && !layout.IsPanelActive("doc_2"));
+    CHECK(activeIdSnapshot.empty());
+    CHECK(drv.Exists("Body of alpha.m"));
+    CHECK(!drv.Exists("Body of beta.m"));
+    CHECK(drv.Exists("Inspect beta.m"));
+    CHECK(!drv.Exists("Inspect alpha.m"));
+
+    CHECK(drv.Click("Inspect beta.m"));
+    drv.Settle(2u);
+    CHECK(clickedMenuDoc == "doc_2");
+    CHECK(layout.IsPanelActive("doc_1") && !layout.IsPanelActive("doc_2"));
+
+    // Right-click ACTIVE tab `alpha.m` (`doc_1`) -> distinct menu state despite sharing loop SourceLocation
+    drv.RightClick(tabRes[0].rect.Center());
+    drv.Settle(2u);
+    CHECK(drv.Exists("Inspect alpha.m"));
+    CHECK(!drv.Exists("Inspect beta.m"));
+    CHECK(drv.Click("Inspect alpha.m"));
+    drv.Settle(2u);
+    CHECK(clickedMenuDoc == "doc_1");
+
+    // Float `gamma.m` (`doc_3`) and right-click its floating title bar -> opens `Inspect gamma.m`
+    CHECK(layout.FloatPanel("doc_3", Rect(160.0f, 90.0f, 320.0f, 200.0f)));
+    drv.Settle(2u);
+    CHECK(tabRes[2].rect.w > 40.0f);
+    drv.RightClick({tabRes[2].rect.x + 36.0f, tabRes[2].rect.Center().y});
+    drv.Settle(2u);
+    CHECK(drv.Exists("Inspect gamma.m"));
+    CHECK(drv.Click("Inspect gamma.m"));
+    drv.Settle(2u);
+    CHECK(clickedMenuDoc == "doc_3");
+
+    // 2. `DockPanelOptions::deferClose` emits `p.Closed()` on middle-click / 'x' WITHOUT removing panel from DockLayout
+    {
+        TestDriver d2({640.0f, 360.0f});
+        DockLayout lay2;
+        CHECK(lay2.DockPanelInGroup("dirty_1", "scripts", DockSide::Center, {}, 0.5f));
+        bool deferClose = true;
+        bool sawClosed = false;
+        Response dirtyTabRes{};
+
+        d2.Mount([&](Context& ui) {
+            if (auto dock = DockArea(ui, lay2, {.animateLayout = false})) {
+                auto p = dock.Panel("dirty_1", {
+                    .title = "dirty.m *",
+                    .group = "scripts",
+                    .dragFlags = DockDragFlags::Document,
+                    .closable = true,
+                    .deferClose = deferClose
+                });
+                dirtyTabRes = p.TabResponse();
+                if (p.Closed()) {
+                    sawClosed = true;
+                }
+                if (p) {
+                    Text(ui, "DirtyEditorBody");
+                }
+            }
+        });
+        d2.Settle(2u);
+        CHECK(dirtyTabRes.rect.w > 30.0f);
+
+        // Middle-click tab while `deferClose == true` -> `sawClosed == true`, yet panel stays docked & visible!
+        d2.MoveTo({dirtyTabRes.rect.x + 16.0f, dirtyTabRes.rect.Center().y});
+        d2.Ui().OnMouseDown(MouseButton::Middle);
+        d2.StepFrame();
+        d2.Ui().OnMouseUp(MouseButton::Middle);
+        d2.StepFrame();
+        CHECK(sawClosed);
+        CHECK(lay2.HasDockedPanel("dirty_1"));
+        CHECK(d2.Exists("DirtyEditorBody"));
+    }
+
+    // 3. `TreeView` programmatic `selectedIndex` override after mouse click clears stale `selectedId` & scrolls into view
+    {
+        TestDriver dt({360.0f, 180.0f});
+        keel::i32 selIdx = -1;
+        bool scrollHint = false;
+        keel::i32 observedSelectedRow = -1;
+
+        dt.Mount([&](Context& ui) {
+            TreeViewOptions topts;
+            topts.selectedIndex = selIdx;
+            topts.scrollToSelected = scrollHint;
+            topts.height = 150.0f;
+            observedSelectedRow = -1;
+            if (auto tv = TreeView(ui, topts)) {
+                for (keel::i32 i = 0; i < 40; ++i) {
+                    auto leaf = tv.Leaf(ui.Format("File_{}.m", i));
+                    if (leaf.selected) {
+                        observedSelectedRow = i;
+                    }
+                }
+            }
+        });
+        dt.Settle(2u);
+
+        // Click `File_0.m` so `TreeViewState::selectedId` becomes non-null
+        CHECK(dt.Click("File_0.m"));
+        dt.Settle(2u);
+        CHECK(selIdx == 0);
+        CHECK(observedSelectedRow == 0);
+        CHECK(!dt.Exists("File_35.m"));
+
+        // Programmatically reveal `File_35.m` -> overrides stale `selectedId` AND scrolls virtualized viewport to row 35!
+        selIdx = 35;
+        scrollHint = true;
+        dt.StepFrame();
+        scrollHint = false;
+        dt.Settle(2u);
+        CHECK(selIdx == 35);
+        CHECK(observedSelectedRow == 35);
+        CHECK(dt.Exists("File_35.m"));
+    }
+
+    keel::println("  [PASS] TestDockTabResponseContextMenu completed");
 }
 
 
