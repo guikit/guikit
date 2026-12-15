@@ -719,6 +719,29 @@ Response detail::SpinBox::Run(
         if (opts.max.has_value() && curNum >= *opts.max - 1e-6) stepPlusDisabled = true;
     }
 
+    if (!effectiveDisabled) {
+        if (res.pressed && !state.actionBtnDown) {
+            ctx.SetCursor(CursorType::Text);
+        } else if (state.actionBtnDown && !opts.readOnly) {
+            const bool activeStepEnabled =
+                (state.minusBtnDown && !stepMinusDisabled) ||
+                (state.plusBtnDown && !stepPlusDisabled);
+            if (activeStepEnabled) {
+                ctx.SetCursor(CursorType::Pointer);
+            }
+        } else if (res.hovered) {
+            if (stepMinusHovered || stepPlusHovered) {
+                const bool stepEnabled = !opts.readOnly &&
+                    ((stepMinusHovered && !stepMinusDisabled) || (stepPlusHovered && !stepPlusDisabled));
+                if (stepEnabled) {
+                    ctx.SetCursor(CursorType::Pointer);
+                }
+            } else if (rects.boxRect.Contains(mousePos)) {
+                ctx.SetCursor(CursorType::Text);
+            }
+        }
+    }
+
     keel::f32 fillRatio = 0.0f;
     if (opts.showFillBar && opts.min.has_value() && opts.max.has_value() && (*opts.max > *opts.min)) {
         fillRatio = keel::as<keel::f32>(keel::clamp((curNum - *opts.min) / (*opts.max - *opts.min), 0.0, 1.0));

@@ -568,6 +568,7 @@ struct EditorLayoutRects {
     Rect gutterRect{};
     GutterGeometry gutter{};
     Rect minimapRect{};
+    Rect textCanvasRect{};
     Rect textViewport{};
     Rect vTrackRect{};
     Rect vThumbRect{};

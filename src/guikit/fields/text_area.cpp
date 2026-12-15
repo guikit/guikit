@@ -2348,75 +2348,29 @@ TextAreaResponse RunTextAreaCore(
     }
 
     const Vec2 mousePos = ctx.GetMousePos();
-    const bool copyHovered = opts.showCopyButton && res.hovered && L.copyBtnRect.w > 0.0f && L.copyBtnRect.Contains(mousePos);
-    const bool zoomHovered = opts.allowZoom && res.hovered && L.zoomBtnRect.w > 0.0f && L.zoomBtnRect.Contains(mousePos);
-    const bool vStartBtnHovered = L.needVScroll && L.vHasButtons && res.hovered && L.vStartBtnRect.Contains(mousePos);
-    const bool vEndBtnHovered   = L.needVScroll && L.vHasButtons && res.hovered && L.vEndBtnRect.Contains(mousePos);
-    const bool hStartBtnHovered = L.needHScroll && L.hHasButtons && res.hovered && L.hStartBtnRect.Contains(mousePos);
-    const bool hEndBtnHovered   = L.needHScroll && L.hHasButtons && res.hovered && L.hEndBtnRect.Contains(mousePos);
-    const bool vThumbHovered = L.needVScroll && res.hovered && L.vThumbRect.Contains(mousePos);
-    const bool hThumbHovered = L.needHScroll && res.hovered && L.hThumbRect.Contains(mousePos);
-    const bool vTrackHovered = L.needVScroll && res.hovered && L.vTrackRect.Contains(mousePos);
-    const bool hTrackHovered = L.needHScroll && res.hovered && L.hTrackRect.Contains(mousePos);
-    const bool minimapHovered = L.hasMinimap && res.hovered && L.minimapRect.Contains(mousePos);
-
-    // Hit-test Debug Toolbar buttons & 6-dot drag grip handle
-    keel::i32 hoveredDebugBtn = -1;
-    if (opts.showDebugToolbar && res.hovered && L.debugToolbar.panelRect.w > 0.0f && L.debugToolbar.panelRect.Contains(mousePos)) {
-        for (keel::i32 i = 0; i < 6; ++i) {
-            if (L.debugToolbar.btnRects[keel::as<keel::usize>(i)].Contains(mousePos)) {
-                hoveredDebugBtn = i;
-                break;
-            }
-        }
-        if (hoveredDebugBtn < 0) {
-            hoveredDebugBtn = L.debugToolbar.gripRect.Contains(mousePos) ? 98 : 99;
-        }
-    }
-
-    // Hit-test Gutter (Breakpoints & Code Folding chevrons) using f64 scroll
-    keel::i32 hoveredGutterLine = -1;
-    keel::i32 hoveredFoldLine = -1;
-    const Rect foldHitBand(
-        L.innerBounds.x + L.gutter.foldColX - 2.0f,
-        L.gutterRect.y,
-        L.gutter.foldColWidth + 4.0f,
-        L.gutterRect.h
-    );
-    if (res.hovered && L.gutterRect.w > 0.0f &&
-        (L.gutterRect.Contains(mousePos) || (opts.codeFolding && foldHitBand.Contains(mousePos)))) {
-        const keel::f64 relY = keel::as<keel::f64>(mousePos.y - L.textViewport.y) + state.scrollY;
-        const keel::f64 rawIdxF = keel::floor(relY / keel::max(1.0, keel::as<keel::f64>(L.lineHeight)));
-        if (rawIdxF >= 0.0 && rawIdxF < keel::as<keel::f64>(L.totalVisualRows)) {
-            const VisualLine vl = proj.VisualRowAt(keel::as<keel::usize>(rawIdxF));
-            if (vl.isFirstSubLine) {
-                if (opts.codeFolding && foldHitBand.Contains(mousePos)) {
-                    if (FindFoldRegionStartingAt(foldRegions, vl.logicalLine) != nullptr) {
-                        hoveredFoldLine = keel::as<keel::i32>(vl.logicalLine);
-                    }
-                } else if (L.gutterRect.Contains(mousePos) && (opts.breakpoints.valid() || opts.enableBreakpoints)) {
-                    hoveredGutterLine = keel::as<keel::i32>(vl.logicalLine);
-                }
-            }
-        }
-    }
 
     // Caret Autocomplete Popup mouse hover, wheel, and click handling
+    bool overCompPopup = false;
     bool consumedByCompPopup = false;
     bool acceptedCompletionNow = false;
     if (!effectiveDisabled && !effectiveReadOnly && opts.enableCompletions &&
         ctrl != nullptr && ctrl->Completions().size() > 1u &&
-        state.wasCompPopupOpen && state.lastCompPopupRect.w > 0.0f) {
-        const Vec2 mp = ctx.GetMousePos();
+        state.wasCompPopupOpen && state.lastCompPopupRect.w > 0.0f &&
+        ctx.IsPopupOpen(id)) {
+        auto hitScope = ctx.ScopedOverlayHitCheck(id, OverlayLayer::Popup);
+        const bool popupOccluded =
+            ctx.IsOverlayOccluded(id, mousePos, OverlayLayer::Popup) ||
+            ctx.IsMouseOccluded(id, mousePos);
         state.compHoveredIdx = -1;
-        if (state.lastCompContentRect.Contains(mp) && state.lastCompRowH > 1.0f) {
-            const keel::f32 relY = (mp.y - state.lastCompContentRect.y) + state.compScrollY;
-            const keel::i32 idx = keel::as<keel::i32>(keel::floor(relY / state.lastCompRowH));
-            if (idx >= 0 && keel::as<keel::usize>(idx) < ctrl->Completions().size()) {
-                state.compHoveredIdx = idx;
+        if (!popupOccluded && state.lastCompPopupRect.Contains(mousePos)) {
+            overCompPopup = true;
+            if (state.lastCompContentRect.Contains(mousePos) && state.lastCompRowH > 1.0f) {
+                const keel::f32 relY = (mousePos.y - state.lastCompContentRect.y) + state.compScrollY;
+                const keel::i32 idx = keel::as<keel::i32>(keel::floor(relY / state.lastCompRowH));
+                if (idx >= 0 && keel::as<keel::usize>(idx) < ctrl->Completions().size()) {
+                    state.compHoveredIdx = idx;
+                }
             }
-        }
-        if (state.lastCompPopupRect.Contains(mp)) {
             const Vec2 wh = ctx.GetMouseWheel();
             if (keel::abs(wh.y) > 0.001f) {
                 state.compScrollY = keel::clamp(
@@ -2443,9 +2397,85 @@ TextAreaResponse RunTextAreaCore(
                 res.focused = isFocused;
                 consumedByCompPopup = true;
             }
-        } else if (ctx.IsMouseClicked()) {
+        } else if (!popupOccluded && ctx.IsMouseClicked()) {
             ctrl->ClearCompletions();
             state.seenCompRev = TextAreaControllerAccess::CompRevision(*ctrl);
+        }
+    }
+
+    const bool editorHovered = res.hovered && !overCompPopup;
+    const bool copyHovered = opts.showCopyButton && editorHovered && L.copyBtnRect.w > 0.0f && L.copyBtnRect.Contains(mousePos);
+    const bool zoomHovered = opts.allowZoom && editorHovered && L.zoomBtnRect.w > 0.0f && L.zoomBtnRect.Contains(mousePos);
+    const bool vStartBtnHovered = L.needVScroll && L.vHasButtons && editorHovered && L.vStartBtnRect.Contains(mousePos);
+    const bool vEndBtnHovered   = L.needVScroll && L.vHasButtons && editorHovered && L.vEndBtnRect.Contains(mousePos);
+    const bool hStartBtnHovered = L.needHScroll && L.hHasButtons && editorHovered && L.hStartBtnRect.Contains(mousePos);
+    const bool hEndBtnHovered   = L.needHScroll && L.hHasButtons && editorHovered && L.hEndBtnRect.Contains(mousePos);
+    const bool vThumbHovered = L.needVScroll && editorHovered && L.vThumbRect.Contains(mousePos);
+    const bool hThumbHovered = L.needHScroll && editorHovered && L.hThumbRect.Contains(mousePos);
+    const bool vTrackHovered = L.needVScroll && editorHovered && L.vTrackRect.Contains(mousePos);
+    const bool hTrackHovered = L.needHScroll && editorHovered && L.hTrackRect.Contains(mousePos);
+    const bool minimapHovered = L.hasMinimap && editorHovered && L.minimapRect.Contains(mousePos);
+
+    // Hit-test Debug Toolbar buttons & 6-dot drag grip handle
+    keel::i32 hoveredDebugBtn = -1;
+    if (opts.showDebugToolbar && editorHovered && L.debugToolbar.panelRect.w > 0.0f && L.debugToolbar.panelRect.Contains(mousePos)) {
+        for (keel::i32 i = 0; i < 6; ++i) {
+            if (L.debugToolbar.btnRects[keel::as<keel::usize>(i)].Contains(mousePos)) {
+                hoveredDebugBtn = i;
+                break;
+            }
+        }
+        if (hoveredDebugBtn < 0) {
+            hoveredDebugBtn = L.debugToolbar.gripRect.Contains(mousePos) ? 98 : 99;
+        }
+    }
+
+    // Hit-test Gutter (Breakpoints & Code Folding chevrons) using f64 scroll
+    keel::i32 hoveredGutterLine = -1;
+    keel::i32 hoveredFoldLine = -1;
+    const Rect foldHitBand(
+        L.innerBounds.x + L.gutter.foldColX - 2.0f,
+        L.gutterRect.y,
+        L.gutter.foldColWidth + 4.0f,
+        L.gutterRect.h
+    );
+    if (editorHovered && L.gutterRect.w > 0.0f &&
+        (L.gutterRect.Contains(mousePos) || (opts.codeFolding && foldHitBand.Contains(mousePos)))) {
+        const keel::f64 relY = keel::as<keel::f64>(mousePos.y - L.textViewport.y) + state.scrollY;
+        const keel::f64 rawIdxF = keel::floor(relY / keel::max(1.0, keel::as<keel::f64>(L.lineHeight)));
+        if (rawIdxF >= 0.0 && rawIdxF < keel::as<keel::f64>(L.totalVisualRows)) {
+            const VisualLine vl = proj.VisualRowAt(keel::as<keel::usize>(rawIdxF));
+            if (vl.isFirstSubLine) {
+                if (opts.codeFolding && foldHitBand.Contains(mousePos)) {
+                    if (FindFoldRegionStartingAt(foldRegions, vl.logicalLine) != nullptr) {
+                        hoveredFoldLine = keel::as<keel::i32>(vl.logicalLine);
+                    }
+                } else if (L.gutterRect.Contains(mousePos) && (opts.breakpoints.valid() || opts.enableBreakpoints)) {
+                    hoveredGutterLine = keel::as<keel::i32>(vl.logicalLine);
+                }
+            }
+        }
+    }
+
+    // Hit-test "[...]" summary pill at the end of a folded line
+    keel::i32 hoveredFoldPillLine = -1;
+    if (editorHovered && hoveredDebugBtn < 0 && !copyHovered && !zoomHovered &&
+        opts.codeFolding && !state.foldedLines.empty() && L.textViewport.Contains(mousePos)) {
+        const keel::f64 relY = keel::as<keel::f64>(mousePos.y - L.textViewport.y) + state.scrollY;
+        const keel::f64 relX = keel::as<keel::f64>(mousePos.x - L.textViewport.x) + state.scrollX;
+        const keel::f64 rawVisF = keel::floor(relY / keel::max(1.0, keel::as<keel::f64>(L.lineHeight)));
+        if (rawVisF >= 0.0 && rawVisF < keel::as<keel::f64>(L.totalVisualRows)) {
+            const VisualLine vl = proj.VisualRowAt(keel::as<keel::usize>(rawVisF));
+            if (vl.isFirstSubLine && IsLineFoldedStart(state.foldedLines, vl.logicalLine)) {
+                keel::String pillScratch;
+                const keel::f64 lineEndX = MeasureColumnXInVisualRow(
+                    source, vl, vl.length, L.metrics, textStyle, canvas, opts.tabSize, pillScratch);
+                const keel::f64 pillStartX = lineEndX + keel::as<keel::f64>(L.metrics.spaceAdvance) * 0.4;
+                const keel::f64 pillEndX = lineEndX + keel::as<keel::f64>(L.metrics.spaceAdvance) * 5.4;
+                if (relX >= pillStartX && relX <= pillEndX) {
+                    hoveredFoldPillLine = keel::as<keel::i32>(vl.logicalLine);
+                }
+            }
         }
     }
 
@@ -2548,7 +2578,7 @@ TextAreaResponse RunTextAreaCore(
         toggledFoldThisFrame = true;
         layoutDirty = true;
     };
-    if (mouseJustPressed) {
+    if (mouseJustPressed && !consumedByCompPopup) {
         if (hoveredDebugBtn >= 0) {
             consumedByChrome = true;
             if (hoveredDebugBtn == 0) res.debugAction = CodeDebugAction::Continue;
@@ -2634,32 +2664,16 @@ TextAreaResponse RunTextAreaCore(
             state.scrollX = t * L.maxScrollX;
             state.draggingHThumb = true;
             state.dragGrabOffset = halfThumb;
-        } else if (L.editorBox.Contains(mousePos)) {
+        } else if (L.textCanvasRect.Contains(mousePos)) {
             // Clicking the "[...]" summary pill at the end of a folded line unfolds it immediately.
-            bool unfoldedViaPill = false;
-            if (opts.codeFolding && !state.foldedLines.empty() && L.textViewport.Contains(mousePos)) {
-                const keel::f64 relY = keel::as<keel::f64>(mousePos.y - L.textViewport.y) + state.scrollY;
-                const keel::f64 relX = keel::as<keel::f64>(mousePos.x - L.textViewport.x) + state.scrollX;
-                const keel::f64 rawVisF = keel::floor(relY / keel::max(1.0, keel::as<keel::f64>(L.lineHeight)));
-                if (rawVisF >= 0.0 && rawVisF < keel::as<keel::f64>(L.totalVisualRows)) {
-                    const VisualLine vl = proj.VisualRowAt(keel::as<keel::usize>(rawVisF));
-                    if (vl.isFirstSubLine && IsLineFoldedStart(state.foldedLines, vl.logicalLine)) {
-                        keel::String pillScratch;
-                        const keel::f64 lineEndX = MeasureColumnXInVisualRow(
-                            source, vl, vl.length, L.metrics, textStyle, canvas, opts.tabSize, pillScratch);
-                        const keel::f64 pillStartX = lineEndX + keel::as<keel::f64>(L.metrics.spaceAdvance) * 0.4;
-                        const keel::f64 pillEndX = lineEndX + keel::as<keel::f64>(L.metrics.spaceAdvance) * 5.4;
-                        if (relX >= pillStartX && relX <= pillEndX) {
-                            toggleFoldAtStartLine(vl.logicalLine);
-                            consumedByChrome = true;
-                            unfoldedViaPill = true;
-                        }
-                    }
-                }
-            }
-            if (!unfoldedViaPill) {
+            if (hoveredFoldPillLine >= 0) {
+                toggleFoldAtStartLine(keel::as<keel::usize>(hoveredFoldPillLine));
+                consumedByChrome = true;
+            } else {
                 state.draggingText = true;
             }
+        } else if (L.editorBox.Contains(mousePos)) {
+            consumedByChrome = true;
         }
     }
 
@@ -2675,6 +2689,36 @@ TextAreaResponse RunTextAreaCore(
     if (layoutDirty) {
         L = computeLayout();
         layoutDirty = false;
+    }
+
+    // Update mouse cursor shape by active drag state or hovered editor zone
+    if (!effectiveDisabled) {
+        if (state.draggingDebugToolbar) {
+            ctx.SetCursor(CursorType::Move);
+        } else if (state.draggingVThumb || state.draggingHThumb || state.draggingMinimap) {
+            // Preserve default arrow while dragging scrollbars or minimap.
+        } else if (state.draggingText) {
+            ctx.SetCursor(CursorType::Text);
+        } else if (overCompPopup) {
+            if (state.compHoveredIdx >= 0) {
+                ctx.SetCursor(CursorType::Pointer);
+            }
+        } else if (editorHovered) {
+            const bool overScrollbar =
+                vStartBtnHovered || vEndBtnHovered || hStartBtnHovered || hEndBtnHovered ||
+                vThumbHovered || hThumbHovered || vTrackHovered || hTrackHovered;
+            if (hoveredDebugBtn == 98) {
+                ctx.SetCursor(CursorType::Move);
+            } else if ((hoveredDebugBtn >= 0 && hoveredDebugBtn < 6) ||
+                       hoveredFoldLine >= 0 || hoveredGutterLine >= 0 ||
+                       hoveredFoldPillLine >= 0 || copyHovered || zoomHovered) {
+                ctx.SetCursor(CursorType::Pointer);
+            } else if (hoveredDebugBtn == 99 || minimapHovered || overScrollbar) {
+                // Default arrow over debug toolbar body, minimap, and scrollbars.
+            } else if (L.textCanvasRect.Contains(mousePos)) {
+                ctx.SetCursor(CursorType::Text);
+            }
+        }
     }
 
     if (state.draggingMinimap && ctx.IsMouseDown() && L.hasMinimap && L.minimapRect.h > 0.0f) {
@@ -3506,7 +3550,7 @@ TextAreaResponse RunTextAreaCore(
     keel::StringRef hoveredWord{};
     keel::usize hoveredWordLine = 0u;
     keel::usize hoveredWordCol = 0u;
-    if (res.hovered && L.textViewport.Contains(mousePos) && hoveredDebugBtn < 0) {
+    if (editorHovered && L.textViewport.Contains(mousePos) && hoveredDebugBtn < 0) {
         const keel::f64 relY = keel::as<keel::f64>(mousePos.y - L.textViewport.y) + state.scrollY;
         const keel::f64 relX = keel::as<keel::f64>(mousePos.x - L.textViewport.x) + state.scrollX;
         const keel::f64 rawIdxF = keel::floor(relY / keel::max(1.0, keel::as<keel::f64>(L.lineHeight)));

@@ -12357,6 +12357,7 @@ void TestMobileTouchUxAndSafeArea();
 void TestElementSlotHeightAndZoneCascade();
 void TestSegmentedMultiRowAndBadge();
 void TestCompositeFocusAnchoredOverlayAndEditorSearch();
+void TestTextWidgetMouseCursors();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15415,6 +15416,7 @@ int main() {
     TestElementSlotHeightAndZoneCascade();
     TestSegmentedMultiRowAndBadge();
     TestCompositeFocusAnchoredOverlayAndEditorSearch();
+    TestTextWidgetMouseCursors();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -28953,6 +28955,478 @@ void TestCompositeFocusAnchoredOverlayAndEditorSearch() {
     }
 
     keel::println("  [PASS] TestCompositeFocusAnchoredOverlayAndEditorSearch completed");
+}
+
+void TestTextWidgetMouseCursors() {
+    using namespace guikit;
+    keel::println("  -> TestTextWidgetMouseCursors...");
+
+    // 1. CodeEditor / TextArea zones, padding band, active drag, readOnly/disabled, overlays & autocomplete
+    {
+        TestDriver drv({720.0f, 440.0f});
+        TextDocument doc;
+        keel::String bigCode;
+        bigCode.append("function y = demo(x)\n");
+        bigCode.append("    y = x + 1;\n");
+        bigCode.append("end\n");
+        for (keel::i32 i = 0; i < 40; ++i) {
+            bigCode.append("a = a + 1;\n");
+        }
+        doc.SetText(bigCode.as_ref());
+
+        TextAreaController ctrl;
+        bool enableBreakpoints = false;
+        bool readOnly = false;
+        bool disabled = false;
+        bool showDebugToolbar = false;
+        bool showCopyButton = false;
+        bool modalAbove = false;
+        TextAreaResponse edRes{};
+
+        drv.Mount([&](Context& ui) {
+            TextAreaOptions opts{};
+            opts.controller = &ctrl;
+            opts.syntax = SyntaxConfig::Matlab();
+            opts.readOnly = readOnly;
+            opts.disabled = disabled;
+            opts.showLineNumbers = true;
+            opts.showCopyButton = showCopyButton;
+            opts.showMinimap = true;
+            opts.showStatusBar = true;
+            opts.codeFolding = true;
+            opts.enableBreakpoints = enableBreakpoints;
+            opts.showDebugToolbar = showDebugToolbar;
+            opts.enableSearch = true;
+            opts.enableCompletions = true;
+            opts.width = AxisSize::Fixed(640.0f);
+            opts.height = AxisSize::Fixed(320.0f);
+            edRes = CodeEditor(ui, doc, opts);
+            if (modalAbove) {
+                if (auto m = Modal(ui, modalAbove)) {
+                    Text(ui, "Blocking modal");
+                }
+            }
+        });
+        CHECK(edRes.rect.w >= 630.0f && edRes.rect.h >= 310.0f);
+
+        // 1a. Code body -> Text (I-beam)
+        const Vec2 codePt{edRes.rect.x + 140.0f, edRes.rect.y + 40.0f};
+        drv.MoveTo(codePt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+
+        // 1b. Top padding strip inside textCanvasRect (above line 1) -> still Text (zero flicker)
+        drv.MoveTo({edRes.rect.x + 140.0f, edRes.rect.y + 3.0f});
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+
+        // 1c. Gutter with breakpoints disabled -> Default arrow
+        drv.MoveTo({edRes.rect.x + 12.0f, edRes.rect.y + 40.0f});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+
+        // 1d. Gutter with breakpoints enabled -> Pointer
+        enableBreakpoints = true;
+        drv.StepFrame();
+        drv.MoveTo({edRes.rect.x + 12.0f, edRes.rect.y + 14.0f});
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+
+        // 1e. Vertical scrollbar (right edge) -> Default arrow
+        const Vec2 vBarPt{edRes.rect.Right() - 6.0f, edRes.rect.y + 40.0f};
+        drv.MoveTo(vBarPt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+
+        // 1f. Dragging scrollbar thumb while drifting over code keeps Default arrow (never flips to Text)
+        drv.Ui().OnMouseDown(MouseButton::Left);
+        drv.StepFrame();
+        drv.MoveTo(codePt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        drv.Ui().OnMouseUp(MouseButton::Left);
+        drv.StepFrame();
+
+        // 1g. Minimap strip (just left of vertical scrollbar) -> Default arrow
+        drv.MoveTo({edRes.rect.Right() - 36.0f, edRes.rect.y + 60.0f});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+
+        // 1h. Status bar (bottom 22px) -> Default arrow
+        drv.MoveTo({edRes.rect.x + 140.0f, edRes.rect.Bottom() - 10.0f});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+
+        // 1i. Active text selection drag extending outside editor bounds -> keeps Text cursor
+        drv.MoveTo(codePt);
+        drv.Ui().OnMouseDown(MouseButton::Left);
+        drv.StepFrame();
+        drv.MoveTo({edRes.rect.Right() + 25.0f, edRes.rect.Bottom() + 25.0f});
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        drv.Ui().OnMouseUp(MouseButton::Left);
+        drv.StepFrame();
+
+        // 1j. readOnly keeps Text cursor (selectable/copyable), disabled uses Default arrow
+        readOnly = true;
+        drv.MoveTo(codePt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        readOnly = false;
+        disabled = true;
+        drv.StepFrame();
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        disabled = false;
+        drv.StepFrame();
+
+        // 1k. Find AnchoredOverlay occludes underlying editor: Find InputField -> Text, Find 'Aa' button -> NOT Text
+        ctrl.OpenFind("demo");
+        drv.Settle(2);
+        const Id findInputId = drv.Ui().GetFocusedId();
+        CHECK(findInputId.IsValid() && findInputId != edRes.id);
+        const Rect findInputRect = drv.GetBounds(findInputId);
+        CHECK(findInputRect.w > 10.0f && findInputRect.h > 10.0f);
+        drv.MoveTo(findInputRect.Center());
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        const Rect aaRect = drv.GetBounds("Aa");
+        CHECK(aaRect.w > 0.0f);
+        drv.MoveTo(aaRect.Center());
+        CHECK(drv.Ui().GetCursor() != CursorType::Text);
+        ctrl.CloseOverlays();
+        drv.Settle(2);
+
+        // 1l. Autocomplete popup over editor shows Pointer on items, never Text; Modal above blocks it
+        ctrl.NavigateTo(1, 5);
+        const keel::StringRef cands[] = {"demo_one", "demo_two", "demo_three"};
+        ctrl.SetCompletions(cands, 0u, 4u);
+        drv.Settle(2);
+        const Rect popRect = drv.Ui().GetOpenPopupRect();
+        CHECK(popRect.w > 10.0f && popRect.h > 10.0f);
+        const Vec2 popItemPt{popRect.x + 20.0f, popRect.y + 16.0f};
+        drv.MoveTo(popItemPt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+        modalAbove = true;
+        drv.Settle(2);
+        drv.MoveTo(popItemPt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        modalAbove = false;
+        ctrl.ClearCompletions();
+        drv.Settle(2);
+
+        // 1m. Fold chevron -> Pointer; folded "[...]" pill -> Pointer
+        enableBreakpoints = false;
+        drv.Settle(2);
+        bool sawFoldChevronPtr = false;
+        Vec2 foldChevronPt{};
+        for (keel::f32 x = edRes.rect.x + 28.0f; x <= edRes.rect.x + 76.0f; x += 4.0f) {
+            drv.MoveTo({x, edRes.rect.y + 14.0f});
+            if (drv.Ui().GetCursor() == CursorType::Pointer) {
+                sawFoldChevronPtr = true;
+                foldChevronPt = {x, edRes.rect.y + 14.0f};
+                break;
+            }
+        }
+        CHECK(sawFoldChevronPtr);
+        ctrl.FoldLine(1);
+        drv.Settle(2);
+        bool sawFoldPillPtr = false;
+        for (keel::f32 x = edRes.rect.x + 120.0f; x <= edRes.rect.x + 360.0f; x += 6.0f) {
+            drv.MoveTo({x, edRes.rect.y + 14.0f});
+            if (drv.Ui().GetCursor() == CursorType::Pointer) {
+                sawFoldPillPtr = true;
+                break;
+            }
+        }
+        CHECK(sawFoldPillPtr);
+        ctrl.UnfoldAll();
+        drv.Settle(2);
+
+        // 1n. Copy button & Zoom badge -> Pointer
+        showCopyButton = true;
+        ctrl.SetZoom(1.25f);
+        drv.Settle(2);
+        const Rect copyRect = drv.GetBounds("Copy");
+        CHECK(copyRect.w > 0.0f);
+        drv.MoveTo(copyRect.Center());
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+        const Rect zoomRect = drv.GetBounds("125%");
+        CHECK(zoomRect.w > 0.0f);
+        drv.MoveTo(zoomRect.Center());
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+        showCopyButton = false;
+        ctrl.SetZoom(1.0f);
+        drv.Settle(2);
+
+        // 1o. Debug toolbar drag grip -> Move, buttons -> Pointer
+        showDebugToolbar = true;
+        drv.Settle(2);
+        bool sawMove = false;
+        bool sawPointer = false;
+        for (keel::f32 x = edRes.rect.x + 120.0f; x <= edRes.rect.Right() - 120.0f; x += 6.0f) {
+            drv.MoveTo({x, edRes.rect.y + 18.0f});
+            if (drv.Ui().GetCursor() == CursorType::Move) sawMove = true;
+            if (drv.Ui().GetCursor() == CursorType::Pointer) sawPointer = true;
+        }
+        CHECK(sawMove);
+        CHECK(sawPointer);
+    }
+
+    // 2. InputField: text box -> Text, clear & password reveal -> Pointer, readOnly -> Text, disabled -> Default
+    {
+        TestDriver drv({420.0f, 160.0f});
+        keel::String val{"secret"};
+        bool readOnly = false;
+        bool disabled = false;
+        Response inRes{};
+
+        drv.Mount([&](Context& ui) {
+            InputFieldOptions opts{};
+            opts.password = true;
+            opts.passwordReveal = true;
+            opts.clearable = true;
+            opts.readOnly = readOnly;
+            opts.disabled = disabled;
+            opts.width = AxisSize::Fixed(240.0f);
+            inRes = InputField(ui, val, opts);
+        });
+
+        // Text area -> Text
+        const Vec2 textPt{inRes.rect.x + 40.0f, inRes.rect.Center().y};
+        drv.MoveTo(textPt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+
+        // Rightmost action button (password reveal) & adjacent clear button -> Pointer
+        drv.MoveTo({inRes.rect.Right() - 14.0f, inRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+        drv.MoveTo({inRes.rect.Right() - 36.0f, inRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+
+        // Active text selection drag extending outside box -> keeps Text
+        drv.MoveTo(textPt);
+        drv.Ui().OnMouseDown(MouseButton::Left);
+        drv.StepFrame();
+        drv.MoveTo({inRes.rect.Right() + 30.0f, inRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        drv.Ui().OnMouseUp(MouseButton::Left);
+        drv.StepFrame();
+
+        // readOnly -> Text, disabled -> Default
+        readOnly = true;
+        drv.MoveTo(textPt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        readOnly = false;
+        disabled = true;
+        drv.StepFrame();
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+    }
+
+    // 3. SpinBox: box -> Text, active step buttons -> Pointer, disabled min step -> Default
+    {
+        TestDriver drv({420.0f, 160.0f});
+        keel::i64 num = 0;
+        bool readOnly = false;
+        bool disabled = false;
+        Response spRes{};
+
+        drv.Mount([&](Context& ui) {
+            SpinBoxOptions opts{};
+            opts.min = 0.0;
+            opts.max = 10.0;
+            opts.step = 1.0;
+            opts.stepStyle = SpinBoxStepStyle::Split;
+            opts.readOnly = readOnly;
+            opts.disabled = disabled;
+            opts.width = AxisSize::Fixed(200.0f);
+            spRes = SpinBox(ui, num, opts);
+        });
+
+        // Center numeric input box -> Text
+        drv.MoveTo(spRes.rect.Center());
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+
+        // Right '+' button (enabled) -> Pointer
+        drv.MoveTo({spRes.rect.Right() - 10.0f, spRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+
+        // Left '-' button at min=0 (disabled) -> Default
+        drv.MoveTo({spRes.rect.x + 10.0f, spRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+
+        // Value > min enables '-' button -> Pointer; at max=10 disables '+' button -> Default
+        num = 5;
+        drv.StepFrame();
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+        num = 10;
+        drv.MoveTo({spRes.rect.Right() - 10.0f, spRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+
+        // readOnly hides steppers so the full read-only text box shows Text
+        readOnly = true;
+        drv.StepFrame();
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        drv.MoveTo(spRes.rect.Center());
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+
+        // disabled -> Default
+        disabled = true;
+        drv.StepFrame();
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+    }
+
+    // 4. TagInput: open typing area -> Text, chip body -> Default, clear button -> Pointer
+    {
+        TestDriver drv({420.0f, 160.0f});
+        keel::Array<keel::String> tags;
+        tags.push_back(keel::String::from("alpha"));
+        bool readOnly = false;
+        Response tagRes{};
+
+        drv.Mount([&](Context& ui) {
+            TagInputOptions opts{};
+            opts.clearable = true;
+            opts.readOnly = readOnly;
+            opts.width = AxisSize::Fixed(280.0f);
+            tagRes = TagInput(ui, tags, opts);
+        });
+
+        // Empty typing area to the right of the single chip -> Text
+        drv.MoveTo({tagRes.rect.x + 160.0f, tagRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+
+        // Clear button at right edge -> Pointer
+        drv.MoveTo({tagRes.rect.Right() - 14.0f, tagRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+
+        // Tag chip text body near left edge -> Default
+        drv.MoveTo({tagRes.rect.x + 18.0f, tagRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+
+        // readOnly -> Default
+        readOnly = true;
+        drv.MoveTo({tagRes.rect.x + 160.0f, tagRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+    }
+
+    // 5. Select (editable / searchable) & MultiSelect (searchable)
+    {
+        TestDriver drv({420.0f, 260.0f});
+        keel::String comboVal{"Alpha"};
+        keel::usize searchIdx = 0;
+        keel::Array<keel::usize> multiSel;
+        const keel::StringRef items[] = {"Alpha", "Beta", "Gamma"};
+        Response comboRes{};
+        Response searchRes{};
+        Response multiRes{};
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 8.0f, .padding = Padding::All(8.0f)})) {
+                SelectOptions comboOpts{};
+                comboOpts.clearable = true;
+                comboOpts.editable = true;
+                comboOpts.width = AxisSize::Fixed(220.0f);
+                comboRes = Select(ui, comboVal, items, comboOpts);
+
+                SelectOptions searchOpts{};
+                searchOpts.searchable = true;
+                searchOpts.width = AxisSize::Fixed(220.0f);
+                searchRes = Select(ui, searchIdx, items, searchOpts);
+
+                SelectOptions multiOpts{};
+                multiOpts.searchable = true;
+                multiOpts.width = AxisSize::Fixed(220.0f);
+                multiRes = MultiSelect(ui, multiSel, items, multiOpts);
+            }
+        });
+
+        // Editable Select: text zone -> Text, chevron -> Pointer, drag text across chevron keeps Text
+        const Vec2 comboTextPt{comboRes.rect.x + 40.0f, comboRes.rect.Center().y};
+        const Vec2 comboChevronPt{comboRes.rect.Right() - 14.0f, comboRes.rect.Center().y};
+        drv.MoveTo(comboTextPt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        drv.MoveTo(comboChevronPt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+        drv.MoveTo(comboTextPt);
+        drv.Ui().OnMouseDown(MouseButton::Left);
+        drv.StepFrame();
+        drv.MoveTo(comboChevronPt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        drv.Ui().OnMouseUp(MouseButton::Left);
+        drv.StepFrame();
+        drv.PressKey(Key::Escape);
+
+        // Searchable Select: closed body & chevron stay uniform Default; open body -> Text, chevron -> Pointer
+        drv.MoveTo({searchRes.rect.x + 40.0f, searchRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        drv.MoveTo({searchRes.rect.Right() - 14.0f, searchRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        drv.Click({searchRes.rect.x + 40.0f, searchRes.rect.Center().y});
+        drv.MoveTo({searchRes.rect.x + 40.0f, searchRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        drv.MoveTo({searchRes.rect.Right() - 14.0f, searchRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+        drv.PressKey(Key::Escape);
+
+        // Searchable MultiSelect: closed chevron -> Default; open typing area -> Text, chevron -> Pointer
+        drv.MoveTo({multiRes.rect.Right() - 14.0f, multiRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        drv.Click({multiRes.rect.x + 40.0f, multiRes.rect.Center().y});
+        drv.MoveTo({multiRes.rect.x + 40.0f, multiRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        drv.MoveTo({multiRes.rect.Right() - 14.0f, multiRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+    }
+
+    // 6. Markdown: selectable text -> Text, empty margin -> Default, link -> Pointer, drag -> Text
+    {
+        TestDriver drv({520.0f, 260.0f});
+        const keel::StringRef mdSrc =
+            "Hello selectable world\n\n"
+            "[Click link](https://example.com)\n";
+        bool disabled = false;
+        MarkdownResponse mdRes{};
+
+        drv.Mount([&](Context& ui) {
+            MarkdownOptions opts{};
+            opts.enableSelection = true;
+            opts.disabled = disabled;
+            opts.width = AxisSize::Fixed(480.0f);
+            mdRes = Markdown(ui, mdSrc, opts);
+        });
+
+        // Sweep first line text -> must hit Text cursor; far right margin -> Default
+        bool sawMdText = false;
+        Vec2 mdTextPt{};
+        for (keel::f32 y = mdRes.rect.y + 4.0f; y <= mdRes.rect.y + 28.0f; y += 4.0f) {
+            drv.MoveTo({mdRes.rect.x + 30.0f, y});
+            if (drv.Ui().GetCursor() == CursorType::Text) {
+                sawMdText = true;
+                mdTextPt = {mdRes.rect.x + 30.0f, y};
+                break;
+            }
+        }
+        CHECK(sawMdText);
+
+        // Empty right margin of first line -> Default arrow
+        drv.MoveTo({mdRes.rect.Right() - 20.0f, mdTextPt.y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+
+        // Sweep down left side to hit the Markdown link -> Pointer
+        bool sawMdPointer = false;
+        for (keel::f32 y = mdRes.rect.y + 20.0f; y <= mdRes.rect.Bottom() - 4.0f; y += 4.0f) {
+            drv.MoveTo({mdRes.rect.x + 30.0f, y});
+            if (drv.Ui().GetCursor() == CursorType::Pointer) {
+                sawMdPointer = true;
+                break;
+            }
+        }
+        CHECK(sawMdPointer);
+
+        // Active selection drag extending to right margin keeps Text cursor
+        drv.MoveTo(mdTextPt);
+        drv.Ui().OnMouseDown(MouseButton::Left);
+        drv.StepFrame();
+        drv.MoveTo({mdRes.rect.Right() - 20.0f, mdTextPt.y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        drv.Ui().OnMouseUp(MouseButton::Left);
+        drv.StepFrame();
+
+        // disabled -> Default
+        disabled = true;
+        drv.MoveTo(mdTextPt);
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+    }
+
+    keel::println("  [PASS] TestTextWidgetMouseCursors completed");
 }
 
 

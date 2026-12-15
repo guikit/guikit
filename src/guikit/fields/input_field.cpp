@@ -535,6 +535,18 @@ Response detail::InputField::Run(
         state.scrollX = 0.0f;
     }
 
+    if (!effectiveDisabled) {
+        if (res.pressed && !state.actionBtnDown) {
+            ctx.SetCursor(CursorType::Text);
+        } else if (res.hovered) {
+            if (revealHovered || clearHovered) {
+                ctx.SetCursor(CursorType::Pointer);
+            } else if (rects.boxRect.Contains(mousePos)) {
+                ctx.SetCursor(CursorType::Text);
+            }
+        }
+    }
+
     if (!effectiveDisabled && (opts.enableContextMenu || opts.contextMenu)) {
         if (auto menu = guikit::ContextMenuOnRightClick(ctx, res, {.size = UiSize::Sm})) {
             if (!isFocused && !ctx.HasActiveTextEdit(id)) {

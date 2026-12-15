@@ -326,6 +326,7 @@ Response detail::Select::Run(
         Vec2 lastClickPos{-1000.0f, -1000.0f};
         keel::i32 clickCount{0};
         bool draggingWord{false};
+        bool draggingText{false};
         keel::usize wordDragStart{0};
         keel::usize wordDragEnd{0};
         bool actionBtnDown{false};
@@ -340,6 +341,7 @@ Response detail::Select::Run(
     }
     if (!res.pressed && !mouseJustPressed) {
         popupState.actionBtnDown = false;
+        popupState.draggingText = false;
     }
 
     // If popup was closed externally (e.g. Escape or outside click), reset transient search filter
@@ -441,12 +443,18 @@ Response detail::Select::Run(
             const keel::f32 inputFont = theme.ResolveFontSize(optsCopy.placeholder, TextRole::LabelMedium, activeSize);
             const bool allowMouseCaretHit = isEditable || (wasOpen && !currentEditText.empty());
 
-            if ((mouseJustPressed || res.pressed) && !popupState.actionBtnDown && !clearHovered && !chevronHovered && allowMouseCaretHit) {
+            const bool startMouseCaretDrag =
+                mouseJustPressed && !popupState.actionBtnDown && !clearHovered && !chevronHovered && allowMouseCaretHit;
+            if (startMouseCaretDrag) {
+                popupState.draggingText = true;
+            }
+
+            if (startMouseCaretDrag || (res.pressed && popupState.draggingText)) {
                 const keel::f32 localX = (mousePos.x - rects.textRect.x) + popupState.scrollX;
                 keel::usize hitIdx = TextUtil::HitTestIndex(currentEditText, localX, inputFont, canvas);
                 hitIdx = SnapToUtf8CodepointBoundary(currentEditText, hitIdx);
 
-                if (mouseJustPressed) {
+                if (startMouseCaretDrag) {
                     const keel::f64 now = ctx.GetCurrentTime();
                     const keel::f32 dist = (mousePos - popupState.lastClickPos).Length();
                     if (wasFocused && (now - popupState.lastClickTime) <= 0.35 && dist <= 6.0f) {
@@ -659,6 +667,19 @@ Response detail::Select::Run(
         isEditingText = isOpen;
     } else if (isEditable) {
         isEditingText = ctx.IsFocused(id) || isOpen;
+    }
+
+    if (!effectiveDisabled) {
+        const bool splitTextAndChevron = isEditable || (isSearchable && isEditingText);
+        if (res.pressed && popupState.draggingText) {
+            ctx.SetCursor(CursorType::Text);
+        } else if (res.hovered) {
+            if (clearHovered || (chevronHovered && splitTextAndChevron)) {
+                ctx.SetCursor(CursorType::Pointer);
+            } else if (splitTextAndChevron) {
+                ctx.SetCursor(CursorType::Text);
+            }
+        }
     }
 
     // Build filtered item indices

@@ -1725,6 +1725,13 @@ EditorLayoutRects ComputeEditorLayout(
         );
     }
 
+    L.textCanvasRect = Rect(
+        L.innerBounds.x + L.gutterWidth,
+        L.innerBounds.y,
+        keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - finalVBarReserve),
+        keel::max(0.0f, L.innerBounds.h - hBarReserve)
+    );
+
     L.textViewport = Rect(
         L.innerBounds.x + L.gutterWidth + padL,
         L.innerBounds.y + padT,

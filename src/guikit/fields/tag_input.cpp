@@ -600,6 +600,27 @@ Response RunTagInputImpl(
     st.chipRemoveRects = keel::move(layoutNow.chipRemoveRects);
     st.clearBtnRect = layoutNow.clearBtnRect;
 
+    if (!effectiveDisabled && !optsCopy.readOnly && res.hovered) {
+        if (st.clearHovered || st.hoveredChipRemoveIdx >= 0) {
+            ctx.SetCursor(CursorType::Pointer);
+        } else {
+            bool overNonTextChrome =
+                (layoutNow.counterRect.w > 0.0f && layoutNow.counterRect.Contains(mousePos)) ||
+                (layoutNow.overflowRect.w > 0.0f && layoutNow.overflowRect.Contains(mousePos));
+            if (!overNonTextChrome) {
+                for (const Rect& cr : layoutNow.chipRects) {
+                    if (cr.w > 0.0f && cr.Contains(mousePos)) {
+                        overNonTextChrome = true;
+                        break;
+                    }
+                }
+            }
+            if (!overNonTextChrome && prevBounds.Contains(mousePos)) {
+                ctx.SetCursor(CursorType::Text);
+            }
+        }
+    }
+
     const ControlSpec ctrl = EffectiveTagInputControl(optsCopy, activeSize, theme);
     Node* node = ctx.CreateNode(NodeType::TagInput, id);
 

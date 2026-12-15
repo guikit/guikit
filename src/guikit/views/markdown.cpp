@@ -85,6 +85,31 @@ MarkdownPassResult HitTestMarkdownLayout(
     return out;
 }
 
+[[nodiscard]] bool IsPointOverDocumentText(const DocumentTextMap& map, Vec2 localMouse) noexcept {
+    for (const PositionedLine& ln : map.lines) {
+        if (localMouse.y < ln.top || localMouse.y > ln.bottom) {
+            continue;
+        }
+        const keel::usize endTok = keel::min(ln.firstToken + ln.tokenCount, map.tokens.size());
+        for (keel::usize ti = ln.firstToken; ti < endTok; ++ti) {
+            const PositionedToken& tok = map.tokens[ti];
+            if (tok.rect.Contains(localMouse)) {
+                return true;
+            }
+            // Bridge normal inter-word spaces on the same visual line without spanning table column gaps.
+            if (ti + 1u < endTok) {
+                const PositionedToken& nextTok = map.tokens[ti + 1u];
+                const keel::f32 gap = nextTok.rect.x - tok.rect.Right();
+                if (gap > 0.0f && gap <= tok.fontSize * 0.75f &&
+                    localMouse.x >= tok.rect.Right() && localMouse.x <= nextTok.rect.x) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 // --- Phase 3B: Zero-Layout Document Rendering with Viewport Frustum Culling ---
 
 void RenderMarkdownDocumentLayout(
@@ -826,6 +851,17 @@ MarkdownResponse detail::Markdown::Run(
                 state.preferredCursorX = -1.0f;
             } else {
                 state.isDraggingSelection = false;
+            }
+        }
+        // Update mouse cursor shape for active selection drag, interactive elements, or selectable text
+        if (state.isDraggingSelection) {
+            ctx.SetCursor(CursorType::Text);
+        } else if (baseRes.hovered) {
+            if (clickedInteractiveSubElement) {
+                ctx.SetCursor(CursorType::Pointer);
+            } else if (optsCopy.enableSelection &&
+                       IsPointOverDocumentText(textMap, ctx.GetMousePos() - ctrlRect.Pos())) {
+                ctx.SetCursor(CursorType::Text);
             }
         }
     }
