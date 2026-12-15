@@ -29791,6 +29791,14 @@ void TestDockEdgeRegionsAndEmptySlots() {
             CHECK(sp.PruneOccupiedEmptyEdgeSlots("scripts", "command"));
             CHECK(!sp.HasEmptyEdgeSlot(DockSide::Right));
             CHECK(sp.IsPanelInEdgeRegion("figures", DockSide::Right, "scripts", "command"));
+
+            // Docking/reopening a panel inside a collapsed composite edge region uncollapses the path so it appears visible
+            CHECK(sp.DockPanel("workspace", DockSide::Bottom, "files", 0.50f));
+            CHECK(sp.SetEdgeRegionCollapsed(DockSide::Left, true, "scripts", "command"));
+            CHECK(!sp.IsEdgeRegionOpen(DockSide::Left, "scripts", "command"));
+            CHECK(sp.DockPanel("outline", DockSide::Top, "files", 0.35f));
+            CHECK(!sp.IsPanelCollapsed("outline"));
+            CHECK(sp.IsEdgeRegionOpen(DockSide::Left, "scripts", "command"));
         }
     }
 

@@ -1376,6 +1376,7 @@ bool DockLayout::MovePanelToNode(
     } else {
         m_nodes[parentIdx].second = splitIdx;
     }
+    keel::discard(UncollapsePathToRoot(newTabIdx));
     BumpRevision(true);
     return true;
 }
