@@ -12358,6 +12358,8 @@ void TestElementSlotHeightAndZoneCascade();
 void TestSegmentedMultiRowAndBadge();
 void TestCompositeFocusAnchoredOverlayAndEditorSearch();
 void TestTextWidgetMouseCursors();
+void TestDockRestoreOuterEdgeAndDefaultPlacement();
+void TestDockEdgeRegionsAndEmptySlots();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15417,6 +15419,8 @@ int main() {
     TestSegmentedMultiRowAndBadge();
     TestCompositeFocusAnchoredOverlayAndEditorSearch();
     TestTextWidgetMouseCursors();
+    TestDockRestoreOuterEdgeAndDefaultPlacement();
+    TestDockEdgeRegionsAndEmptySlots();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -29427,6 +29431,370 @@ void TestTextWidgetMouseCursors() {
     }
 
     keel::println("  [PASS] TestTextWidgetMouseCursors completed");
+}
+
+void TestDockRestoreOuterEdgeAndDefaultPlacement() {
+    using namespace guikit;
+    keel::println("  -> TestDockRestoreOuterEdgeAndDefaultPlacement...");
+
+    // 1. Closing an outer-right panel (both inner-nested and root-direct) restores to outer Right, never next to left 'files'
+    {
+        DockLayout layout;
+        CHECK(layout.DockPanelInGroup("doc_1", "scripts", DockSide::Center, {}, 0.5f));
+        CHECK(layout.DockPanel("command", DockSide::Bottom, "doc_1", 0.30f));
+        CHECK(layout.DockPanelToRoot("figures", DockSide::Right, 0.20f));
+        CHECK(layout.DockPanelToRoot("files", DockSide::Left, 0.22f));
+        CHECK(layout.DockPanel("workspace", DockSide::Bottom, "files", 0.50f));
+
+        CHECK(layout.ClosePanel("figures"));
+        CHECK(!layout.HasPanel("figures"));
+        CHECK(layout.ReopenPanel("figures"));
+        CHECK(layout.HasDockedPanel("figures"));
+
+        // Reopened 'figures' must be on the right side of the root split (not inside left 'files' subtree!)
+        const keel::u32 figNode = layout.FindPanelNode("figures");
+        const keel::u32 filesNode = layout.FindPanelNode("files");
+        CHECK(figNode != kDockInvalidNode && filesNode != kDockInvalidNode && figNode != filesNode);
+        CHECK(layout.Nodes()[filesNode].panelIds.size() == 1u);
+        CHECK(layout.Nodes()[figNode].panelIds.size() == 1u);
+        const keel::u32 root = layout.RootIndex();
+        CHECK(root != kDockInvalidNode && layout.Nodes()[root].kind == DockNodeKind::Split);
+        CHECK(layout.Nodes()[root].orientation == Orientation::Horizontal);
+        CHECK(layout.Nodes()[root].second == figNode);
+
+        // Close & reopen again when 'figures' is a direct child of root -> still right of root (NOT next to 'files'!)
+        CHECK(layout.ClosePanel("figures"));
+        CHECK(layout.ReopenPanel("figures"));
+        const keel::u32 figNode2 = layout.FindPanelNode("figures");
+        CHECK(layout.Nodes()[layout.RootIndex()].second == figNode2);
+    }
+
+    // 2. LoadLayout + ClosePanel(absent) + DockArea::Panel(open=true) uses defaultSide=Right and never tab-merges ToolPane
+    {
+        TestDriver drv({960.0f, 540.0f});
+        DockLayout layout;
+        CHECK(layout.LoadLayout("H(0.22,V(0.5,T(0;files),T(0;workspace)),V(0.7,T(0;doc_1),T(0;command)))"));
+        layout.SetPanelDefaultDock("figures", DockSide::Right, {}, 0.22f);
+        layout.SetPanelDefaultDock("command", DockSide::Bottom, {}, 0.30f, "scripts");
+        layout.SetPanelGroup("doc_1", "scripts");
+        // Marking absent 'figures' closed after LoadLayout must NOT record a bogus Center history entry!
+        keel::discard(layout.ClosePanel("figures"));
+        CHECK(layout.IsPanelClosed("figures"));
+
+        bool showFiles = true;
+        bool showWs = true;
+        bool showCmd = true;
+        bool showFigs = false;
+        Rect filesRect{};
+        Rect docRect{};
+        Rect figsRect{};
+
+        drv.Mount([&](Context& ui) {
+            if (auto dock = DockArea(ui, layout, {
+                .collapsible = true,
+                .width = SizeMode::Stretch,
+                .height = SizeMode::Stretch
+            })) {
+                if (auto p = dock.Panel("files", showFiles, {
+                    .title = "Current Folder",
+                    .dragFlags = DockDragFlags::ToolPane,
+                    .defaultSide = DockSide::Left,
+                    .defaultRatio = 0.22f,
+                    .closable = true
+                })) {
+                    filesRect = p.Bounds();
+                    Text(ui, "FilesBody");
+                }
+                if (auto p = dock.Panel("workspace", showWs, {
+                    .title = "Workspace",
+                    .dragFlags = DockDragFlags::ToolPane,
+                    .defaultSide = DockSide::Bottom,
+                    .defaultTarget = "files",
+                    .defaultRatio = 0.50f,
+                    .closable = true
+                })) {
+                    Text(ui, "WsBody");
+                }
+                if (auto p = dock.Panel("doc_1", {
+                    .title = "doc_1.m",
+                    .group = "scripts",
+                    .dragFlags = DockDragFlags::Document,
+                    .closable = true
+                })) {
+                    docRect = p.Bounds();
+                    Text(ui, "DocBody");
+                }
+                if (auto p = dock.Panel("command", showCmd, {
+                    .title = "Command Window",
+                    .dragFlags = DockDragFlags::ToolPane,
+                    .defaultSide = DockSide::Bottom,
+                    .defaultTargetGroup = "scripts",
+                    .defaultRatio = 0.30f,
+                    .closable = true
+                })) {
+                    Text(ui, "CmdBody");
+                }
+                if (auto p = dock.Panel("figures", showFigs, {
+                    .title = "Figures Preview",
+                    .dragFlags = DockDragFlags::ToolPane,
+                    .defaultSide = DockSide::Right,
+                    .defaultRatio = 0.22f,
+                    .closable = true
+                })) {
+                    figsRect = p.Bounds();
+                    Text(ui, "FigsBody");
+                }
+            }
+        });
+
+        CHECK(!layout.HasPanel("figures"));
+        // Flipping showFigs=true (like View -> Figures Preview) must dock 'figures' on the RIGHT, never tabbed with 'files'
+        showFigs = true;
+        drv.Settle(2);
+        CHECK(layout.HasDockedPanel("figures"));
+        const keel::u32 figNode = layout.FindPanelNode("figures");
+        const keel::u32 filesNode = layout.FindPanelNode("files");
+        CHECK(figNode != filesNode);
+        CHECK(layout.Nodes()[filesNode].panelIds.size() == 1u);
+        CHECK(layout.Nodes()[figNode].panelIds.size() == 1u);
+        CHECK(figsRect.w > 100.0f && docRect.w > 100.0f && filesRect.w > 100.0f);
+        CHECK(figsRect.x >= docRect.Right() - 2.0f);
+        CHECK(docRect.x >= filesRect.Right() - 2.0f);
+    }
+
+    // 3. Panel with defaultTargetGroup ("command" -> Bottom of "scripts") restores below new doc_2 when doc_1 is replaced
+    {
+        DockLayout layout;
+        CHECK(layout.DockPanelInGroup("doc_1", "scripts", DockSide::Center, {}, 0.5f));
+        CHECK(layout.DockPanel("command", DockSide::Bottom, "doc_1", 0.30f));
+        CHECK(layout.DockPanelToRoot("files", DockSide::Left, 0.22f));
+        layout.SetPanelDefaultDock("command", DockSide::Bottom, {}, 0.30f, "scripts");
+
+        CHECK(layout.ClosePanel("command"));
+        CHECK(layout.DockPanelInGroup("doc_2", "scripts"));
+        CHECK(layout.RemovePanel("doc_1"));
+        CHECK(layout.ReopenPanel("command"));
+
+        // 'command' must be vertically paired with 'doc_2' (NOT full-width root bottom below 'files'!)
+        const keel::u32 cmdNode = layout.FindPanelNode("command");
+        const keel::u32 doc2Node = layout.FindPanelNode("doc_2");
+        const keel::u32 lca = layout.FindCommonAncestor(cmdNode, doc2Node);
+        CHECK(lca != kDockInvalidNode && layout.SubtreePanelCount(lca) == 2u);
+        CHECK(layout.Nodes()[lca].orientation == Orientation::Vertical);
+        CHECK(layout.Nodes()[lca].first == doc2Node && layout.Nodes()[lca].second == cmdNode);
+    }
+
+    keel::println("  [PASS] TestDockRestoreOuterEdgeAndDefaultPlacement completed");
+}
+
+void TestDockEdgeRegionsAndEmptySlots() {
+    using namespace guikit;
+    keel::println("  -> TestDockEdgeRegionsAndEmptySlots...");
+
+    // 1. Spatial edge regions with single & split center group, and 3 panels moved onto Left
+    {
+        DockLayout layout;
+        CHECK(layout.DockPanelInGroup("doc_1", "scripts", DockSide::Center, {}, 0.5f));
+        CHECK(layout.DockPanel("command", DockSide::Bottom, "doc_1", 0.30f));
+        CHECK(layout.DockPanelToRoot("figures", DockSide::Right, 0.20f));
+        CHECK(layout.DockPanelToRoot("files", DockSide::Left, 0.22f));
+        CHECK(layout.DockPanel("workspace", DockSide::Bottom, "files", 0.50f));
+
+        CHECK(layout.HasEdgeRegion(DockSide::Left, "scripts", "command"));
+        CHECK(layout.HasEdgeRegion(DockSide::Right, "scripts", "command"));
+        CHECK(layout.HasEdgeRegion(DockSide::Bottom, "scripts", "command"));
+        CHECK(layout.IsEdgeRegionOpen(DockSide::Left, "scripts", "command"));
+        CHECK(layout.IsEdgeRegionOpen(DockSide::Right, "scripts", "command"));
+        CHECK(layout.IsEdgeRegionOpen(DockSide::Bottom, "scripts", "command"));
+        CHECK(layout.IsPanelInEdgeRegion("files", DockSide::Left, "scripts", "command"));
+        CHECK(layout.IsPanelInEdgeRegion("workspace", DockSide::Left, "scripts", "command"));
+        CHECK(layout.IsPanelInEdgeRegion("figures", DockSide::Right, "scripts", "command"));
+        CHECK(layout.IsPanelInEdgeRegion("command", DockSide::Bottom, "scripts", "command"));
+
+        // Split editor into doc_1 | doc_2 in same "scripts" group -> LCA still acts as central anchor
+        const keel::u32 doc1Node = layout.FindPanelNode("doc_1");
+        CHECK(doc1Node != kDockInvalidNode);
+        CHECK(layout.MovePanelToNode("doc_2", doc1Node, DockSide::Right, 0.5f));
+        layout.SetPanelGroup("doc_2", "scripts");
+        const keel::u32 grpSub = layout.FindGroupSubtree("scripts");
+        CHECK(grpSub != kDockInvalidNode && layout.Nodes()[grpSub].kind == DockNodeKind::Split);
+        CHECK(layout.IsEdgeRegionOpen(DockSide::Left, "scripts", "command"));
+        CHECK(layout.IsEdgeRegionOpen(DockSide::Right, "scripts", "command"));
+        CHECK(layout.IsEdgeRegionOpen(DockSide::Bottom, "scripts", "command"));
+
+        // Drag/move 'figures' from Right onto Left above 'files'
+        CHECK(layout.DockPanel("figures", DockSide::Top, "files", 0.35f));
+        CHECK(!layout.HasEdgeRegion(DockSide::Right, "scripts", "command"));
+        CHECK(!layout.IsEdgeRegionOpen(DockSide::Right, "scripts", "command"));
+        CHECK(layout.IsPanelInEdgeRegion("figures", DockSide::Left, "scripts", "command"));
+        CHECK(layout.IsPanelInEdgeRegion("files", DockSide::Left, "scripts", "command"));
+        CHECK(layout.IsPanelInEdgeRegion("workspace", DockSide::Left, "scripts", "command"));
+
+        // Toggling Left collapses ALL 3 panels together (figures, files, workspace), then expands all 3
+        CHECK(layout.ToggleEdgeRegion(DockSide::Left, "scripts", "command"));
+        CHECK(!layout.IsEdgeRegionOpen(DockSide::Left, "scripts", "command"));
+        CHECK(layout.IsPanelCollapsed("figures"));
+        CHECK(layout.IsPanelCollapsed("files"));
+        CHECK(layout.IsPanelCollapsed("workspace"));
+
+        CHECK(layout.ToggleEdgeRegion(DockSide::Left, "scripts", "command"));
+        CHECK(layout.IsEdgeRegionOpen(DockSide::Left, "scripts", "command"));
+        CHECK(!layout.IsPanelCollapsed("figures"));
+        CHECK(!layout.IsPanelCollapsed("files"));
+        CHECK(!layout.IsPanelCollapsed("workspace"));
+
+        // Multiple nested horizontal splits on Left (outer Left panel + inner Left stack) toggle together
+        CHECK(layout.DockPanelToRoot("outline", DockSide::Left, 0.18f));
+        CHECK(layout.IsPanelInEdgeRegion("outline", DockSide::Left, "scripts", "command"));
+        CHECK(layout.ToggleEdgeRegion(DockSide::Left, "scripts", "command"));
+        CHECK(!layout.IsEdgeRegionOpen(DockSide::Left, "scripts", "command"));
+        CHECK(layout.IsPanelCollapsed("outline"));
+        CHECK(layout.IsPanelCollapsed("figures"));
+        CHECK(layout.ToggleEdgeRegion(DockSide::Left, "scripts", "command"));
+        CHECK(!layout.IsPanelCollapsed("outline"));
+        CHECK(!layout.IsPanelCollapsed("figures"));
+    }
+
+    // 2. Empty Edge Slots: serialization exclusion, interactive drag-drop replacement of ToolPane, and 'x' close
+    {
+        TestDriver drv({1040.0f, 600.0f});
+        DockLayout layout;
+        CHECK(layout.DockPanelInGroup("doc_1", "scripts", DockSide::Center, {}, 0.5f));
+        CHECK(layout.DockPanel("command", DockSide::Bottom, "doc_1", 0.30f));
+        CHECK(layout.DockPanelToRoot("files", DockSide::Left, 0.22f));
+        CHECK(layout.DockPanel("figures", DockSide::Top, "files", 0.45f));
+
+        const keel::String savedBeforeSlot = layout.SaveLayout();
+        CHECK(!layout.HasEmptyEdgeSlot(DockSide::Right));
+        CHECK(!layout.IsEdgeRegionOpen(DockSide::Right, "scripts", "command"));
+
+        // Opening/closing transient empty edge slots must NOT bump PersistentRevision
+        const keel::u64 persistRev0 = layout.PersistentRevision();
+        const keel::u64 rev0 = layout.Revision();
+        CHECK(layout.OpenEmptyEdgeSlot(DockSide::Right, 0.22f, "scripts"));
+        CHECK(layout.HasEmptyEdgeSlot(DockSide::Right));
+        CHECK(layout.IsEdgeRegionOpen(DockSide::Right, "scripts", "command"));
+        CHECK(layout.Revision() > rev0);
+        CHECK(layout.PersistentRevision() == persistRev0);
+        // SaveLayout MUST completely exclude transient empty edge slots
+        CHECK(layout.SaveLayout() == savedBeforeSlot);
+        // Opening again on the same edge is idempotent
+        CHECK(!layout.OpenEmptyEdgeSlot(DockSide::Right, 0.22f, "scripts"));
+
+        Rect docRect{};
+        Rect figsRect{};
+        drv.Mount([&](Context& ui) {
+            if (auto dock = DockArea(ui, layout, {
+                .collapsible = true,
+                .animateLayout = false,
+                .width = SizeMode::Stretch,
+                .height = SizeMode::Stretch
+            })) {
+                if (auto p = dock.Panel("figures", {
+                    .title = "Figures",
+                    .dragFlags = DockDragFlags::ToolPane,
+                    .closable = true
+                })) {
+                    figsRect = p.Bounds();
+                    Text(ui, "FigsBody");
+                }
+                if (auto p = dock.Panel("files", {
+                    .title = "Files",
+                    .dragFlags = DockDragFlags::ToolPane,
+                    .closable = true
+                })) {
+                    Text(ui, "FilesBody");
+                }
+                if (auto p = dock.Panel("doc_1", {
+                    .title = "doc_1.m",
+                    .group = "scripts",
+                    .dragFlags = DockDragFlags::Document,
+                    .closable = true,
+                    .collapsible = false
+                })) {
+                    docRect = p.Bounds();
+                    Text(ui, "DocBody");
+                }
+                if (auto p = dock.Panel("command", {
+                    .title = "Command",
+                    .dragFlags = DockDragFlags::ToolPane,
+                    .closable = true
+                })) {
+                    Text(ui, "CmdBody");
+                }
+            }
+        });
+
+        // Empty slot renders its hint text on the right side
+        const Rect hintRect = drv.GetBounds("Drag a panel here");
+        CHECK(hintRect.w > 20.0f && docRect.w > 100.0f);
+        CHECK(hintRect.x >= docRect.Right() - 2.0f);
+
+        // Drag ToolPane 'Figures' (which forbids TabMerge!) directly into the right empty edge slot
+        const Rect figsTab = drv.GetBounds("Figures");
+        CHECK(figsTab.w > 10.0f);
+        drv.MoveTo(figsTab.Center());
+        drv.Ui().OnMouseDown(MouseButton::Left);
+        drv.StepFrame();
+        drv.MoveTo({figsTab.Center().x + 24.0f, figsTab.Center().y + 12.0f});
+        drv.MoveTo(hintRect.Center());
+        drv.Ui().OnMouseUp(MouseButton::Left);
+        drv.Settle(2);
+
+        // Slot must be replaced in place by 'figures' on the Right!
+        CHECK(!layout.HasEmptyEdgeSlot(DockSide::Right));
+        CHECK(layout.HasEdgeRegion(DockSide::Right, "scripts", "command"));
+        CHECK(layout.IsPanelInEdgeRegion("figures", DockSide::Right, "scripts", "command"));
+        CHECK(figsRect.w > 100.0f && figsRect.x >= docRect.Right() - 2.0f);
+
+        // Opening an empty Bottom slot when command is moved away places it under 'scripts' (and SaveLayout excludes it)
+        CHECK(layout.DockPanel("command", DockSide::Bottom, "figures", 0.50f));
+        CHECK(!layout.HasEdgeRegion(DockSide::Bottom, "scripts", "command"));
+        const keel::String savedBeforeBottomSlot = layout.SaveLayout();
+        CHECK(layout.OpenEmptyEdgeSlot(DockSide::Bottom, 0.28f, "scripts"));
+        CHECK(layout.HasEmptyEdgeSlot(DockSide::Bottom));
+        CHECK(layout.SaveLayout() == savedBeforeBottomSlot);
+        drv.Settle(2);
+        const Rect bottomHint = drv.GetBounds("Drag a panel here");
+        CHECK(bottomHint.w > 20.0f);
+        CHECK(bottomHint.y >= docRect.Bottom() - 2.0f);
+        CHECK(bottomHint.x >= docRect.x - 4.0f && bottomHint.Right() <= docRect.Right() + 4.0f);
+
+        // Click the close 'x' button in the top-right corner of the empty bottom slot
+        const keel::u64 persistBeforeClose = layout.PersistentRevision();
+        const Vec2 bottomClosePt{docRect.Right() - 24.0f, docRect.Bottom() + 28.0f};
+        drv.Click(bottomClosePt);
+        drv.Settle(2);
+        CHECK(!layout.HasEmptyEdgeSlot(DockSide::Bottom));
+        CHECK(layout.SaveLayout() == savedBeforeBottomSlot);
+        CHECK(layout.PersistentRevision() == persistBeforeClose);
+
+        // 3. MovePanelToNode on a Split subtree (split editors doc_1 | doc_2) docks cleanly beneath the entire Split,
+        //    and PruneOccupiedEmptyEdgeSlots closes stale empty slots once a real panel occupies that edge.
+        {
+            DockLayout sp;
+            CHECK(sp.DockPanelInGroup("doc_1", "scripts", DockSide::Center, {}, 0.5f));
+            CHECK(sp.MovePanelToNode("doc_2", sp.FindPanelNode("doc_1"), DockSide::Right, 0.5f));
+            sp.SetPanelGroup("doc_2", "scripts");
+            CHECK(sp.DockPanelToRoot("files", DockSide::Left, 0.22f));
+            const keel::u32 scriptsSub = sp.FindGroupSubtree("scripts");
+            CHECK(scriptsSub != kDockInvalidNode && sp.Nodes()[scriptsSub].kind == DockNodeKind::Split);
+            CHECK(sp.MovePanelToNode("command", scriptsSub, DockSide::Bottom, 0.30f));
+            CHECK(sp.IsPanelInEdgeRegion("command", DockSide::Bottom, "scripts", "command"));
+            CHECK(sp.IsPanelInEdgeRegion("files", DockSide::Left, "scripts", "command"));
+
+            // Open an empty Right slot, then dock 'figures' via compass Right of 'scripts' -> Prune closes the stale slot
+            CHECK(sp.OpenEmptyEdgeSlot(DockSide::Right, 0.20f, "scripts"));
+            CHECK(sp.HasEmptyEdgeSlot(DockSide::Right));
+            CHECK(sp.MovePanelToNode("figures", sp.FindGroupSubtree("scripts"), DockSide::Right, 0.25f));
+            CHECK(sp.HasEdgeRegion(DockSide::Right, "scripts", "command"));
+            CHECK(sp.PruneOccupiedEmptyEdgeSlots("scripts", "command"));
+            CHECK(!sp.HasEmptyEdgeSlot(DockSide::Right));
+            CHECK(sp.IsPanelInEdgeRegion("figures", DockSide::Right, "scripts", "command"));
+        }
+    }
+
+    keel::println("  [PASS] TestDockEdgeRegionsAndEmptySlots completed");
 }
 
 

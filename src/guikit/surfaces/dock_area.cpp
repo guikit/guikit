@@ -42,6 +42,7 @@ enum class DockDropKind : keel::u8 {
     InsertTab,
     GroupCenter,
     GroupSide,
+    EmptySlot,
     RootEdge,
     TearFloat
 };
@@ -58,7 +59,10 @@ struct DockDropTarget {
     bool showCompass{false};
     bool allowCenter{false};
     bool allowSides{false};
-    bool showOuterEdges{false};
+    bool showOuterLeft{false};
+    bool showOuterRight{false};
+    bool showOuterTop{false};
+    bool showOuterBottom{false};
     bool centerIsKeep{false};
 };
 
@@ -92,6 +96,9 @@ struct PrevGroupGeo {
     bool hasOverflow{false};
     bool collapsed{false};
     bool collapsible{false};
+    bool isPlaceholder{false};
+    DockSide placeholderEdge{DockSide::Center};
+    Rect placeholderCloseRect{};
     keel::u32 collapseTargetNode{kDockInvalidNode};
     DockSide collapseSide{DockSide::Left};
     keel::u32 groupCollapseTargetNode{kDockInvalidNode};
@@ -183,6 +190,7 @@ struct DockAreaPersistState {
     keel::u32 hoveredTabCollapseNode{kDockInvalidNode};
     keel::u32 hoveredTabFloatNode{kDockInvalidNode};
     keel::u32 hoveredTabExpandNode{kDockInvalidNode};
+    keel::u32 hoveredPlaceholderCloseNode{kDockInvalidNode};
 
     // Expanded modal / fullscreen overlay state
     Rect expandedBackdropRect{};
@@ -280,6 +288,10 @@ struct LaidOutGroup {
     bool showTabBar{true};
     bool hasOverflow{false};
     bool collapsed{false};
+    bool isPlaceholder{false};
+    DockSide placeholderEdge{DockSide::Center};
+    Rect placeholderCloseRect{};
+    bool placeholderCloseHovered{false};
     DockSide collapseSide{DockSide::Left};
     DockSide groupCollapseSide{DockSide::Left};
     bool overflowHovered{false};
@@ -829,6 +841,20 @@ struct OuterEdgeRects {
     return true;
 }
 
+[[nodiscard]] bool CanDropIntoPlaceholder(
+    DockDragFlags dragFlags,
+    keel::StringRef dragGroup,
+    const DockAreaOptions& opts
+) noexcept {
+    if (!opts.dockable || !CanAnyDock(dragFlags)) {
+        return false;
+    }
+    if (!dragGroup.empty() && !HasDockFlag(dragFlags, DockDragFlags::RootEdge)) {
+        return false;
+    }
+    return true;
+}
+
 [[nodiscard]] bool CanStartTabDrag(
     const DockAreaPersistState& st,
     const PrevGroupGeo& grp,
@@ -894,18 +920,33 @@ struct OuterEdgeRects {
         return out;
     }
 
+    keel::usize realGroupCount = 0u;
+    keel::usize soleGroupTabs = 0u;
+    for (const auto& grp : st.prevGroups) {
+        if (!grp.isPlaceholder) {
+            ++realGroupCount;
+            soleGroupTabs = grp.tabs.size();
+        }
+    }
     const bool isSoleDockedPanel = !st.dragFromFloat &&
-        st.prevGroups.size() == 1u &&
-        st.prevGroups[0].tabs.size() <= 1u;
+        realGroupCount == 1u &&
+        soleGroupTabs <= 1u;
 
     const bool allowOuterEdges = opts.dockable &&
         HasDockFlag(st.dragFlags, DockDragFlags::RootEdge) &&
         !isSoleDockedPanel;
-    out.showOuterEdges = allowOuterEdges;
+    out.showOuterLeft = allowOuterEdges && !layout.HasEmptyEdgeSlot(DockSide::Left);
+    out.showOuterRight = allowOuterEdges && !layout.HasEmptyEdgeSlot(DockSide::Right);
+    out.showOuterTop = allowOuterEdges && !layout.HasEmptyEdgeSlot(DockSide::Top);
+    out.showOuterBottom = allowOuterEdges && !layout.HasEmptyEdgeSlot(DockSide::Bottom);
 
-    const OuterEdgeRects outer = allowOuterEdges
+    OuterEdgeRects outer = allowOuterEdges
         ? ComputeOuterEdgeRects(area)
         : OuterEdgeRects{};
+    if (!out.showOuterLeft)   outer.left = Rect{};
+    if (!out.showOuterRight)  outer.right = Rect{};
+    if (!out.showOuterTop)    outer.top = Rect{};
+    if (!out.showOuterBottom) outer.bottom = Rect{};
 
     // Locate the docked group under the cursor (used for compass overlay & explicit tile hit-testing)
     const PrevGroupGeo* hoveredGrp = nullptr;
@@ -919,7 +960,7 @@ struct OuterEdgeRects {
     }
 
     CompassRects comp{};
-    if (hoveredGrp != nullptr && !hoveredGrp->collapsed) {
+    if (hoveredGrp != nullptr && !hoveredGrp->collapsed && !hoveredGrp->isPlaceholder) {
         const bool isOwnGroup = (!st.dragFromFloat && hoveredGrp->nodeIdx == st.dragSourceNode);
         const bool isOwnSoleGroup = isOwnGroup && (hoveredGrp->tabs.size() <= 1u);
         if (!isOwnSoleGroup) {
@@ -946,25 +987,25 @@ struct OuterEdgeRects {
     // 1. Explicit outer perimeter tiles (1:1 visual = hitbox, front-most visual layer)
     if (outer.valid) {
         constexpr keel::f32 kOuterHitPad = 3.0f;
-        if (ExpandHitRect(outer.left, kOuterHitPad).Contains(mouse)) {
+        if (out.showOuterLeft && ExpandHitRect(outer.left, kOuterHitPad).Contains(mouse)) {
             out.kind = DockDropKind::RootEdge;
             out.side = DockSide::Left;
             out.previewRect = ComputeSidePreviewRect(area, DockSide::Left, 0.25f);
             return out;
         }
-        if (ExpandHitRect(outer.right, kOuterHitPad).Contains(mouse)) {
+        if (out.showOuterRight && ExpandHitRect(outer.right, kOuterHitPad).Contains(mouse)) {
             out.kind = DockDropKind::RootEdge;
             out.side = DockSide::Right;
             out.previewRect = ComputeSidePreviewRect(area, DockSide::Right, 0.25f);
             return out;
         }
-        if (ExpandHitRect(outer.top, kOuterHitPad).Contains(mouse)) {
+        if (out.showOuterTop && ExpandHitRect(outer.top, kOuterHitPad).Contains(mouse)) {
             out.kind = DockDropKind::RootEdge;
             out.side = DockSide::Top;
             out.previewRect = ComputeSidePreviewRect(area, DockSide::Top, 0.25f);
             return out;
         }
-        if (ExpandHitRect(outer.bottom, kOuterHitPad).Contains(mouse)) {
+        if (out.showOuterBottom && ExpandHitRect(outer.bottom, kOuterHitPad).Contains(mouse)) {
             out.kind = DockDropKind::RootEdge;
             out.side = DockSide::Bottom;
             out.previewRect = ComputeSidePreviewRect(area, DockSide::Bottom, 0.25f);
@@ -972,8 +1013,21 @@ struct OuterEdgeRects {
         }
     }
 
+    // 1b. Transient empty edge slot: entire slot body is a direct full-pane drop target
+    if (hoveredGrp != nullptr && hoveredGrp->isPlaceholder) {
+        if (CanDropIntoPlaceholder(st.dragFlags, st.dragGroup.as_ref(), opts)) {
+            out.kind = DockDropKind::EmptySlot;
+            out.targetNodeIdx = hoveredGrp->nodeIdx;
+            out.side = DockSide::Center;
+            out.groupRect = hoveredGrp->groupRect;
+            out.previewRect = hoveredGrp->groupRect;
+        }
+        return out;
+    }
+
     // 2. Tab strips (intra-group reorder, compatible inter-group tab insertion, or drop onto collapsed rail)
     for (const auto& grp : st.prevGroups) {
+        if (grp.isPlaceholder) continue;
         const Rect stripR = grp.collapsed
             ? grp.groupRect
             : ((grp.tabStripRect.w > 0.0f) ? grp.tabStripRect : grp.tabBarRect);
@@ -1363,14 +1417,22 @@ void DrawDragOverlay(
         }
     }
 
-    // 3. 4 outer-edge dock indicator tiles (exact 1:1 with EvaluateDropTarget!)
-    if (drop.showOuterEdges) {
+    // 3. Outer-edge dock indicator tiles (exact 1:1 with EvaluateDropTarget; omitted where an empty edge slot is already open)
+    if (drop.showOuterLeft || drop.showOuterRight || drop.showOuterTop || drop.showOuterBottom) {
         const OuterEdgeRects outer = ComputeOuterEdgeRects(areaRect);
         if (outer.valid) {
-            drawSplitIndicatorTile(outer.left,   DockSide::Left,   drop.kind == DockDropKind::RootEdge && drop.side == DockSide::Left);
-            drawSplitIndicatorTile(outer.right,  DockSide::Right,  drop.kind == DockDropKind::RootEdge && drop.side == DockSide::Right);
-            drawSplitIndicatorTile(outer.top,    DockSide::Top,    drop.kind == DockDropKind::RootEdge && drop.side == DockSide::Top);
-            drawSplitIndicatorTile(outer.bottom, DockSide::Bottom, drop.kind == DockDropKind::RootEdge && drop.side == DockSide::Bottom);
+            if (drop.showOuterLeft) {
+                drawSplitIndicatorTile(outer.left,   DockSide::Left,   drop.kind == DockDropKind::RootEdge && drop.side == DockSide::Left);
+            }
+            if (drop.showOuterRight) {
+                drawSplitIndicatorTile(outer.right,  DockSide::Right,  drop.kind == DockDropKind::RootEdge && drop.side == DockSide::Right);
+            }
+            if (drop.showOuterTop) {
+                drawSplitIndicatorTile(outer.top,    DockSide::Top,    drop.kind == DockDropKind::RootEdge && drop.side == DockSide::Top);
+            }
+            if (drop.showOuterBottom) {
+                drawSplitIndicatorTile(outer.bottom, DockSide::Bottom, drop.kind == DockDropKind::RootEdge && drop.side == DockSide::Bottom);
+            }
         }
     }
 
@@ -1382,6 +1444,7 @@ void DrawDragOverlay(
         case DockDropKind::ReorderTab:  hint = "Reorder"; break;
         case DockDropKind::InsertTab:   hint = "Insert Tab"; break;
         case DockDropKind::GroupCenter: hint = "Tab"; break;
+        case DockDropKind::EmptySlot:   hint = "Dock"; break;
         case DockDropKind::GroupSide:
             switch (drop.side) {
                 case DockSide::Left:   hint = "Split Left"; break;
@@ -2357,6 +2420,67 @@ void ArrangeDockArea(
             }
         }
 
+        // Transient Empty Edge Slot (drop target placeholder; never serialized)
+        if (dn.placeholder) {
+            const Rect contentRect(
+                groupRect.x + paneBorder,
+                groupRect.y + paneBorder,
+                keel::max(0.0f, groupRect.w - paneBorder * 2.0f),
+                keel::max(0.0f, groupRect.h - paneBorder * 2.0f)
+            );
+            Rect closeRect{};
+            if (contentRect.w >= 34.0f && contentRect.h >= 34.0f) {
+                const keel::f32 btnSz = 20.0f;
+                const keel::f32 inset = keel::min(10.0f, keel::min(contentRect.w, contentRect.h) * 0.14f);
+                const keel::f32 pad = (contentRect.w >= 56.0f && contentRect.h >= 56.0f) ? (inset + 4.0f) : 6.0f;
+                closeRect = Rect(
+                    keel::round(contentRect.Right() - btnSz - pad),
+                    keel::round(contentRect.y + pad),
+                    btnSz,
+                    btnSz
+                );
+            }
+
+            PrevGroupGeo prevGrp{};
+            prevGrp.nodeIdx = idx;
+            prevGrp.allowTabMerge = false;
+            prevGrp.groupRect = groupRect;
+            prevGrp.contentRect = contentRect;
+            prevGrp.isPlaceholder = true;
+            prevGrp.placeholderEdge = dn.placeholderEdge;
+            prevGrp.placeholderCloseRect = closeRect;
+            prevGrp.activeFloatable = false;
+            prevGrp.activeExpandable = false;
+
+            if (payload->groupCount < maxGroups) {
+                payload->groups[payload->groupCount++] = LaidOutGroup{
+                    .nodeIdx = idx,
+                    .groupRect = groupRect,
+                    .tabBarRect = Rect{},
+                    .tabStripRect = Rect{},
+                    .overflowBtnRect = Rect{},
+                    .groupCollapseBtnRect = Rect{},
+                    .collapseBtnRect = Rect{},
+                    .floatBtnRect = Rect{},
+                    .expandBtnRect = Rect{},
+                    .contentRect = contentRect,
+                    .tabs = nullptr,
+                    .tabCount = 0u,
+                    .showTabBar = false,
+                    .hasOverflow = false,
+                    .collapsed = false,
+                    .isPlaceholder = true,
+                    .placeholderEdge = dn.placeholderEdge,
+                    .placeholderCloseRect = closeRect,
+                    .placeholderCloseHovered = (st.hoveredPlaceholderCloseNode == idx),
+                    .collapseSide = dn.placeholderEdge,
+                    .groupCollapseSide = dn.placeholderEdge
+                };
+            }
+            st.prevGroups.push_back(keel::move(prevGrp));
+            return;
+        }
+
         const keel::usize tabCount = dn.panelIds.size();
         const bool canCollapseGroup = opts.collapsible &&
             (hints.primaryTarget != kDockInvalidNode) &&
@@ -2883,6 +3007,93 @@ void RenderDockArea(
         const LaidOutGroup& grp = payload->groups[gi];
         if (grp.groupRect.w <= 1.0f || grp.groupRect.h <= 1.0f) continue;
 
+        if (grp.isPlaceholder) {
+            const SurfacePaintParams phParams{
+                .rect = grp.groupRect,
+                .role = isFloatingShell ? SurfaceRole::Flat : SurfaceRole::Sunken,
+                .radius = paneRadius,
+                .explicitRadius = true,
+                .bg = pal.background,
+                .border = pal.borderSubtle,
+                .borderWidth = paneBorderW,
+                .explicitBorder = true
+            };
+            theme.Painter().DrawSurfaceBg(canvas, theme, phParams);
+
+            const Rect cr = grp.contentRect;
+            if (cr.w > 24.0f && cr.h > 24.0f) {
+                const keel::f32 inset = keel::min(10.0f, keel::min(cr.w, cr.h) * 0.14f);
+                const Rect innerBox(
+                    cr.x + inset,
+                    cr.y + inset,
+                    keel::max(0.0f, cr.w - inset * 2.0f),
+                    keel::max(0.0f, cr.h - inset * 2.0f)
+                );
+                const keel::f32 boxRad = keel::max(4.0f, theme.GetRadius(opts.size));
+                canvas.DrawRoundRect(
+                    innerBox,
+                    boxRad,
+                    pal.surfaceElevated.WithAlphaF(0.28f),
+                    pal.borderSubtle.WithAlphaF(0.85f),
+                    1.0f
+                );
+
+                const keel::f32 hintFont = theme.ResolveFontSize(UiText{}, TextRole::BodySmall, opts.size);
+                const bool showIcon = innerBox.w >= 72.0f && innerBox.h >= 64.0f;
+                const bool showLabel = innerBox.w >= 84.0f && innerBox.h >= 34.0f;
+                if (showIcon && showLabel) {
+                    const keel::f32 icSz = 20.0f;
+                    const keel::f32 textH = hintFont + 6.0f;
+                    const keel::f32 totalH = icSz + 8.0f + textH;
+                    const keel::f32 topY = innerBox.Center().y - totalH * 0.5f;
+                    const Icon edgeIcon = (grp.placeholderEdge == DockSide::Left)
+                        ? Icon::PanelLeft()
+                        : ((grp.placeholderEdge == DockSide::Right)
+                            ? Icon::PanelRight()
+                            : ((grp.placeholderEdge == DockSide::Bottom) ? Icon::PanelBottom() : Icon::Plus()));
+                    edgeIcon.Draw(
+                        canvas,
+                        Rect(innerBox.Center().x - icSz * 0.5f, topY, icSz, icSz),
+                        pal.textMuted.WithAlphaF(0.70f)
+                    );
+                    canvas.DrawTextBox(
+                        "Drag a panel here",
+                        Rect(innerBox.x + 8.0f, topY + icSz + 8.0f, keel::max(0.0f, innerBox.w - 16.0f), textH),
+                        hintFont,
+                        pal.textMuted,
+                        0.5f,
+                        0.5f
+                    );
+                } else if (showLabel) {
+                    canvas.DrawTextBox(
+                        "Drag a panel here",
+                        Rect(innerBox.x + 8.0f, innerBox.y, keel::max(0.0f, innerBox.w - 16.0f), innerBox.h),
+                        hintFont,
+                        pal.textMuted,
+                        0.5f,
+                        0.5f
+                    );
+                }
+            }
+
+            if (grp.placeholderCloseRect.w > 4.0f) {
+                const Rect cb = grp.placeholderCloseRect;
+                if (grp.placeholderCloseHovered && !node->disabled) {
+                    canvas.DrawRoundRect(cb, 4.0f, pal.surfaceHover);
+                }
+                const keel::f32 icSz = keel::clamp(cb.w * 0.54f, 9.0f, 12.0f);
+                const Rect icR(cb.Center().x - icSz * 0.5f, cb.Center().y - icSz * 0.5f, icSz, icSz);
+                Icon::Close().Draw(
+                    canvas,
+                    icR,
+                    node->disabled ? pal.textDisabled : (grp.placeholderCloseHovered ? pal.textPrimary : pal.textMuted)
+                );
+            }
+
+            theme.Painter().DrawSurfaceFrame(canvas, theme, phParams);
+            continue;
+        }
+
         const SurfacePaintParams surfParams{
             .rect = grp.groupRect,
             .role = paneRole,
@@ -3134,7 +3345,9 @@ void ApplyCommonDropTarget(
             out.structuralChange = true;
             st.scrollEnsureActiveNode = drop.targetNodeIdx;
         }
-    } else if (drop.kind == DockDropKind::GroupCenter || drop.kind == DockDropKind::GroupSide) {
+    } else if (drop.kind == DockDropKind::EmptySlot ||
+               drop.kind == DockDropKind::GroupCenter ||
+               drop.kind == DockDropKind::GroupSide) {
         if (layout.MovePanelToNode(panelId, drop.targetNodeIdx, drop.side, 0.5f)) {
             out.layoutChanged = true;
             out.structuralChange = true;
@@ -3494,8 +3707,28 @@ void UpdateIdleHitTest(
         }
     }
 
-    // E3. Docked tabs, horizontal overflow scroll & overflow dropdown button
+    // E3. Docked tabs, horizontal overflow scroll, overflow dropdown & empty-slot close buttons
     for (const auto& grp : st.prevGroups) {
+        if (grp.isPlaceholder) {
+            if (grp.placeholderCloseRect.w > 1.0f && grp.placeholderCloseRect.Contains(mouse)) {
+                st.hoveredPlaceholderCloseNode = grp.nodeIdx;
+                ctx.SetCursor(CursorType::Pointer);
+                ctx.SetTooltip(
+                    ctx.Tr("guikit.dock.close_empty_slot", "Close empty dock area"),
+                    grp.placeholderCloseRect
+                );
+                if (ctx.IsMouseClicked()) {
+                    if (layout.CloseEmptyEdgeSlot(grp.placeholderEdge)) {
+                        out.layoutChanged = true;
+                        out.structuralChange = true;
+                        ctx.InvalidateAll();
+                    }
+                    ctx.ConsumeMouseClick();
+                }
+                return;
+            }
+            continue;
+        }
         if (!grp.tabBarRect.Contains(mouse)) continue;
 
         // Mouse-wheel horizontal scroll on overflowing tab strips
@@ -3930,6 +4163,7 @@ DockAreaScope OpenDockAreaImpl(
     const keel::u32 prevTabCollapseHover = st.hoveredTabCollapseNode;
     const keel::u32 prevTabFloatHover = st.hoveredTabFloatNode;
     const keel::u32 prevTabExpandHover = st.hoveredTabExpandNode;
+    const keel::u32 prevPlaceholderCloseHover = st.hoveredPlaceholderCloseNode;
     const bool prevExpFsHover = st.hoveredExpandedFullscreen;
     const bool prevExpCloseHover = st.hoveredExpandedClose;
 
@@ -3945,6 +4179,7 @@ DockAreaScope OpenDockAreaImpl(
     st.hoveredTabCollapseNode = kDockInvalidNode;
     st.hoveredTabFloatNode = kDockInvalidNode;
     st.hoveredTabExpandNode = kDockInvalidNode;
+    st.hoveredPlaceholderCloseNode = kDockInvalidNode;
     st.hoveredExpandedFullscreen = false;
     st.hoveredExpandedClose = false;
     st.hoveredOverflowItem = -1;
@@ -4061,6 +4296,7 @@ DockAreaScope OpenDockAreaImpl(
         (prevTabCollapseHover != st.hoveredTabCollapseNode) ||
         (prevTabFloatHover != st.hoveredTabFloatNode) ||
         (prevTabExpandHover != st.hoveredTabExpandNode) ||
+        (prevPlaceholderCloseHover != st.hoveredPlaceholderCloseNode) ||
         (prevExpFsHover != st.hoveredExpandedFullscreen) ||
         (prevExpCloseHover != st.hoveredExpandedClose);
     if (hoverVisualChanged) {
@@ -4132,6 +4368,7 @@ DockAreaScope OpenDockAreaImpl(
         st.hoveredTabCollapseNode,
         st.hoveredTabFloatNode,
         st.hoveredTabExpandNode,
+        st.hoveredPlaceholderCloseNode,
         st.hoveredExpandedFullscreen,
         st.hoveredExpandedClose,
         layout.ExpandedPanelId(),
@@ -4249,6 +4486,23 @@ DockPanelScope detail::DockArea::OpenPanel(
     DockAreaPersistState& st = *payload->state;
     const bool closedThisFrame = (payload->closedPanelThisFrame.as_ref() == panelId);
 
+    if (!opts.group.empty()) {
+        layout->SetPanelGroup(panelId, opts.group);
+    }
+    const bool hasExplicitDefault =
+        opts.defaultSide != DockSide::Center ||
+        !opts.defaultTarget.empty() ||
+        !opts.defaultTargetGroup.empty();
+    if (hasExplicitDefault) {
+        layout->SetPanelDefaultDock(
+            panelId,
+            opts.defaultSide,
+            opts.defaultTarget,
+            opts.defaultRatio,
+            opts.defaultTargetGroup
+        );
+    }
+
     // Synchronize optional external `bool& open`
     if (externalOpen != nullptr) {
         if (closedThisFrame) {
@@ -4271,14 +4525,14 @@ DockPanelScope detail::DockArea::OpenPanel(
         return DockPanelScope(&ctx, nullptr, false, false, false, false, Rect{});
     }
 
-    if (!opts.group.empty()) {
-        layout->SetPanelGroup(panelId, opts.group);
-    }
-
     // Auto-bind newly declared panels that aren't in DockLayout yet (works out of the box with empty DockLayout{})
     if (!layout->HasPanel(panelId)) {
         if (!opts.group.empty()) {
-            layout->DockPanelInGroup(panelId, opts.group, DockSide::Center, {}, 0.5f);
+            layout->DockPanelInGroup(panelId, opts.group, opts.defaultSide, opts.defaultTarget, opts.defaultRatio);
+        } else if (hasExplicitDefault) {
+            layout->ReopenPanel(panelId);
+        } else if (!HasDockFlag(opts.dragFlags, DockDragFlags::TabMerge) && !layout->IsEmpty()) {
+            layout->DockPanelToRoot(panelId, DockSide::Right, opts.defaultRatio);
         } else {
             layout->DockPanel(panelId, DockSide::Center, {}, 0.5f);
         }

@@ -99,6 +99,8 @@ struct DockNode {
     keel::SmallArray<DockPanelId, 8> panelIds;        ///< Ordered tab IDs when `kind == DockNodeKind::Tabs`
     keel::usize activeTab{0};                         ///< Selected tab index within `panelIds`
     bool collapsed{false};                            ///< When true, `Tabs` or `Split` subtree collapses into a single compact rail
+    bool placeholder{false};                          ///< Transient empty edge drop slot (never serialized)
+    DockSide placeholderEdge{DockSide::Center};       ///< Edge associated with a transient empty drop slot
 };
 
 /// In-window floating card state for a torn-off dock panel.
@@ -160,6 +162,17 @@ public:
     /// Associates panel `panelId` with typed docking `group` (empty clears group association).
     /// Also updates its hosting `Tabs` node's group when the node is ungrouped or single-panel.
     void SetPanelGroup(keel::StringRef panelId, keel::StringRef group);
+
+    /// Registers a default fallback dock placement for `panelId`, used by `ReopenPanel` / `RedockPanel` /
+    /// `DockArea::Panel` auto-binding when no valid close/float history exists (e.g. after `LoadLayout()`).
+    /// Preserved across `LoadLayout()`; cleared by `Clear()`. Does not bump `Revision()` when unchanged.
+    void SetPanelDefaultDock(
+        keel::StringRef panelId,
+        DockSide side,
+        keel::StringRef targetPanelId = {},
+        keel::f32 ratio = 0.25f,
+        keel::StringRef targetGroup = {}
+    );
 
     /// Returns the registered docking group for `panelId` (or empty if ungrouped).
     [[nodiscard]] keel::StringRef PanelGroup(keel::StringRef panelId) const noexcept;
@@ -229,6 +242,61 @@ public:
     /// Returns the lowest common ancestor node index of `nodeA` and `nodeB`, or `kDockInvalidNode`.
     [[nodiscard]] keel::u32 FindCommonAncestor(keel::u32 nodeA, keel::u32 nodeB) const noexcept;
 
+    /// Returns the lowest common ancestor covering all docked `Tabs` leaves belonging to `group`
+    /// (or the sole leaf when unsplit), or `kDockInvalidNode` if no pane for `group` is docked.
+    [[nodiscard]] keel::u32 FindGroupSubtree(keel::StringRef group) const noexcept;
+
+    /// Spatial edge-region queries relative to a central anchor (`centerGroup`, falling back to
+    /// `fallbackCenterPanel` if no tabs of `centerGroup` are docked).
+    /// Covers all docked subtrees positioned on `edge` (`Left`, `Right`, `Top`, `Bottom`) of the anchor,
+    /// regardless of which specific panels were dragged there.
+    [[nodiscard]] bool HasEdgeRegion(
+        DockSide edge,
+        keel::StringRef centerGroup,
+        keel::StringRef fallbackCenterPanel = {}
+    ) const noexcept;
+    [[nodiscard]] bool IsEdgeRegionOpen(
+        DockSide edge,
+        keel::StringRef centerGroup,
+        keel::StringRef fallbackCenterPanel = {}
+    ) const noexcept;
+    [[nodiscard]] bool IsPanelInEdgeRegion(
+        keel::StringRef panelId,
+        DockSide edge,
+        keel::StringRef centerGroup,
+        keel::StringRef fallbackCenterPanel = {}
+    ) const noexcept;
+    bool SetEdgeRegionCollapsed(
+        DockSide edge,
+        bool collapsed,
+        keel::StringRef centerGroup,
+        keel::StringRef fallbackCenterPanel = {}
+    ) noexcept;
+    bool ToggleEdgeRegion(
+        DockSide edge,
+        keel::StringRef centerGroup,
+        keel::StringRef fallbackCenterPanel = {}
+    ) noexcept;
+
+    /// Transient empty drop slots on an outer or anchor edge (`Left`, `Right`, `Top`, `Bottom`).
+    /// Never serialized by `SaveLayout()`; dropping or docking a panel onto `edge` replaces the slot in place.
+    [[nodiscard]] keel::u32 FindEmptyEdgeSlot(DockSide edge) const noexcept;
+    [[nodiscard]] bool HasEmptyEdgeSlot(DockSide edge) const noexcept {
+        return FindEmptyEdgeSlot(edge) != kDockInvalidNode;
+    }
+    bool OpenEmptyEdgeSlot(
+        DockSide edge,
+        keel::f32 ratio = 0.22f,
+        keel::StringRef centerGroup = {}
+    );
+    bool CloseEmptyEdgeSlot(DockSide edge);
+    bool CloseAllEmptyEdgeSlots();
+    /// Closes any open empty edge slot whose edge now holds 1+ real docked panels.
+    bool PruneOccupiedEmptyEdgeSlots(
+        keel::StringRef centerGroup,
+        keel::StringRef fallbackCenterPanel = {}
+    );
+
     /// Returns total docked panel count inside subtree `nodeIdx`.
     [[nodiscard]] keel::usize SubtreePanelCount(keel::u32 nodeIdx) const noexcept;
 
@@ -276,6 +344,9 @@ public:
     [[nodiscard]] keel::Array<DockFloatCard>& MutableFloatingCards() noexcept { return m_floating; }
     [[nodiscard]] keel::ArrayRef<DockPanelId> ClosedPanels() const noexcept { return m_closedPanels; }
     [[nodiscard]] keel::u64 Revision() const noexcept { return m_revision; }
+    /// Monotonically incremented only on serializable layout mutations (excludes transient empty edge slots
+    /// and expanded-overlay toggles), suitable for session-persistence dirty checks.
+    [[nodiscard]] keel::u64 PersistentRevision() const noexcept { return m_persistentRevision; }
 
     /// Serializes the layout to a compact, human-readable text format:
     /// - Dock tree only: `H(0.22,VC(0.5,T(0;files),T(0;ws)),V(0.72,T(0;editor),TC(0;log)))` (`TC`/`HC`/`VC` = collapsed rail)
@@ -302,11 +373,27 @@ private:
         DockGroupId group{};
     };
 
+    struct PanelDefaultDockRecord {
+        DockPanelId panelId{};
+        DockSide side{DockSide::Center};
+        DockPanelId targetPanelId{};
+        DockGroupId targetGroup{};
+        keel::f32 ratio{0.25f};
+    };
+
     struct GroupActiveRecord {
         DockGroupId group{};
         DockPanelId activePanelId{};
     };
 
+    [[nodiscard]] const PanelDefaultDockRecord* FindPanelDefaultDock(keel::StringRef id) const noexcept;
+    bool DockWithHintOrDefault(
+        keel::StringRef id,
+        bool hasHint,
+        keel::StringRef hintTarget,
+        DockSide hintSide,
+        keel::f32 hintRatio
+    );
     void RecordGroupActivity(keel::StringRef panelId);
     void CaptureRestoreHint(
         keel::StringRef id,
@@ -315,12 +402,28 @@ private:
         keel::f32& outRatio
     ) const noexcept;
     bool RemoveFromDockedTree(keel::StringRef id);
+    bool RemoveLeafNode(keel::u32 leafIdx);
     bool RemoveFromFloating(keel::StringRef id);
     void EraseClosedRecord(keel::StringRef id);
     keel::u32 FindParentSplit(keel::u32 childIdx) const noexcept;
+    [[nodiscard]] keel::u32 ResolveEdgeAnchor(
+        keel::StringRef centerGroup,
+        keel::StringRef fallbackCenterPanel
+    ) const noexcept;
+    void CollectEdgeRegionNodes(
+        DockSide edge,
+        keel::u32 anchorIdx,
+        keel::SmallArray<keel::u32, 16>& outNodes
+    ) const noexcept;
     bool UncollapsePathToRoot(keel::u32 nodeIdx) noexcept;
     void EnsureAtLeastOneExpanded() noexcept;
     void CompactNodes();
+    void BumpRevision(bool persistent = true) noexcept {
+        ++m_revision;
+        if (persistent) {
+            ++m_persistentRevision;
+        }
+    }
     keel::u32 NextZOrder() const noexcept;
 
     keel::Array<DockNode> m_nodes;
@@ -329,10 +432,12 @@ private:
     keel::Array<DockPanelId> m_closedPanels;
     keel::Array<ClosedPanelRecord> m_closedHistory;
     keel::Array<PanelGroupRecord> m_panelGroups;
+    keel::Array<PanelDefaultDockRecord> m_panelDefaults;
     keel::SmallArray<GroupActiveRecord, 8> m_groupActivePanels;
     DockPanelId m_expandedPanelId{};
     bool m_expandedFullscreen{false};
     keel::u64 m_revision{1};
+    keel::u64 m_persistentRevision{1};
 };
 
 /// Per-panel presentation & behavior options passed to `dock.Panel(id, opts)`.
@@ -342,6 +447,10 @@ struct DockPanelOptions {
     UiText badge{};
     keel::StringRef group{};                            ///< Typed docking group (empty = unrestricted / singleton tool)
     DockDragFlags dragFlags{DockDragFlags::Freeform};   ///< Allowed drag/drop/split/float capabilities
+    DockSide defaultSide{DockSide::Center};             ///< Fallback dock side if panel has no layout node or restore history
+    keel::StringRef defaultTarget{};                    ///< Optional fallback target panel (empty = root edge for non-Center sides)
+    keel::StringRef defaultTargetGroup{};               ///< Optional fallback target group (e.g. `"scripts"`) when `defaultTarget` is empty/absent
+    keel::f32 defaultRatio{0.25f};                      ///< Fallback split ratio when docking via `defaultSide`
     bool closable{false};
     bool expandable{true};
     bool collapsible{true};                           ///< Allow collapsing this panel's dock group into a compact rail when `DockAreaOptions::collapsible` is true
