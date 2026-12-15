@@ -25882,6 +25882,43 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                 CHECK(sawOpenBlk && sawBodyBlk && sawIdent);
                 CHECK(bodyBlkCol == openBlkCol);
                 CHECK(bodyBlkCol != identCol);
+
+                // 9) ClearEpoch: same-frame `Clear() + AppendStream(...)` resets stale selection & scroll
+                //    while preserving command history (`History()`).
+                mlBuf.ClearInput();
+                mlBuf.Clear();
+                for (keel::usize li = 0u; li < 40u; ++li) {
+                    mlBuf.AppendOutput(keel::format("old_line_{:02d}_payload", li).as_ref());
+                }
+                mldrv.Settle(2u);
+                CHECK(mlRes.maxScrollY > 40.0f);
+                CHECK(mlRes.scrollY > 40.0f);
+                // Select transcript text via Ctrl+A & verify Ctrl+C copies old lines
+                mldrv.Click(mlRes.rect.Center());
+                mldrv.PressChord(Key::A, {.ctrl = true});
+                mldrv.GetContext().SetClipboardText("sentinel");
+                mldrv.PressChord(Key::C, {.ctrl = true});
+                mldrv.Settle(1u);
+                CHECK(mldrv.GetContext().GetClipboardText().contains("old_line_00"));
+
+                // Same-frame Clear() + immediate AppendStream() (as in `disp('old'); clc; disp('new')`)
+                const keel::u64 epochBefore = mlBuf.ClearEpoch();
+                const keel::usize histBefore = mlBuf.History().size();
+                mlBuf.Clear();
+                mlBuf.AppendStream("fresh_after_clc\n");
+                CHECK(mlBuf.ClearEpoch() == epochBefore + 1u);
+                CHECK(mlBuf.History().size() == histBefore);
+                CHECK(mlBuf.LineCount() == 1u);
+                mldrv.Settle(2u);
+                CHECK(mlRes.scrollY <= 0.5f);
+                CHECK(mlRes.scrollX <= 0.5f);
+                CHECK(mldrv.ContainsText("fresh_after_clc"));
+                CHECK(!mldrv.ContainsText("old_line_"));
+                // Prior selection MUST be cleared so Ctrl+C does NOT copy stale text!
+                mldrv.GetContext().SetClipboardText("sentinel");
+                mldrv.PressChord(Key::C, {.ctrl = true});
+                mldrv.Settle(1u);
+                CHECK(mldrv.GetContext().GetClipboardText() == "sentinel");
             }
 
             // 11f. Regression: `Response::submitted` base-slice inheritance, `wordWrap` Command prompt/syntax split

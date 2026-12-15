@@ -1206,6 +1206,7 @@ void ConsoleBuffer::Clear() noexcept {
     m_streamAnsiBold = false;
     m_streamAnsiDim = false;
     m_streamEscLen = 0u;
+    ++m_clearEpoch;
     ++m_revision;
 }
 
@@ -1217,6 +1218,7 @@ void ConsoleBuffer::Reset() noexcept {
     m_streamAnsiBold = false;
     m_streamAnsiDim = false;
     m_streamEscLen = 0u;
+    ++m_clearEpoch;
     ++m_revision;
     m_input.clear();
     m_cursor = 0u;
@@ -1452,6 +1454,7 @@ struct ConsolePersistState {
     keel::f32 lastAppliedZoom{1.0f};
     keel::u64 seenScrollEpoch{0u};
     keel::u64 seenFocusEpoch{0u};
+    keel::u64 seenClearEpoch{0u};
 
     keel::u64 lastFilterRev{0u};
     keel::u64 lastBaseOrdinal{0u};
@@ -2234,12 +2237,15 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
     const ConsoleOptions& opts = p->opts;
 
     // Self-heal filtered line table if `buffer` was mutated after `Console(...)` / `OnAfterLayout`
-    if (st.lastFilterRev != buffer.Revision() || st.lastFilterMask != opts.filterMask) {
+    const bool cleared = (st.seenClearEpoch != buffer.ClearEpoch());
+    if (cleared || st.lastFilterRev != buffer.Revision() || st.lastFilterMask != opts.filterMask) {
         RebuildFilteredLines(buffer, st, opts.filterMask);
-        if (buffer.Empty()) {
+        if (cleared || buffer.Empty()) {
+            st.seenClearEpoch = buffer.ClearEpoch();
             ClearConsoleSelection(st);
             st.scrollX = 0.0f;
             st.scrollY = 0.0f;
+            st.lastMaxScrollY = 0.0f;
             st.unreadBelow = false;
             st.pendingScrollBottom = false;
         }
@@ -2941,9 +2947,21 @@ ConsoleSyncFlags SyncConsoleBufferState(
         st.lastBaseOrdinal = curBaseOrdinal;
     }
 
-    flags.revChanged = (st.lastFilterRev != buffer.Revision()) || (st.lastFilterMask != opts.filterMask);
+    const bool cleared = (buffer.ClearEpoch() != st.seenClearEpoch);
+    if (cleared) {
+        st.seenClearEpoch = buffer.ClearEpoch();
+        ClearConsoleSelection(st);
+        st.scrollX = 0.0f;
+        st.scrollY = 0.0f;
+        st.lastMaxScrollY = 0.0f;
+        st.unreadBelow = false;
+        st.pendingScrollBottom = false;
+        st.lastBaseOrdinal = buffer.BaseOrdinal();
+    }
+
+    flags.revChanged = cleared || (st.lastFilterRev != buffer.Revision()) || (st.lastFilterMask != opts.filterMask);
     const bool wasPinnedAtBottom =
-        st.pendingScrollBottom || (st.lastMaxScrollY <= 2.0f) || (st.scrollY >= st.lastMaxScrollY - 6.0f);
+        cleared || st.pendingScrollBottom || (st.lastMaxScrollY <= 2.0f) || (st.scrollY >= st.lastMaxScrollY - 6.0f);
     if (flags.revChanged) {
         RebuildFilteredLines(buffer, st, opts.filterMask);
         if (buffer.Empty()) {
@@ -5087,7 +5105,8 @@ ConsoleResponse RunConsoleImpl(
             keel::abs(newSearchRect.h - s.lastSearchBarRect.h) > 0.05f;
         s.lastSearchBarRect = newSearchRect;
 
-        const bool revPending    = (buffer.Revision() != s.lastFilterRev) || (s.lastFilterMask != payload->opts.filterMask);
+        const bool clearPending  = (buffer.ClearEpoch() != s.seenClearEpoch);
+        const bool revPending    = clearPending || (buffer.Revision() != s.lastFilterRev) || (s.lastFilterMask != payload->opts.filterMask);
         const bool inChanged     = (buffer.InputRevision() != buildInRev);
         const bool compChanged   = (ConsoleInternalAccess::CompletionRevision(buffer) != buildCompRev);
         const bool scrollPending = (buffer.ScrollToBottomEpoch() != s.seenScrollEpoch);

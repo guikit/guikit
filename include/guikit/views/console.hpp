@@ -231,6 +231,7 @@ public:
 
     [[nodiscard]] keel::u64 ScrollToBottomEpoch() const noexcept { return m_scrollBottomEpoch; }
     [[nodiscard]] keel::u64 FocusEpoch() const noexcept { return m_focusEpoch; }
+    [[nodiscard]] keel::u64 ClearEpoch() const noexcept { return m_clearEpoch; }
 
 private:
     ConsoleLine& PushSlot();
@@ -271,6 +272,7 @@ private:
     keel::f32 m_zoom{1.0f};
     keel::u64 m_scrollBottomEpoch{0u};
     keel::u64 m_focusEpoch{0u};
+    keel::u64 m_clearEpoch{0u};
 };
 
 /// Declarative options for `guikit::Console`.
