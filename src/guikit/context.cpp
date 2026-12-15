@@ -215,6 +215,7 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
     m_activeOverlayHitCheckLayer = OverlayLayer::Popup;
     m_widgetExecDepth = 0;
     m_rowDisabled = false;
+    m_framePhase = FramePhase::Building;
 
     m_rootZone = guikit::Zone{
         .theme = &m_theme,
@@ -1221,25 +1222,47 @@ void Context::OnTouchCancel() noexcept {
     RequestRepaint(2);
 }
 
+bool Context::IsFocusBlockedByOverlay(Id queryId, Id focusedId) const noexcept {
+    const Id openPopup = m_overlays.GetOpenPopupId();
+    if (openPopup.IsValid() && openPopup != queryId && openPopup != focusedId) {
+        const Id openPopupPortal = m_overlays.GetOpenPopupPortalId();
+        bool insideOpenPopupPortal = false;
+        if (openPopupPortal.IsValid()) {
+            if (CurrentPortalId() == openPopupPortal) {
+                insideOpenPopupPortal = true;
+            } else if (const HitNodeRecord* focHit = m_hitTree.FindPrevHitNode(focusedId)) {
+                insideOpenPopupPortal = (focHit->portalId == openPopupPortal);
+            }
+        }
+        if (!insideOpenPopupPortal) return true;
+    }
+    if (m_overlays.IsInModalScope()) {
+        return m_overlays.HasModalAboveCurrentScope();
+    }
+    Id topModalId = Id::Null();
+    if (m_framePhase == FramePhase::PostLayout) {
+        topModalId = m_overlays.GetCurrFrameModalId();
+    } else if (m_framePhase == FramePhase::Building) {
+        const Id currTop = m_overlays.GetCurrFrameModalId();
+        const Id prevTop = m_overlays.GetPrevFrameModalId();
+        topModalId = (currTop.IsValid() && m_overlays.IsTopModal(currTop)) ? currTop : prevTop;
+    } else {
+        topModalId = m_overlays.GetPrevFrameModalId();
+    }
+    if (topModalId.IsValid() && !m_focus.IsInsideModal(topModalId, focusedId)) {
+        return true;
+    }
+    return false;
+}
+
 bool Context::IsFocused(Id id) const noexcept {
     if (!id.IsValid() || m_focus.GetFocusedId() != id) return false;
-    const Id openPopup = m_overlays.GetOpenPopupId();
-    const Id openPopupPortal = m_overlays.GetOpenPopupPortalId();
-    const bool insideOpenPopupPortal = openPopupPortal.IsValid() && CurrentPortalId() == openPopupPortal;
-    if (openPopup.IsValid() && openPopup != id && !insideOpenPopupPortal) return false;
-    if (HasModalAboveCurrentScope()) return false;
-    return true;
+    return !IsFocusBlockedByOverlay(id, id);
 }
 
 bool Context::IsFocusWithin(Id id) const noexcept {
     if (!id.IsValid() || !m_focus.IsFocusWithin(id)) return false;
-    const Id curFocused = m_focus.GetFocusedId();
-    const Id openPopup = m_overlays.GetOpenPopupId();
-    const Id openPopupPortal = m_overlays.GetOpenPopupPortalId();
-    const bool insideOpenPopupPortal = openPopupPortal.IsValid() && CurrentPortalId() == openPopupPortal;
-    if (openPopup.IsValid() && openPopup != id && openPopup != curFocused && !insideOpenPopupPortal) return false;
-    if (HasModalAboveCurrentScope()) return false;
-    return true;
+    return !IsFocusBlockedByOverlay(id, m_focus.GetFocusedId());
 }
 
 void Context::PushFocusOwner(Id ownerId, bool trapTab) {
@@ -1256,19 +1279,7 @@ bool Context::IsDirectEditAllowed() const noexcept {
     if (m_suspendDirectEditInput || leftClicked || !curFocused.IsValid() || m_editState.id != curFocused) {
         return false;
     }
-    const Id openPopup = m_overlays.GetOpenPopupId();
-    if (openPopup.IsValid() && openPopup != curFocused) {
-        const Id openPopupPortal = m_overlays.GetOpenPopupPortalId();
-        const HitNodeRecord* focHit = openPopupPortal.IsValid() ? m_hitTree.FindPrevHitNode(curFocused) : nullptr;
-        if (!focHit || focHit->portalId != openPopupPortal) {
-            return false;
-        }
-    }
-    const Id topModalId = m_overlays.GetPrevFrameModalId();
-    if (topModalId.IsValid() && !m_focus.IsInsideModal(topModalId, curFocused)) {
-        return false;
-    }
-    return true;
+    return !IsFocusBlockedByOverlay(curFocused, curFocused);
 }
 
 void Context::OnTextInput(keel::StringRef utf8Text) {
@@ -2569,6 +2580,7 @@ void Context::EndFrame(ICanvas& canvas) {
     m_idStack.clear();
     m_focus.ClearActiveFocusOwners();
     m_overlays.ClearActiveModalStack();
+    m_framePhase = FramePhase::PostLayout;
 
     const Vec2 logicalSize = m_viewportSize / m_pixelsPerDp;
 
@@ -2741,6 +2753,7 @@ void Context::EndFrame(ICanvas& canvas) {
 
     // Evaluate overlay state transitions and compute minimal disjoint dirty damage rectangles
     const OverlayDamageSummary ovSummary = m_overlays.FinalizeFrameState(*this, m_mousePos);
+    m_framePhase = FramePhase::Rendering;
     const EditSnapshotInfo editInfo{
         .id = m_editState.id,
         .text = m_editState.text.as_ref(),
@@ -2906,6 +2919,7 @@ void Context::EndFrame(ICanvas& canvas) {
         --m_repaintFrames;
     }
     m_containerStack.clear();
+    m_framePhase = FramePhase::Idle;
 }
 
 namespace {

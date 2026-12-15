@@ -28823,6 +28823,135 @@ void TestCompositeFocusAnchoredOverlayAndEditorSearch() {
         }
     }
 
+    // 12. Expanded DockArea Modal Focus & Caret Rendering (Console + CodeEditor + Nested Modal Occlusion)
+    {
+        class CaretSpyCanvas : public NullCanvas {
+        public:
+            keel::Array<Rect> caretRects;
+            void DrawRect(Rect rect, Color fill) override {
+                if (rect.w >= 1.0f && rect.w <= 4.5f && rect.h >= 8.0f && rect.h <= 28.0f && fill.a >= 200u) {
+                    caretRects.push_back(rect);
+                }
+                NullCanvas::DrawRect(rect, fill);
+            }
+        };
+
+        Context ui;
+        UiTheme lightTheme = UiTheme::Light();
+        lightTheme.animationScale = 0.0f;
+        ui.SetTheme(lightTheme);
+        CaretSpyCanvas spy;
+        const Vec2 vp{840.0f, 520.0f};
+
+        DockLayout layout;
+        CHECK(layout.LoadLayout("H(0.5,T(0;console),T(0;editor))"));
+
+        ConsoleBuffer conBuf;
+        TextDocument doc("x = 1;\n");
+        ConsoleResponse conRes{};
+        CodeEditorResponse edRes{};
+        CursorBlinkMode curBlinkMode = CursorBlinkMode::Solid;
+        bool upperModalOpen = false;
+        ui.SetCurrentTime(10.0);
+
+        auto runFrame = [&](bool captureCarets = false, bool forceInvalidate = true) {
+            if (captureCarets) {
+                spy.caretRects.clear();
+                if (forceInvalidate) {
+                    ui.InvalidateAll();
+                }
+            }
+            ui.BeginFrame(vp, 1.0f);
+            if (auto dock = DockArea(ui, layout, {.expandable = true, .animateLayout = false})) {
+                if (auto p = dock.Panel("console", {.title = "Command Window"})) {
+                    conRes = Console(ui, conBuf, {
+                        .prompt = ">> ",
+                        .cursorMode = curBlinkMode
+                    });
+                }
+                if (auto p = dock.Panel("editor", {.title = "script.m"})) {
+                    edRes = CodeEditor(ui, doc, {
+                        .cursorMode = curBlinkMode
+                    });
+                }
+            }
+            if (auto m = Modal(ui, upperModalOpen)) {
+                keel::discard(Button(ui, {.text = "Modal Ok"}));
+            }
+            ui.EndFrame(spy);
+        };
+
+        auto hasCaretInside = [&](const Rect& r) -> bool {
+            for (const Rect& cr : spy.caretRects) {
+                if (cr.x >= r.x && cr.Right() <= r.Right() && cr.y >= r.y && cr.Bottom() <= r.Bottom()) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        // 12a. Expanded Console in DockArea modal draws caret and reports IsFocused/IsFocusWithin == true
+        CHECK(layout.ExpandPanel("console", false));
+        runFrame();
+        runFrame();
+        ui.OnMouseMove(conRes.rect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        runFrame();
+        ui.OnMouseUp(MouseButton::Left);
+        runFrame(true);
+        CHECK(ui.IsFocused(conRes.id));
+        CHECK(ui.IsFocusWithin(conRes.id));
+        CHECK(hasCaretInside(conRes.rect));
+
+        // 12a-blink. Blinking mode toggles caret OFF -> ON purely via AdvanceTime (visualHash repaint!)
+        curBlinkMode = CursorBlinkMode::Blinking;
+        ui.ResetCursorBlink();
+        runFrame(true);
+        CHECK(hasCaretInside(conRes.rect));
+        ui.AdvanceTime(1.1); // past 0.5s solid phase + first half of default 1.0s blink period -> OFF
+        const keel::u64 drawsBeforeOff = spy.GetStats().beginCount;
+        runFrame(true, false);
+        CHECK(spy.GetStats().beginCount > drawsBeforeOff);
+        CHECK(!hasCaretInside(conRes.rect));
+        ui.AdvanceTime(0.5); // next half-period -> ON again
+        const keel::u64 drawsBeforeOn = spy.GetStats().beginCount;
+        runFrame(true, false);
+        CHECK(spy.GetStats().beginCount > drawsBeforeOn);
+        CHECK(hasCaretInside(conRes.rect));
+        curBlinkMode = CursorBlinkMode::Solid;
+
+        // 12b. Expanded Console in Fullscreen modal also draws caret
+        CHECK(layout.ExpandPanel("console", true));
+        runFrame();
+        runFrame(true);
+        CHECK(ui.IsFocused(conRes.id));
+        CHECK(hasCaretInside(conRes.rect));
+
+        // 12c. Opening a higher Modal above the expanded Console suppresses focus and hides its caret
+        upperModalOpen = true;
+        runFrame();
+        runFrame(true);
+        CHECK(!ui.IsFocused(conRes.id));
+        CHECK(!ui.IsFocusWithin(conRes.id));
+        CHECK(!hasCaretInside(conRes.rect));
+        upperModalOpen = false;
+        runFrame();
+        runFrame();
+
+        // 12d. Expanded CodeEditor in DockArea modal also draws its caret (OnAfterLayout IsFocused!)
+        CHECK(layout.ExpandPanel("editor", false));
+        runFrame();
+        runFrame();
+        ui.OnMouseMove({edRes.rect.x + 80.0f, edRes.rect.y + 20.0f});
+        ui.OnMouseDown(MouseButton::Left);
+        runFrame();
+        ui.OnMouseUp(MouseButton::Left);
+        runFrame(true);
+        CHECK(ui.IsFocused(edRes.id));
+        CHECK(ui.IsFocusWithin(edRes.id));
+        CHECK(hasCaretInside(edRes.rect));
+    }
+
     keel::println("  [PASS] TestCompositeFocusAnchoredOverlayAndEditorSearch completed");
 }
 

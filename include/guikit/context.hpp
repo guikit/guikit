@@ -1324,6 +1324,14 @@ private:
     bool m_captureKeysNextFrame{false};
 
     // Active overlay hit-builder / scope tracking
+    enum class FramePhase : keel::u8 {
+        Idle = 0,
+        Building,
+        PostLayout,
+        Rendering
+    };
+    [[nodiscard]] bool IsFocusBlockedByOverlay(Id queryId, Id focusedId) const noexcept;
+    FramePhase m_framePhase{FramePhase::Idle};
     const Transform2D* m_spaceOverride{nullptr};
     bool m_runningOverlayHitBuilder{false};
     keel::u8 m_overlayBuilderZLayer{0};
