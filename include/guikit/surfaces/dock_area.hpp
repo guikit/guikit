@@ -454,6 +454,8 @@ struct DockPanelOptions {
     bool closable{false};
     bool deferClose{false};                             ///< When true, close 'x' / middle-click emits `Closed()` without mutating `DockLayout` (e.g. for unsaved-changes confirmation)
     bool expandable{true};
+    bool deferExpand{false};                            ///< When true, expand '[□]' / tab double-click emits `ExpandRequested()` without mutating `DockLayout` (e.g. to open a dedicated viewer)
+    UiText expandTooltip{};                             ///< Optional custom tooltip for the '[□]' expand button (defaults to "Expand panel (double-click tab)")
     bool collapsible{true};                           ///< Allow collapsing this panel's dock group into a compact rail when `DockAreaOptions::collapsible` is true
     keel::Optional<keel::f32> gap{0.0f};
     keel::Optional<Padding> padding{Padding::All(0.0f)};
@@ -510,7 +512,8 @@ public:
         detail::Node* outerContainer = nullptr,
         detail::Node* modalContainer = nullptr,
         bool expanded = false,
-        Response tabResponse = {}
+        Response tabResponse = {},
+        bool expandRequested = false
     ) noexcept
         : ContainerScope(ctx, node)
         , m_outerContainer(outerContainer)
@@ -519,6 +522,7 @@ public:
         , m_active(active)
         , m_floating(floating)
         , m_expanded(expanded)
+        , m_expandRequested(expandRequested)
         , m_closed(closed)
         , m_bounds(bounds)
         , m_tabResponse(tabResponse) {}
@@ -538,6 +542,7 @@ public:
         , m_active(other.m_active)
         , m_floating(other.m_floating)
         , m_expanded(other.m_expanded)
+        , m_expandRequested(other.m_expandRequested)
         , m_closed(other.m_closed)
         , m_bounds(other.m_bounds)
         , m_tabResponse(other.m_tabResponse) {
@@ -547,6 +552,7 @@ public:
         other.m_active = false;
         other.m_floating = false;
         other.m_expanded = false;
+        other.m_expandRequested = false;
         other.m_closed = false;
         other.m_tabResponse = {};
     }
@@ -561,6 +567,7 @@ public:
             m_active = other.m_active;
             m_floating = other.m_floating;
             m_expanded = other.m_expanded;
+            m_expandRequested = other.m_expandRequested;
             m_closed = other.m_closed;
             m_bounds = other.m_bounds;
             m_tabResponse = other.m_tabResponse;
@@ -570,6 +577,7 @@ public:
             other.m_active = false;
             other.m_floating = false;
             other.m_expanded = false;
+            other.m_expandRequested = false;
             other.m_closed = false;
             other.m_tabResponse = {};
         }
@@ -584,6 +592,7 @@ public:
     [[nodiscard]] constexpr bool IsActive() const noexcept { return m_active; }
     [[nodiscard]] constexpr bool IsFloating() const noexcept { return m_floating; }
     [[nodiscard]] constexpr bool IsExpanded() const noexcept { return m_expanded; }
+    [[nodiscard]] constexpr bool ExpandRequested() const noexcept { return m_expandRequested; }
     [[nodiscard]] constexpr bool IsClosed() const noexcept { return m_closed; }
     [[nodiscard]] constexpr bool Closed() const noexcept { return m_closed; }
     [[nodiscard]] constexpr Rect Bounds() const noexcept { return m_bounds; }
@@ -620,6 +629,7 @@ private:
     bool m_active{false};
     bool m_floating{false};
     bool m_expanded{false};
+    bool m_expandRequested{false};
     bool m_closed{false};
     Rect m_bounds{};
     Response m_tabResponse{};
@@ -639,14 +649,16 @@ public:
         DockLayout* layout,
         bool layoutChanged,
         keel::StringRef closedPanelId,
-        keel::StringRef activePanelId
+        keel::StringRef activePanelId,
+        keel::StringRef expandRequestedPanelId = {}
     ) noexcept
         : ContainerScope(ctx, node)
         , response(res)
         , m_layout(layout)
         , m_layoutChanged(layoutChanged)
         , m_closedPanelId(closedPanelId)
-        , m_activePanelId(activePanelId) {}
+        , m_activePanelId(activePanelId)
+        , m_expandRequestedPanelId(expandRequestedPanelId) {}
 
     DockAreaScope(DockAreaScope&& other) noexcept
         : ContainerScope(keel::move(other))
@@ -654,7 +666,8 @@ public:
         , m_layout(other.m_layout)
         , m_layoutChanged(other.m_layoutChanged)
         , m_closedPanelId(other.m_closedPanelId)
-        , m_activePanelId(other.m_activePanelId) {
+        , m_activePanelId(other.m_activePanelId)
+        , m_expandRequestedPanelId(other.m_expandRequestedPanelId) {
         other.m_layout = nullptr;
         other.m_layoutChanged = false;
     }
@@ -667,6 +680,7 @@ public:
             m_layoutChanged = other.m_layoutChanged;
             m_closedPanelId = other.m_closedPanelId;
             m_activePanelId = other.m_activePanelId;
+            m_expandRequestedPanelId = other.m_expandRequestedPanelId;
             other.m_layout = nullptr;
             other.m_layoutChanged = false;
         }
@@ -693,6 +707,7 @@ public:
     [[nodiscard]] constexpr bool LayoutChanged() const noexcept { return m_layoutChanged; }
     [[nodiscard]] constexpr keel::StringRef ClosedPanelId() const noexcept { return m_closedPanelId; }
     [[nodiscard]] constexpr keel::StringRef ActivePanelId() const noexcept { return m_activePanelId; }
+    [[nodiscard]] constexpr keel::StringRef ExpandRequestedPanelId() const noexcept { return m_expandRequestedPanelId; }
     [[nodiscard]] DockLayout* Layout() const noexcept { return m_layout; }
     [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
@@ -702,6 +717,7 @@ private:
     bool m_layoutChanged{false};
     keel::StringRef m_closedPanelId{};
     keel::StringRef m_activePanelId{};
+    keel::StringRef m_expandRequestedPanelId{};
 };
 
 namespace detail {

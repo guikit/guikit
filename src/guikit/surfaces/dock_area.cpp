@@ -75,6 +75,7 @@ struct PrevTabGeo {
     bool closable{false};
     bool deferClose{false};
     bool expandable{true};
+    bool deferExpand{false};
     bool active{false};
     bool disabled{false};
     bool truncated{false};
@@ -106,6 +107,8 @@ struct PrevGroupGeo {
     DockSide groupCollapseSide{DockSide::Left};
     bool activeFloatable{true};
     bool activeExpandable{true};
+    bool activeDeferExpand{false};
+    keel::String activeExpandTooltip{};
     keel::f32 scrollX{0.0f};
     keel::f32 maxScrollX{0.0f};
     keel::SmallArray<PrevTabGeo, 8> tabs;
@@ -136,6 +139,8 @@ struct PrevFloatGeo {
     bool closable{false};
     bool deferClose{false};
     bool expandable{true};
+    bool deferExpand{false};
+    keel::String expandTooltip{};
     bool minimized{false};
 };
 
@@ -254,9 +259,11 @@ struct RegisteredPanelEntry {
     Icon icon{};
     UiText badge{};
     UiText tooltip{};
+    UiText expandTooltip{};
     bool closable{false};
     bool deferClose{false};
     bool expandable{true};
+    bool deferExpand{false};
     bool collapsible{true};
     bool disabled{false};
     bool isFloating{false};
@@ -324,6 +331,7 @@ struct DockAreaPayload {
     ICanvas* canvas{nullptr};
     Id expandedModalId{};
     DockPanelId closedPanelThisFrame{};
+    DockPanelId expandRequestedThisFrame{};
     DockPanelId rightClickedTabThisFrame{};
     DockPanelId activePanelId{};
     bool layoutChanged{false};
@@ -2554,6 +2562,10 @@ void ArrangeDockArea(
         prevGrp.groupCollapseSide = hints.groupSide;
         prevGrp.activeFloatable = activeFloatable && !activeDisabledTab;
         prevGrp.activeExpandable = activeExpandable && !activeDisabledTab;
+        prevGrp.activeDeferExpand = (activeMeta && activeMeta->deferExpand);
+        prevGrp.activeExpandTooltip = (activeMeta && !activeMeta->expandTooltip.text.empty())
+            ? keel::String::from(activeMeta->expandTooltip.text)
+            : keel::String{};
 
         Rect tabStripRect = tabBarRect;
         Rect overflowBtnRect{};
@@ -2716,6 +2728,7 @@ void ArrangeDockArea(
                     .closable = closable,
                     .deferClose = (meta && meta->deferClose),
                     .expandable = !meta || meta->expandable,
+                    .deferExpand = (meta && meta->deferExpand),
                     .active = isActive,
                     .disabled = (meta && meta->disabled)
                 });
@@ -2821,6 +2834,10 @@ void ArrangeDockArea(
             .closable = (meta && meta->closable),
             .deferClose = (meta && meta->deferClose),
             .expandable = !meta || meta->expandable,
+            .deferExpand = (meta && meta->deferExpand),
+            .expandTooltip = (meta && !meta->expandTooltip.text.empty())
+                ? keel::String::from(meta->expandTooltip.text)
+                : keel::String{},
             .minimized = fc.minimized
         });
     }
@@ -3246,6 +3263,7 @@ void RenderDockArea(
 
 struct DockInteractOutcome {
     DockPanelId closedPanel{};
+    DockPanelId expandRequestedPanel{};
     DockPanelId rightClickedTab{};
     bool layoutChanged{false};
     bool structuralChange{false};
@@ -3630,9 +3648,15 @@ void ApplyCommonDropTarget(
         if (opts.expandable && fg.expandable && fg.expandRect.Contains(mouse)) {
             st.hoveredFloatExpand = true;
             ctx.SetCursor(CursorType::Pointer);
-            ctx.SetTooltip("Expand panel", fg.expandRect);
+            ctx.SetTooltip(
+                fg.expandTooltip.empty() ? keel::StringRef("Expand panel") : fg.expandTooltip.as_ref(),
+                fg.expandRect
+            );
             if (ctx.IsMouseClicked()) {
-                if (layout.ExpandPanel(fg.panelId.as_ref(), false)) {
+                if (fg.deferExpand) {
+                    out.expandRequestedPanel = fg.panelId;
+                    ctx.InvalidateAll();
+                } else if (layout.ExpandPanel(fg.panelId.as_ref(), false)) {
                     out.layoutChanged = true;
                     ctx.InvalidateAll();
                 }
@@ -3894,9 +3918,18 @@ void UpdateIdleHitTest(
         if (opts.expandable && grp.activeExpandable && !grp.activePanelId.empty() && grp.expandBtnRect.Contains(mouse)) {
             st.hoveredTabExpandNode = grp.nodeIdx;
             ctx.SetCursor(CursorType::Pointer);
-            ctx.SetTooltip("Expand panel (double-click tab)", grp.expandBtnRect);
+            ctx.SetTooltip(
+                grp.activeExpandTooltip.empty()
+                    ? keel::StringRef("Expand panel (double-click tab)")
+                    : grp.activeExpandTooltip.as_ref(),
+                grp.expandBtnRect
+            );
             if (ctx.IsMouseClicked()) {
-                if (layout.ExpandPanel(grp.activePanelId.as_ref(), false)) {
+                if (grp.activeDeferExpand) {
+                    out.expandRequestedPanel = grp.activePanelId;
+                    st.lastActivePanelId = grp.activePanelId;
+                    ctx.InvalidateAll();
+                } else if (layout.ExpandPanel(grp.activePanelId.as_ref(), false)) {
                     st.lastActivePanelId = grp.activePanelId;
                     out.layoutChanged = true;
                     ctx.InvalidateAll();
@@ -3968,7 +4001,15 @@ void UpdateIdleHitTest(
                 // Double-click on tab opens the panel in Expanded Modal overlay (without starting a drag)
                 st.tabDragPending = false;
                 st.tabDragging = false;
-                if (layout.ExpandPanel(t.panelId.as_ref(), false)) {
+                if (t.deferExpand) {
+                    if (!t.active) {
+                        layout.SetActivePanel(t.panelId.as_ref());
+                        st.scrollEnsureActiveNode = grp.nodeIdx;
+                    }
+                    out.expandRequestedPanel = t.panelId;
+                    st.lastActivePanelId = t.panelId;
+                    ctx.InvalidateAll();
+                } else if (layout.ExpandPanel(t.panelId.as_ref(), false)) {
                     st.lastActivePanelId = t.panelId;
                     out.layoutChanged = true;
                     ctx.InvalidateAll();
@@ -4404,6 +4445,7 @@ DockAreaScope OpenDockAreaImpl(
     payload->canvas = ctx.GetCanvas();
     payload->expandedModalId = idExpandedModal;
     payload->closedPanelThisFrame = outcome.closedPanel;
+    payload->expandRequestedThisFrame = outcome.expandRequestedPanel;
     payload->rightClickedTabThisFrame = outcome.rightClickedTab;
     payload->activePanelId = st.lastActivePanelId;
     payload->layoutChanged = outcome.layoutChanged || (layout.Revision() != revBefore);
@@ -4489,8 +4531,11 @@ DockAreaScope OpenDockAreaImpl(
     const keel::StringRef activeRef = st.lastActivePanelId.empty()
         ? keel::StringRef{}
         : ctx.AllocString(st.lastActivePanelId.as_ref());
+    const keel::StringRef expandReqRef = outcome.expandRequestedPanel.empty()
+        ? keel::StringRef{}
+        : ctx.AllocString(outcome.expandRequestedPanel.as_ref());
 
-    return DockAreaScope(&ctx, node, res, &layout, payload->layoutChanged, closedRef, activeRef);
+    return DockAreaScope(&ctx, node, res, &layout, payload->layoutChanged, closedRef, activeRef, expandReqRef);
 }
 
 } // namespace
@@ -4548,6 +4593,7 @@ DockPanelScope detail::DockArea::OpenPanel(
 
     DockAreaPersistState& st = *payload->state;
     const bool closedThisFrame = (payload->closedPanelThisFrame.as_ref() == panelId);
+    const bool expandReqThisFrame = (payload->expandRequestedThisFrame.as_ref() == panelId);
 
     if (!opts.group.empty()) {
         layout->SetPanelGroup(panelId, opts.group);
@@ -4657,9 +4703,11 @@ DockPanelScope detail::DockArea::OpenPanel(
     entry->icon = ctx.AllocIcon(opts.icon);
     entry->badge = ctx.AllocText(opts.badge);
     entry->tooltip = ctx.AllocText(opts.tooltip);
+    entry->expandTooltip = ctx.AllocText(opts.expandTooltip);
     entry->closable = opts.closable;
     entry->deferClose = opts.deferClose;
     entry->expandable = opts.expandable;
+    entry->deferExpand = opts.deferExpand;
     entry->collapsible = opts.collapsible;
     entry->disabled = opts.disabled || dockNode->disabled;
     entry->isFloating = isFloating;
@@ -4699,7 +4747,7 @@ DockPanelScope detail::DockArea::OpenPanel(
 
     // Lazy execution: skip building child widget tree for hidden/inactive tabs (and occluded panes in fullscreen)
     if (!isVisible) {
-        return DockPanelScope(&ctx, nullptr, false, false, isFloating, closedThisFrame, prevBounds, nullptr, nullptr, false, tabRes);
+        return DockPanelScope(&ctx, nullptr, false, false, isFloating, closedThisFrame, prevBounds, nullptr, nullptr, false, tabRes, expandReqThisFrame);
     }
 
     // Wrap visible panel body in stable IdScope(panelId) so internal widget state (scroll, focus, cursor)
@@ -4891,7 +4939,7 @@ DockPanelScope detail::DockArea::OpenPanel(
             panelNode = scrollNode;
         }
 
-        return DockPanelScope(&ctx, panelNode, /*hasIdScope=*/true, /*active=*/true, /*floating=*/true, /*closed=*/closedThisFrame, prevBounds, outerFloatContainer, nullptr, false, tabRes);
+        return DockPanelScope(&ctx, panelNode, /*hasIdScope=*/true, /*active=*/true, /*floating=*/true, /*closed=*/closedThisFrame, prevBounds, outerFloatContainer, nullptr, false, tabRes, expandReqThisFrame);
     } else if (opts.scrollable) {
         panelNode = CreateDockScrollAreaNode(ctx, panelNodeId, panelDisabled, opts, panelId);
     } else {
@@ -4908,7 +4956,7 @@ DockPanelScope detail::DockArea::OpenPanel(
     entry->contentNode = panelNode;
     ctx.FinishContainer(panelNode);
 
-    return DockPanelScope(&ctx, panelNode, /*hasIdScope=*/true, /*active=*/true, isFloating, /*closed=*/closedThisFrame, prevBounds, nullptr, nullptr, false, tabRes);
+    return DockPanelScope(&ctx, panelNode, /*hasIdScope=*/true, /*active=*/true, isFloating, /*closed=*/closedThisFrame, prevBounds, nullptr, nullptr, false, tabRes, expandReqThisFrame);
 }
 
 } // namespace guikit

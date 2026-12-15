@@ -29979,6 +29979,52 @@ void TestDockTabResponseContextMenu() {
         CHECK(dt.Exists("File_35.m"));
     }
 
+    // 4. `DockPanelOptions::deferExpand` intercepts `[□]` expand button & tab double-click WITHOUT expanding DockLayout
+    {
+        TestDriver de({640.0f, 360.0f});
+        DockLayout laye;
+        CHECK(laye.DockPanelToRoot("workspace", DockSide::Left, 0.4f));
+        keel::u32 expandCount = 0u;
+        keel::String lastExpandId{};
+        Response wsTabRes{};
+
+        de.Mount([&](Context& ui) {
+            if (auto dock = DockArea(ui, laye, {.expandable = true, .animateLayout = false})) {
+                if (!dock.ExpandRequestedPanelId().empty()) {
+                    lastExpandId = keel::String::from(dock.ExpandRequestedPanelId());
+                }
+                auto p = dock.Panel("workspace", {
+                    .title = "Workspace",
+                    .expandable = true,
+                    .deferExpand = true
+                });
+                wsTabRes = p.TabResponse();
+                if (p.ExpandRequested()) {
+                    ++expandCount;
+                }
+                if (p) {
+                    Text(ui, "WorkspaceToolBody");
+                }
+            }
+        });
+        de.Settle(2u);
+        CHECK(wsTabRes.rect.w > 30.0f);
+        CHECK(!laye.HasExpandedPanel());
+
+        // Double-click tab header -> emits `ExpandRequested()` without mutating `laye.HasExpandedPanel()`!
+        de.DoubleClick(wsTabRes.rect.Center());
+        de.Settle(2u);
+        CHECK(expandCount == 1u);
+        CHECK(lastExpandId == "workspace");
+        CHECK(!laye.HasExpandedPanel());
+
+        // Click the trailing `[□]` expand button on the tab bar -> also emits `ExpandRequested()` without expanding!
+        de.Click({640.0f - 14.0f, wsTabRes.rect.Center().y});
+        de.Settle(2u);
+        CHECK(expandCount == 2u);
+        CHECK(!laye.HasExpandedPanel());
+    }
+
     keel::println("  [PASS] TestDockTabResponseContextMenu completed");
 }
 
