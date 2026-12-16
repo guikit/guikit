@@ -126,6 +126,11 @@ struct Color {
         return 0.2126f * toLin(r) + 0.7152f * toLin(g) + 0.0722f * toLin(b);
     }
 
+    /// Returns true if WCAG 2.1 relative luminance is below `threshold` (default `0.25f` dark-surface convention).
+    [[nodiscard]] constexpr bool IsDarkSurface(keel::f32 threshold = 0.25f) const noexcept {
+        return RelativeLuminance() < threshold;
+    }
+
     /// WCAG 2.1 contrast ratio in [1.0 .. 21.0] (AA >= 4.5, AAA >= 7.0).
     [[nodiscard]] static constexpr keel::f32 ContrastRatio(Color a, Color b) noexcept {
         const keel::f32 la = a.RelativeLuminance();

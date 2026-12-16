@@ -113,11 +113,11 @@ Rect ComputeCloseRect(const Rect& bounds, const TagMetrics& m) noexcept {
 }
 
 Color ShadeLighten(Color c, keel::f32 amount) noexcept {
-    return Color::Lerp(c, Color(255, 255, 255, c.a), amount);
+    return c.Lighten(amount);
 }
 
 Color ShadeDarken(Color c, keel::f32 amount) noexcept {
-    return Color::Lerp(c, Color(0, 0, 0, c.a), amount);
+    return c.Darken(amount);
 }
 
 struct TagPalette {
@@ -154,7 +154,7 @@ TagPalette ResolveTagPalette(
         if (opts.style == TagStyle::Solid) {
             out.bg = isDark ? pal.surfaceActive : pal.textSecondary;
             out.border = out.bg;
-            out.fg = isDark ? pal.textPrimary : Color(255, 255, 255, 255);
+            out.fg = theme.ResolveOnFillInk(out.bg, isDark ? pal.textPrimary : pal.surface);
         } else if (opts.style == TagStyle::Outline) {
             out.bg = Color::Transparent();
             out.border = pal.borderHover;

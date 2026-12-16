@@ -247,6 +247,7 @@ Response detail::Select::Run(
     const ScrollbarMetrics& sm = theme.GetScrollbar(activeSize);
     ICanvas* canvas = ctx.GetCanvas();
 
+    const bool hasExplicitPlaceholder = opts.placeholder.HasContentOrReserve();
     SelectOptions optsCopy = opts;
     if (optsCopy.placeholder.empty() && optsCopy.placeholder.variants.empty()) {
         optsCopy.placeholder.text = ctx.GetStrings().selectPlaceholder;
@@ -281,7 +282,13 @@ Response detail::Select::Run(
         // Also ensure popup row width (with item's own prefix & suffix) fits
         maxRowW = keel::max(maxRowW, measureRowContentW(it.text, it.prefix, it.suffix));
     }
-    if (optsCopy.placeholder.HasContentOrReserve()) {
+    const bool canShowPlaceholder = hasExplicitPlaceholder ||
+        items.empty() ||
+        currIndex >= items.size() ||
+        optsCopy.clearable ||
+        optsCopy.editable ||
+        optsCopy.searchable;
+    if (canShowPlaceholder && optsCopy.placeholder.HasContentOrReserve()) {
         maxRowW = keel::max(maxRowW, measureRowContentW(optsCopy.placeholder, optsCopy.prefix, optsCopy.suffix));
     }
 
@@ -293,6 +300,8 @@ Response detail::Select::Run(
     keel::f32 intrinsicW = maxRowW + m.paddingX * 2.0f + m.iconSize + 8.0f + clearExtraW + (exceedsVisibleItems ? sm.gutter : 0.0f);
     if (optsCopy.minWidth.has_value()) {
         intrinsicW = keel::max(*optsCopy.minWidth, intrinsicW);
+    } else if (effWidthMode == SizeMode::Fit) {
+        intrinsicW = keel::max(m.defaultHeight, intrinsicW);
     } else {
         intrinsicW = keel::max(m.minWidth, intrinsicW);
     }
@@ -1249,11 +1258,12 @@ Response detail::Select::Run(
     node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         const auto* d = n->As<SelectData>();
-        Vec2 sz = detail::Select::Measure(d ? d->opts : SelectOptions{}, n->uiSize, canvas, theme, availableWidth);
         if (d && d->naturalWidth > 0.0f && !d->opts.width.IsFixed()) {
-            sz.x = d->naturalWidth;
+            const SelectMetrics& m = theme.GetSelect(n->uiSize);
+            const ControlSpec ctrl = detail::select_impl::EffectiveSelectControl(d->opts, n->uiSize, theme);
+            return Control::Measure({d->naturalWidth, m.defaultHeight}, ctrl, theme);
         }
-        return sz;
+        return detail::Select::Measure(d ? d->opts : SelectOptions{}, n->uiSize, canvas, theme, availableWidth);
     };
     node->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& theme) noexcept {
         const auto* d = n->As<SelectData>();

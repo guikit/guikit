@@ -75,6 +75,7 @@ InlineStepMetrics ComputeInlineStepMetrics(const InputFieldMetrics& m, const UiT
 }
 
 Vec2 MeasureSpinBox(
+    keel::StringRef displayText,
     const SpinBoxOptions& opts,
     UiSize size,
     ICanvas* canvas,
@@ -91,43 +92,52 @@ Vec2 MeasureSpinBox(
         ? (boxH + extGap) * 2.0f
         : 0.0f;
 
+    auto addSpinChromeW = [&](keel::f32 contentW) noexcept -> keel::f32 {
+        const keel::f32 affixInnerGap = 4.0f;
+        keel::f32 totalW = m.paddingX * 2.0f + contentW + affixInnerGap;
+        if (opts.prefix.HasContentOrReserve()) {
+            const keel::f32 pFont = theme.ResolveFontSize(opts.prefix.text, TextRole::LabelMedium, size);
+            const keel::f32 pW = TextUtil::MeasureAffixWidth(opts.prefix, pFont, m.iconSize, affixInnerGap, canvas);
+            const keel::f32 pGap = (opts.prefix.HasIcon() && !opts.prefix.HasText()) ? 6.0f : 4.0f;
+            totalW += pW + pGap;
+        }
+        if (opts.suffix.HasContentOrReserve()) {
+            const keel::f32 sFont = theme.ResolveFontSize(opts.suffix.text, TextRole::LabelMedium, size);
+            const keel::f32 sW = TextUtil::MeasureAffixWidth(opts.suffix, sFont, m.iconSize, affixInnerGap, canvas);
+            totalW += sW + 6.0f;
+        }
+        if (effStyle == SpinBoxStepStyle::Inline) {
+            totalW += ComputeInlineStepMetrics(m, theme).sectionWidth;
+        } else if (effStyle == SpinBoxStepStyle::Detached || effStyle == SpinBoxStepStyle::Split) {
+            totalW += extBtnsW;
+        }
+        return totalW;
+    };
+
     const bool hasExplicitDpW = ctrl.width.IsFixed();
     keel::f32 boxW = m.defaultWidth + extBtnsW;
     if (hasExplicitDpW) {
         boxW = ctrl.width.Dp();
     } else if (effWMode != SizeMode::Stretch && hasVariants) {
-            const keel::f32 inputFont = theme.ResolveFontSize(opts.valueFormat, TextRole::LabelMedium, size);
-            keel::f32 contentW = 0.0f;
-            for (keel::StringRef v : opts.valueFormat.variants) {
-                if (!v.empty()) {
-                    contentW = keel::max(contentW, TextUtil::MeasureWidth(v, inputFont, canvas));
-                }
+        const keel::f32 inputFont = theme.ResolveFontSize(opts.valueFormat, TextRole::LabelMedium, size);
+        keel::f32 contentW = 0.0f;
+        for (keel::StringRef v : opts.valueFormat.variants) {
+            if (!v.empty()) {
+                contentW = keel::max(contentW, TextUtil::MeasureWidth(v, inputFont, canvas));
             }
-
-            const keel::f32 affixInnerGap = 4.0f;
-            keel::f32 totalW = m.paddingX * 2.0f + contentW + affixInnerGap;
-            if (opts.prefix.HasContentOrReserve()) {
-                const keel::f32 pFont = theme.ResolveFontSize(opts.prefix.text, TextRole::LabelMedium, size);
-                const keel::f32 pW = TextUtil::MeasureAffixWidth(opts.prefix, pFont, m.iconSize, affixInnerGap, canvas);
-                const keel::f32 pGap = (opts.prefix.HasIcon() && !opts.prefix.HasText()) ? 6.0f : 4.0f;
-                totalW += pW + pGap;
-            }
-            if (opts.suffix.HasContentOrReserve()) {
-                const keel::f32 sFont = theme.ResolveFontSize(opts.suffix.text, TextRole::LabelMedium, size);
-                const keel::f32 sW = TextUtil::MeasureAffixWidth(opts.suffix, sFont, m.iconSize, affixInnerGap, canvas);
-                totalW += sW + 6.0f;
-            }
-            if (effStyle == SpinBoxStepStyle::Inline) {
-                totalW += ComputeInlineStepMetrics(m, theme).sectionWidth;
-            } else if (effStyle == SpinBoxStepStyle::Detached || effStyle == SpinBoxStepStyle::Split) {
-                totalW += extBtnsW;
-            }
-            boxW = totalW;
+        }
+        boxW = addSpinChromeW(contentW);
+    } else if (effWMode == SizeMode::Fit && (!displayText.empty() || !opts.valueFormat.text.empty())) {
+        const keel::f32 inputFont = theme.ResolveFontSize(opts.valueFormat, TextRole::LabelMedium, size);
+        const keel::f32 contentW = !displayText.empty()
+            ? TextUtil::MeasureWidth(displayText, inputFont, canvas)
+            : TextUtil::MeasureUiTextWidth(opts.valueFormat, inputFont, canvas);
+        boxW = addSpinChromeW(contentW + 2.0f);
     }
 
     if (ctrl.minWidth.has_value()) {
         boxW = keel::max(*ctrl.minWidth, boxW);
-    } else if (hasExplicitDpW || (hasVariants && effWMode != SizeMode::Stretch)) {
+    } else if (hasExplicitDpW || effWMode == SizeMode::Fit || (hasVariants && effWMode != SizeMode::Stretch)) {
         boxW = keel::max(boxH + extBtnsW, boxW);
     } else {
         boxW = keel::max(m.minWidth + extBtnsW, boxW);
@@ -860,14 +870,14 @@ Response detail::SpinBox::Run(
 }
 
 Vec2 detail::SpinBox::Measure(
-    keel::StringRef /*displayText*/,
+    keel::StringRef displayText,
     const SpinBoxOptions& opts,
     UiSize size,
     ICanvas* canvas,
     const UiTheme& theme,
     keel::f32 /*availableWidth*/
 ) {
-    const Vec2 boxDims = MeasureSpinBox(opts, size, canvas, theme);
+    const Vec2 boxDims = MeasureSpinBox(displayText, opts, size, canvas, theme);
     const ControlSpec ctrl = EffectiveSpinBoxControl(opts, size, theme);
     return Control::Measure(boxDims, ctrl, theme);
 }

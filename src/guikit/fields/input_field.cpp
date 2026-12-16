@@ -48,6 +48,7 @@ ControlSpec EffectiveInputControl(const InputFieldOptions& opts, UiSize size, co
 }
 
 Vec2 MeasureInputBox(
+    keel::StringRef displayText,
     const InputFieldOptions& opts,
     UiSize size,
     ICanvas* canvas,
@@ -63,43 +64,65 @@ Vec2 MeasureInputBox(
         ? ctrl.height.Dp()
         : (opts.padding.has_value() ? keel::max(16.0f, keel::round(inputFont + opts.padding->Vertical())) : m.defaultHeight);
 
+    auto addChromeWidths = [&](keel::f32 contentW, keel::f32 caretSlack) noexcept -> keel::f32 {
+        keel::f32 totalW = padL + padR + contentW + caretSlack;
+        if (opts.prefix.HasContentOrReserve()) {
+            const keel::f32 pFont = theme.ResolveFontSize(opts.prefix.text, TextRole::LabelMedium, size);
+            const keel::f32 pW = TextUtil::MeasureAffixWidth(opts.prefix, pFont, m.iconSize, 4.0f, canvas);
+            const keel::f32 pGap = (opts.prefix.HasIcon() && !opts.prefix.HasText()) ? 6.0f : 4.0f;
+            totalW += pW + pGap;
+        }
+        if (opts.suffix.HasContentOrReserve()) {
+            const keel::f32 sFont = theme.ResolveFontSize(opts.suffix.text, TextRole::LabelMedium, size);
+            const keel::f32 sW = TextUtil::MeasureAffixWidth(opts.suffix, sFont, m.iconSize, 4.0f, canvas);
+            totalW += sW + 6.0f;
+        }
+        if (opts.password && opts.passwordReveal) {
+            totalW += m.iconSize + 8.0f;
+        }
+        if (opts.clearable && !opts.readOnly) {
+            totalW += m.iconSize + 8.0f;
+        }
+        return totalW;
+    };
+
     const SizeMode effWMode = opts.width.ResolveMode(SizeMode::Stretch);
     const bool hasExplicitDpW = ctrl.width.IsFixed();
     keel::f32 boxW = m.defaultWidth;
     if (hasExplicitDpW) {
         boxW = ctrl.width.Dp();
     } else if (effWMode != SizeMode::Stretch && hasVariants) {
-            keel::f32 contentW = 0.0f;
-            for (keel::StringRef v : opts.valueFormat.variants) {
-                if (!v.empty()) {
-                    contentW = keel::max(contentW, TextUtil::MeasureWidth(v, inputFont, canvas));
-                }
+        keel::f32 contentW = 0.0f;
+        for (keel::StringRef v : opts.valueFormat.variants) {
+            if (!v.empty()) {
+                contentW = keel::max(contentW, TextUtil::MeasureWidth(v, inputFont, canvas));
             }
-
-            keel::f32 totalW = padL + padR + contentW + 4.0f;
-            if (opts.prefix.HasContentOrReserve()) {
-                const keel::f32 pFont = theme.ResolveFontSize(opts.prefix.text, TextRole::LabelMedium, size);
-                const keel::f32 pW = TextUtil::MeasureAffixWidth(opts.prefix, pFont, m.iconSize, 4.0f, canvas);
-                const keel::f32 pGap = (opts.prefix.HasIcon() && !opts.prefix.HasText()) ? 6.0f : 4.0f;
-                totalW += pW + pGap;
+        }
+        boxW = addChromeWidths(contentW, 4.0f);
+    } else if (effWMode == SizeMode::Fit) {
+        keel::f32 contentW = 0.0f;
+        if (!displayText.empty()) {
+            if (opts.password) {
+                const keel::usize cp = keel::utf8_codepoint_count(displayText);
+                const keel::f32 starW = TextUtil::MeasureWidth("*", inputFont, canvas);
+                contentW = keel::as<keel::f32>(cp) * starW;
+            } else {
+                contentW = TextUtil::MeasureWidth(displayText, inputFont, canvas);
             }
-            if (opts.suffix.HasContentOrReserve()) {
-                const keel::f32 sFont = theme.ResolveFontSize(opts.suffix.text, TextRole::LabelMedium, size);
-                const keel::f32 sW = TextUtil::MeasureAffixWidth(opts.suffix, sFont, m.iconSize, 4.0f, canvas);
-                totalW += sW + 6.0f;
-            }
-            if (opts.password && opts.passwordReveal) {
-                totalW += m.iconSize + 8.0f;
-            }
-            if (opts.clearable && !opts.readOnly) {
-                totalW += m.iconSize + 8.0f;
-            }
-            boxW = totalW;
+        } else if (!opts.valueFormat.text.empty()) {
+            contentW = TextUtil::MeasureUiTextWidth(opts.valueFormat, inputFont, canvas);
+        } else if (!opts.placeholder.empty()) {
+            const keel::f32 phFont = !opts.placeholder.size.IsAuto()
+                ? theme.ResolveFontSize(opts.placeholder, TextRole::LabelMedium, size)
+                : inputFont;
+            contentW = TextUtil::MeasureUiTextWidth(opts.placeholder, phFont, canvas);
+        }
+        boxW = addChromeWidths(contentW, 6.0f);
     }
 
     if (ctrl.minWidth.has_value()) {
         boxW = keel::max(*ctrl.minWidth, boxW);
-    } else if (hasExplicitDpW || (hasVariants && effWMode != SizeMode::Stretch)) {
+    } else if (hasExplicitDpW || effWMode == SizeMode::Fit || (hasVariants && effWMode != SizeMode::Stretch)) {
         boxW = keel::max(boxH, boxW);
     } else {
         boxW = keel::max(m.minWidth, boxW);
@@ -841,14 +864,14 @@ Response detail::InputField::Run(
 }
 
 Vec2 detail::InputField::Measure(
-    keel::StringRef /*displayText*/,
+    keel::StringRef displayText,
     const InputFieldOptions& opts,
     UiSize size,
     ICanvas* canvas,
     const UiTheme& theme,
     keel::f32 /*availableWidth*/
 ) {
-    const Vec2 boxDims = MeasureInputBox(opts, size, canvas, theme);
+    const Vec2 boxDims = MeasureInputBox(displayText, opts, size, canvas, theme);
     const ControlSpec ctrl = EffectiveInputControl(opts, size, theme);
     return Control::Measure(boxDims, ctrl, theme);
 }

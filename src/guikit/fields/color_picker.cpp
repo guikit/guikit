@@ -153,11 +153,13 @@ Vec2 MeasureColorPickerBox(const ColorPickerOptions& opts, UiSize size, ICanvas*
     if (opts.showHex) {
         const keel::f32 fontSize = theme.GetFontSize(TextRole::LabelMedium, size);
         const keel::StringRef sample = opts.showAlpha ? "#FF8800FF" : "#FF8800";
-        const keel::f32 textW = (canvas != nullptr)
-            ? canvas->MeasureDefaultText(sample, fontSize).x
-            : (keel::as<keel::f32>(sample.size()) * fontSize * 0.62f);
-        const keel::f32 alphaExtra = opts.showAlpha ? 38.0f : 0.0f;
-        naturalW = boxH + textW + alphaExtra + m.paddingX * 2.0f + m.iconSize + 12.0f;
+        const keel::f32 textW = TextUtil::MeasureWidth(sample, fontSize, canvas);
+        const keel::f32 swatchH = keel::max(8.0f, boxH - 12.0f);
+        const keel::f32 swatchW = keel::max(swatchH * 1.25f, 22.0f);
+        const keel::f32 alphaExtra = opts.showAlpha
+            ? (TextUtil::MeasureWidth("100%", fontSize * 0.9f, canvas) + 14.0f)
+            : 0.0f;
+        naturalW = swatchW + 8.0f + textW + alphaExtra + m.paddingX * 2.0f + m.iconSize + 8.0f;
     }
     if (opts.minWidth.has_value()) {
         naturalW = keel::max(*opts.minWidth, naturalW);

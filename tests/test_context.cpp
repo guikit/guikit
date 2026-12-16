@@ -12361,6 +12361,7 @@ void TestTextWidgetMouseCursors();
 void TestDockRestoreOuterEdgeAndDefaultPlacement();
 void TestDockEdgeRegionsAndEmptySlots();
 void TestDockTabResponseContextMenu();
+void TestThemeGutterAndUtf8FitMetrics();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15423,6 +15424,7 @@ int main() {
     TestDockRestoreOuterEdgeAndDefaultPlacement();
     TestDockEdgeRegionsAndEmptySlots();
     TestDockTabResponseContextMenu();
+    TestThemeGutterAndUtf8FitMetrics();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -30026,6 +30028,78 @@ void TestDockTabResponseContextMenu() {
     }
 
     keel::println("  [PASS] TestDockTabResponseContextMenu completed");
+}
+
+void TestThemeGutterAndUtf8FitMetrics() {
+    using namespace guikit;
+    keel::println("  -> TestThemeGutterAndUtf8FitMetrics...");
+
+    // 1. ResolveEditorGutter produces opaque (a == 255) hue-faithful surfaces across presets & custom SyntaxPalette
+    for (keel::usize i = 0u; i < kThemePresetCount; ++i) {
+        const UiTheme th = UiTheme::FromPreset(keel::from_underlying<ThemePreset>(i));
+        SyntaxPalette autoSyn = th.syntax;
+        autoSyn.gutterBg = Color::Transparent();
+        const Color g = th.ResolveEditorGutter(autoSyn);
+        CHECK(g.a == 255u);
+    }
+    {
+        // Pure-black HighContrastDark without explicit gutterBg stays neutral gray (no Slate blue tint)
+        UiTheme hc = UiTheme::FromPreset(ThemePreset::HighContrastDark);
+        SyntaxPalette syn = hc.syntax;
+        syn.editorBg = Color(0u, 0u, 0u, 255u);
+        syn.gutterBg = Color::Transparent();
+        const Color g = hc.ResolveEditorGutter(syn);
+        CHECK(g.a == 255u);
+        CHECK(g.r == g.g && g.g == g.b);
+        CHECK(g.r > 0u && g.r < 30u);
+    }
+
+    // 2. UTF-8 codepoint-based fallback width in TextUtil & NullCanvas (6 Cyrillic chars == 6 ASCII chars, NOT 2x!)
+    {
+        const keel::f32 wAscii = TextUtil::MeasureWidth("Privet", 12.0f, nullptr);
+        const keel::f32 wCyr   = TextUtil::MeasureWidth("\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82", 12.0f, nullptr);
+        CHECK_NEAR(wAscii, wCyr, 0.001f);
+
+        const keel::f32 wmAscii = TextUtil::MeasureStyledWidth("Privet", 12.0f, nullptr, FontStyle::Monospace);
+        const keel::f32 wmCyr   = TextUtil::MeasureStyledWidth("\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82", 12.0f, nullptr, FontStyle::Monospace);
+        CHECK_NEAR(wmAscii, wmCyr, 0.001f);
+
+        NullCanvas nc;
+        CHECK_NEAR(nc.MeasureTextStyled("Privet", 12.0f, FontStyle::Monospace).x, wmAscii, 0.001f);
+        CHECK_NEAR(nc.MeasureTextStyled("\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82", 12.0f, FontStyle::Monospace).x, wmCyr, 0.001f);
+    }
+
+    // 3. InputField & SpinBox SizeMode::Fit measure live displayText (and respect explicit minWidth below m.minWidth)
+    {
+        TestDriver drv({640.0f, 240.0f});
+        keel::String shortTxt = keel::String::from("42");
+        keel::String longTxt  = keel::String::from("1234567890.1234567890");
+        keel::String cyrTxt   = keel::String::from("\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82");
+        keel::String asc6Txt  = keel::String::from("Privet");
+        Response rShort{}, rLong{}, rCyr{}, rAsc6{}, rCompactIn{}, rCompactSel{};
+        keel::usize selIdx = 0u;
+        const keel::StringRef zoomItems[4] = {"1x", "2x", "3x", "4x"};
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 6.0f})) {
+                rShort      = InputField(ui, shortTxt, {.size = UiSize::Xs, .width = SizeMode::Fit, .minWidth = 44.0f});
+                rLong       = InputField(ui, longTxt,  {.size = UiSize::Xs, .width = SizeMode::Fit, .minWidth = 44.0f});
+                rCyr        = InputField(ui, cyrTxt,   {.size = UiSize::Xs, .width = SizeMode::Fit});
+                rAsc6       = InputField(ui, asc6Txt,  {.size = UiSize::Xs, .width = SizeMode::Fit});
+                rCompactIn  = InputField(ui, shortTxt, {.size = UiSize::Xs, .width = SizeMode::Fit});
+                rCompactSel = Select(ui, selIdx, keel::ArrayRef<keel::StringRef>(zoomItems, 4u), {.size = UiSize::Sm, .width = SizeMode::Fit});
+            }
+        }, 2u);
+
+        CHECK(rShort.rect.w >= 44.0f && rShort.rect.w < 72.0f);
+        CHECK(rLong.rect.w > rShort.rect.w + 60.0f);
+        CHECK_NEAR(rCyr.rect.w, rAsc6.rect.w, 0.5f);
+        // True SizeMode::Fit without minWidth shrinks compact "42" and "1x..4x" naturally below m.minWidth (60dp)
+        CHECK(rCompactIn.rect.w >= 18.0f && rCompactIn.rect.w < 50.0f);
+        CHECK(rCompactSel.rect.w >= 21.0f && rCompactSel.rect.w < 54.0f);
+    }
+
+    keel::println("  [PASS] TestThemeGutterAndUtf8FitMetrics completed");
 }
 
 

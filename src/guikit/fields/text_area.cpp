@@ -4306,12 +4306,10 @@ TextAreaResponse RunTextAreaCore(
 
             keel::f32 maxRowW = 160.0f * relScale;
             for (const CodeCompletionItem& it : cands) {
-                const keel::f32 lw = canv
-                    ? canv->MeasureTextStyled(it.label, compFont, FontStyle::Monospace).x
-                    : (keel::as<keel::f32>(it.label.size()) * postL.metrics.monoCharAdvance);
+                const keel::f32 lw = TextUtil::MeasureStyledWidth(it.label, compFont, canv, FontStyle::Monospace);
                 const keel::f32 dw = it.detail.empty()
                     ? 0.0f
-                    : ((canv ? canv->MeasureText(it.detail, detailFont).x : keel::as<keel::f32>(it.detail.size()) * 6.5f) + 16.0f * relScale);
+                    : (TextUtil::MeasureWidth(it.detail, detailFont, canv) + 16.0f * relScale);
                 maxRowW = keel::max(maxRowW, badgeW + lw + dw + 24.0f * relScale);
             }
             const keel::f32 popW = keel::clamp(keel::ceil(maxRowW), 180.0f * relScale, 440.0f * relScale);

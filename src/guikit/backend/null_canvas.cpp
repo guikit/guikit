@@ -2,20 +2,14 @@
 
 #include "guikit/style/metrics.hpp"
 #include "keel/math.h"
+#include "keel/utf8.h"
 
 namespace guikit {
 
 namespace {
 
 [[nodiscard]] keel::usize CountUtf8Codepoints(keel::StringRef text) noexcept {
-    keel::usize count = 0;
-    for (keel::usize i = 0; i < text.size(); ++i) {
-        const auto byte = keel::as<keel::u8>(text[i]);
-        if ((byte & 0xC0u) != 0x80u) {
-            ++count;
-        }
-    }
-    return count;
+    return keel::utf8_codepoint_count(text);
 }
 
 [[nodiscard]] keel::f32 StyleAdvanceRatio(FontStyle style) noexcept {
@@ -24,7 +18,7 @@ namespace {
         case FontStyle::BoldItalic:
             return kDefaultCharAdvanceRatio * 1.04f;
         case FontStyle::Monospace:
-            return 0.60f;
+            return kMonospaceCharAdvanceRatio;
         case FontStyle::Italic:
         case FontStyle::Regular:
         default:

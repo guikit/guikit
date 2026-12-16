@@ -404,7 +404,25 @@ struct TableScrollLayout {
     keel::f32 cornerReserve{0.0f};
 };
 
-void ResolveColumnWidths(TableData& data, keel::f32 viewportW, const UiTheme& /*theme*/) noexcept;
+[[nodiscard]] keel::f32 ComputeRowNumberColWidth(
+    const TableData& data,
+    UiSize uiSize,
+    ICanvas* canvas,
+    const UiTheme& theme
+) noexcept {
+    if (!data.opts.showRowNumbers) {
+        return 0.0f;
+    }
+    const keel::usize totalRows = (data.opts.totalRows > 0u) ? data.opts.totalRows : data.emittedRowCount;
+    const keel::usize maxIdx = keel::max<keel::usize>(totalRows, 999u);
+    char numBuf[24]{};
+    const keel::StringRef numStr = keel::format_buf(numBuf, "%zu", maxIdx);
+    const UiSize effSz = uiSize.IsNone() ? (data.opts.size.IsNone() ? UiSize::Md : data.opts.size) : uiSize;
+    const keel::f32 bodyFs = theme.GetFontSize(TextRole::BodySmall, effSz) * 0.9f;
+    return keel::max(36.0f, keel::ceil(TextUtil::MeasureWidth(numStr, bodyFs, canvas) + 16.0f));
+}
+
+void ResolveColumnWidths(TableData& data, keel::f32 viewportW, const UiTheme& theme) noexcept;
 
 TableScrollLayout ResolveTableScrollLayout(
     const Node* node,
@@ -456,8 +474,8 @@ TableScrollLayout ResolveTableScrollLayout(
     };
 }
 
-void ResolveColumnWidths(TableData& data, keel::f32 viewportW, const UiTheme& /*theme*/) noexcept {
-    data.rowNumberColW = data.opts.showRowNumbers ? 44.0f : 0.0f;
+void ResolveColumnWidths(TableData& data, keel::f32 viewportW, const UiTheme& theme) noexcept {
+    data.rowNumberColW = ComputeRowNumberColWidth(data, data.opts.size, data.lastCanvas, theme);
     if (data.columnCount == 0 || !data.columns || !data.resolvedColX || !data.resolvedColW || !data.slotColX || !data.slotColW || !data.visSlotOf) {
         data.totalColumnsW = data.rowNumberColW;
         UpdateVisibleColRange(data);
@@ -1958,7 +1976,7 @@ Vec2 detail::Table::Measure(
     if (data->opts.width.IsFixed()) {
         measuredW = data->opts.width.Dp();
     } else if (wMode == SizeMode::Fit) {
-        keel::f32 naturalW = data->opts.showRowNumbers ? 44.0f : 0.0f;
+        keel::f32 naturalW = ComputeRowNumberColWidth(*data, node->uiSize, canvas, theme);
         for (keel::usize i = 0; i < data->columnCount; ++i) {
             const keel::f32 colW = (data->columns[i].width > 0.0f)
                 ? data->columns[i].width

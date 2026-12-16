@@ -1351,11 +1351,12 @@ Response detail::Select::RunMulti(
     );
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         const auto* d = n->As<SelectData>();
-        Vec2 sz = detail::Select::Measure(d ? d->opts : SelectOptions{}, n->uiSize, canvas, theme, availableWidth);
         if (d && d->naturalWidth > 0.0f && !d->opts.width.IsFixed()) {
-            sz.x = d->naturalWidth;
+            const SelectMetrics& m = theme.GetSelect(n->uiSize);
+            const ControlSpec ctrl = detail::select_impl::EffectiveSelectControl(d->opts, n->uiSize, theme);
+            return Control::Measure({d->naturalWidth, m.defaultHeight}, ctrl, theme);
         }
-        return sz;
+        return detail::Select::Measure(d ? d->opts : SelectOptions{}, n->uiSize, canvas, theme, availableWidth);
     };
     node->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& theme) noexcept {
         const auto* d = n->As<SelectData>();

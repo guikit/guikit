@@ -269,14 +269,32 @@ struct UiTheme {
         return (syn.editorBg.a > 0u) ? syn.editorBg : palette.inputBackground;
     }
 
-    /// Resolves the effective gutter/minimap surface for `syn` against `ResolveEditorSurface(syn)`.
+    /// Resolves the effective opaque gutter/minimap surface for `syn` against `ResolveEditorSurface(syn)`.
     [[nodiscard]] constexpr Color ResolveEditorGutter(const SyntaxPalette& syn) const noexcept {
+        const Color surf = ResolveEditorSurface(syn).WithAlpha(255u);
         if (syn.gutterBg.a > 0u) {
-            return syn.gutterBg;
+            return (syn.gutterBg.a == 255u)
+                ? syn.gutterBg
+                : Color::Lerp(surf, syn.gutterBg.WithAlpha(255u), keel::as<keel::f32>(syn.gutterBg.a) / 255.0f).WithAlpha(255u);
         }
-        const Color surf = ResolveEditorSurface(syn);
-        const bool darkSurf = (0.299f * surf.r + 0.587f * surf.g + 0.114f * surf.b) < 128.0f;
-        return darkSurf ? Color(15, 23, 42, 190) : Color(241, 245, 249, 210);
+        const bool darkSurf = surf.IsDarkSurface();
+        if (syn.editorBg.a == 0u) {
+            const Color base = Color::Lerp(surf, palette.surface.WithAlpha(255u), 0.72f).WithAlpha(255u);
+            const keel::i32 maxDiff = keel::max(
+                keel::abs(keel::as<keel::i32>(base.r) - keel::as<keel::i32>(surf.r)),
+                keel::max(
+                    keel::abs(keel::as<keel::i32>(base.g) - keel::as<keel::i32>(surf.g)),
+                    keel::abs(keel::as<keel::i32>(base.b) - keel::as<keel::i32>(surf.b))
+                )
+            );
+            if (maxDiff >= 6) {
+                return base;
+            }
+        }
+        if (darkSurf) {
+            return (surf.RelativeLuminance() < 0.008f) ? surf.Lighten(0.035f) : surf.Darken(0.025f);
+        }
+        return surf.Darken(0.035f);
     }
 
     /// Returns the base `UiTheme` semantic seed color for `sev` when `SyntaxPalette` leaves `DiagnosticStyle::color` unset (`alpha == 0`).
@@ -360,7 +378,9 @@ struct UiTheme {
                 return adjusted;
             }
         }
-        return lightenDir ? Color::Hex(0xFFFFFF2E) : Color::Hex(0x0F172A24);
+        return lightenDir
+            ? Color::DefaultLightInk().WithAlpha(0x2Eu)
+            : Color::DefaultDarkInk().WithAlpha(0x24u);
     }
 
     /// Returns a high-contrast foreground/marker color over `fill` (compositing translucent fills over

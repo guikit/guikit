@@ -1059,12 +1059,11 @@ ImageViewResponse RunViewportNode(
         const Rect box = n->computedRect;
         if (box.w <= 8.0f || box.h <= 8.0f) return;
 
-        const bool isDark = (th.mode == ThemeMode::Dark);
         const keel::f32 rad = o.border.radius.has_value() ? *o.border.radius : th.GetRadius(n->uiSize);
-        const Color defaultBgOuter = isDark ? Color(12, 16, 24, 255) : Color(241, 245, 249, 255);
+        const Color defaultBgOuter = th.palette.surface.WithAlpha(255u);
         const Color bgOuter   = th.ResolveColor(o.background, n->hovered, n->active, n->disabled, defaultBgOuter);
-        const Color bgCanvas  = isDark ? Color(8, 10, 16, 255)  : Color(226, 232, 240, 255);
-        const Color barBg     = isDark ? Color(17, 24, 39, 255) : Color(248, 250, 252, 255);
+        const Color bgCanvas  = th.palette.inputBackground.WithAlpha(255u);
+        const Color barBg     = th.palette.surfaceElevated.WithAlpha(255u);
         const Color borderCol = th.ResolveColor(o.border.color, n->hovered, n->active, n->disabled, th.palette.borderSubtle);
         const keel::f32 borderW   = (o.border.width > 0.0f) ? o.border.width : 1.0f;
         const keel::f32 smallFs = th.GetFontSize(TextRole::LabelSmall) * 0.92f;
@@ -1156,10 +1155,11 @@ ImageViewResponse RunViewportNode(
             );
 
             c.DrawPixels({s.displayAbgr, s.displayW, s.displayH}, destRect);
-            c.DrawRect(Rect(destRect.x - 1.0f, destRect.y - 1.0f, destRect.w + 2.0f, 1.0f), Color(100, 116, 139, 130));
-            c.DrawRect(Rect(destRect.x - 1.0f, destRect.Bottom(), destRect.w + 2.0f, 1.0f), Color(100, 116, 139, 130));
-            c.DrawRect(Rect(destRect.x - 1.0f, destRect.y, 1.0f, destRect.h), Color(100, 116, 139, 130));
-            c.DrawRect(Rect(destRect.Right(), destRect.y, 1.0f, destRect.h), Color(100, 116, 139, 130));
+            const Color imgBorderCol = th.palette.border.WithAlpha(160u);
+            c.DrawRect(Rect(destRect.x - 1.0f, destRect.y - 1.0f, destRect.w + 2.0f, 1.0f), imgBorderCol);
+            c.DrawRect(Rect(destRect.x - 1.0f, destRect.Bottom(), destRect.w + 2.0f, 1.0f), imgBorderCol);
+            c.DrawRect(Rect(destRect.x - 1.0f, destRect.y, 1.0f, destRect.h), imgBorderCol);
+            c.DrawRect(Rect(destRect.Right(), destRect.y, 1.0f, destRect.h), imgBorderCol);
 
             // High-zoom pixel grid (>= 12x zoom)
             if (o.showPixelGridAtHighZoom && s.zoom >= 12.0f) {
@@ -1203,7 +1203,9 @@ ImageViewResponse RunViewportNode(
                     keel::max(80.0f, cr.w - 20.0f * scale),
                     profH
                 ));
-                c.DrawRoundRect(profBox, 6.0f * scale, Color(12, 16, 26, 225), Color(100, 160, 255, 160), pg.UnitStepDp());
+                const Color profBg = th.palette.surfaceElevated.WithAlpha(232u);
+                const Color profAccent = th.EnsureReadableAccent(th.palette.accent, profBg, 3.0f);
+                c.DrawRoundRect(profBox, th.GetRadius(UiSize::Sm), profBg, profAccent.WithAlpha(170u), pg.UnitStepDp());
 
                 const Rect profPlot(
                     profBox.x + 8.0f * scale,
@@ -1223,10 +1225,10 @@ ImageViewResponse RunViewportNode(
                     s.profile.meanVal,
                     s.profile.maxVal - s.profile.minVal
                 );
-                c.DrawText(profHdrStr, {profBox.x + 10.0f * scale, profBox.y + 5.0f * scale}, smallFs * 0.92f, Color(226, 232, 240, 240));
+                c.DrawText(profHdrStr, {profBox.x + 10.0f * scale, profBox.y + 5.0f * scale}, smallFs * 0.92f, th.palette.textPrimary);
 
                 // Grid lines inside Profile Plot
-                c.DrawLine({profPlot.x, profPlot.y + profPlot.h * 0.5f}, {profPlot.Right(), profPlot.y + profPlot.h * 0.5f}, Color(71, 85, 105, 90), 1.0f);
+                c.DrawLine({profPlot.x, profPlot.y + profPlot.h * 0.5f}, {profPlot.Right(), profPlot.y + profPlot.h * 0.5f}, th.palette.borderSubtle, 1.0f);
 
                 const keel::f32 pMin = s.profile.minVal;
                 const keel::f32 pSpan = keel::max(1e-4f, s.profile.maxVal - pMin);
@@ -1253,9 +1255,9 @@ ImageViewResponse RunViewportNode(
                     drawProfileTrace(s.profile.samplesR, Color(248, 113, 113, 215), 1.35f);
                     drawProfileTrace(s.profile.samplesG, Color(74, 222, 128, 215), 1.35f);
                     drawProfileTrace(s.profile.samplesB, Color(96, 165, 250, 215), 1.35f);
-                    drawProfileTrace(s.profile.samplesLum, Color(241, 245, 249, 235), 1.6f);
+                    drawProfileTrace(s.profile.samplesLum, th.palette.textPrimary.WithAlpha(235u), 1.6f);
                 } else {
-                    drawProfileTrace(s.profile.samplesLum, Color(120, 200, 255, 245), 1.8f);
+                    drawProfileTrace(s.profile.samplesLum, profAccent.WithAlpha(245u), 1.8f);
                 }
             }
         } else {

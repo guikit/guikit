@@ -17,11 +17,19 @@ inline constexpr keel::f32 kTextSubpixelTolerance = 0.5f;
 /// Platform- and backend-agnostic text layout, wrapping, and truncation utility.
 class TextUtil {
 public:
-    /// Measures single-line text width in points using canvas or fallback ratio.
+    /// Measures single-line text width in points using canvas or codepoint-based fallback ratio.
     [[nodiscard]] static keel::f32 MeasureWidth(
         keel::StringRef text,
         keel::f32 fontSize,
         ICanvas* canvas = nullptr
+    ) noexcept;
+
+    /// Measures single-line styled text width in points using canvas or codepoint-based style ratio.
+    [[nodiscard]] static keel::f32 MeasureStyledWidth(
+        keel::StringRef text,
+        keel::f32 fontSize,
+        ICanvas* canvas,
+        FontStyle style
     ) noexcept;
 
     /// Measures maximum single-line text width across UiText's active string and all its candidate variants.

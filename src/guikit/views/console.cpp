@@ -99,7 +99,7 @@ inline constexpr keel::usize kMaxVisibleCompletions = 8u;
     if (canvas != nullptr) {
         return canvas->MeasureTextStyled(text, fontSize, FontStyle::Monospace).x;
     }
-    return keel::as<keel::f32>(text.size()) * fontSize * kMonospaceCharAdvanceRatio;
+    return keel::as<keel::f32>(keel::utf8_codepoint_count(text)) * fontSize * kMonospaceCharAdvanceRatio;
 }
 
 [[nodiscard]] keel::f32 MeasureUiWidth(
@@ -111,7 +111,7 @@ inline constexpr keel::usize kMaxVisibleCompletions = 8u;
     if (canvas != nullptr) {
         return canvas->MeasureDefaultText(text, fontSize).x;
     }
-    return keel::as<keel::f32>(text.size()) * fontSize * kDefaultCharAdvanceRatio;
+    return keel::as<keel::f32>(keel::utf8_codepoint_count(text)) * fontSize * kDefaultCharAdvanceRatio;
 }
 
 [[nodiscard]] keel::usize HitTestMonoCol(
@@ -1838,11 +1838,16 @@ void RebuildFilteredLines(
         const keel::usize visSlot = st.filteredIndices.size();
         st.filteredIndices.push_back(i);
 
-        const keel::usize byteLen = ln.prefix.size() + ln.prompt.size() + ln.text.size();
+        auto countLineCodepoints = [](const ConsoleLine& l) noexcept -> keel::usize {
+            return keel::utf8_codepoint_count(l.prefix) +
+                   keel::utf8_codepoint_count(l.prompt) +
+                   keel::utf8_codepoint_count(l.text);
+        };
+        const keel::usize cpLen = countLineCodepoints(ln);
         keel::usize insertAt = st.widestFilteredCount;
         for (keel::usize k = 0u; k < st.widestFilteredCount; ++k) {
             const ConsoleLine& other = buffer.Line(st.filteredIndices[st.widestFilteredSlots[k]]);
-            if (byteLen > other.prefix.size() + other.prompt.size() + other.text.size()) {
+            if (cpLen > countLineCodepoints(other)) {
                 insertAt = k;
                 break;
             }

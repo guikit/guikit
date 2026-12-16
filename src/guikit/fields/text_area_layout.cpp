@@ -273,8 +273,8 @@ keel::f32 MeasureChunkNoTabs(
     if (canvas) {
         return canvas->MeasureTextStyled(chunk, fontSize, style).x;
     }
-    const keel::f32 factor = (style == FontStyle::Monospace) ? 0.60f : 0.56f;
-    return keel::as<keel::f32>(chunk.size()) * fontSize * factor;
+    const keel::f32 factor = (style == FontStyle::Monospace) ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio;
+    return keel::as<keel::f32>(keel::utf8_codepoint_count(chunk)) * fontSize * factor;
 }
 
 keel::f32 MeasureSegmentWidth(
@@ -350,21 +350,23 @@ EditorFontMetrics ResolveEditorFontMetrics(
     const keel::f32 clampedZoom = keel::clamp(effZoom, 0.5f, 3.0f);
     m.fontSize = baseFontSize * clampedZoom;
 
+    const keel::f32 fallbackRatio = (style == FontStyle::Monospace)
+        ? kMonospaceCharAdvanceRatio
+        : kDefaultCharAdvanceRatio;
     if (canvas) {
         const Vec2 sample = canvas->MeasureTextStyled("Mg", m.fontSize, style);
         m.glyphBoxH = (sample.y > 0.0f) ? sample.y : theme.GetLineHeight(m.fontSize);
         const keel::f32 spW = canvas->MeasureTextStyled(" ", m.fontSize, style).x;
-        m.spaceAdvance = (spW > 0.0f) ? spW : (m.fontSize * 0.60f);
+        m.spaceAdvance = (spW > 0.0f) ? spW : (m.fontSize * fallbackRatio);
         const keel::f32 digW = canvas->MeasureTextStyled("8", m.fontSize, FontStyle::Monospace).x;
         m.digitAdvance = (digW > 0.0f) ? digW : m.spaceAdvance;
         const keel::f32 mono10 = canvas->MeasureTextStyled("0123456789", m.fontSize, FontStyle::Monospace).x;
         m.monoCharAdvance = (mono10 > 0.0f) ? (mono10 * 0.1f) : m.digitAdvance;
     } else {
         m.glyphBoxH = theme.GetLineHeight(m.fontSize);
-        const keel::f32 factor = (style == FontStyle::Monospace) ? 0.60f : 0.56f;
-        m.spaceAdvance = m.fontSize * factor;
-        m.digitAdvance = m.fontSize * 0.60f;
-        m.monoCharAdvance = m.fontSize * 0.60f;
+        m.spaceAdvance = m.fontSize * fallbackRatio;
+        m.digitAdvance = m.fontSize * kMonospaceCharAdvanceRatio;
+        m.monoCharAdvance = m.fontSize * kMonospaceCharAdvanceRatio;
     }
 
     m.lineHeight = keel::max(theme.GetLineHeight(m.fontSize), m.glyphBoxH * 1.14f);
@@ -1474,8 +1476,10 @@ Vec2 MeasureEditorBoxFromStats(
     } else if (opts.width.ResolveMode(SizeMode::Stretch) == SizeMode::Stretch && availableWidth > 0.0f) {
         boxW = availableWidth;
     } else {
-        const keel::f32 charAdv = MeasureChunkNoTabs(canvas, "M", fontSize, textStyle);
-        const keel::f32 estimatedW = gutterWidth + padH + keel::as<keel::f32>(keel::min<keel::usize>(maxLineBytes, 80u)) * charAdv + 24.0f;
+        const keel::f32 charAdv = MeasureChunkNoTabs(canvas, "0", fontSize, textStyle);
+        const keel::f32 sbGutter = theme.GetScrollbar(size).gutter;
+        const keel::f32 estimatedW = gutterWidth + padH +
+            keel::as<keel::f32>(keel::min<keel::usize>(maxLineBytes, 80u)) * charAdv + sbGutter + 8.0f;
         boxW = keel::max(boxW, estimatedW);
     }
 
@@ -1499,7 +1503,7 @@ Vec2 MeasureEditorBox(
             ++lineCount;
             maxLineChars = keel::max(maxLineChars, curChars);
             curChars = 0u;
-        } else if (c != '\r') {
+        } else if (c != '\r' && keel::utf8_is_lead_byte(keel::as<keel::u8>(c))) {
             ++curChars;
         }
     }

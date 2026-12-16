@@ -50,7 +50,7 @@ keel::f32 MeasureStyledSlice(
         return canvas->MeasureTextStyled(text, fontSize, style).x;
     }
     const keel::f32 ratio = (style == FontStyle::Monospace) ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio;
-    return keel::as<keel::f32>(text.size()) * fontSize * ratio;
+    return keel::as<keel::f32>(keel::utf8_codepoint_count(text)) * fontSize * ratio;
 }
 
 keel::Array<InlineSpan> ParseInlineSpans(

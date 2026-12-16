@@ -537,7 +537,7 @@ void detail::SidebarMenu::RenderItem(
             badgeH
         );
         Color badgeBg = item.active && opts.style == SidebarMenuStyle::Pill
-            ? Color(255, 255, 255, 45)
+            ? textCol.WithAlpha(38u)
             : pal.surfaceActive;
         const Color defaultBadgeTextCol = (item.active && opts.style == SidebarMenuStyle::Pill) ? textCol : pal.textSecondary;
         Color badgeTextCol = item.badge.color.HasAny()

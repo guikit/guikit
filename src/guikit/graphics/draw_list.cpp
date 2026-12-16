@@ -2,6 +2,7 @@
 
 #include "guikit/style/metrics.hpp"
 #include "keel/memory.h"
+#include "keel/utf8.h"
 
 namespace guikit {
 
@@ -717,7 +718,7 @@ Vec2 DrawListRecorder::MeasureText(keel::StringRef text, keel::f32 fontSize) {
             : m_target->MeasureTextStyled(text, fontSize, defStyle);
     }
     const keel::f32 advRatio = (defStyle == FontStyle::Monospace) ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio;
-    return {keel::as<keel::f32>(text.size()) * fontSize * advRatio, fontSize * kDefaultLineHeightMultiplier};
+    return {keel::as<keel::f32>(keel::utf8_codepoint_count(text)) * fontSize * advRatio, fontSize * kDefaultLineHeightMultiplier};
 }
 
 Vec2 DrawListRecorder::MeasureTextStyled(keel::StringRef text, keel::f32 fontSize, FontStyle style) {
@@ -726,7 +727,7 @@ Vec2 DrawListRecorder::MeasureTextStyled(keel::StringRef text, keel::f32 fontSiz
         return m_target->MeasureTextStyled(text, fontSize, style);
     }
     const keel::f32 advRatio = (style == FontStyle::Monospace) ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio;
-    return {keel::as<keel::f32>(text.size()) * fontSize * advRatio, fontSize * kDefaultLineHeightMultiplier};
+    return {keel::as<keel::f32>(keel::utf8_codepoint_count(text)) * fontSize * advRatio, fontSize * kDefaultLineHeightMultiplier};
 }
 
 keel::f32 DrawListRecorder::GetLineHeight(keel::f32 fontSize) {

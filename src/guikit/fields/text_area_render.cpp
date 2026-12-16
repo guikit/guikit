@@ -145,16 +145,16 @@ void detail::ta_impl::RenderTextArea(
         : ((opts.syntax.has_value() && opts.syntax->palette.has_value()) ? *opts.syntax->palette : theme.syntax);
     const bool hasCustomEditorSurface = (synPal.editorBg.a > 0u);
     const Color editorBgCol = theme.ResolveEditorSurface(synPal);
-    const bool isEditorDark = (0.299f * editorBgCol.r + 0.587f * editorBgCol.g + 0.114f * editorBgCol.b) < 128.0f;
+    const bool isEditorDark = editorBgCol.IsDarkSurface();
     const Color editorGutterBg = theme.ResolveEditorGutter(synPal);
     const Color editorBorderSubtle = hasCustomEditorSurface
-        ? (isEditorDark ? Color(255, 255, 255, 26) : Color(15, 23, 42, 28))
+        ? theme.ResolveHighlightFill(pal.borderSubtle, editorBgCol, 12)
         : pal.borderSubtle;
     const Color editorTextPrimary = hasCustomEditorSurface ? synPal.identifier : pal.textPrimary;
     const Color editorTextSecondary = hasCustomEditorSurface ? synPal.punctuation.WithAlphaF(0.85f) : pal.textSecondary;
     const Color editorTextMuted = hasCustomEditorSurface ? synPal.comment.WithAlphaF(0.82f) : pal.textMuted;
     const Color editorCaret = hasCustomEditorSurface
-        ? (isEditorDark ? Color(248, 250, 252) : Color(15, 23, 42))
+        ? theme.EnsureReadableAccent(pal.caret.WithAlpha(255u), editorBgCol, 3.0f)
         : pal.caret;
     const Color editorFocusAccent = theme.EnsureReadableAccent(pal.focusRing.WithAlpha(255u), editorBgCol, 3.0f);
 
@@ -445,9 +445,9 @@ void detail::ta_impl::RenderTextArea(
                     const keel::f32 triL = bpCenterX - innerR * 0.48f;
                     const keel::f32 triR = bpCenterX + innerR * 0.68f;
                     const keel::f32 triH = innerR * 0.68f;
-                    const Color triInk = (breakpointBaseCol.RelativeLuminance() > 0.55f)
-                        ? Color::DefaultDarkInk().WithAlpha(252u)
-                        : Color(255, 255, 255, 252);
+                    const Color triInk = theme.ResolveOnFillInk(
+                        breakpointBaseCol, Color::DefaultLightInk(), 2.5f
+                    ).WithAlpha(252u);
                     canvas.DrawTriangle(
                         {triL, centerY - triH},
                         {triL, centerY + triH},
@@ -996,9 +996,7 @@ void detail::ta_impl::RenderTextArea(
 
     // 6. Right-hand Code Minimap (strictly reads <= 88 bytes per visible micro-line!)
     if (L.hasMinimap && L.minimapRect.w > 0.0f) {
-        const Color miniBg = (synPal.gutterBg.a > 0)
-            ? synPal.gutterBg.WithAlphaF(0.92f)
-            : (isEditorDark ? Color(11, 17, 30, 180) : Color(241, 245, 249, 195));
+        const Color miniBg = editorGutterBg.WithAlphaF(0.92f);
         canvas.DrawRect(L.minimapRect, miniBg);
         canvas.DrawLine(
             {L.minimapRect.x, L.minimapRect.y},
@@ -1314,9 +1312,11 @@ void detail::ta_impl::RenderTextArea(
     // 12. IDE Bottom Status Bar
     if (L.statusBarHeight > 0.0f && L.statusBarRect.w > 0.0f) {
         canvas.PushClip(L.statusBarRect);
-        const Color sbBg = (synPal.gutterBg.a > 0)
-            ? synPal.gutterBg
-            : (isEditorDark ? Color(12, 18, 32, 235) : Color(226, 232, 240, 240));
+        const Color sbBg = (synPal.gutterBg.a > 0u)
+            ? editorGutterBg
+            : (hasCustomEditorSurface
+                ? (isEditorDark ? editorGutterBg.Darken(0.015f) : editorGutterBg.Darken(0.025f))
+                : pal.surfaceElevated);
         canvas.DrawRect(L.statusBarRect, sbBg);
         canvas.DrawLine(
             {L.statusBarRect.x, L.statusBarRect.y},
@@ -1327,7 +1327,17 @@ void detail::ta_impl::RenderTextArea(
 
         const keel::f32 sbFs = theme.GetFontSize(TextRole::LabelSmall, size);
         const keel::usize curLine1 = activeLogicalLine + 1u;
-        const keel::usize curCol1 = activeLc.colBytes + 1u;
+        keel::String statusScratch;
+        keel::usize curCol1 = activeLc.colBytes + 1u;
+        if (!source.IsPureAsciiNoTabs() && activeLc.colBytes > 0u && activeLc.colBytes <= 65536u && safeCursor >= activeLc.colBytes) {
+            const keel::StringRef linePrefix = source.ReadSliceRef(safeCursor - activeLc.colBytes, activeLc.colBytes, statusScratch);
+            curCol1 = keel::utf8_codepoint_count(linePrefix) + 1u;
+        }
+        keel::usize selCount = hasSelection ? (selEnd - selStart) : 0u;
+        if (hasSelection && !source.IsPureAsciiNoTabs() && selCount <= 65536u) {
+            const keel::StringRef selSlice = source.ReadSliceRef(selStart, selCount, statusScratch);
+            selCount = keel::utf8_codepoint_count(selSlice);
+        }
 
         keel::usize errCnt = 0u;
         keel::usize warnCnt = 0u;
@@ -1376,7 +1386,7 @@ void detail::ta_impl::RenderTextArea(
         char leftStatus[128]{};
         const keel::StringRef leftStr = hasSelection
             ? keel::format_buf(leftStatus, "|  Ln %zu, Col %zu (%zu sel)  |  %zu lines  |  %zu BPs",
-                               curLine1, curCol1, selEnd - selStart, totalLogicalLines, breakpoints.size())
+                               curLine1, curCol1, selCount, totalLogicalLines, breakpoints.size())
             : keel::format_buf(leftStatus, "|  Ln %zu, Col %zu  |  %zu lines  |  %zu BPs",
                                curLine1, curCol1, totalLogicalLines, breakpoints.size());
         canvas.DrawTextBox(

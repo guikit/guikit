@@ -406,9 +406,10 @@ void detail::Image::DrawCheckerboard(
 ) {
     if (rect.w <= 0.0f || rect.h <= 0.0f) return;
 
-    const bool isDark = (theme.mode == ThemeMode::Dark);
-    const Color c1 = isDark ? Color(24, 30, 42, 255) : Color(238, 242, 246, 255);
-    const Color c2 = isDark ? Color(34, 42, 58, 255) : Color(220, 226, 234, 255);
+    const Color baseSurf = theme.palette.inputBackground.WithAlpha(255u);
+    const bool isDark = baseSurf.IsDarkSurface();
+    const Color c1 = isDark ? baseSurf.Lighten(0.03f) : baseSurf.Darken(0.035f);
+    const Color c2 = isDark ? baseSurf.Lighten(0.075f) : baseSurf.Darken(0.09f);
 
     canvas.DrawRoundRect(rect, radius, c1);
     canvas.PushClip(rect.Inset(keel::max(1.0f, radius * 0.25f)));

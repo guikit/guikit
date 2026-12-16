@@ -139,10 +139,10 @@ keel::StringRef FormatHistValue(
     return res;
 }
 
-[[nodiscard]] Color GetChannelAccentColor(HistogramChannel ch, bool isDark) noexcept {
+[[nodiscard]] Color GetChannelAccentColor(HistogramChannel ch, const UiTheme& th, Color surfaceRef) noexcept {
     switch (ch) {
         case HistogramChannel::Master:
-            return isDark ? Color(96, 175, 255, 240) : Color(37, 99, 235, 240);
+            return th.EnsureReadableAccent(th.palette.accent.WithAlpha(240u), surfaceRef, 3.0f);
         case HistogramChannel::Red:
             return Color(248, 82, 82, 240);
         case HistogramChannel::Green:
@@ -150,7 +150,7 @@ keel::StringRef FormatHistValue(
         case HistogramChannel::Blue:
             return Color(76, 154, 255, 240);
     }
-    return Color(96, 175, 255, 240);
+    return th.EnsureReadableAccent(th.palette.accent.WithAlpha(240u), surfaceRef, 3.0f);
 }
 
 void DrawChannelDistribution(
@@ -515,14 +515,14 @@ HistogramResponse detail::Histogram::Run(
         const Rect box = n->computedRect;
         if (box.w <= 8.0f || box.h <= 8.0f) return;
 
-        const bool isDark = (th.mode == ThemeMode::Dark);
         const keel::f32 rad = o.border.radius.has_value() ? *o.border.radius : th.GetRadius(n->uiSize);
-        const Color defaultBgSurface = isDark ? Color(15, 20, 30, 255) : Color(245, 248, 252, 255);
+        const Color defaultBgSurface = th.palette.surface.WithAlpha(255u);
         const Color bgSurface = th.ResolveColor(o.background, n->hovered, n->active, n->disabled, defaultBgSurface);
-        const Color plotBg    = isDark ? Color(10, 14, 22, 255) : Color(255, 255, 255, 255);
+        const Color plotBg    = th.palette.inputBackground.WithAlpha(255u);
+        const bool isDark     = plotBg.IsDarkSurface();
         const Color borderCol = th.ResolveColor(o.border.color, n->hovered, n->active, n->disabled, th.palette.borderSubtle);
         const keel::f32 borderW   = (o.border.width > 0.0f) ? o.border.width : 1.0f;
-        const Color gridCol   = isDark ? Color(51, 65, 85, 70) : Color(203, 213, 225, 110);
+        const Color gridCol   = th.palette.borderSubtle.WithAlpha(isDark ? 90u : 120u);
 
         const PixelGrid pg = PixelGrid::From(c);
         c.DrawRoundRect(pg.SnapRect(box), rad, bgSurface, borderCol, pg.StrokeDp(borderW));
@@ -560,12 +560,14 @@ HistogramResponse detail::Histogram::Run(
                 for (keel::usize i = 0; i < 4; ++i) {
                     const auto ch = keel::from_underlying<HistogramChannel>(i);
                     const bool isSelected = (o.activeChannel == ch);
-                    const Color chAccent = GetChannelAccentColor(ch, isDark);
+                    const Color chAccent = GetChannelAccentColor(ch, th, bgSurface);
                     const Color pillFill = isSelected
                         ? chAccent.WithAlpha(isDark ? 65 : 45)
-                        : (isDark ? Color(24, 32, 46, 200) : Color(230, 236, 245, 220));
+                        : th.palette.surfaceElevated.WithAlpha(215u);
                     const Color pillStroke = isSelected ? chAccent : borderCol;
-                    const Color pillText = isSelected ? (isDark ? Color(248, 250, 252, 255) : chAccent) : th.palette.textMuted;
+                    const Color pillText = isSelected
+                        ? th.EnsureReadableInk(chAccent.WithAlpha(255u), pillFill)
+                        : th.palette.textMuted;
 
                     const Rect snappedPill = pg.SnapRect(g.pillRects[i]);
                     c.DrawRoundRect(snappedPill, 3.5f * scale, pillFill, pillStroke, pg.UnitStepDp());
@@ -589,10 +591,11 @@ HistogramResponse detail::Histogram::Run(
         }
 
         // Render Single-Channel or Multi-Channel Bins
+        const Color activeAccent = GetChannelAccentColor(o.activeChannel, th, plotBg);
         if (d.channelCount < 3) {
             const keel::u32 maxB = MaxBinOf(d.binsLum);
-            const Color barFill = isDark ? Color(120, 165, 225, 165) : Color(70, 130, 210, 165);
-            const Color barStroke = isDark ? Color(165, 210, 255, 230) : Color(37, 99, 235, 230);
+            const Color barFill = activeAccent.WithAlpha(165u);
+            const Color barStroke = activeAccent.WithAlpha(235u);
             DrawChannelDistribution(c, pr, d.binsLum, maxB, o.scaleMode, barFill, barStroke);
         } else {
             keel::u32 maxAll = keel::max(
@@ -606,7 +609,7 @@ HistogramResponse detail::Histogram::Run(
                 DrawChannelDistribution(c, pr, d.binsB, maxAll, o.scaleMode, Color(59, 130, 246, 70), Color(96, 165, 250, 210));
                 if (!d.binsLum.empty()) {
                     DrawChannelDistribution(c, pr, d.binsLum, maxAll, o.scaleMode, Color::Transparent(),
-                                            isDark ? Color(226, 232, 240, 190) : Color(51, 65, 85, 190));
+                                            th.palette.textPrimary.WithAlpha(190u));
                 }
             } else {
                 // Draw non-selected channels dimmed in background, active channel highlighted in foreground
@@ -634,7 +637,6 @@ HistogramResponse detail::Histogram::Run(
         const keel::f32 xlo = pr.x + keel::clamp((tp.Low() - minVal) / domainSpan, 0.0f, 1.0f) * pr.w;
         const keel::f32 xhi = pr.x + keel::clamp((tp.High() - minVal) / domainSpan, 0.0f, 1.0f) * pr.w;
         const keel::f32 xmid = 0.5f * (xlo + xhi);
-        const Color activeAccent = GetChannelAccentColor(o.activeChannel, isDark);
 
         if (xhi > xlo) {
             c.DrawRect(Rect(xlo, pr.y, xhi - xlo, pr.h), activeAccent.WithAlpha(isDark ? 38 : 28));
@@ -651,7 +653,7 @@ HistogramResponse detail::Histogram::Run(
                 DrawTransferCurveLine(c, pr, minVal, maxVal, mcp[2], Color(74, 222, 128, 145), 1.15f);
                 DrawTransferCurveLine(c, pr, minVal, maxVal, mcp[3], Color(96, 165, 250, 145), 1.15f);
             }
-            const Color curveCol = isDark ? Color(241, 245, 249, 215) : activeAccent.WithAlpha(220);
+            const Color curveCol = isDark ? th.palette.textPrimary.WithAlpha(215u) : activeAccent.WithAlpha(220u);
             DrawTransferCurveLine(c, pr, minVal, maxVal, tp, curveCol, 1.5f);
         }
 
@@ -702,7 +704,7 @@ HistogramResponse detail::Histogram::Run(
                 tw.x + 6.0f * scale,
                 14.0f * scale
             ));
-            c.DrawRoundRect(badgeR, 3.0f * scale, isDark ? Color(15, 23, 42, 210) : Color(255, 255, 255, 225), borderCol, pg.UnitStepDp());
+            c.DrawRoundRect(badgeR, 3.0f * scale, th.palette.surfaceElevated.WithAlpha(232u), borderCol, pg.UnitStepDp());
             c.DrawTextBox(hovStr, badgeR, smallFs * 0.88f, th.palette.textPrimary, 0.5f, 0.5f);
         }
     };

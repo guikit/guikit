@@ -249,8 +249,9 @@ void RenderMarkdownDocumentLayout(
                 if (blk.taskState >= 0) {
                     const bool cbHovered = (hoveredTaskIndex == blk.taskIndex && blk.taskIndex >= 0);
                     if (isTaskChecked) {
+                        const Color checkInk = theme.ResolveOnFillInk(theme.palette.accent, theme.palette.accentText, 3.0f);
                         canvas.DrawRoundRect(markerRect, 3.0f * s, theme.palette.accent);
-                        Icon::Check().Render(canvas, markerRect.Inset(2.0f * s), Color(255, 255, 255, 255));
+                        Icon::Check().Render(canvas, markerRect.Inset(2.0f * s), checkInk);
                     } else {
                         canvas.DrawRoundRect(
                             markerRect,

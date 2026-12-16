@@ -29,7 +29,7 @@ namespace {
     return len;
 }
 
-[[nodiscard]] keel::f32 MeasureStyledWidth(
+[[nodiscard]] keel::f32 MeasureStyledWidthImpl(
     keel::StringRef text,
     keel::f32 fontSize,
     ICanvas* canvas,
@@ -44,11 +44,33 @@ namespace {
             ? canvas->MeasureText(text, fontSize).x
             : canvas->MeasureTextStyled(text, fontSize, effStyle).x;
     }
-    const keel::f32 adv = (style == FontStyle::Monospace) ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio;
-    return keel::as<keel::f32>(text.length()) * (fontSize * adv);
+    const keel::f32 adv = (style == FontStyle::Monospace)
+        ? kMonospaceCharAdvanceRatio
+        : ((style == FontStyle::Bold || style == FontStyle::BoldItalic)
+            ? (kDefaultCharAdvanceRatio * 1.04f)
+            : kDefaultCharAdvanceRatio);
+    return keel::as<keel::f32>(keel::utf8_codepoint_count(text)) * (fontSize * adv);
+}
+
+[[nodiscard]] keel::f32 MeasureStyledWidth(
+    keel::StringRef text,
+    keel::f32 fontSize,
+    ICanvas* canvas,
+    FontStyle style
+) noexcept {
+    return MeasureStyledWidthImpl(text, fontSize, canvas, style);
 }
 
 } // namespace
+
+keel::f32 TextUtil::MeasureStyledWidth(
+    keel::StringRef text,
+    keel::f32 fontSize,
+    ICanvas* canvas,
+    FontStyle style
+) noexcept {
+    return MeasureStyledWidthImpl(text, fontSize, canvas, style);
+}
 
 keel::f32 TextUtil::MeasureWidth(
     keel::StringRef text,
@@ -61,7 +83,7 @@ keel::f32 TextUtil::MeasureWidth(
     if (canvas) {
         return canvas->MeasureDefaultText(text, fontSize).x;
     }
-    return keel::as<keel::f32>(text.length()) * (fontSize * kDefaultCharAdvanceRatio);
+    return keel::as<keel::f32>(keel::utf8_codepoint_count(text)) * (fontSize * kDefaultCharAdvanceRatio);
 }
 
 keel::f32 TextUtil::MeasureUiTextWidth(

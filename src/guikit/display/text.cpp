@@ -6,6 +6,7 @@
 #include "guikit/text/rich_text.hpp"
 #include "guikit/text/text_util.hpp"
 #include "guikit/style/style_painter.hpp"
+#include "keel/utf8.h"
 
 namespace guikit {
 
@@ -202,7 +203,7 @@ Vec2 detail::Text::Measure(
             if (canvas) {
                 return canvas->MeasureDefaultText(sv, fontSize);
             }
-            const keel::f32 estW = keel::as<keel::f32>(sv.length()) *
+            const keel::f32 estW = keel::as<keel::f32>(keel::utf8_codepoint_count(sv)) *
                 (fontSize * (m.isMonospace ? kMonospaceCharAdvanceRatio : kDefaultCharAdvanceRatio));
             return {estW, lineHeight};
         };

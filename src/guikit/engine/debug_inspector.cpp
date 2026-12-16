@@ -3,6 +3,7 @@
 #include "guikit/style/theme.hpp"
 #include "keel/format.h"
 #include "keel/math.h"
+#include "keel/utf8.h"
 
 namespace guikit::detail {
 
@@ -216,7 +217,7 @@ void DebugInspector::RenderInspectOverlay(
 
     keel::StringRef labelStr;
     if (!target->text.empty()) {
-        labelStr = target->text.substr(0, 24);
+        labelStr = target->text.substr(0u, keel::utf8_clamp_boundary(target->text, 24u));
     }
 
     char line1Buf[128];
@@ -262,10 +263,13 @@ void DebugInspector::RenderInspectOverlay(
     by = keel::clamp(by, 8.0f, keel::max(8.0f, logicalSize.y - badgeH - 8.0f));
 
     const Rect badgeRect(bx, by, badgeW, badgeH);
-    canvas.DrawRoundRect(badgeRect, 6.0f, Color(15, 23, 42, 245), Color(71, 85, 105, 220), 1.0f);
-    canvas.DrawTextBox(line1, Rect(bx + 10.0f, by + 5.0f, badgeW - 20.0f, 16.0f), fontSize, Color(56, 189, 248, 255), 0.0f, 0.5f);
-    canvas.DrawTextBox(line2, Rect(bx + 10.0f, by + 21.0f, badgeW - 20.0f, 16.0f), fontSize, Color(241, 245, 249, 255), 0.0f, 0.5f);
-    canvas.DrawTextBox(line3, Rect(bx + 10.0f, by + 37.0f, badgeW - 20.0f, 16.0f), fontSize, Color(148, 163, 184, 255), 0.0f, 0.5f);
+    const Color cardBg = rootTheme.palette.surfaceElevated.WithAlpha(246u);
+    const Color cardBorder = rootTheme.palette.borderHover.WithAlpha(225u);
+    const Color titleCol = rootTheme.EnsureReadableAccent(rootTheme.palette.accent, cardBg, 3.0f);
+    canvas.DrawRoundRect(badgeRect, rootTheme.GetRadius(UiSize::Sm), cardBg, cardBorder, 1.0f);
+    canvas.DrawTextBox(line1, Rect(bx + 10.0f, by + 5.0f, badgeW - 20.0f, 16.0f), fontSize, titleCol, 0.0f, 0.5f);
+    canvas.DrawTextBox(line2, Rect(bx + 10.0f, by + 21.0f, badgeW - 20.0f, 16.0f), fontSize, rootTheme.palette.textPrimary, 0.0f, 0.5f);
+    canvas.DrawTextBox(line3, Rect(bx + 10.0f, by + 37.0f, badgeW - 20.0f, 16.0f), fontSize, rootTheme.palette.textSecondary, 0.0f, 0.5f);
 }
 
 } // namespace guikit::detail
