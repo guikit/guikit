@@ -58,9 +58,7 @@ keel::i32 Compute(keel::usize count) {
     const char* shader1 = R\"(uniform int u_Mode; void main() {})\";
     const char* shader2 = R\"glsl(#include <vector>
     int rawInsideRawString = 0;)glsl\";
-    (void)docs;
-    (void)shader1;
-    (void)shader2;
+    keel::unused(docs, shader1, shader2);
     if (count == 0) {
         throw keel::Exception(\"empty input\");
     }
@@ -68,8 +66,7 @@ keel::i32 Compute(keel::usize count) {
 }
 
 int main(int argc, char* argv[]) {
-    (void)argc;
-    (void)argv;
+    keel::unused(argc, argv);
     try {
         return Compute(1);
     } catch (const std::exception&) {

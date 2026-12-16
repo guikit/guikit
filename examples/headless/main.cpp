@@ -31,7 +31,7 @@ public:
     bool PumpEvents(guikit::Context& /*ui*/, bool /*reactiveMode*/, keel::i32 /*sleepTimeoutMs*/) override {
         if (m_framesPumped >= m_maxFrames) {
             if (m_callbacks.onCloseRequested) {
-                (void)m_callbacks.onCloseRequested();
+                keel::discard(m_callbacks.onCloseRequested());
             }
             return false;
         }
@@ -85,7 +85,7 @@ int main() {
         if (auto col = guikit::Column(ui, {.gap = 8.0f, .padding = guikit::Padding::All(16.0f)})) {
             guikit::Heading(ui, {.label = "GuiKit Headless Platform Blueprint"});
             guikit::Text(ui, ui.Format("Frame #{} rendered via IPlatformWindow + NullCanvas", renderedFrames));
-            (void)guikit::Button(ui, {.text = "Action"});
+            keel::discard(guikit::Button(ui, {.text = "Action"}));
         }
     });
 

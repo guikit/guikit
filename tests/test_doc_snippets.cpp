@@ -85,7 +85,7 @@ void TestReadmeAndAgentsCanonicalSnippets() {
                     .surface = guikit::SurfaceRole::Flat,
                     .clipChildren = true
                 })) {
-                    (void)guikit::Button(ui, "Preview Action", {.size = guikit::UiSize::Sm});
+                    keel::discard(guikit::Button(ui, "Preview Action", {.size = guikit::UiSize::Sm}));
                 }
             }
         }
@@ -147,8 +147,8 @@ void TestDriverInputFocusOverlaysAndLocalization() {
                 .selectedIndex = treeSel,
                 .height = 180.0f
             })) {
-                (void)tv.Leaf("Alpha Node");
-                (void)tv.Leaf("Beta Node");
+                keel::discard(tv.Leaf("Alpha Node"));
+                keel::discard(tv.Leaf("Beta Node"));
             }
         }
     });
@@ -237,15 +237,15 @@ void TestDriverErgonomicsDragDropAndVirtualization() {
                         }
 
                         // Image(PixelRef) + CanvasWidget
-                        (void)guikit::Image(ui, pixelImg, {.contentVersion = 1u, .width = 24.0f, .height = 24.0f});
-                        (void)guikit::CanvasWidget(
+                        keel::discard(guikit::Image(ui, pixelImg, {.contentVersion = 1u, .width = 24.0f, .height = 24.0f}));
+                        keel::discard(guikit::CanvasWidget(
                             ui,
                             {.width = 48.0f, .height = 24.0f},
                             [&](guikit::ICanvas& c, guikit::Rect r, const guikit::Response&, const guikit::UiTheme& th) {
                                 customCanvasPainted = true;
                                 c.DrawRoundRect(r, 4.0f, th.palette.accent);
                             }
-                        );
+                        ));
                     }
 
                     // 50,000-row virtualized TreeView + O(0) collapsed branch culling
@@ -380,21 +380,21 @@ void TestPolishV2TextSugarAndFullLocalization() {
         emptyTableRowsVisited = 0;
         if (auto root = guikit::Column(ui, {.gap = 8.0f, .padding = guikit::Padding::All(10.0f), .height = guikit::SizeMode::Stretch})) {
             if (auto row1 = guikit::Row(ui, {.gap = 12.0f, .align = guikit::Alignment::Center})) {
-                (void)guikit::Switch(ui, "Enable Telemetry", telemetryOn);
-                (void)guikit::Switch(ui, "Read-Only Lock", lockedFlag);
-                (void)guikit::Breadcrumb(ui, crumbIdx, kCrumbs);
-                (void)guikit::CanvasWidget(
+                keel::discard(guikit::Switch(ui, "Enable Telemetry", telemetryOn));
+                keel::discard(guikit::Switch(ui, "Read-Only Lock", lockedFlag));
+                keel::discard(guikit::Breadcrumb(ui, crumbIdx, kCrumbs));
+                keel::discard(guikit::CanvasWidget(
                     ui,
                     guikit::Vec2{96.0f, 28.0f},
                     [&](guikit::ICanvas& c, guikit::Rect r, const guikit::Response&, const guikit::UiTheme& th) {
                         vecCanvasDrawn = true;
                         c.DrawRect(r, th.palette.accent);
                     }
-                );
+                ));
             }
             if (auto row2 = guikit::Row(ui, {.gap = 12.0f, .align = guikit::Alignment::Center})) {
-                (void)guikit::Pagination(ui, page, 5, {.showPageInfo = true, .width = guikit::SizeMode::Fit});
-                (void)guikit::DatePicker(ui, pickedDate, {.width = 180.0f});
+                keel::discard(guikit::Pagination(ui, page, 5, {.showPageInfo = true, .width = guikit::SizeMode::Fit}));
+                keel::discard(guikit::DatePicker(ui, pickedDate, {.width = 180.0f}));
             }
 
             if (auto mid = guikit::Row(ui, {.gap = 10.0f, .height = 760.0f})) {
@@ -406,16 +406,16 @@ void TestPolishV2TextSugarAndFullLocalization() {
                     }
                     if (auto emptyTbl = guikit::Table(ui, kOneCol, {.totalRows = 0u, .height = 80.0f})) {
                         while (auto r = emptyTbl.NextRow()) {
-                            (void)r;
+                            keel::unused(r);
                             ++emptyTableRowsVisited;
                         }
                     }
                     if (auto sc = guikit::Scene(ui, {.showControls = true, .height = 180.0f})) {
                         sc.DrawCircle({0.0f, 0.0f}, 4.0f, ui.GetThemePalette().accent);
                     }
-                    (void)guikit::TextArea(ui, codeSample, {.showCopyButton = true, .height = 120.0f});
+                    keel::discard(guikit::TextArea(ui, codeSample, {.showCopyButton = true, .height = 120.0f}));
                 }
-                (void)guikit::ImageView(ui, imgData, {.showSidebar = true, .showTopToolbar = true, .height = guikit::SizeMode::Stretch});
+                keel::discard(guikit::ImageView(ui, imgData, {.showSidebar = true, .showTopToolbar = true, .height = guikit::SizeMode::Stretch}));
             }
         }
     });
@@ -463,7 +463,7 @@ void TestAgentsI18nDocSnippet() {
     drv.Mount([&](guikit::Context& ui) {
         if (auto root = guikit::Column(ui, {.gap = 8.0f, .padding = guikit::Padding::All(12.0f)})) {
             if (auto zone = ui.Zone({.builtinLocale = guikit::BuiltinLocale::Russian, .catalog = &kCatalogRu})) {
-                (void)guikit::Button(ui, ui.TrOr("audio.save", "Save"));
+                keel::discard(guikit::Button(ui, ui.TrOr("audio.save", "Save")));
                 guikit::Text(ui, ui.Tr("status.copied", "telemetry.csv", "Archive"));
                 guikit::Text(ui, ui.TrPlural("files.selected", 3));
                 guikit::Text(ui, ui.TrCtx("menu", "Open"));

@@ -1345,7 +1345,7 @@ void TestUnifiedSyntaxTokenizerAndTokenBounds() {
             opts.diagnostics = keel::ArrayRef<guikit::CodeDiagnostic>(&col0Diag, 1u);
             opts.width = 560.0f;
             opts.height = 120.0f;
-            (void)guikit::CodeEditor(ui, doc, opts);
+            keel::discard(guikit::CodeEditor(ui, doc, opts));
         });
         const auto pRect = drv.FindByText("p");
         const auto strRect = drv.FindContainingText("'C:\\'");
@@ -1488,7 +1488,7 @@ void TestDiagnosticStylingContrastZOrderAndThemeRoundTrip() {
         csOpts.diagnostics = keel::ArrayRef<guikit::CodeDiagnostic>(&csDiag, 1u);
         csOpts.width = 440.0f;
         csOpts.height = 120.0f;
-        (void)guikit::CodeEditor(pulseUi, callDoc, csOpts);
+        keel::discard(guikit::CodeEditor(pulseUi, callDoc, csOpts));
         pulseUi.EndFrame(lineSpy);
         CHECK(lineSpy.wavyDiagSegments >= 6u);
         CHECK(lineSpy.cyanLeakSegments == 0u);
@@ -1635,7 +1635,7 @@ void TestDiagnosticStylingContrastZOrderAndThemeRoundTrip() {
             opts.diagnostics = keel::ArrayRef<guikit::CodeDiagnostic>(diags, 4u);
             opts.width = 600.0f;
             opts.height = 160.0f;
-            (void)guikit::CodeEditor(ui, doc, opts);
+            keel::discard(guikit::CodeEditor(ui, doc, opts));
         });
 
         const auto fnRect = drv.FindContainingText("plot_weld_h5");
