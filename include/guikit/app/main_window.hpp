@@ -119,6 +119,8 @@ public:
     void Minimize() noexcept;
     void Maximize() noexcept;
     void Restore() noexcept;
+    void Focus() noexcept;
+    void AllowForegroundTransfer() noexcept;
     [[nodiscard]] bool IsMaximized() const noexcept;
     [[nodiscard]] bool IsFocused() const noexcept;
     [[nodiscard]] bool SupportsCustomTitleBar() const noexcept;

@@ -923,6 +923,19 @@ void MainWindow::Restore() noexcept {
     }
 }
 
+void MainWindow::Focus() noexcept {
+    if (m_window) {
+        m_window->Focus();
+        m_ui.InvalidateAll();
+    }
+}
+
+void MainWindow::AllowForegroundTransfer() noexcept {
+    if (m_window) {
+        m_window->AllowForegroundTransfer();
+    }
+}
+
 bool MainWindow::IsMaximized() const noexcept {
     return m_window ? m_window->IsMaximized() : false;
 }

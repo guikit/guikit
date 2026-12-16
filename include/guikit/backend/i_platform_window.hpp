@@ -187,6 +187,8 @@ public:
     virtual void Minimize() noexcept {}
     virtual void Maximize() noexcept {}
     virtual void Restore() noexcept {}
+    virtual void Focus() noexcept {}
+    virtual void AllowForegroundTransfer() noexcept {}
     virtual void RequestClose() noexcept {}
     [[nodiscard]] virtual bool IsMaximized() const noexcept { return false; }
     [[nodiscard]] virtual bool IsFocused() const noexcept { return true; }
