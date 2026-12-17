@@ -82,6 +82,7 @@ inline constexpr TranslationEntry kBuiltinRu[] = {
     {"guikit.console.zoom_in",               "Увеличить масштаб"},
     {"guikit.console.zoom_out",              "Уменьшить масштаб"},
     {"guikit.console.new_output",            "Новый вывод"},
+    {"guikit.editor.go_to_definition",       "Перейти к определению"},
     {"guikit.editor.go_to_line",             "Перейти к строке..."},
     {"guikit.editor.toggle_comment",         "Переключить комментарий"},
     {"guikit.editor.fold_block",             "Свернуть блок"},

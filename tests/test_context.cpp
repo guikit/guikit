@@ -12363,6 +12363,7 @@ void TestDockEdgeRegionsAndEmptySlots();
 void TestDockTabResponseContextMenu();
 void TestThemeGutterAndUtf8FitMetrics();
 void TestEditorScrollbarModeAndMinimapPhysics();
+void TestEditorGoToDefinitionAndNavigationActions();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15427,6 +15428,7 @@ int main() {
     TestDockTabResponseContextMenu();
     TestThemeGutterAndUtf8FitMetrics();
     TestEditorScrollbarModeAndMinimapPhysics();
+    TestEditorGoToDefinitionAndNavigationActions();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -30271,6 +30273,154 @@ void TestEditorScrollbarModeAndMinimapPhysics() {
     }
 
     keel::println("  [PASS] TestEditorScrollbarModeAndMinimapPhysics completed");
+}
+
+void TestEditorGoToDefinitionAndNavigationActions() {
+    using namespace guikit;
+    keel::println("  -> TestEditorGoToDefinitionAndNavigationActions...");
+
+    // 1. Keymap default bindings & diff round-trip for GoToDefinition / NavigateBack / NavigateForward
+    {
+        const Keymap defKm = Keymap::Default();
+        CHECK(defKm.Matches(KeyAction::GoToDefinition, Key::F12, {}));
+#if defined(__APPLE__)
+        CHECK(defKm.Matches(KeyAction::NavigateBack, Key::Minus, {.ctrl = true}));
+        CHECK(defKm.Matches(KeyAction::NavigateForward, Key::Minus, {.ctrl = true, .shift = true}));
+#else
+        CHECK(defKm.Matches(KeyAction::NavigateBack, Key::Left, {.alt = true}));
+        CHECK(defKm.Matches(KeyAction::NavigateForward, Key::Right, {.alt = true}));
+#endif
+
+        Keymap custom = defKm;
+        custom.Bind(KeyAction::GoToDefinition, KeyChord(Key::F12), KeyChord::Primary(Key::B));
+        const keel::String diff = custom.ToJsonDiff(true);
+        const auto parsed = Keymap::FromJson(diff.as_ref());
+        CHECK(parsed.has_value());
+        if (parsed.has_value()) {
+            CHECK(*parsed == custom);
+        }
+    }
+
+    // 2. CodeEditor Go to Definition triggers: F12, Primary+Hover/Click, and Context Menu
+    {
+        TestDriver drv({680.0f, 620.0f});
+        TextDocument doc(
+            "x = 1;\n"
+            "y = my_helper(x); % fake_in_comment\n"
+            "return\n"
+        );
+        TextAreaController ctrl;
+        TextAreaResponse resp{};
+        keel::String lastDefSym;
+        keel::usize lastDefLine = 0u;
+        keel::usize lastDefCol = 0u;
+        keel::u32 defHits = 0u;
+
+        drv.Mount([&](Context& ui) {
+            TextAreaOptions opts{};
+            opts.width = 600.0f;
+            opts.height = 240.0f;
+            opts.syntax = SyntaxConfig::Matlab();
+            opts.showLineNumbers = true;
+            opts.enableGoToDefinition = true;
+            opts.enableContextMenu = true;
+            opts.controller = &ctrl;
+            resp = CodeEditor(ui, doc, opts);
+            if (resp.definitionRequested) {
+                ++defHits;
+                lastDefSym.assign(resp.definitionSymbol);
+                lastDefLine = resp.definitionLine;
+                lastDefCol = resp.definitionColumn;
+            }
+        }, 2u);
+
+        // 2a. F12 on `my_helper` -> triggers definitionRequested with exact line=2, col=5
+        ctrl.RequestFocus();
+        ctrl.NavigateTo(2u, 7u);
+        drv.Settle(2u);
+        drv.PressKey(Key::F12);
+        CHECK(defHits == 1u);
+        CHECK(lastDefSym.as_ref() == "my_helper");
+        CHECK(lastDefLine == 2u);
+        CHECK(lastDefCol == 5u);
+
+        // 2b. F12 on keyword `return` or comment token `fake_in_comment` -> ignored!
+        ctrl.NavigateTo(3u, 2u);
+        drv.Settle(1u);
+        drv.PressKey(Key::F12);
+        CHECK(defHits == 1u);
+
+        ctrl.NavigateTo(2u, 25u);
+        drv.Settle(1u);
+        drv.PressKey(Key::F12);
+        CHECK(defHits == 1u);
+
+        // 2c. Primary+Hover on `my_helper` sets Pointer cursor; blank margin on line 3 does NOT; Primary+Click fires trigger
+        const auto helperBox = drv.FindContainingText("my_helper");
+        CHECK(helperBox.has_value());
+        const Vec2 helperPt = helperBox.has_value()
+            ? helperBox->Center()
+            : Vec2{resp.rect.x + 115.0f, resp.rect.y + 30.0f};
+        const KeyModifiers primMods = KeyChord::Primary(Key::A).mods;
+
+        drv.Ui().OnKeyDown(Key::None, primMods);
+        drv.MoveTo(helperPt);
+        drv.StepFrame();
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+
+        // Blank right margin on same line must NOT keep Pointer cursor
+        drv.MoveTo({resp.rect.Right() - 40.0f, helperPt.y});
+        drv.StepFrame();
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+
+        // Move back over `my_helper` and Primary+Click -> triggers Go to Definition and does NOT drag-select!
+        drv.MoveTo(helperPt);
+        drv.StepFrame();
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+        drv.Ui().OnMouseDown(MouseButton::Left);
+        drv.StepFrame();
+        drv.MoveTo({helperPt.x + 60.0f, helperPt.y});
+        drv.StepFrame();
+        CHECK(resp.selectionStart == resp.selectionEnd);
+        drv.Ui().OnMouseUp(MouseButton::Left);
+        drv.StepFrame();
+        drv.Ui().OnKeyUp(Key::None, {});
+        drv.StepFrame();
+        CHECK(defHits == 2u);
+        CHECK(lastDefSym.as_ref() == "my_helper");
+        CHECK(lastDefLine == 2u);
+        CHECK(lastDefCol == 5u);
+
+        // 2d. Right-click on `my_helper` -> open popup suppresses Primary+Hover Pointer cursor; "Go to Definition" fires
+        drv.RightClick(helperPt);
+        drv.Settle(2u);
+        CHECK(drv.Ui().GetOpenPopupId().IsValid());
+        drv.Ui().OnKeyDown(Key::None, primMods);
+        drv.MoveTo(helperPt);
+        drv.StepFrame();
+        CHECK(drv.Ui().GetCursor() != CursorType::Pointer);
+        drv.Ui().OnKeyUp(Key::None, {});
+        drv.StepFrame();
+        CHECK(drv.Exists("Go to Definition"));
+        CHECK(drv.Click("Go to Definition"));
+        CHECK(defHits == 3u);
+        CHECK(lastDefSym.as_ref() == "my_helper");
+
+        // 2e. Right-click on `% fake_in_comment` -> "Go to Definition" item is disabled and clicking does not fire
+        const auto cmtBox = drv.FindContainingText("fake_in_comment");
+        CHECK(cmtBox.has_value());
+        const Vec2 commentPt = cmtBox.has_value()
+            ? cmtBox->Center()
+            : Vec2{helperPt.x + 185.0f, helperPt.y};
+        drv.RightClick(commentPt);
+        drv.Settle(2u);
+        CHECK(drv.Exists("Go to Definition"));
+        keel::discard(drv.Click("Go to Definition"));
+        CHECK(defHits == 3u);
+        drv.PressKey(Key::Escape);
+    }
+
+    keel::println("  [PASS] TestEditorGoToDefinitionAndNavigationActions completed");
 }
 
 

@@ -300,6 +300,10 @@ struct TextAreaData {
     keel::StringRef hoveredWord{};
     keel::usize hoveredWordLine{0};
     keel::usize hoveredWordCol{0};
+    bool hasCtrlHoverLink{false};
+    keel::usize ctrlHoverLine{0};
+    keel::usize ctrlHoverStartCol{0};
+    keel::usize ctrlHoverLen{0};
 };
 
 } // namespace detail

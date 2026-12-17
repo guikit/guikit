@@ -549,6 +549,97 @@ inline constexpr keel::usize kMaxVisibleEditorCompletions = 8u;
     return sp.identifier;
 }
 
+[[nodiscard]] keel::StringRef ResolveNavigableSymbolAt(
+    const TextSourceView& source,
+    keel::usize queryOffset,
+    bool allowCaretRightBoundary,
+    const TextAreaOptions& opts,
+    keel::u64 docCacheKey,
+    TextAreaState* state,
+    keel::String& lineScratch,
+    keel::usize& outGlobalStart,
+    keel::usize& outLine1,
+    keel::usize& outCol1
+) {
+    outGlobalStart = 0u;
+    outLine1 = 0u;
+    outCol1 = 0u;
+    const keel::usize total = source.ByteLength();
+    if (total == 0u) return {};
+
+    const keel::usize clampedOff = keel::min(queryOffset, total);
+    const TextLineCol lc = source.OffsetToLineCol(clampedOff);
+    const TextLineRange lr = source.LineByteRange(lc.line);
+    if (lr.contentBytes == 0u || lr.contentBytes > kMaxSyntaxLineBytes) {
+        return {};
+    }
+
+    const keel::StringRef fullLine = source.ReadSliceRef(lr.startByte, lr.contentBytes, lineScratch);
+    if (fullLine.empty()) return {};
+
+    if (opts.syntax.has_value() && opts.syntax->enabled) {
+        bool inBlk = ResolveBlockCommentStateAtLine(source, *opts.syntax, lc.line, docCacheKey, state);
+        keel::Array<SyntaxToken> toks;
+        opts.syntax->TokenizeLine(fullLine, toks, &inBlk);
+
+        const auto isNavKind = [](SyntaxTokenKind k) noexcept {
+            return k == SyntaxTokenKind::Identifier ||
+                   k == SyntaxTokenKind::Function ||
+                   k == SyntaxTokenKind::Type;
+        };
+
+        const SyntaxToken* matched = nullptr;
+        for (const SyntaxToken& tok : toks) {
+            if (!isNavKind(tok.kind) || tok.length == 0u) continue;
+            if (lc.colBytes >= tok.startCol && lc.colBytes < tok.EndCol()) {
+                matched = &tok;
+                break;
+            }
+        }
+        if (matched == nullptr && allowCaretRightBoundary) {
+            for (const SyntaxToken& tok : toks) {
+                if (!isNavKind(tok.kind) || tok.length == 0u) continue;
+                if (lc.colBytes == tok.EndCol()) {
+                    matched = &tok;
+                    break;
+                }
+            }
+        }
+        if (matched == nullptr || matched->EndCol() > fullLine.size()) {
+            return {};
+        }
+        const keel::StringRef tokSlice = fullLine.substr(matched->startCol, matched->length);
+        if (tokSlice.empty() || !IsIdentStart(tokSlice[0u])) {
+            return {};
+        }
+        outGlobalStart = lr.startByte + matched->startCol;
+        outLine1 = lc.line + 1u;
+        outCol1 = keel::as<keel::usize>(matched->startCol) + 1u;
+        return tokSlice;
+    }
+
+    // Fallback without SyntaxConfig: identifier word bounds on the current line
+    keel::usize pos = keel::min(lc.colBytes, fullLine.size());
+    if (pos == fullLine.size() || !IsIdentChar(fullLine[pos])) {
+        if (allowCaretRightBoundary && pos > 0u && IsIdentChar(fullLine[pos - 1u])) {
+            --pos;
+        } else {
+            return {};
+        }
+    }
+    keel::usize s = pos;
+    while (s > 0u && IsIdentChar(fullLine[s - 1u])) --s;
+    keel::usize e = pos + 1u;
+    while (e < fullLine.size() && IsIdentChar(fullLine[e])) ++e;
+    if (e <= s || !IsIdentStart(fullLine[s])) {
+        return {};
+    }
+    outGlobalStart = lr.startByte + s;
+    outLine1 = lc.line + 1u;
+    outCol1 = s + 1u;
+    return fullLine.substr(s, e - s);
+}
+
 struct ArenaCompletionRow {
     keel::StringRef label{};
     keel::StringRef detail{};
@@ -658,6 +749,10 @@ struct ArenaCompletionRow {
         d.hoveredGutterLine,
         d.hoveredFoldLine,
         d.hoveredWord,
+        d.hasCtrlHoverLink,
+        d.ctrlHoverLine,
+        d.ctrlHoverStartCol,
+        d.ctrlHoverLen,
         d.cursor,
         d.selectionStart,
         d.selectionEnd,
@@ -2692,7 +2787,11 @@ TextAreaResponse RunTextAreaCore(
                 toggleFoldAtStartLine(keel::as<keel::usize>(hoveredFoldPillLine));
                 consumedByChrome = true;
             } else {
-                state.draggingText = true;
+                const KeyModifiers mods = ctx.GetKeyModifiers();
+                const bool primaryOnly = opts.enableGoToDefinition && mods.IsPrimary() && !mods.shift && !mods.alt;
+                if (!primaryOnly) {
+                    state.draggingText = true;
+                }
             }
         } else if (L.editorBox.Contains(mousePos)) {
             consumedByChrome = true;
@@ -2713,6 +2812,55 @@ TextAreaResponse RunTextAreaCore(
         layoutDirty = false;
     }
 
+    // Detect `Primary+Hover` (`Ctrl+Hover`) navigable symbol link in textViewport
+    bool hasCtrlHoverLink = false;
+    keel::usize ctrlHoverLine0 = 0u;
+    keel::usize ctrlHoverCol0 = 0u;
+    keel::String ctrlHoverScratch;
+    keel::StringRef ctrlHoverSym{};
+    keel::usize ctrlHoverGlobalStart = 0u;
+    keel::usize ctrlHoverLine1 = 0u;
+    keel::usize ctrlHoverCol1 = 0u;
+    if (opts.enableGoToDefinition && !effectiveDisabled && editorHovered && !overCompPopup &&
+        (!ctx.IsMouseDown() || mouseJustPressed) && !state.draggingText &&
+        !state.draggingVThumb && !state.draggingHThumb && !state.draggingMinimap &&
+        !state.draggingDebugToolbar && !ctx.GetOpenPopupId().IsValid() &&
+        hoveredDebugBtn < 0 && !copyHovered && !zoomHovered && !minimapHovered &&
+        hoveredFoldPillLine < 0 && L.textViewport.Contains(mousePos) && L.totalVisualRows > 0u) {
+        const KeyModifiers mods = ctx.GetKeyModifiers();
+        if (mods.IsPrimary() && !mods.shift && !mods.alt) {
+            const keel::f64 relY = keel::as<keel::f64>(mousePos.y - L.textViewport.y) + state.scrollY;
+            const keel::f64 relX = keel::as<keel::f64>(mousePos.x - L.textViewport.x) + state.scrollX;
+            const keel::f64 rawIdxF = keel::floor(relY / keel::max(1.0, keel::as<keel::f64>(L.lineHeight)));
+            if (rawIdxF >= 0.0 && rawIdxF < keel::as<keel::f64>(L.totalVisualRows) && relX >= -1.0) {
+                const VisualLine vl = proj.VisualRowAt(keel::as<keel::usize>(rawIdxF));
+                const keel::usize colInSub = HitTestVisualRowX(source, vl, relX, L.metrics, textStyle, canvas, opts.tabSize, ctrlHoverScratch);
+                const keel::usize hitOffset = vl.startOffset + colInSub;
+                const keel::StringRef sym = ResolveNavigableSymbolAt(
+                    source, hitOffset, /*allowCaretRightBoundary=*/true,
+                    optsCopy, docCacheKey, &state, ctrlHoverScratch,
+                    ctrlHoverGlobalStart, ctrlHoverLine1, ctrlHoverCol1
+                );
+                if (!sym.empty() && ctrlHoverCol1 >= 1u) {
+                    const keel::usize symCol0 = ctrlHoverCol1 - 1u;
+                    if (symCol0 + sym.size() > vl.startCol && symCol0 < vl.startCol + vl.length) {
+                        const keel::usize s0 = (symCol0 >= vl.startCol) ? (symCol0 - vl.startCol) : 0u;
+                        const keel::usize s1 = keel::min(vl.length, (symCol0 + sym.size()) - vl.startCol);
+                        keel::String xScratch;
+                        const keel::f64 tokX0 = MeasureColumnXInVisualRow(source, vl, s0, L.metrics, textStyle, canvas, opts.tabSize, xScratch);
+                        const keel::f64 tokX1 = MeasureColumnXInVisualRow(source, vl, s1, L.metrics, textStyle, canvas, opts.tabSize, xScratch);
+                        if (relX >= tokX0 - 1.0 && relX <= tokX1 + 1.0) {
+                            hasCtrlHoverLink = true;
+                            ctrlHoverLine0 = vl.logicalLine;
+                            ctrlHoverCol0 = symCol0;
+                            ctrlHoverSym = ctx.AllocString(sym);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Update mouse cursor shape by active drag state or hovered editor zone
     if (!effectiveDisabled) {
         if (state.draggingDebugToolbar) {
@@ -2731,7 +2879,8 @@ TextAreaResponse RunTextAreaCore(
                 vThumbHovered || hThumbHovered || vTrackHovered || hTrackHovered;
             if (hoveredDebugBtn == 98) {
                 ctx.SetCursor(CursorType::Move);
-            } else if ((hoveredDebugBtn >= 0 && hoveredDebugBtn < 6) ||
+            } else if (hasCtrlHoverLink ||
+                       (hoveredDebugBtn >= 0 && hoveredDebugBtn < 6) ||
                        hoveredFoldLine >= 0 || hoveredGutterLine >= 0 ||
                        hoveredFoldPillLine >= 0 || copyHovered || zoomHovered) {
                 ctx.SetCursor(CursorType::Pointer);
@@ -2786,6 +2935,28 @@ TextAreaResponse RunTextAreaCore(
                 setCursorAndAnchor(hitIdx, hitIdx);
                 cursor = state.cursor;
                 selAnchor = state.anchor;
+            }
+        }
+
+        // Go to Definition keyboard shortcut (`F12`, works even in readOnly or with completions disabled)
+        if (editorDirectFocused && opts.enableGoToDefinition && ctx.ConsumeAction(KeyAction::GoToDefinition)) {
+            keel::String defScratch;
+            keel::usize defOff = 0u, defLine1 = 0u, defCol1 = 0u;
+            keel::usize queryOff = keel::min(state.cursor, source.ByteLength());
+            if (state.selectionEnd > state.selectionStart && (state.selectionEnd - state.selectionStart) <= 128u) {
+                queryOff = state.selectionStart;
+            }
+            const keel::StringRef sym = ResolveNavigableSymbolAt(
+                source, queryOff, /*allowCaretRightBoundary=*/true,
+                optsCopy, docCacheKey, &state, defScratch, defOff, defLine1, defCol1
+            );
+            if (!sym.empty()) {
+                res.definitionRequested = true;
+                res.definitionOffset = defOff;
+                res.definitionLine = defLine1;
+                res.definitionColumn = defCol1;
+                res.definitionSymbol = ctx.AllocString(sym);
+                ctx.RequestRepaint(2);
             }
         }
 
@@ -2926,7 +3097,18 @@ TextAreaResponse RunTextAreaCore(
                 state.lastClickTime = now;
                 state.lastClickPos = mousePos;
 
-                if (state.clickCount == 1) {
+                if (hasCtrlHoverLink) {
+                    state.clickCount = 1;
+                    state.draggingText = false;
+                    state.draggingWord = false;
+                    setCursorAndAnchor(hitIdx, hitIdx);
+                    res.definitionRequested = true;
+                    res.definitionOffset = ctrlHoverGlobalStart;
+                    res.definitionLine = ctrlHoverLine1;
+                    res.definitionColumn = ctrlHoverCol1;
+                    res.definitionSymbol = ctrlHoverSym;
+                    ctx.RequestRepaint(2);
+                } else if (state.clickCount == 1) {
                     state.draggingWord = false;
                     if (ctx.GetKeyModifiers().shift && wasFocused) {
                         const keel::usize curAnc = isDocMode ? state.anchor : ctx.GetTextEditAnchor(id);
@@ -3307,6 +3489,33 @@ TextAreaResponse RunTextAreaCore(
             };
 
             if (opts.enableContextMenu) {
+                if (opts.enableGoToDefinition) {
+                    keel::String menuDefScratch;
+                    keel::usize menuDefOff = 0u, menuDefLine1 = 0u, menuDefCol1 = 0u;
+                    keel::usize queryOff = keel::min(state.cursor, source.ByteLength());
+                    if (hasSel && (state.selectionEnd - state.selectionStart) <= 128u) {
+                        queryOff = state.selectionStart;
+                    }
+                    const keel::StringRef menuDefSym = ResolveNavigableSymbolAt(
+                        source, queryOff, /*allowCaretRightBoundary=*/true,
+                        optsCopy, docCacheKey, &state, menuDefScratch,
+                        menuDefOff, menuDefLine1, menuDefCol1
+                    );
+                    if (menu.Item(ctx.TrOr("guikit.editor.go_to_definition", "Go to Definition"), {
+                        .action = KeyAction::GoToDefinition,
+                        .disabled = menuDefSym.empty()
+                    })) {
+                        res.definitionRequested = true;
+                        res.definitionOffset = menuDefOff;
+                        res.definitionLine = menuDefLine1;
+                        res.definitionColumn = menuDefCol1;
+                        res.definitionSymbol = ctx.AllocString(menuDefSym);
+                        ctx.RequestFocus(id, FocusReason::Pointer);
+                        ctx.RequestRepaint(2);
+                    }
+                    menu.Separator();
+                }
+
                 if (!effectiveReadOnly) {
                     const bool canUndo = isDocMode ? (mutDoc && mutDoc->CanUndo()) : ctx.CanUndoTextEdit(id);
                     const bool canRedo = isDocMode ? (mutDoc && mutDoc->CanRedo()) : ctx.CanRedoTextEdit(id);
@@ -3433,7 +3642,7 @@ TextAreaResponse RunTextAreaCore(
                 if (canToggleComment || foldHeaderForLine.has_value()) {
                     menu.Separator();
                     if (canToggleComment) {
-                        if (menu.Item(ctx.Tr("guikit.editor.toggle_comment", "Toggle Comment"), {.action = KeyAction::ToggleComment})) {
+                        if (menu.Item(ctx.TrOr("guikit.editor.toggle_comment", "Toggle Comment"), {.action = KeyAction::ToggleComment})) {
                             toggleCommentSelection();
                             if (!isDocMode && stringValue.valid()) {
                                 stringValue.assign(valStr);
@@ -3445,8 +3654,8 @@ TextAreaResponse RunTextAreaCore(
                     }
                     if (foldHeaderForLine.has_value()) {
                         const keel::StringRef foldLabel = curLineFolded
-                            ? ctx.Tr("guikit.editor.unfold_block", "Unfold Block")
-                            : ctx.Tr("guikit.editor.fold_block", "Fold Block");
+                            ? ctx.TrOr("guikit.editor.unfold_block", "Unfold Block")
+                            : ctx.TrOr("guikit.editor.fold_block", "Fold Block");
                         if (menu.Item(foldLabel)) {
                             toggleFoldAtStartLine(*foldHeaderForLine);
                             menuLayoutDirty = true;
@@ -3482,7 +3691,7 @@ TextAreaResponse RunTextAreaCore(
                             ctx.RequestRepaint(2);
                         }
                     }
-                    if (menu.Item(ctx.Tr("guikit.editor.go_to_line", "Go to Line..."), {.action = KeyAction::GoToLine})) {
+                    if (menu.Item(ctx.TrOr("guikit.editor.go_to_line", "Go to Line..."), {.action = KeyAction::GoToLine})) {
                         state.gotoOpen = true;
                         state.searchOpen = false;
                         state.pendingOverlayFocus = detail::TextAreaOverlayTarget::GoTo;
@@ -3497,12 +3706,12 @@ TextAreaResponse RunTextAreaCore(
 
                 if (opts.allowZoom) {
                     menu.Separator();
-                    if (menu.Item(ctx.Tr("guikit.console.zoom_in", "Zoom In"), {.action = KeyAction::ZoomIn, .disabled = state.zoom >= 2.995f})) {
+                    if (menu.Item(ctx.TrOr("guikit.console.zoom_in", "Zoom In"), {.action = KeyAction::ZoomIn, .disabled = state.zoom >= 2.995f})) {
                         applyZoomAnchor(state.zoom + 0.10f);
                         menuLayoutDirty = true;
                         ctx.RequestRepaint(2);
                     }
-                    if (menu.Item(ctx.Tr("guikit.console.zoom_out", "Zoom Out"), {.action = KeyAction::ZoomOut, .disabled = state.zoom <= 0.505f})) {
+                    if (menu.Item(ctx.TrOr("guikit.console.zoom_out", "Zoom Out"), {.action = KeyAction::ZoomOut, .disabled = state.zoom <= 0.505f})) {
                         applyZoomAnchor(state.zoom - 0.10f);
                         menuLayoutDirty = true;
                         ctx.RequestRepaint(2);
@@ -3784,6 +3993,10 @@ TextAreaResponse RunTextAreaCore(
         data->hoveredWord = arenaHoveredWord;
         data->hoveredWordLine = hoveredWordLine;
         data->hoveredWordCol = hoveredWordCol;
+        data->hasCtrlHoverLink = hasCtrlHoverLink;
+        data->ctrlHoverLine = ctrlHoverLine0;
+        data->ctrlHoverStartCol = ctrlHoverCol0;
+        data->ctrlHoverLen = hasCtrlHoverLink ? ctrlHoverSym.size() : 0u;
     }
     node->SetPayload(data);
 

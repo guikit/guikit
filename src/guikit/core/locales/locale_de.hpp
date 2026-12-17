@@ -82,6 +82,7 @@ inline constexpr TranslationEntry kBuiltinDe[] = {
     {"guikit.console.zoom_in",               "Vergrößern"},
     {"guikit.console.zoom_out",              "Verkleinern"},
     {"guikit.console.new_output",            "Neue Ausgabe"},
+    {"guikit.editor.go_to_definition",       "Gehe zu Definition"},
     {"guikit.editor.go_to_line",             "Gehe zu Zeile..."},
     {"guikit.editor.toggle_comment",         "Kommentar umschalten"},
     {"guikit.editor.fold_block",             "Block einklappen"},

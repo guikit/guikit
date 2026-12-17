@@ -194,6 +194,9 @@ enum class KeyAction : keel::u8 {
     FindNext,           ///< Jump to next search match (default: F3)
     FindPrev,           ///< Jump to previous search match (default: Shift+F3)
     GoToLine,           ///< Open Go to Line dialog (default: Primary+G)
+    GoToDefinition,     ///< Jump to symbol definition under caret (default: F12)
+    NavigateBack,       ///< Navigate back in location history (default: Alt+Left)
+    NavigateForward,    ///< Navigate forward in location history (default: Alt+Right)
 
     // Viewport & Typography Zoom
     ZoomIn,             ///< Increase zoom level (default: Primary+Equal / Primary+NumpadAdd)
@@ -477,6 +480,9 @@ namespace detail {
         case KeyAction::FindNext:          return "FindNext";
         case KeyAction::FindPrev:          return "FindPrev";
         case KeyAction::GoToLine:          return "GoToLine";
+        case KeyAction::GoToDefinition:    return "GoToDefinition";
+        case KeyAction::NavigateBack:      return "NavigateBack";
+        case KeyAction::NavigateForward:   return "NavigateForward";
         case KeyAction::ZoomIn:            return "ZoomIn";
         case KeyAction::ZoomOut:           return "ZoomOut";
         case KeyAction::ZoomReset:         return "ZoomReset";
@@ -557,6 +563,9 @@ namespace detail {
         case KeyAction::FindNext:          return "Find Next";
         case KeyAction::FindPrev:          return "Find Previous";
         case KeyAction::GoToLine:          return "Go to Line";
+        case KeyAction::GoToDefinition:    return "Go to Definition";
+        case KeyAction::NavigateBack:      return "Navigate Back";
+        case KeyAction::NavigateForward:   return "Navigate Forward";
         case KeyAction::ZoomIn:            return "Zoom In";
         case KeyAction::ZoomOut:           return "Zoom Out";
         case KeyAction::ZoomReset:         return "Reset Zoom";
@@ -611,6 +620,9 @@ namespace detail {
         case KeyAction::MoveDocEnd:
         case KeyAction::MovePageUp:
         case KeyAction::MovePageDown:
+        case KeyAction::GoToDefinition:
+        case KeyAction::NavigateBack:
+        case KeyAction::NavigateForward:
             return "Navigation";
 
         case KeyAction::SelectLeft:
@@ -937,6 +949,14 @@ public:
         km.Bind(KeyAction::FindNext,        KeyChord(Key::F3));
         km.Bind(KeyAction::FindPrev,        KeyChord(Key::F3, false, true));
         km.Bind(KeyAction::GoToLine,        KeyChord::Primary(Key::G));
+        km.Bind(KeyAction::GoToDefinition,  KeyChord(Key::F12));
+#if defined(__APPLE__)
+        km.Bind(KeyAction::NavigateBack,    KeyChord(Key::Minus, true));
+        km.Bind(KeyAction::NavigateForward, KeyChord(Key::Minus, true, true));
+#else
+        km.Bind(KeyAction::NavigateBack,    KeyChord(Key::Left, false, false, true));
+        km.Bind(KeyAction::NavigateForward, KeyChord(Key::Right, false, false, true));
+#endif
 
         // Zoom
         km.Bind(

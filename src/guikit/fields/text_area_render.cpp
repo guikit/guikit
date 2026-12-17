@@ -976,6 +976,23 @@ void detail::ta_impl::RenderTextArea(
             }
         }
 
+        // `Primary+Hover` (`Ctrl+Hover`) Go-to-Definition link underline
+        if (extData && extData->hasCtrlHoverLink && extData->ctrlHoverLen > 0u && vl.logicalLine == extData->ctrlHoverLine) {
+            const keel::usize winLineStart = vl.startCol + hw.colByteStart;
+            const keel::usize winLineEnd = winLineStart + hw.colByteLen;
+            const keel::usize linkStart = extData->ctrlHoverStartCol;
+            const keel::usize linkEnd = linkStart + extData->ctrlHoverLen;
+            if (linkEnd > winLineStart && linkStart < winLineEnd) {
+                const keel::usize c0 = keel::max(linkStart, winLineStart) - vl.startCol;
+                const keel::usize c1 = keel::min(linkEnd, winLineEnd) - vl.startCol;
+                const keel::f32 x0 = colInSubToScreenX(c0);
+                const keel::f32 x1 = keel::max(x0 + L.metrics.spaceAdvance, colInSubToScreenX(c1));
+                const keel::f32 underY = keel::min(lineY + L.lineHeight - 1.5f, textY + L.fontSize + 1.0f);
+                const Color linkCol = theme.EnsureReadableInk(pal.accent, editorBgCol);
+                PixelGrid::From(canvas).DrawAlignedLine(canvas, Vec2{x0, underY}, Vec2{x1, underY}, linkCol, 1.0f);
+            }
+        }
+
         // Active cursor caret
         if (focused && cursorVisible && !disabled && vIdx == activeVisRow) {
             const keel::usize colInSub = (safeCursor >= vl.startOffset)

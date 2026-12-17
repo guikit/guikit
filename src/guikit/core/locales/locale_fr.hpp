@@ -82,6 +82,7 @@ inline constexpr TranslationEntry kBuiltinFr[] = {
     {"guikit.console.zoom_in",               "Zoom avant"},
     {"guikit.console.zoom_out",              "Zoom arrière"},
     {"guikit.console.new_output",            "Nouvelle sortie"},
+    {"guikit.editor.go_to_definition",       "Aller à la définition"},
     {"guikit.editor.go_to_line",             "Aller à la ligne..."},
     {"guikit.editor.toggle_comment",         "Basculer le commentaire"},
     {"guikit.editor.fold_block",             "Replier le bloc"},

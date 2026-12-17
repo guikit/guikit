@@ -372,6 +372,11 @@ struct TextAreaResponse : Response {
     bool completionRequested{false};                            ///< True when `Ctrl+Space` was pressed to request completions at caret
     keel::usize completionCursor{0};                            ///< Byte offset of the caret when completion was requested
     keel::StringRef completionPrefix{};                         ///< Arena-allocated identifier prefix preceding `completionCursor`
+    bool definitionRequested{false};                            ///< True when Go to Definition was triggered (`F12`, context menu, or `Primary+Click`)
+    keel::usize definitionLine{0};                              ///< 1-based line of the symbol for which definition was requested
+    keel::usize definitionColumn{0};                            ///< 1-based byte column of the start of `definitionSymbol`
+    keel::usize definitionOffset{0};                            ///< 0-based byte offset of the start of `definitionSymbol`
+    keel::StringRef definitionSymbol{};                         ///< Arena-allocated atomic identifier token at the trigger site
     CodeDebugAction debugAction{CodeDebugAction::None};         ///< Debugger action triggered during this frame
     keel::usize toggledBreakpointLine{0};                       ///< 1-based line number where breakpoint was toggled (0 if none)
     keel::StringRef hoveredWord{};                              ///< Identifier token currently under the mouse cursor
@@ -446,6 +451,7 @@ struct TextAreaOptions {
     bool enableContextMenu{true};                                ///< Enable built-in localized right-click context menu
     keel::FunctionRef<void(MenuScope&)> contextMenu{};           ///< Optional callback appending custom entries to the right-click menu
     bool enableCompletions{true};                                ///< Enable `Ctrl+Space` completion trigger and caret completion popup
+    bool enableGoToDefinition{false};                            ///< Enable `F12`, `Primary+Click` link underline, and "Go to Definition" context menu item
 };
 
 namespace detail {
