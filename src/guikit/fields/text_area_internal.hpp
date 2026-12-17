@@ -256,6 +256,7 @@ struct TextAreaData {
     bool hThumbHovered{false};
     bool hThumbDragging{false};
     bool minimapHovered{false};
+    bool minimapSliderHovered{false};
     bool minimapDragging{false};
     bool debugToolbarDragging{false};
     keel::f32 debugToolbarRatio{-1.0f};
@@ -568,6 +569,10 @@ struct EditorLayoutRects {
     Rect gutterRect{};
     GutterGeometry gutter{};
     Rect minimapRect{};
+    Rect minimapSliderRect{};
+    keel::usize minimapStartVis{0u};
+    keel::usize minimapMaxLines{0u};
+    keel::f32 minimapEffH{0.0f};
     Rect textCanvasRect{};
     Rect textViewport{};
     Rect vTrackRect{};

@@ -12362,6 +12362,7 @@ void TestDockRestoreOuterEdgeAndDefaultPlacement();
 void TestDockEdgeRegionsAndEmptySlots();
 void TestDockTabResponseContextMenu();
 void TestThemeGutterAndUtf8FitMetrics();
+void TestEditorScrollbarModeAndMinimapPhysics();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15425,6 +15426,7 @@ int main() {
     TestDockEdgeRegionsAndEmptySlots();
     TestDockTabResponseContextMenu();
     TestThemeGutterAndUtf8FitMetrics();
+    TestEditorScrollbarModeAndMinimapPhysics();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -30100,6 +30102,175 @@ void TestThemeGutterAndUtf8FitMetrics() {
     }
 
     keel::println("  [PASS] TestThemeGutterAndUtf8FitMetrics completed");
+}
+
+void TestEditorScrollbarModeAndMinimapPhysics() {
+    using namespace guikit;
+    keel::println("  -> TestEditorScrollbarModeAndMinimapPhysics...");
+
+    struct MinimapSpy final : public NullCanvas {
+        bool hasMinimapBg{false};
+        Rect minimapBgRect{};
+        bool hasNarrowVThumb{false};
+        bool hasFarDiagTick{false};
+        Color diagCol{};
+
+        void Reset(Color expectedDiag) noexcept {
+            hasMinimapBg = false;
+            minimapBgRect = {};
+            hasNarrowVThumb = false;
+            hasFarDiagTick = false;
+            diagCol = expectedDiag;
+        }
+
+        void DrawRect(Rect rect, Color color) override {
+            if (keel::abs(rect.w - 64.0f) < 1.0f && rect.h > 100.0f) {
+                hasMinimapBg = true;
+                minimapBgRect = rect;
+            }
+            if (rect.w >= 3.0f && rect.w <= 4.0f && rect.h >= 2.0f && rect.h <= 8.0f &&
+                color.r == diagCol.r && color.g == diagCol.g && color.b == diagCol.b && color.a >= 200u) {
+                if (rect.y > 180.0f) {
+                    hasFarDiagTick = true;
+                }
+            }
+            NullCanvas::DrawRect(rect, color);
+        }
+
+        void DrawRoundRect(Rect rect, keel::f32 radius, Color fill, Color stroke, keel::f32 strokeWidth) override {
+            // Vertical scrollbar thumb/track is a narrow vertical RoundRect (4..14dp wide, >20dp tall) near the right edge
+            if (rect.w >= 4.0f && rect.w <= 16.0f && rect.h >= 20.0f && fill.a > 0u) {
+                hasNarrowVThumb = true;
+            }
+            NullCanvas::DrawRoundRect(rect, radius, fill, stroke, strokeWidth);
+        }
+    };
+
+    // Build a 500-line document with one wide line (so both vertical & horizontal scrolling are needed)
+    keel::String bigSrc;
+    bigSrc.reserve(16384u);
+    bigSrc.append("function y = step_001(x) % wide line padding 0123456789012345678901234567890123456789012345678901234567890\n");
+    for (keel::usize i = 2u; i <= 500u; ++i) {
+        keel::format_into(bigSrc, "x_{} = {} * 2; % \xD0\xA2\xD0\xB5\xD1\x81\xD1\x82 UTF-8\n", i, i);
+    }
+
+    const CodeDiagnostic farErr = CodeDiagnostic::WholeLine(490u, DiagnosticSeverity::Error, "Far error near EOF");
+    const CodeDiagnostic diags[1] = {farErr};
+
+    // 1. Mutual exclusion, full-height minimap with H-scroll, global overview lane, and narrow (<280dp) fallback
+    {
+        Context ui;
+        ui.SetTheme(UiTheme::Dark());
+        MinimapSpy spy;
+        const Color expErrCol = ui.GetTheme().ResolveDiagnosticAccent(
+            DiagnosticSeverity::Error,
+            ui.GetTheme().syntax,
+            ui.GetTheme().ResolveEditorSurface(ui.GetTheme().syntax)
+        );
+
+        TextAreaController ctrl;
+        TextAreaResponse resp{};
+
+        auto runWidth = [&](keel::f32 edW, EditorScrollbarMode mode) {
+            spy.Reset(expErrCol);
+            for (keel::i32 pass = 0; pass < 2; ++pass) {
+                spy.Begin(640u, 320u);
+                ui.BeginFrame({640.0f, 320.0f});
+                TextAreaOptions opts{};
+                opts.width = edW;
+                opts.height = 240.0f;
+                opts.wordWrap = false;
+                opts.showStatusBar = true;
+                opts.scrollbarMode = mode;
+                opts.diagnostics = keel::ArrayRef<CodeDiagnostic>(diags, 1u);
+                opts.controller = &ctrl;
+                resp = CodeEditor(ui, bigSrc, opts);
+                ui.EndFrame(spy);
+                spy.End();
+            }
+        };
+
+        // Minimap mode at 540dp: minimap drawn flush to inner right & full inner height (240 - 2 - 22 = 216dp), NO vertical scrollbar!
+        runWidth(540.0f, EditorScrollbarMode::Minimap);
+        CHECK(resp.maxScrollY > 500.0);
+        CHECK(spy.hasMinimapBg);
+        CHECK(!spy.hasNarrowVThumb);
+        CHECK_NEAR(spy.minimapBgRect.Right(), resp.rect.Right() - 1.0f, 0.5f);
+        CHECK_NEAR(spy.minimapBgRect.h, 240.0f - 2.0f - 22.0f, 0.5f);
+        CHECK(spy.hasFarDiagTick); // Error at line 490/500 is visible on right overview lane even at scrollY == 0!
+
+        // Narrow pane (<280dp -> 220dp) in Minimap mode automatically falls back to Standard vertical scrollbar!
+        runWidth(220.0f, EditorScrollbarMode::Minimap);
+        CHECK(!spy.hasMinimapBg);
+        CHECK(spy.hasNarrowVThumb);
+
+        // Standard mode at 540dp draws Standard vertical scrollbar and NO minimap
+        runWidth(540.0f, EditorScrollbarMode::Standard);
+        CHECK(!spy.hasMinimapBg);
+        CHECK(spy.hasNarrowVThumb);
+    }
+
+    // 2. Smooth 1:1 slider grab (zero jump on press) + click-outside jump & continuous drag
+    {
+        TestDriver drv({640.0f, 320.0f});
+        TextAreaController ctrl;
+        TextAreaResponse resp{};
+
+        drv.Mount([&](Context& ui) {
+            TextAreaOptions opts{};
+            opts.width = 540.0f;
+            opts.height = 240.0f;
+            opts.scrollbarMode = EditorScrollbarMode::Minimap;
+            opts.controller = &ctrl;
+            resp = CodeEditor(ui, bigSrc, opts);
+        }, 2u);
+
+        CHECK_NEAR(keel::as<keel::f32>(resp.scrollY), 0.0f, 0.1f);
+        CHECK(resp.maxScrollY > 500.0);
+
+        // Press inside the top viewport slider (y = rect.y + 8) -> MUST NOT jump scrollY!
+        const Vec2 grabPt{resp.rect.Right() - 28.0f, resp.rect.y + 8.0f};
+        drv.MoveTo(grabPt);
+        drv.Ui().OnMouseDown(MouseButton::Left);
+        drv.StepFrame();
+        CHECK_NEAR(keel::as<keel::f32>(resp.scrollY), 0.0f, 0.5f);
+
+        // Drag down by +60dp -> scrolls smoothly forward
+        drv.MoveTo({grabPt.x, grabPt.y + 60.0f});
+        drv.StepFrame();
+        const keel::f64 midScroll = resp.scrollY;
+        CHECK(midScroll > 100.0 && midScroll < resp.maxScrollY);
+
+        // Drag to bottom -> reaches maxScrollY
+        drv.MoveTo({grabPt.x, resp.rect.Bottom() + 20.0f});
+        drv.StepFrame();
+        CHECK_NEAR(keel::as<keel::f32>(resp.scrollY), keel::as<keel::f32>(resp.maxScrollY), 1.0f);
+        drv.Ui().OnMouseUp(MouseButton::Left);
+        drv.StepFrame();
+
+        // Reset to top, then click outside slider on visible code in lower minimap -> jumps immediately & drags smoothly
+        ctrl.SetScroll(0.0, 0.0);
+        drv.Settle(2u);
+        CHECK_NEAR(keel::as<keel::f32>(resp.scrollY), 0.0f, 0.5f);
+
+        const Vec2 trackClickPt{resp.rect.Right() - 28.0f, resp.rect.y + 150.0f};
+        drv.MoveTo(trackClickPt);
+        drv.Ui().OnMouseDown(MouseButton::Left);
+        drv.StepFrame();
+        const keel::f64 jumpedScroll = resp.scrollY;
+        CHECK(jumpedScroll > 50.0);
+
+        // Holding and moving 0dp keeps exact jumpedScroll; moving +15dp scrolls further down without snapping backward
+        drv.StepFrame();
+        CHECK_NEAR(keel::as<keel::f32>(resp.scrollY), keel::as<keel::f32>(jumpedScroll), 1.0f);
+        drv.MoveTo({trackClickPt.x, trackClickPt.y + 15.0f});
+        drv.StepFrame();
+        CHECK(resp.scrollY > jumpedScroll);
+        drv.Ui().OnMouseUp(MouseButton::Left);
+        drv.StepFrame();
+    }
+
+    keel::println("  [PASS] TestEditorScrollbarModeAndMinimapPhysics completed");
 }
 
 

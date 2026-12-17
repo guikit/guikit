@@ -1601,12 +1601,14 @@ EditorLayoutRects ComputeEditorLayout(
         );
     }
 
-    L.hasMinimap = opts.showMinimap && (L.innerBounds.w > 280.0f) && (L.innerBounds.h > 60.0f);
+    const bool wantMinimap = opts.showMinimap || (opts.scrollbarMode == EditorScrollbarMode::Minimap);
+    L.hasMinimap = wantMinimap && !opts.autoHeight && (L.innerBounds.w > 280.0f) && (L.innerBounds.h > 60.0f);
     L.minimapWidth = L.hasMinimap ? 64.0f : 0.0f;
 
     const keel::f64 availTextH = keel::as<keel::f64>(keel::max(0.0f, L.innerBounds.h - padV));
+    // When `L.hasMinimap` is active, the scrollable minimap replaces the vertical scrollbar (falls back to `Standard` if pane < 280dp).
     // Predict guaranteed vertical scrollbar upfront in O(1) so wordWrap doesn't ping-pong wrapWidth across two passes!
-    const bool guaranteedVScroll = !opts.autoHeight && sm.trackWidth > 0.0f && foldedLines.empty() &&
+    const bool guaranteedVScroll = !L.hasMinimap && !opts.autoHeight && sm.trackWidth > 0.0f && foldedLines.empty() &&
         (keel::as<keel::f64>(logicalLineCount) * keel::as<keel::f64>(L.lineHeight) > availTextH + 1.0);
     const keel::f32 initialVBarReserve = guaranteedVScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
     keel::f32 prelimTextW = keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - padH - initialVBarReserve);
@@ -1627,7 +1629,7 @@ EditorLayoutRects ComputeEditorLayout(
 
     L.totalVisualRows = keel::max<keel::usize>(1u, outProj.totalVisualRows);
     L.totalContentH = keel::as<keel::f64>(L.totalVisualRows) * keel::as<keel::f64>(L.lineHeight);
-    L.needVScroll = !opts.autoHeight && (L.totalContentH > availTextH + 1.0) && sm.trackWidth > 0.0f;
+    L.needVScroll = !L.hasMinimap && !opts.autoHeight && (L.totalContentH > availTextH + 1.0) && sm.trackWidth > 0.0f;
 
     const keel::f32 vBarReserve = L.needVScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
     if (L.needVScroll && !guaranteedVScroll && opts.wordWrap) {
@@ -1717,7 +1719,7 @@ EditorLayoutRects ComputeEditorLayout(
     const keel::f32 hBarReserve = L.needHScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
 
     const keel::f32 finalViewportH = keel::max(0.0f, L.innerBounds.h - padV - hBarReserve);
-    L.needVScroll = !opts.autoHeight && (L.totalContentH > keel::as<keel::f64>(finalViewportH) + 1.0) && sm.trackWidth > 0.0f;
+    L.needVScroll = !L.hasMinimap && !opts.autoHeight && (L.totalContentH > keel::as<keel::f64>(finalViewportH) + 1.0) && sm.trackWidth > 0.0f;
     const keel::f32 finalVBarReserve = L.needVScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
 
     if (L.hasMinimap) {
@@ -1725,7 +1727,7 @@ EditorLayoutRects ComputeEditorLayout(
             L.innerBounds.Right() - finalVBarReserve - L.minimapWidth,
             L.innerBounds.y,
             L.minimapWidth,
-            L.innerBounds.h - hBarReserve
+            L.innerBounds.h
         );
     }
 
@@ -1748,6 +1750,30 @@ EditorLayoutRects ComputeEditorLayout(
 
     const keel::f64 clampedScrollY = keel::clamp(scrollY, 0.0, L.maxScrollY);
     const keel::f64 clampedScrollX = keel::clamp(scrollX, 0.0, L.maxScrollX);
+
+    if (L.hasMinimap && L.minimapRect.h > 0.0f) {
+        constexpr keel::f32 kMiniStep = 3.0f;
+        L.minimapMaxLines = keel::as<keel::usize>(keel::max(1.0f, L.minimapRect.h / kMiniStep));
+        const keel::f64 scrollFrac = (L.maxScrollY > 0.0) ? (clampedScrollY / L.maxScrollY) : 0.0;
+        L.minimapStartVis = (L.totalVisualRows > L.minimapMaxLines && L.maxScrollY > 0.0)
+            ? keel::as<keel::usize>(keel::round(scrollFrac * keel::as<keel::f64>(L.totalVisualRows - L.minimapMaxLines)))
+            : 0u;
+        if (L.totalVisualRows > L.minimapMaxLines) {
+            L.minimapStartVis = keel::min(L.minimapStartVis, L.totalVisualRows - L.minimapMaxLines);
+        }
+        const keel::f32 totalMiniH = keel::max(kMiniStep, keel::as<keel::f32>(L.totalVisualRows) * kMiniStep);
+        L.minimapEffH = keel::min(L.minimapRect.h, totalMiniH);
+        const keel::f32 visRowsF = (L.lineHeight > 0.0f) ? (L.textViewport.h / L.lineHeight) : 1.0f;
+        const keel::f32 sliderH = keel::min(L.minimapEffH, keel::max(12.0f, visRowsF * kMiniStep));
+        const keel::f32 sliderTravel = keel::max(0.0f, L.minimapEffH - sliderH);
+        const keel::f32 sliderY = L.minimapRect.y + keel::as<keel::f32>(scrollFrac * keel::as<keel::f64>(sliderTravel));
+        L.minimapSliderRect = Rect(
+            L.minimapRect.x + 1.0f,
+            sliderY,
+            keel::max(0.0f, L.minimapRect.w - 1.0f),
+            sliderH
+        );
+    }
 
     const ScrollbarStyleTokens& sbStyle = theme.scrollbarStyle;
     const keel::f32 sbBtnLen = (sbStyle.buttonSize > 0.0f) ? sbStyle.buttonSize : sm.trackWidth;

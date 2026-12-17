@@ -149,6 +149,12 @@ enum class BreakpointPlacement : keel::u8 {
     AfterLineNumbers       ///< MATLAB-style layout: `[Line#] [•/▶] [Fold]`
 };
 
+/// Vertical scroll indicator mode for `TextArea` / `CodeEditor`.
+enum class EditorScrollbarMode : keel::u8 {
+    Standard = 0, ///< Classic vertical scrollbar with overview ruler markers
+    Minimap = 1   ///< Scrollable syntax-colored code preview replacing the vertical scrollbar (falls back to `Standard` when pane width < 280dp)
+};
+
 /// Semantic badge category for `CodeCompletionItem` in `CodeEditor` / `TextArea`.
 enum class CodeCompletionKind : keel::u8 {
     Text = 0,     ///< Generic identifier / text token
@@ -410,7 +416,8 @@ struct TextAreaOptions {
     Border border{};                                             ///< Optional border width, color, and radius override
 
     // --- IDE & Code Intelligence Features ---
-    bool showMinimap{false};                                     ///< Render syntax-colored code overview minimap on the right
+    bool showMinimap{false};                                     ///< Render syntax-colored code overview minimap on the right (alias for `scrollbarMode = EditorScrollbarMode::Minimap`)
+    EditorScrollbarMode scrollbarMode{EditorScrollbarMode::Standard}; ///< Vertical scroll indicator mode (`Standard` scrollbar vs `Minimap` scrollable code preview)
     bool showStatusBar{false};                                   ///< Render bottom status bar (Ln/Col, Language, UTF-8, Debugger)
     bool showIndentGuides{true};                                 ///< Render vertical indentation guides every `tabSize` spaces
     bool showWhitespace{false};                                  ///< Render visible whitespace markers (spaces ·, tabs →, line endings ↵)

@@ -631,6 +631,7 @@ struct ArenaCompletionRow {
         theme.GetSemanticAccent(UiVariant::Success),
         theme.palette.textMuted,
         o.showMinimap,
+        keel::as<keel::u8>(o.scrollbarMode),
         o.showStatusBar,
         o.showIndentGuides,
         o.codeFolding,
@@ -673,6 +674,7 @@ struct ArenaCompletionRow {
         d.hThumbHovered,
         d.hThumbDragging,
         d.minimapHovered,
+        d.minimapSliderHovered,
         d.minimapDragging,
         hovered,
         pressed,
@@ -926,11 +928,13 @@ TextAreaResponse RunTextAreaCore(
     const FontStyle textStyle = optsCopy.monospace ? FontStyle::Monospace : FontStyle::Regular;
 
     // Synchronize active edit backend (only when the editor body itself holds direct focus)
+    bool startedFreshFlatTextEdit = false;
     if (isDocMode) {
         if (editorDirectFocused) {
             ctx.RegisterCustomTextEdit(id, /*multiline=*/true, effectiveReadOnly);
         }
     } else if (editorDirectFocused || ctx.HasActiveTextEdit(id)) {
+        startedFreshFlatTextEdit = !ctx.HasActiveTextEdit(id);
         valStr = ctx.AllocString(ctx.EnsureTextEdit(id, valStr, /*multiline=*/true, effectiveReadOnly));
         const bool allowSingleQuote = !opts.syntax.has_value() || !opts.syntax->enabled ||
                                       (opts.syntax->highlightStrings && opts.syntax->singleQuoteStrings);
@@ -2415,6 +2419,7 @@ TextAreaResponse RunTextAreaCore(
     const bool vTrackHovered = L.needVScroll && editorHovered && L.vTrackRect.Contains(mousePos);
     const bool hTrackHovered = L.needHScroll && editorHovered && L.hTrackRect.Contains(mousePos);
     const bool minimapHovered = L.hasMinimap && editorHovered && L.minimapRect.Contains(mousePos);
+    const bool minimapSliderHovered = minimapHovered && L.minimapSliderRect.Contains(mousePos);
 
     // Hit-test Debug Toolbar buttons & 6-dot drag grip handle
     keel::i32 hoveredDebugBtn = -1;
@@ -2628,6 +2633,23 @@ TextAreaResponse RunTextAreaCore(
         } else if (minimapHovered) {
             consumedByChrome = true;
             state.draggingMinimap = true;
+            if (L.minimapSliderRect.Contains(mousePos)) {
+                state.dragGrabOffset = mousePos.y - L.minimapSliderRect.y;
+            } else {
+                constexpr keel::f64 kMiniStepD = 3.0;
+                const keel::f64 localY = keel::max(0.0, keel::as<keel::f64>(mousePos.y - L.minimapRect.y));
+                const keel::f64 clickedVisRow = keel::as<keel::f64>(L.minimapStartVis) + (localY / kMiniStepD);
+                const keel::f64 targetCenterPx = clickedVisRow * keel::as<keel::f64>(L.lineHeight);
+                state.scrollY = keel::clamp(
+                    targetCenterPx - keel::as<keel::f64>(L.textViewport.h) * 0.5,
+                    0.0,
+                    L.maxScrollY
+                );
+                const keel::f64 newFrac = (L.maxScrollY > 0.0) ? (state.scrollY / L.maxScrollY) : 0.0;
+                const keel::f32 sliderTravel = keel::max(0.0f, L.minimapEffH - L.minimapSliderRect.h);
+                const keel::f32 newSliderY = L.minimapRect.y + keel::as<keel::f32>(newFrac * keel::as<keel::f64>(sliderTravel));
+                state.dragGrabOffset = mousePos.y - newSliderY;
+            }
         } else if (vStartBtnHovered) {
             consumedByChrome = true;
             state.scrollY = keel::max(0.0, state.scrollY - keel::as<keel::f64>(theme.GetScrollbar(activeSize).scrollStep));
@@ -2722,10 +2744,10 @@ TextAreaResponse RunTextAreaCore(
     }
 
     if (state.draggingMinimap && ctx.IsMouseDown() && L.hasMinimap && L.minimapRect.h > 0.0f) {
-        const keel::f64 microStep = 3.0;
-        const keel::f64 totalMiniH = keel::max(1.0, keel::as<keel::f64>(L.totalVisualRows) * microStep);
-        const keel::f64 effMiniH = keel::min(keel::as<keel::f64>(L.minimapRect.h), totalMiniH);
-        const keel::f64 t = keel::clamp(keel::as<keel::f64>(mousePos.y - L.minimapRect.y) / keel::max(1.0, effMiniH), 0.0, 1.0);
+        const keel::f32 sliderTravel = keel::max(1.0f, L.minimapEffH - L.minimapSliderRect.h);
+        const keel::f64 t = (L.minimapEffH > L.minimapSliderRect.h + 0.5f && L.maxScrollY > 0.0)
+            ? keel::clamp(keel::as<keel::f64>(mousePos.y - L.minimapRect.y - state.dragGrabOffset) / keel::as<keel::f64>(sliderTravel), 0.0, 1.0)
+            : 0.0;
         state.scrollY = t * L.maxScrollY;
     }
     if (state.draggingVThumb && ctx.IsMouseDown() && L.needVScroll) {
@@ -3049,6 +3071,11 @@ TextAreaResponse RunTextAreaCore(
             bool changed = false;
             bool submitted = false;
             if (editorDirectFocused || ctx.HasActiveTextEdit(id)) {
+                if (startedFreshFlatTextEdit && consumedByChrome) {
+                    const keel::usize preservedCur = keel::min(state.cursor, valStr.size());
+                    const keel::usize preservedAnc = keel::min(state.anchor, valStr.size());
+                    ctx.SetTextEditCursor(id, preservedCur, preservedAnc);
+                }
                 displayText = ctx.GetOrStartTextEdit(id, valStr, cursor, selAnchor, changed, submitted, /*multiline=*/true, effectiveReadOnly);
             } else {
                 displayText = valStr;
@@ -3717,6 +3744,7 @@ TextAreaResponse RunTextAreaCore(
         data->hThumbHovered = hThumbHovered;
         data->hThumbDragging = state.draggingHThumb;
         data->minimapHovered = minimapHovered;
+        data->minimapSliderHovered = minimapSliderHovered;
         data->minimapDragging = state.draggingMinimap;
         data->debugToolbarDragging = state.draggingDebugToolbar;
         data->debugToolbarRatio = state.debugToolbarRatio;

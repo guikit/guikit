@@ -994,8 +994,9 @@ void detail::ta_impl::RenderTextArea(
         canvas.PopClip();
     }
 
-    // 6. Right-hand Code Minimap (strictly reads <= 88 bytes per visible micro-line!)
+    // 6. Right-hand Scrollable Code Minimap + Full-Document Overview Lane (strictly reads <= 88 bytes per visible micro-line!)
     if (L.hasMinimap && L.minimapRect.w > 0.0f) {
+        canvas.PushClip(L.minimapRect);
         const Color miniBg = editorGutterBg.WithAlphaF(0.92f);
         canvas.DrawRect(L.minimapRect, miniBg);
         canvas.DrawLine(
@@ -1007,42 +1008,61 @@ void detail::ta_impl::RenderTextArea(
 
         const keel::f32 microStep = 3.0f;
         const keel::f32 microH = 1.6f;
-        const keel::usize maxMiniLines = keel::as<keel::usize>(keel::max(1.0f, L.minimapRect.h / microStep));
-        const keel::usize startVis = (totalVisLines > maxMiniLines && L.maxScrollY > 0.0)
-            ? keel::as<keel::usize>((clampedScrollY / L.maxScrollY) * keel::as<keel::f64>(totalVisLines - maxMiniLines))
-            : 0u;
-        const keel::usize endVis = keel::min(totalVisLines, startVis + maxMiniLines);
+        const keel::usize startVis = L.minimapStartVis;
+        const keel::usize endVis = keel::min(totalVisLines, startVis + L.minimapMaxLines);
 
-        const keel::f32 visCountF = keel::as<keel::f32>(keel::max<keel::usize>(1u, lastVisLine - firstVisLine));
-        const keel::f32 vpTopY = L.minimapRect.y + keel::as<keel::f32>(firstVisLine > startVis ? firstVisLine - startVis : 0u) * microStep;
-        const keel::f32 vpH = keel::min(L.minimapRect.Bottom() - vpTopY, visCountF * microStep);
-        const bool miniActive = extData && (extData->minimapHovered || extData->minimapDragging);
-        canvas.DrawRect(
-            Rect(L.minimapRect.x + 1.0f, vpTopY, L.minimapRect.w - 1.0f, keel::max(10.0f, vpH)),
-            editorFocusAccent.WithAlphaF(miniActive ? 0.24f : 0.14f)
-        );
+        const bool miniHovered = extData && extData->minimapHovered;
+        const bool miniSliderHovered = extData && extData->minimapSliderHovered;
+        const bool miniDragging = extData && extData->minimapDragging;
+        const keel::f32 sliderAlpha = miniDragging ? 0.30f : (miniSliderHovered ? 0.24f : (miniHovered ? 0.19f : 0.14f));
+        canvas.DrawRect(L.minimapSliderRect, editorFocusAccent.WithAlphaF(sliderAlpha));
+        if (miniDragging || miniSliderHovered) {
+            const Color sliderEdge = editorFocusAccent.WithAlphaF(miniDragging ? 0.55f : 0.40f);
+            canvas.DrawLine(
+                {L.minimapSliderRect.x, L.minimapSliderRect.y},
+                {L.minimapSliderRect.Right(), L.minimapSliderRect.y},
+                sliderEdge,
+                1.0f
+            );
+            canvas.DrawLine(
+                {L.minimapSliderRect.x, L.minimapSliderRect.Bottom()},
+                {L.minimapSliderRect.Right(), L.minimapSliderRect.Bottom()},
+                sliderEdge,
+                1.0f
+            );
+        }
 
-        const keel::f32 charScale = (L.minimapRect.w - 8.0f) / 90.0f;
+        const keel::f32 codeLaneRight = L.minimapRect.Right() - 5.5f;
+        const keel::f32 charScale = keel::max(0.35f, (L.minimapRect.w - 10.0f) / 90.0f);
         keel::String miniScratch;
         for (keel::usize mv = startVis; mv < endVis; ++mv) {
             const VisualLine vl = proj.VisualRowAt(mv);
             const keel::f32 my = L.minimapRect.y + keel::as<keel::f32>(mv - startVis) * microStep + 2.0f;
-            const keel::StringRef ls = source.ReadSliceRef(vl.startOffset, keel::min<keel::usize>(vl.length, 88u), miniScratch);
+            const keel::StringRef rawLs = source.ReadSliceRef(vl.startOffset, keel::min<keel::usize>(vl.length, 88u), miniScratch);
+            const keel::StringRef ls = rawLs.substr(0u, keel::utf8_clamp_boundary(rawLs, rawLs.size()));
 
             if (opts.executionLine == vl.logicalLine + 1u) {
                 canvas.DrawRect(Rect(L.minimapRect.x + 1.0f, my - 0.5f, L.minimapRect.w - 2.0f, microStep), execLineBaseCol.WithAlpha(160u));
             }
             if (ContainsSizeT(breakpoints, vl.logicalLine + 1u)) {
-                canvas.DrawRect(Rect(L.minimapRect.x + 2.0f, my, 3.5f, microStep), breakpointBaseCol.WithAlpha(230u));
+                canvas.DrawRect(Rect(L.minimapRect.x + 1.5f, my - 0.2f, 2.5f, microStep), breakpointBaseCol.WithAlpha(230u));
             }
 
             keel::usize cIdx = 0u;
+            keel::usize cpCol = 0u;
             while (cIdx < ls.size()) {
-                while (cIdx < ls.size() && (ls[cIdx] == ' ' || ls[cIdx] == '\t')) ++cIdx;
-                if (cIdx >= ls.size()) break;
+                while (cIdx < ls.size() && (ls[cIdx] == ' ' || ls[cIdx] == '\t')) {
+                    cpCol += (ls[cIdx] == '\t') ? keel::clamp<keel::usize>(opts.tabSize, 1u, 16u) : 1u;
+                    ++cIdx;
+                }
+                if (cIdx >= ls.size() || cpCol >= 90u) break;
                 const keel::usize tokStart = cIdx;
+                const keel::usize tokCpStart = cpCol;
                 while (cIdx < ls.size() && ls[cIdx] != ' ' && ls[cIdx] != '\t') ++cIdx;
                 const keel::StringRef tok = ls.substr(tokStart, cIdx - tokStart);
+                const keel::usize tokCpLen = keel::max<keel::usize>(1u, keel::utf8_codepoint_count(tok));
+                cpCol += tokCpLen;
+
                 Color mCol = synPal.identifier.WithAlphaF(0.55f);
                 if (useConfigSyntax) {
                     if (!opts.syntax->lineComment.empty() && tok.starts_with(opts.syntax->lineComment)) {
@@ -1055,9 +1075,40 @@ void detail::ta_impl::RenderTextArea(
                         mCol = synPal.string.WithAlphaF(0.70f);
                     }
                 }
-                const keel::f32 mx = L.minimapRect.x + 4.0f + keel::as<keel::f32>(tokStart) * charScale;
-                const keel::f32 mw = keel::max(1.5f, keel::as<keel::f32>(cIdx - tokStart) * charScale);
-                canvas.DrawRect(Rect(mx, my, mw, microH), mCol);
+                const keel::f32 mx = L.minimapRect.x + 4.5f + keel::as<keel::f32>(tokCpStart) * charScale;
+                if (mx < codeLaneRight) {
+                    const keel::f32 mw = keel::min(
+                        codeLaneRight - mx,
+                        keel::max(1.5f, keel::as<keel::f32>(tokCpLen) * charScale)
+                    );
+                    canvas.DrawRect(Rect(mx, my, mw, microH), mCol);
+                }
+            }
+        }
+
+        // Full-document overview lane along right edge of minimap (search matches, breakpoints, diagnostics)
+        const keel::f64 effOverviewH = keel::as<keel::f64>(keel::max(microStep, L.minimapEffH));
+        const keel::f32 laneX = L.minimapRect.Right() - 4.2f;
+        const keel::f32 laneW = 3.4f;
+        const keel::f64 totalLinesD = keel::as<keel::f64>(keel::max<keel::usize>(1u, totalLogicalLines));
+
+        if (!searchRulerBuckets.empty()) {
+            const keel::f64 bCountD = keel::as<keel::f64>(searchRulerBuckets.size());
+            const Color rulerSearchCol = searchAccentCol.WithAlpha(215u);
+            for (keel::usize bi = 0u; bi < searchRulerBuckets.size(); ++bi) {
+                if (searchRulerBuckets[bi] != 0u) {
+                    const keel::f32 ty = L.minimapRect.y + keel::as<keel::f32>((keel::as<keel::f64>(bi) / bCountD) * effOverviewH);
+                    canvas.DrawRect(Rect(laneX, ty, laneW, 2.0f), rulerSearchCol);
+                }
+            }
+        }
+
+        if (totalVisLines > L.minimapMaxLines) {
+            for (keel::usize bp : breakpoints) {
+                if (bp >= 1u && bp <= totalLogicalLines) {
+                    const keel::f32 ty = L.minimapRect.y + keel::as<keel::f32>((keel::as<keel::f64>(bp - 1u) / totalLinesD) * effOverviewH);
+                    canvas.DrawRect(Rect(L.minimapRect.x + 1.5f, ty, 2.5f, 2.5f), breakpointBaseCol.WithAlpha(230u));
+                }
             }
         }
 
@@ -1068,17 +1119,20 @@ void detail::ta_impl::RenderTextArea(
                     if (d.line < 1u || d.line > totalLogicalLines) continue;
                     const Color dc = resolveDiagnosticColor(d);
                     if (dc.a == 0u) continue;
-                    const keel::usize visRow = proj.LogicalLineToVisualRow(d.line - 1u);
-                    if (visRow >= startVis && visRow < endVis) {
-                        const keel::f32 my = L.minimapRect.y + keel::as<keel::f32>(visRow - startVis) * microStep + 1.5f;
-                        canvas.DrawRect(
-                            Rect(L.minimapRect.Right() - 4.5f, my, 3.5f, keel::max(microStep, 2.5f)),
-                            dc.WithAlpha(keel::min<keel::u8>(dc.a, 235u))
-                        );
-                    }
+                    const keel::usize effEnd = keel::min(
+                        (d.endLine >= d.line) ? d.endLine : d.line,
+                        totalLogicalLines
+                    );
+                    const keel::f32 ty0 = L.minimapRect.y + keel::as<keel::f32>((keel::as<keel::f64>(d.line - 1u) / totalLinesD) * effOverviewH);
+                    const keel::f32 ty1 = L.minimapRect.y + keel::as<keel::f32>((keel::as<keel::f64>(effEnd) / totalLinesD) * effOverviewH);
+                    canvas.DrawRect(
+                        Rect(laneX, ty0, laneW, keel::max(2.5f, ty1 - ty0)),
+                        dc.WithAlpha(keel::min<keel::u8>(dc.a, 235u))
+                    );
                 }
             }
         }
+        canvas.PopClip();
     }
 
     // 7. Vertical & horizontal scrollbars + BUCKETED overview ruler (<= 512 rects, never 100k DrawRects!)
