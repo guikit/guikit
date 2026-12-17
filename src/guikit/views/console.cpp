@@ -2263,19 +2263,12 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
     const bool focusedNow = !p->effectiveDisabled && (p->ctx != nullptr && p->ctx->IsFocusWithin(p->id));
     const Padding pad = ResolveConsolePadding(opts, node->uiSize, theme);
 
-    canvas.PushClip(bounds);
-
     const SyntaxPalette& synPal = ResolveConsoleSyntaxPalette(opts, theme);
     const Color defaultEditorBg = theme.ResolveEditorSurface(synPal);
     const keel::f32 cornerR = theme.ResolveRadius(opts.border.radius, node->uiSize);
-    const bool isBorderlessFrame =
-        ((opts.style == FieldStyle::Borderless) && !opts.border.color.HasAny() && (opts.border.width <= 0.0f)) ||
-        opts.border.color.IsNone();
-    const keel::f32 bevelInset = isBorderlessFrame
-        ? 0.0f
-        : keel::max(1.0f, theme.Painter().GetChromeMetrics(theme).frameBevelInset);
+    const keel::f32 bevelInset = FieldFrame::ResolveContentInset(theme, opts.style, opts.border, &canvas);
 
-    FieldFrame::Draw(canvas, theme, FieldFrameParams{
+    const FieldFrameParams frameParams{
         .rect = bounds,
         .style = opts.style,
         .status = opts.status,
@@ -2287,8 +2280,17 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
         .hovered = node->hovered,
         .focused = focusedNow,
         .active = node->pressed,
-        .disabled = p->effectiveDisabled
-    });
+        .disabled = p->effectiveDisabled,
+        .multilineWell = true
+    };
+    FieldFrame::DrawBackground(canvas, theme, frameParams);
+
+    const Rect fullInner(
+        bounds.x + bevelInset,
+        bounds.y + bevelInset,
+        keel::max(0.0f, bounds.w - bevelInset * 2.0f),
+        keel::max(0.0f, bounds.h - bevelInset * 2.0f)
+    );
 
     const Color effectiveBg = ResolveConsoleBackdrop(opts, node->hovered, node->pressed, p->effectiveDisabled, theme);
     const keel::usize filteredCount = st.filteredIndices.size();
@@ -2323,15 +2325,15 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
         contentW = keel::max(maxHistW, promptW) + pad.Horizontal();
     }
 
-    const bool estV = rawTotalH > bounds.h + 0.5f;
-    const bool needH = !opts.wordWrap && ((contentW + (estV ? sbReserve : 0.0f)) > bounds.w + 0.5f);
+    const bool estV = rawTotalH > fullInner.h + 0.5f;
+    const bool needH = !opts.wordWrap && ((contentW + (estV ? sbReserve : 0.0f)) > fullInner.w + 0.5f);
     const keel::f32 totalH = rawTotalH + (needH ? sbReserve : 0.0f);
-    const bool needV = totalH > bounds.h + 0.5f;
+    const bool needV = totalH > fullInner.h + 0.5f;
     const keel::f32 vCorner = needH ? (sbMetrics.trackWidth + sbMetrics.margin) : 0.0f;
     const keel::f32 hCorner = needV ? (sbMetrics.trackWidth + sbMetrics.margin) : 0.0f;
 
     const ScrollbarGeometry vgeom = Scrollbar::ComputeVertical(
-        bounds,
+        fullInner,
         totalH,
         st.scrollY,
         sbMetrics,
@@ -2340,7 +2342,7 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
     );
     const keel::f32 effContentW = opts.wordWrap ? 0.0f : (contentW + (vgeom.visible ? sbReserve : 0.0f));
     const ScrollbarGeometry hgeom = Scrollbar::ComputeHorizontal(
-        bounds,
+        fullInner,
         effContentW,
         opts.wordWrap ? 0.0f : st.scrollX,
         sbMetrics,
@@ -2359,13 +2361,20 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
 
     const keel::f32 clipW = keel::max(
         0.0f,
-        bounds.w - bevelInset * 2.0f - (vgeom.visible ? (sbMetrics.trackWidth + sbMetrics.margin) : 0.0f)
+        fullInner.w - (vgeom.visible ? (sbMetrics.trackWidth + sbMetrics.margin) : 0.0f)
     );
     const keel::f32 clipH = keel::max(
         0.0f,
-        bounds.h - bevelInset * 2.0f - (hgeom.visible ? (sbMetrics.trackWidth + sbMetrics.margin) : 0.0f)
+        fullInner.h - (hgeom.visible ? (sbMetrics.trackWidth + sbMetrics.margin) : 0.0f)
     );
-    const Rect innerClip(bounds.x + bevelInset, bounds.y + bevelInset, clipW, clipH);
+    const Rect innerClip(fullInner.x, fullInner.y, clipW, clipH);
+    const keel::f32 effOuterRadius = FieldFrame::ResolveEffectiveRadius(theme, opts.style, opts.border, cornerR);
+    const keel::f32 innerClipRadius = keel::max(0.0f, effOuterRadius - bevelInset);
+    if (innerClipRadius > 0.5f) {
+        canvas.PushRoundedClip(fullInner, innerClipRadius);
+    } else {
+        canvas.PushClip(fullInner);
+    }
     canvas.PushClip(innerClip);
 
     const Color primaryInk = opts.text.color.HasAny()
@@ -2800,13 +2809,7 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
 
     canvas.PopClip(); // innerClip
 
-    // Scrollbars, floating Search Bar, Zoom Badge, and Jump-to-Bottom pill
-    canvas.PushClip(Rect(
-        bounds.x + bevelInset,
-        bounds.y + bevelInset,
-        keel::max(0.0f, bounds.w - bevelInset * 2.0f),
-        keel::max(0.0f, bounds.h - bevelInset * 2.0f)
-    ));
+    // Scrollbars, floating Search Bar, Zoom Badge, and Jump-to-Bottom pill (clipped inside `fullInner` rounded clip)
 
     if (vgeom.visible) {
         Scrollbar::DrawVertical(canvas, vgeom, st.vscroll, sbMetrics, theme, Color::Transparent(), effectiveBg);
@@ -2819,7 +2822,7 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
         theme.Painter().DrawScrollbarCorner(
             canvas,
             theme,
-            Rect(bounds.Right() - cw, bounds.Bottom() - cw, cw, cw)
+            Rect(fullInner.Right() - cw, fullInner.Bottom() - cw, cw, cw)
         );
     }
 
@@ -2912,8 +2915,8 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
         );
     }
 
-    canvas.PopClip();
-    canvas.PopClip(); // bounds
+    canvas.PopClip(); // fullInner
+    FieldFrame::DrawBorder(canvas, theme, frameParams);
 }
 
 struct ConsoleSyncFlags {
@@ -3295,10 +3298,17 @@ ConsoleResponse RunConsoleImpl(
     }
 
     // Coupled 2D Scrollbars (`Horizontal` first so `Shift + Wheel` scrolls X)
-    const bool estV = contentH > res.rect.h + 0.5f;
-    const bool needH = !opts.wordWrap && ((contentW + (estV ? sbReserve : 0.0f)) > res.rect.w + 0.5f);
+    const keel::f32 inInset = FieldFrame::ResolveContentInset(theme, opts.style, opts.border, canvas);
+    const Rect innerBox(
+        res.rect.x + inInset,
+        res.rect.y + inInset,
+        keel::max(0.0f, res.rect.w - inInset * 2.0f),
+        keel::max(0.0f, res.rect.h - inInset * 2.0f)
+    );
+    const bool estV = contentH > innerBox.h + 0.5f;
+    const bool needH = !opts.wordWrap && ((contentW + (estV ? sbReserve : 0.0f)) > innerBox.w + 0.5f);
     const keel::f32 effTotalH = contentH + (needH ? sbReserve : 0.0f);
-    const bool needV = effTotalH > res.rect.h + 0.5f;
+    const bool needV = effTotalH > innerBox.h + 0.5f;
     const keel::f32 vCorner = needH ? (sbMetrics.trackWidth + sbMetrics.margin) : 0.0f;
     const keel::f32 hCorner = needV ? (sbMetrics.trackWidth + sbMetrics.margin) : 0.0f;
     const keel::f32 effContentW = opts.wordWrap ? 0.0f : (contentW + (needV ? sbReserve : 0.0f));
@@ -3307,7 +3317,7 @@ ConsoleResponse RunConsoleImpl(
     const ScrollbarGeometry hgeom = Scrollbar::UpdateHorizontal(
         ctx,
         id,
-        res.rect,
+        innerBox,
         effContentW,
         st.scrollX,
         st.hscroll,
@@ -3323,7 +3333,7 @@ ConsoleResponse RunConsoleImpl(
     const ScrollbarGeometry vgeom = Scrollbar::UpdateVertical(
         ctx,
         id,
-        res.rect,
+        innerBox,
         effTotalH,
         st.scrollY,
         st.vscroll,
@@ -5188,12 +5198,19 @@ ConsoleResponse RunConsoleImpl(
                     s.cachedWrapKey = 0u;
                 }
             }
+            const keel::f32 postInset = FieldFrame::ResolveContentInset(th, payload->opts.style, payload->opts.border, c);
+            const Rect postInner(
+                bounds.x + postInset,
+                bounds.y + postInset,
+                keel::max(0.0f, bounds.w - postInset * 2.0f),
+                keel::max(0.0f, bounds.h - postInset * 2.0f)
+            );
             const keel::f32 rawH = keel::as<keel::f32>(rows) * payload->lineHeight + postPad.Vertical();
-            const bool estV = rawH > bounds.h + 0.5f;
+            const bool estV = rawH > postInner.h + 0.5f;
             const bool needH = !payload->opts.wordWrap &&
-                               ((payload->contentW + (estV ? payload->sbReserve : 0.0f)) > bounds.w + 0.5f);
+                               ((payload->contentW + (estV ? payload->sbReserve : 0.0f)) > postInner.w + 0.5f);
             const keel::f32 totH = rawH + (needH ? payload->sbReserve : 0.0f);
-            const bool needV = totH > bounds.h + 0.5f;
+            const bool needV = totH > postInner.h + 0.5f;
             const keel::f32 vCorner = needH ? (payload->sbMetrics.trackWidth + payload->sbMetrics.margin) : 0.0f;
             const keel::f32 hCorner = needV ? (payload->sbMetrics.trackWidth + payload->sbMetrics.margin) : 0.0f;
             const keel::f32 effContentW = payload->opts.wordWrap
@@ -5201,10 +5218,10 @@ ConsoleResponse RunConsoleImpl(
                 : (payload->contentW + (needV ? payload->sbReserve : 0.0f));
 
             const ScrollbarGeometry hg = Scrollbar::ComputeHorizontal(
-                bounds, effContentW, s.scrollX, payload->sbMetrics, th.scrollbarStyle, hCorner
+                postInner, effContentW, s.scrollX, payload->sbMetrics, th.scrollbarStyle, hCorner
             );
             const ScrollbarGeometry vg = Scrollbar::ComputeVertical(
-                bounds, totH, s.scrollY, payload->sbMetrics, th.scrollbarStyle, vCorner
+                postInner, totH, s.scrollY, payload->sbMetrics, th.scrollbarStyle, vCorner
             );
             s.lastMaxScrollY = vg.maxScroll;
             if (s.pendingScrollBottom) {

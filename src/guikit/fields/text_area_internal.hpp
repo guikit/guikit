@@ -568,6 +568,8 @@ struct GutterGeometry {
 
 struct EditorLayoutRects {
     Rect editorBox{};
+    Rect fullInner{};
+    keel::f32 frameInset{1.0f};
     Rect innerBounds{};
     Rect statusBarRect{};
     Rect gutterRect{};

@@ -1,24 +1,17 @@
 #include "guikit/style/field_frame.hpp"
 #include "guikit/backend/i_canvas.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/style/style_painter.hpp"
 
 namespace guikit {
 
-Color FieldFrame::ResolveAccent(
-    const UiTheme& theme,
-    UiVariant status,
-    bool disabled
-) noexcept {
-    const Color base = (status == UiVariant::Default || status == UiVariant::Primary)
-        ? theme.palette.accent
-        : theme.GetSemanticAccent(status);
-    return disabled ? base.WithAlphaF(theme.disabledOpacity) : base;
-}
+namespace {
 
-void FieldFrame::Draw(
+void DrawFieldFrameLayer(
     ICanvas& canvas,
     const UiTheme& theme,
-    const FieldFrameParams& p
+    const FieldFrameParams& p,
+    FramePaintLayer layer
 ) {
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
 
@@ -117,8 +110,90 @@ void FieldFrame::Draw(
         .focused = p.focused,
         .disabled = p.disabled,
         .accent = hasStatus ? statusCol : pal.focusRing,
-        .hasStatusAccent = hasStatus && !p.disabled
+        .hasStatusAccent = hasStatus && !p.disabled,
+        .layer = layer,
+        .multilineWell = p.multilineWell
     });
+}
+
+} // namespace
+
+Color FieldFrame::ResolveAccent(
+    const UiTheme& theme,
+    UiVariant status,
+    bool disabled
+) noexcept {
+    const Color base = (status == UiVariant::Default || status == UiVariant::Primary)
+        ? theme.palette.accent
+        : theme.GetSemanticAccent(status);
+    return disabled ? base.WithAlphaF(theme.disabledOpacity) : base;
+}
+
+void FieldFrame::Draw(
+    ICanvas& canvas,
+    const UiTheme& theme,
+    const FieldFrameParams& p
+) {
+    DrawFieldFrameLayer(canvas, theme, p, FramePaintLayer::All);
+}
+
+void FieldFrame::DrawBackground(
+    ICanvas& canvas,
+    const UiTheme& theme,
+    const FieldFrameParams& p
+) {
+    DrawFieldFrameLayer(canvas, theme, p, FramePaintLayer::Background);
+}
+
+void FieldFrame::DrawBorder(
+    ICanvas& canvas,
+    const UiTheme& theme,
+    const FieldFrameParams& p
+) {
+    DrawFieldFrameLayer(canvas, theme, p, FramePaintLayer::Border);
+}
+
+keel::f32 FieldFrame::ResolveContentInset(
+    const UiTheme& theme,
+    FieldStyle style,
+    const Border& border,
+    const ICanvas* canvas
+) noexcept {
+    const bool isBorderless =
+        ((style == FieldStyle::Borderless) && !border.color.HasAny() && (border.width <= 0.0f)) ||
+        border.color.IsNone();
+    if (isBorderless) {
+        return 0.0f;
+    }
+    const bool roundedOverride = border.radius.has_value() && (*border.radius > 0.01f);
+    const keel::f32 bevelInset = roundedOverride
+        ? 0.0f
+        : theme.Painter().GetChromeMetrics(theme).frameBevelInset;
+    const keel::f32 strokeW = (border.width > 0.0f) ? border.width : 1.0f;
+    if (canvas != nullptr) {
+        const PixelGrid pg = PixelGrid::From(*canvas);
+        const keel::i32 bevelPx = (bevelInset > 1.0f)
+            ? (pg.UnitStepPx() * keel::round_i32(bevelInset))
+            : 0;
+        const keel::i32 strokePx = pg.StrokePx(strokeW);
+        return pg.PxToDp(keel::max(bevelPx, strokePx));
+    }
+    return keel::max(keel::max(1.0f, bevelInset), strokeW);
+}
+
+keel::f32 FieldFrame::ResolveEffectiveRadius(
+    const UiTheme& theme,
+    FieldStyle style,
+    const Border& border,
+    keel::f32 defaultRadius
+) noexcept {
+    keel::discard(style);
+    const keel::f32 radius = border.radius.has_value() ? *border.radius : defaultRadius;
+    const bool roundedOverride = border.radius.has_value() && (*border.radius > 0.01f);
+    if (!roundedOverride && theme.Painter().GetChromeMetrics(theme).frameBevelInset > 1.0f) {
+        return 0.0f;
+    }
+    return keel::max(0.0f, radius);
 }
 
 keel::f32 FieldFrame::DrawTrigger(

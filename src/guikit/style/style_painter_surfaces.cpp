@@ -668,6 +668,9 @@ void DefaultStylePainter::DrawFrame(
         return;
     }
 
+    const bool drawBg = (p.layer != FramePaintLayer::Border);
+    const bool drawBdr = (p.layer != FramePaintLayer::Background);
+
     const PixelGrid pg = PixelGrid::From(canvas);
     const Rect frameRect = pg.SnapRect(p.rect);
     const bool isInput = (kind == FrameKind::Input);
@@ -677,9 +680,11 @@ void DefaultStylePainter::DrawFrame(
         : ((theme.chrome.frame == FrameTreatment::Bevel3D) && !roundedOverride);
 
     if (isInput && p.borderless) {
-        if (p.bg.a > 0u || (p.borderWidth > 0.0f && p.border.a > 0u)) {
-            const keel::f32 bw = (p.borderWidth > 0.0f) ? pg.StrokeDp(p.borderWidth) : 0.0f;
-            canvas.DrawRoundRect(frameRect, useBevel ? 0.0f : p.radius, p.bg, p.border, bw);
+        const Color fillCol = drawBg ? p.bg : Color::Transparent();
+        const keel::f32 bw = (drawBdr && p.borderWidth > 0.0f && p.border.a > 0u) ? pg.StrokeDp(p.borderWidth) : 0.0f;
+        const Color bdrCol = (bw > 0.0f) ? p.border : Color::Transparent();
+        if (fillCol.a > 0u || (bw > 0.0f && bdrCol.a > 0u)) {
+            canvas.DrawRoundRect(frameRect, useBevel ? 0.0f : p.radius, fillCol, bdrCol, bw);
         }
         return;
     }
@@ -693,22 +698,61 @@ void DefaultStylePainter::DrawFrame(
         }
     }
 
-    Elevation effElev = p.elevation;
-    if (effElev == Elevation::None && kind == FrameKind::Button &&
-        theme.chrome.frame == FrameTreatment::HardShadow &&
-        !p.disabled && !p.pressed && !p.active && p.bg.a > 0u) {
-        effElev = Elevation::Sm;
+    if (drawBg) {
+        Elevation effElev = p.elevation;
+        if (effElev == Elevation::None && kind == FrameKind::Button &&
+            theme.chrome.frame == FrameTreatment::HardShadow &&
+            !p.disabled && !p.pressed && !p.active && p.bg.a > 0u) {
+            effElev = Elevation::Sm;
+        }
+        DrawShadowForRect(canvas, theme, frameRect, effRadius, effElev, p.shadowScale);
     }
-    DrawShadowForRect(canvas, theme, frameRect, effRadius, effElev, p.shadowScale);
 
     // Non-Bevel path: Flat (Modern), Directional1px (Fluent), HardShadow (Brutalist), or rounded override
     if (!useBevel) {
+        auto resolveBgPassRect = [&](keel::f32 plannedBwDp, bool translucentBdr, keel::f32& outRadius) noexcept -> Rect {
+            outRadius = effRadius;
+            if (p.layer != FramePaintLayer::Background || plannedBwDp <= 0.0f) {
+                return frameRect;
+            }
+            const keel::f32 inset = translucentBdr
+                ? plannedBwDp
+                : keel::min(plannedBwDp * 0.5f, pg.UnitStepDp());
+            if (inset <= 0.0f || frameRect.w <= inset * 4.0f || frameRect.h <= inset * 4.0f) {
+                return frameRect;
+            }
+            outRadius = keel::max(0.0f, effRadius - inset);
+            return Rect(
+                frameRect.x + inset,
+                frameRect.y + inset,
+                frameRect.w - inset * 2.0f,
+                frameRect.h - inset * 2.0f
+            );
+        };
+
         if (isInput && theme.chrome.field == FieldTreatment::BottomAccent) {
             const Color baseBorder = p.disabled
                 ? p.border
                 : theme.palette.border;
             const keel::f32 baseBw = pg.StrokeDp((p.borderWidth > 0.0f) ? keel::min(p.borderWidth, 1.0f) : 1.0f);
-            canvas.DrawRoundRect(frameRect, effRadius, p.bg, baseBorder, baseBw);
+            const Color fillCol = drawBg ? p.bg : Color::Transparent();
+            if (drawBg && !drawBdr) {
+                if (fillCol.a > 0u) {
+                    keel::f32 bgRad = effRadius;
+                    const Rect bgRect = resolveBgPassRect(
+                        (baseBorder.a > 0u) ? baseBw : 0.0f,
+                        baseBorder.a < 255u,
+                        bgRad
+                    );
+                    if (bgRad > 0.0f) {
+                        canvas.DrawRoundRect(bgRect, bgRad, fillCol);
+                    } else {
+                        canvas.DrawRect(bgRect, fillCol);
+                    }
+                }
+                return;
+            }
+            canvas.DrawRoundRect(frameRect, effRadius, fillCol, baseBorder, baseBw);
 
             if (frameRect.w > 6.0f && frameRect.h > 6.0f) {
                 const keel::f32 inset = keel::clamp(effRadius * 0.55f, 1.0f, frameRect.w * 0.25f);
@@ -752,7 +796,7 @@ void DefaultStylePainter::DrawFrame(
         }
 
         // Subtle colored ambient glow on luminous / gradient semantic buttons
-        if (!p.disabled && (autoGradFill || (isLuminousSurface && isSemanticSolid) || hasExplicitBgGrad) &&
+        if (drawBg && !p.disabled && (autoGradFill || (isLuminousSurface && isSemanticSolid) || hasExplicitBgGrad) &&
             (kind == FrameKind::Button || kind == FrameKind::DropdownButton) &&
             theme.shadowsEnabled && !p.pressed) {
             const Color glowSeed = effBgGrad ? effBgGrad->AverageColor() : p.bg;
@@ -764,46 +808,102 @@ void DefaultStylePainter::DrawFrame(
         }
 
         if (theme.chrome.frame == FrameTreatment::Glass && (p.bg.a > 0u || effBgGrad != nullptr)) {
-            const GlassParams gp = BuildFrameGlassParams(theme, kind, p, effBgGrad);
-            canvas.DrawGlassRect(frameRect, effRadius, gp);
+            GlassParams gp = BuildFrameGlassParams(theme, kind, p, effBgGrad);
+            if (p.layer == FramePaintLayer::All) {
+                canvas.DrawGlassRect(frameRect, effRadius, gp);
+            } else if (p.layer == FramePaintLayer::Background) {
+                const keel::f32 plannedGlassBw = (gp.borderWidth > 0.0f && (gp.borderColor.a > 0u || gp.borderColorEnd.a > 0u))
+                    ? pg.StrokeDp(gp.borderWidth)
+                    : 0.0f;
+                const bool translucentGlassBdr = (gp.borderColorEnd.a > 0u) || (gp.borderColor.a < 255u);
+                keel::f32 bgRad = effRadius;
+                const Rect bgRect = resolveBgPassRect(plannedGlassBw, translucentGlassBdr, bgRad);
+                gp.borderWidth = 0.0f;
+                gp.borderColor = Color::Transparent();
+                gp.borderColorEnd = Color::Transparent();
+                gp.rimLight = 0.0f;
+                canvas.DrawGlassRect(bgRect, bgRad, gp);
+            } else {
+                const keel::f32 glassBw = (gp.borderWidth > 0.0f) ? pg.StrokeDp(gp.borderWidth) : 0.0f;
+                if (glassBw > 0.0f && (gp.borderColor.a > 0u || gp.borderColorEnd.a > 0u)) {
+                    if (gp.borderColorEnd.a > 0u) {
+                        const Gradient bdrGrad = Gradient::Linear(gp.borderColor, gp.borderColorEnd, gp.tintAngleDeg);
+                        canvas.DrawGradientRoundRect(frameRect, effRadius, Gradient{}, gp.borderColor, glassBw, &bdrGrad);
+                    } else {
+                        canvas.DrawRoundRect(frameRect, effRadius, Color::Transparent(), gp.borderColor, glassBw);
+                    }
+                }
+                if (gp.rimLight > 0.01f && frameRect.w > 8.0f && frameRect.h > 4.0f) {
+                    const keel::f32 rimInset = keel::clamp(effRadius * 0.65f, 1.5f, frameRect.w * 0.25f);
+                    const keel::f32 rx0 = frameRect.x + rimInset;
+                    const keel::f32 rx1 = frameRect.Right() - rimInset;
+                    if (rx1 > rx0) {
+                        const Color rim = gp.rimColor.WithAlphaF(keel::clamp(gp.rimLight * 0.55f, 0.0f, 0.85f));
+                        canvas.DrawLine(Vec2(rx0, frameRect.y + 0.75f), Vec2(rx1, frameRect.y + 0.75f), rim, 1.0f);
+                    }
+                }
+            }
             return;
         }
 
         Gradient derivedBdrGrad{};
-        const Gradient* effBdrGrad = nullptr;
+        const Gradient* plannedBdrGrad = nullptr;
         keel::f32 effBw = p.borderWidth;
         Color effBdrCol = p.border;
         if (hasExplicitBdrGrad) {
-            effBdrGrad = p.borderGradient;
+            plannedBdrGrad = p.borderGradient;
         } else if ((isLuminousSurface || autoGradFill) && !p.explicitBorder && !p.focused && !p.hasStatusAccent &&
                    theme.chrome.frame != FrameTreatment::HardShadow) {
             const Color bdrSeed = (p.border.a > 0u) ? p.border : (effBgGrad ? effBgGrad->stops[0].color : theme.palette.border);
             derivedBdrGrad = BuildLuminousBorderGradient(theme, bdrSeed, p.hovered || p.active || isSemanticSolid);
-            effBdrGrad = &derivedBdrGrad;
+            plannedBdrGrad = &derivedBdrGrad;
             if (effBw <= 0.0f) {
                 effBw = 1.0f * keel::max(theme.borderScale, 0.5f);
             }
             effBdrCol = bdrSeed;
         }
-        const keel::f32 snappedBw = (effBw > 0.0f) ? pg.StrokeDp(effBw) : 0.0f;
+        const keel::f32 plannedBw = (effBw > 0.0f && (effBdrCol.a > 0u || plannedBdrGrad != nullptr)) ? pg.StrokeDp(effBw) : 0.0f;
+        const bool translucentBdr = (plannedBdrGrad != nullptr) || (effBdrCol.a < 255u);
+
+        const Gradient* effBdrGrad = drawBdr ? plannedBdrGrad : nullptr;
+        const keel::f32 snappedBw = (drawBdr && effBw > 0.0f) ? pg.StrokeDp(effBw) : 0.0f;
+        if (!drawBg) {
+            effBgGrad = nullptr;
+        }
+
+        keel::f32 drawRad = effRadius;
+        const Rect drawRect = (drawBg && !drawBdr)
+            ? resolveBgPassRect(plannedBw, translucentBdr, drawRad)
+            : frameRect;
 
         if (effBgGrad != nullptr || effBdrGrad != nullptr) {
             const Gradient fillArg = (effBgGrad != nullptr)
                 ? *effBgGrad
-                : ((p.bg.a > 0u) ? Gradient::Linear(p.bg, p.bg, 180.0f) : Gradient{});
-            canvas.DrawGradientRoundRect(frameRect, effRadius, fillArg, effBdrCol, snappedBw, effBdrGrad);
+                : ((drawBg && p.bg.a > 0u) ? Gradient::Linear(p.bg, p.bg, 180.0f) : Gradient{});
+            canvas.DrawGradientRoundRect(
+                drawRect,
+                drawRad,
+                fillArg,
+                drawBdr ? effBdrCol : Color::Transparent(),
+                snappedBw,
+                effBdrGrad
+            );
             return;
         }
 
-        if (effRadius > 0.0f) {
-            canvas.DrawRoundRect(frameRect, effRadius, p.bg, p.border, snappedBw);
-        } else if (snappedBw > 0.0f && p.border.a > 0u) {
-            canvas.DrawRoundRect(frameRect, 0.0f, p.bg, p.border, snappedBw);
-        } else if (p.bg.a > 0u) {
-            canvas.DrawRect(frameRect, p.bg);
+        const Color fillCol = drawBg ? p.bg : Color::Transparent();
+        const Color strokeCol = (drawBdr && snappedBw > 0.0f) ? p.border : Color::Transparent();
+        if (drawRad > 0.0f) {
+            if (fillCol.a > 0u || (snappedBw > 0.0f && strokeCol.a > 0u)) {
+                canvas.DrawRoundRect(drawRect, drawRad, fillCol, strokeCol, snappedBw);
+            }
+        } else if (snappedBw > 0.0f && strokeCol.a > 0u) {
+            canvas.DrawRoundRect(drawRect, 0.0f, fillCol, strokeCol, snappedBw);
+        } else if (fillCol.a > 0u) {
+            canvas.DrawRect(drawRect, fillCol);
         }
 
-        if (theme.chrome.frame == FrameTreatment::Directional1px && !p.disabled && p.bg.a > 0u &&
+        if (drawBdr && theme.chrome.frame == FrameTreatment::Directional1px && !p.disabled && p.bg.a > 0u &&
             (kind == FrameKind::Button || kind == FrameKind::DropdownButton)) {
             DrawDirectionalSheen(canvas, theme, frameRect, effRadius, p.pressed || p.active, /*includeBottomShade=*/true);
         }
@@ -816,8 +916,11 @@ void DefaultStylePainter::DrawFrame(
     const keel::i32 step = pg.UnitStepPx();
     const keel::f32 stepDp = pg.PxToDp(step);
     const Color effBg = (isInput && p.disabled && p.bg.a > 0u) ? theme.palette.surface : p.bg;
-    if (effBg.a > 0u) {
+    if (drawBg && effBg.a > 0u) {
         canvas.DrawRect(bevelRect, effBg);
+    }
+    if (!drawBdr) {
+        return;
     }
 
     const bool hasCustomBevel = p.explicitBorder && p.borderWidth > 0.0f && p.border.a > 0u;

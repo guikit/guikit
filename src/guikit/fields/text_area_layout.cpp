@@ -1,5 +1,6 @@
 #include "text_area_internal.hpp"
 #include "guikit/engine/control.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 
 namespace guikit::detail::ta_impl {
 
@@ -1552,7 +1553,7 @@ EditorLayoutRects ComputeEditorLayout(
     L.fontSize = L.metrics.fontSize;
     L.glyphBoxH = L.metrics.glyphBoxH;
     L.lineHeight = L.metrics.lineHeight;
-    L.editorBox = bounds;
+    L.editorBox = (canvas != nullptr) ? PixelGrid::From(*canvas).SnapRect(bounds) : bounds;
 
     const Padding edPad = ResolveEditorPadding(opts, cm);
     const keel::f32 padL = edPad.left;
@@ -1569,12 +1570,14 @@ EditorLayoutRects ComputeEditorLayout(
     const EditorFontMetrics baseMetrics = ResolveEditorFontMetrics(canvas, theme, baseFontSize, 1.0f, textStyle, opts.tabSize);
     const keel::f32 baseGutterW = ComputeGutterGeometry(opts, baseMetrics, logicalLineCount, 1.0f).totalWidth;
 
+    L.frameInset = FieldFrame::ResolveContentInset(theme, opts.style, opts.border, canvas);
     const Rect fullInner(
-        L.editorBox.x + 1.0f,
-        L.editorBox.y + 1.0f,
-        keel::max(0.0f, L.editorBox.w - 2.0f),
-        keel::max(0.0f, L.editorBox.h - 2.0f)
+        L.editorBox.x + L.frameInset,
+        L.editorBox.y + L.frameInset,
+        keel::max(0.0f, L.editorBox.w - L.frameInset * 2.0f),
+        keel::max(0.0f, L.editorBox.h - L.frameInset * 2.0f)
     );
+    L.fullInner = fullInner;
 
     L.statusBarHeight = (opts.showStatusBar && fullInner.h > 60.0f) ? 22.0f : 0.0f;
     L.innerBounds = Rect(
@@ -1593,6 +1596,9 @@ EditorLayoutRects ComputeEditorLayout(
     }
 
     if (L.gutterWidth > 0.0f) {
+        if (canvas != nullptr) {
+            L.gutterWidth = keel::max(0.0f, PixelGrid::From(*canvas).SnapEdgeX(L.innerBounds.x + L.gutterWidth) - L.innerBounds.x);
+        }
         L.gutterRect = Rect(
             L.innerBounds.x,
             L.innerBounds.y,
@@ -1723,25 +1729,28 @@ EditorLayoutRects ComputeEditorLayout(
     const keel::f32 finalVBarReserve = L.needVScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
 
     if (L.hasMinimap) {
+        const keel::f32 rawMiniX = L.innerBounds.Right() - finalVBarReserve - L.minimapWidth;
+        const keel::f32 miniX = (canvas != nullptr) ? PixelGrid::From(*canvas).SnapEdgeX(rawMiniX) : rawMiniX;
         L.minimapRect = Rect(
-            L.innerBounds.Right() - finalVBarReserve - L.minimapWidth,
+            miniX,
             L.innerBounds.y,
-            L.minimapWidth,
+            keel::max(0.0f, L.innerBounds.Right() - finalVBarReserve - miniX),
             L.innerBounds.h
         );
     }
+    const keel::f32 effMiniW = L.hasMinimap ? L.minimapRect.w : 0.0f;
 
     L.textCanvasRect = Rect(
         L.innerBounds.x + L.gutterWidth,
         L.innerBounds.y,
-        keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - finalVBarReserve),
+        keel::max(0.0f, L.innerBounds.w - L.gutterWidth - effMiniW - finalVBarReserve),
         keel::max(0.0f, L.innerBounds.h - hBarReserve)
     );
 
     L.textViewport = Rect(
         L.innerBounds.x + L.gutterWidth + padL,
         L.innerBounds.y + padT,
-        keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - padH - finalVBarReserve),
+        keel::max(0.0f, L.innerBounds.w - L.gutterWidth - effMiniW - padH - finalVBarReserve),
         finalViewportH
     );
 
@@ -1767,10 +1776,11 @@ EditorLayoutRects ComputeEditorLayout(
         const keel::f32 sliderH = keel::min(L.minimapEffH, keel::max(12.0f, visRowsF * kMiniStep));
         const keel::f32 sliderTravel = keel::max(0.0f, L.minimapEffH - sliderH);
         const keel::f32 sliderY = L.minimapRect.y + keel::as<keel::f32>(scrollFrac * keel::as<keel::f64>(sliderTravel));
+        const keel::f32 miniDivStep = (canvas != nullptr) ? PixelGrid::From(*canvas).UnitStepDp() : 1.0f;
         L.minimapSliderRect = Rect(
-            L.minimapRect.x + 1.0f,
+            L.minimapRect.x + miniDivStep,
             sliderY,
-            keel::max(0.0f, L.minimapRect.w - 1.0f),
+            keel::max(0.0f, L.minimapRect.w - miniDivStep),
             sliderH
         );
     }

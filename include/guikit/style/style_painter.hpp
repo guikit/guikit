@@ -73,6 +73,13 @@ struct SurfacePaintParams {
     bool        active{false};               ///< True when the surface represents the active pane (highlights `title` caption in `BoxLine` / group-box chrome)
 };
 
+/// Two-phase pass selector for `IStylePainter::DrawFrame` (mirrors `DrawSurfaceBg` / `DrawSurfaceFrame` for composite controls).
+enum class FramePaintLayer : keel::u8 {
+    All = 0,        ///< Single-pass shadow + background fill + border/bevel/focus indicator (default)
+    Background = 1, ///< Shadow + background fill only (drawn beneath clipped interior sub-surfaces)
+    Border = 2      ///< Border / 3D bevel / bottom accent / focus indicator only (drawn on top of interior sub-surfaces)
+};
+
 /// Parameters describing a generic control frame for `IStylePainter::DrawFrame`.
 struct FramePaintParams {
     Rect      rect{};
@@ -94,6 +101,8 @@ struct FramePaintParams {
     bool      hasStatusAccent{false};       ///< True when field has an active semantic status (Success/Warning/Danger/Info)
     const Gradient* bgGradient{nullptr};     ///< Optional explicit per-control background gradient
     const Gradient* borderGradient{nullptr}; ///< Optional explicit per-control border gradient
+    FramePaintLayer layer{FramePaintLayer::All}; ///< Two-phase pass selector (`All` by default)
+    bool      multilineWell{false};        ///< True for multi-line editor / console wells (`TextArea`, `Console`) vs single-line input cells
 };
 
 /// Parameters describing an embedded right-side field trigger button (`Select`, `MultiSelect`, `DatePicker`, `ColorPicker`).

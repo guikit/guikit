@@ -253,11 +253,16 @@ void DrawFrame(ICanvas& canvas, const UiTheme& theme, FrameKind kind, const Fram
     const SnappedPxRect r = pg.SnapRectPx(p.rect);
     const Rect sr = pg.PxRectToLogical(r);
     const BoxGeom g = ResolveBoxGeom(pg);
+    const bool drawBg = (p.layer != FramePaintLayer::Border);
+    const bool drawBdr = (p.layer != FramePaintLayer::Background);
 
-    DrawHardShadow(canvas, theme, sr, p.elevation, p.shadowScale);
+    if (drawBg) {
+        DrawHardShadow(canvas, theme, sr, p.elevation, p.shadowScale);
+    }
 
     const bool hasGrad = (p.bgGradient != nullptr && p.bgGradient->HasVisibleColor());
     auto fillFace = [&](Color bg) {
+        if (!drawBg) return;
         if (hasGrad) {
             canvas.DrawGradientRoundRect(sr, 0.0f, *p.bgGradient, Color::Transparent(), 0.0f);
         } else if (bg.a > 0u) {
@@ -267,35 +272,51 @@ void DrawFrame(ICanvas& canvas, const UiTheme& theme, FrameKind kind, const Fram
 
     switch (kind) {
         case FrameKind::Input: {
-            // Filled cell run (command line / dialog edit field); focus is shown by the caret only.
+            // Single-line inputs are filled inverse cells; multi-line editor/console wells get a `┌─┐` single-line box.
             fillFace(p.disabled ? p.bg.WithAlphaF(theme.disabledOpacity) : p.bg);
-            if (p.hasStatusAccent && !p.disabled && p.accent.a > 0u) {
+            if (drawBdr && !p.borderless && p.borderWidth > 0.0f) {
+                if (p.explicitBorder && p.border.a > 0u) {
+                    DrawSingleBox(canvas, pg, r, 0, g, p.border);
+                } else if (p.multilineWell) {
+                    Color wellCol = pal.border;
+                    if (p.disabled) {
+                        wellCol = wellCol.WithAlphaF(theme.disabledOpacity);
+                    } else if (p.focused || p.active) {
+                        wellCol = (p.hasStatusAccent && p.accent.a > 0u) ? p.accent : pal.focusRing;
+                    } else if (p.hasStatusAccent && p.accent.a > 0u) {
+                        wellCol = p.accent;
+                    } else if (p.hovered) {
+                        wellCol = pal.borderHover;
+                    }
+                    DrawSingleBox(canvas, pg, r, 0, g, wellCol);
+                }
+            }
+            if (drawBdr && !p.multilineWell && p.hasStatusAccent && !p.disabled && p.accent.a > 0u) {
                 const keel::i32 barPx = g.step * 2;
                 FillPx(canvas, pg, r.x0, r.y1 - barPx, r.x1, r.y1, p.accent);
-            }
-            if (p.explicitBorder && p.borderWidth > 0.0f && p.border.a > 0u) {
-                DrawSingleBox(canvas, pg, r, 0, g, p.border);
             }
             return;
         }
         case FrameKind::Button:
         case FrameKind::DropdownButton: {
             fillFace(p.bg);
-            const Color face = (p.bg.a >= 200u) ? p.bg : pal.surface;
-            Color ink = (p.border.a > 0u) ? p.border : pal.textPrimary;
-            if (p.focused && !p.disabled) {
-                ink = pal.focusRing;
+            if (drawBdr) {
+                const Color face = (p.bg.a >= 200u) ? p.bg : pal.surface;
+                Color ink = (p.border.a > 0u) ? p.border : pal.textPrimary;
+                if (p.focused && !p.disabled) {
+                    ink = pal.focusRing;
+                }
+                ink = theme.EnsureReadableInk(ink, face);
+                if (p.disabled) ink = ink.WithAlphaF(theme.disabledOpacity);
+                const keel::i32 vInset = keel::max(g.step * 2, r.Height() / 6);
+                const keel::i32 hInset = (kind == FrameKind::DropdownButton) ? g.step : (g.step * 2);
+                DrawBracketsPx(canvas, pg, r, ink, hInset, vInset);
             }
-            ink = theme.EnsureReadableInk(ink, face);
-            if (p.disabled) ink = ink.WithAlphaF(theme.disabledOpacity);
-            const keel::i32 vInset = keel::max(g.step * 2, r.Height() / 6);
-            const keel::i32 hInset = (kind == FrameKind::DropdownButton) ? g.step : (g.step * 2);
-            DrawBracketsPx(canvas, pg, r, ink, hInset, vInset);
             return;
         }
         case FrameKind::ToolbarButton: {
             fillFace(p.bg);
-            if (p.focused && !p.disabled) {
+            if (drawBdr && p.focused && !p.disabled) {
                 const keel::i32 vInset = keel::max(g.step * 2, r.Height() / 6);
                 DrawBracketsPx(canvas, pg, r, theme.EnsureReadableInk(pal.focusRing, (p.bg.a >= 200u) ? p.bg : pal.surface), g.step, vInset);
             }
@@ -304,7 +325,7 @@ void DrawFrame(ICanvas& canvas, const UiTheme& theme, FrameKind kind, const Fram
         case FrameKind::Badge:
         case FrameKind::Keycap: {
             fillFace(p.bg);
-            if (p.explicitBorder && p.borderWidth > 0.0f && p.border.a > 0u) {
+            if (drawBdr && p.explicitBorder && p.borderWidth > 0.0f && p.border.a > 0u) {
                 DrawSingleBox(canvas, pg, r, 0, g, p.border);
             }
             return;

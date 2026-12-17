@@ -25,6 +25,7 @@ struct FieldFrameParams {
     bool focused{false};
     bool active{false};                            ///< Popup open or pressed trigger state
     bool disabled{false};
+    bool multilineWell{false};                     ///< True for multi-line editor / console wells (`TextArea`, `Console`)
 };
 
 /// Shared rendering helper for all `fields/` controls (`InputField`, `TextArea`, `Select`,
@@ -46,6 +47,37 @@ public:
         const UiTheme& theme,
         const FieldFrameParams& p
     );
+
+    /// Draws only the field background fill & shadow (`FramePaintLayer::Background`) beneath clipped interior sub-surfaces.
+    static void DrawBackground(
+        ICanvas& canvas,
+        const UiTheme& theme,
+        const FieldFrameParams& p
+    );
+
+    /// Draws only the field border / 3D bevel / bottom accent / focus ring (`FramePaintLayer::Border`) on top of interior sub-surfaces.
+    static void DrawBorder(
+        ICanvas& canvas,
+        const UiTheme& theme,
+        const FieldFrameParams& p
+    );
+
+    /// Resolves the stable interior content inset in logical dp (`0` when borderless, quantized to `PixelGrid` when `canvas != nullptr`).
+    /// Intentionally independent of `focused` so gaining/losing focus never shifts text layout or word wrapping.
+    [[nodiscard]] static keel::f32 ResolveContentInset(
+        const UiTheme& theme,
+        FieldStyle style,
+        const Border& border,
+        const ICanvas* canvas = nullptr
+    ) noexcept;
+
+    /// Resolves the effective outer corner radius rendered for a field (`0` when 3D bevel chrome is active without explicit radius override).
+    [[nodiscard]] static keel::f32 ResolveEffectiveRadius(
+        const UiTheme& theme,
+        FieldStyle style,
+        const Border& border,
+        keel::f32 defaultRadius
+    ) noexcept;
 
     /// Draws an embedded right-side field trigger button (chevron/calendar) via `theme.Painter().DrawFieldButton(...)`
     /// and renders `icon`, returning the remaining `rightX` coordinate for field content.

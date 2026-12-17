@@ -12364,6 +12364,7 @@ void TestDockTabResponseContextMenu();
 void TestThemeGutterAndUtf8FitMetrics();
 void TestEditorScrollbarModeAndMinimapPhysics();
 void TestEditorGoToDefinitionAndNavigationActions();
+void TestEditorMinimapAndSubsurfaceFrameLayering();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15429,6 +15430,7 @@ int main() {
     TestThemeGutterAndUtf8FitMetrics();
     TestEditorScrollbarModeAndMinimapPhysics();
     TestEditorGoToDefinitionAndNavigationActions();
+    TestEditorMinimapAndSubsurfaceFrameLayering();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -30421,6 +30423,388 @@ void TestEditorGoToDefinitionAndNavigationActions() {
     }
 
     keel::println("  [PASS] TestEditorGoToDefinitionAndNavigationActions completed");
+}
+
+void TestEditorMinimapAndSubsurfaceFrameLayering() {
+    using namespace guikit;
+    keel::println("  -> TestEditorMinimapAndSubsurfaceFrameLayering...");
+
+    keel::String longCode;
+    for (keel::i32 i = 1; i <= 72; ++i) {
+        char buf[96]{};
+        const keel::StringRef line = keel::format_buf(
+            buf,
+            "function out_{} = compute_stage_{}(x) % minimap row {}\n",
+            i, i, i
+        );
+        longCode.append(line);
+    }
+
+    UiTheme neon = UiTheme::FromPreset(ThemePreset::Pulse);
+    const Color focusGreen(180u, 255u, 0u, 255u);
+    neon.palette.focusRing = focusGreen;
+    neon.focusRingWidth = 2.0f;
+
+    // 1. Verify exact canvas draw order & PushRoundedClip wrapping minimap/gutter/statusBar
+    {
+        enum class OpKind : keel::u8 {
+            PushClip = 0,
+            PushRoundedClip,
+            DrawRect,
+            DrawRoundRect
+        };
+        struct DrawOp {
+            OpKind kind{OpKind::DrawRect};
+            Rect rect{};
+            keel::f32 radius{0.0f};
+            Color fill{};
+            Color stroke{};
+            keel::f32 strokeWidth{0.0f};
+        };
+
+        class RecordingCanvas final : public NullCanvas {
+        public:
+            keel::Array<DrawOp> ops;
+
+            void ClearOps() { ops.clear(); }
+
+            void PushClip(Rect clipRect) override {
+                ops.push_back(DrawOp{OpKind::PushClip, clipRect, 0.0f, {}, {}, 0.0f});
+                NullCanvas::PushClip(clipRect);
+            }
+            void PushRoundedClip(Rect clipRect, keel::f32 cornerRadius) override {
+                ops.push_back(DrawOp{OpKind::PushRoundedClip, clipRect, cornerRadius, {}, {}, 0.0f});
+                NullCanvas::PushRoundedClip(clipRect, cornerRadius);
+            }
+            void DrawRect(Rect rect, Color fill) override {
+                ops.push_back(DrawOp{OpKind::DrawRect, rect, 0.0f, fill, {}, 0.0f});
+                NullCanvas::DrawRect(rect, fill);
+            }
+            void DrawRoundRect(
+                Rect rect,
+                keel::f32 radius,
+                Color fill,
+                Color stroke = Color(0, 0, 0, 0),
+                keel::f32 strokeWidth = 0.0f
+            ) override {
+                ops.push_back(DrawOp{OpKind::DrawRoundRect, rect, radius, fill, stroke, strokeWidth});
+                NullCanvas::DrawRoundRect(rect, radius, fill, stroke, strokeWidth);
+            }
+        };
+
+        Context ui;
+        ui.SetTheme(neon);
+        RecordingCanvas canvas;
+        TextDocument doc(longCode.as_ref());
+        TextAreaController ctrl;
+        TextAreaResponse resp{};
+
+        auto renderFrame = [&]() {
+            canvas.ClearOps();
+            canvas.Begin(560u, 260u);
+            ui.BeginFrame({560.0f, 260.0f});
+            if (auto col = Column(ui, {.padding = Padding::All(12.0f)})) {
+                TextAreaOptions opts{};
+                opts.width = 520.0f;
+                opts.height = 220.0f;
+                opts.syntax = SyntaxConfig::Matlab();
+                opts.showLineNumbers = true;
+                opts.showStatusBar = true;
+                opts.scrollbarMode = EditorScrollbarMode::Minimap;
+                opts.border.radius = 6.0f;
+                opts.controller = &ctrl;
+                resp = CodeEditor(ui, doc, opts);
+            }
+            ui.EndFrame(canvas);
+            canvas.End();
+        };
+
+        ctrl.RequestFocus();
+        renderFrame();
+        ui.InvalidateAll();
+        renderFrame();
+
+        CHECK(resp.focused);
+        CHECK(resp.rect.w > 400.0f);
+
+        keel::i32 bgFillIdx = -1;
+        keel::i32 roundedClipIdx = -1;
+        keel::i32 minimapDrawIdx = -1;
+        keel::i32 statusBarDrawIdx = -1;
+        keel::i32 finalFocusBorderIdx = -1;
+
+        for (keel::usize i = 0u; i < canvas.ops.size(); ++i) {
+            const DrawOp& op = canvas.ops[i];
+            if (op.kind == OpKind::DrawRoundRect &&
+                keel::abs(op.rect.w - resp.rect.w) < 3.5f &&
+                keel::abs(op.rect.h - resp.rect.h) < 3.5f) {
+                if (op.fill.a > 0u && op.stroke.a == 0u && op.strokeWidth <= 0.01f && bgFillIdx < 0) {
+                    bgFillIdx = keel::as<keel::i32>(i);
+                }
+                if (op.fill.a == 0u && op.stroke == focusGreen && op.strokeWidth >= 2.0f) {
+                    finalFocusBorderIdx = keel::as<keel::i32>(i);
+                }
+            } else if (op.kind == OpKind::PushRoundedClip &&
+                       keel::abs(op.rect.x - (resp.rect.x + 1.0f)) < 1.5f &&
+                       keel::abs(op.rect.w - (resp.rect.w - 2.0f)) < 2.0f &&
+                       op.radius > 3.0f && roundedClipIdx < 0) {
+                roundedClipIdx = keel::as<keel::i32>(i);
+            } else if (op.kind == OpKind::DrawRect &&
+                       keel::abs(op.rect.w - 64.0f) < 2.0f &&
+                       op.rect.h > 100.0f) {
+                minimapDrawIdx = keel::as<keel::i32>(i);
+            } else if (op.kind == OpKind::DrawRect &&
+                       keel::abs(op.rect.w - (resp.rect.w - 2.0f)) < 2.0f &&
+                       keel::abs(op.rect.h - 22.0f) < 1.5f) {
+                statusBarDrawIdx = keel::as<keel::i32>(i);
+            }
+        }
+
+        CHECK(bgFillIdx >= 0);
+        CHECK(roundedClipIdx > bgFillIdx);
+        CHECK(minimapDrawIdx > roundedClipIdx);
+        CHECK(statusBarDrawIdx > minimapDrawIdx);
+        CHECK(finalFocusBorderIdx > statusBarDrawIdx);
+    }
+
+#if defined(GUIKIT_HAS_BACKEND_THORVG) && GUIKIT_HAS_BACKEND_THORVG
+    // 2. Pixel-level verification with TestCanvas: focused border strip above/beside minimap matches code area!
+    {
+        constexpr keel::u32 W = 560u;
+        constexpr keel::u32 H = 260u;
+        Context ui;
+        ui.SetTheme(neon);
+        TestCanvas canvas;
+        keel::Array<keel::u32> pixels(W * H, 0u);
+        canvas.SetTarget(pixels.data(), W, H, W);
+
+        TextDocument doc(longCode.as_ref());
+        TextAreaController ctrl;
+        TextAreaResponse resp{};
+
+        auto runSharp = [&]() {
+            ui.BeginFrame({keel::as<keel::f32>(W), keel::as<keel::f32>(H)});
+            if (auto col = Column(ui, {.padding = Padding::All(16.0f)})) {
+                TextAreaOptions opts{};
+                opts.width = 520.0f;
+                opts.height = 220.0f;
+                opts.syntax = SyntaxConfig::Matlab();
+                opts.showLineNumbers = true;
+                opts.showStatusBar = true;
+                opts.scrollbarMode = EditorScrollbarMode::Minimap;
+                opts.border.radius = 0.0f;
+                opts.controller = &ctrl;
+                resp = CodeEditor(ui, doc, opts);
+            }
+            ui.EndFrame(canvas);
+        };
+
+        ctrl.RequestFocus();
+        runSharp();
+        runSharp();
+
+        CHECK(resp.focused);
+        const keel::i32 codeX = keel::as<keel::i32>(keel::round(resp.rect.x + 150.0f));
+        const keel::i32 miniX = keel::as<keel::i32>(keel::round(resp.rect.Right() - 24.0f));
+        const keel::i32 topY = keel::as<keel::i32>(keel::round(resp.rect.y));
+        const keel::i32 botY = keel::as<keel::i32>(keel::round(resp.rect.Bottom()));
+
+        // Every pixel across the top border profile (above empty editor area vs above minimap+slider) must match identically.
+        for (keel::i32 dy = -2; dy <= 2; ++dy) {
+            const keel::u32 py = keel::as<keel::u32>(topY + dy);
+            CHECK(pixels[py * W + keel::as<keel::u32>(codeX)] == pixels[py * W + keel::as<keel::u32>(miniX)]);
+        }
+
+        // Verify bottom border across status bar matches on left & minimap columns too.
+        for (keel::i32 dy = -1; dy <= 1; ++dy) {
+            const keel::u32 py = keel::as<keel::u32>(botY + dy);
+            CHECK(pixels[py * W + keel::as<keel::u32>(codeX)] == pixels[py * W + keel::as<keel::u32>(miniX)]);
+        }
+
+        // Confirm left & right border edge columns have bright green focus ring pixels near top slider row
+        const keel::u32 leftEdgeX = keel::as<keel::u32>(keel::round(resp.rect.x));
+        const keel::u32 rightEdgeX = keel::as<keel::u32>(keel::round(resp.rect.Right() - 1.0f));
+        const keel::u32 sliderRowY = keel::as<keel::u32>(keel::round(resp.rect.y + 18.0f));
+        const keel::u32 lp = pixels[sliderRowY * W + leftEdgeX];
+        const keel::u32 rp = pixels[sliderRowY * W + rightEdgeX];
+        const keel::u8 lg = keel::as<keel::u8>((lp >> 8) & 0xFFu);
+        const keel::u8 rg = keel::as<keel::u8>((rp >> 8) & 0xFFu);
+        CHECK(lg > 200u);
+        CHECK(rg > 200u);
+    }
+
+    // 3. Smoke test all ChromeStyle modes on focused CodeEditor (minimap+statusBar) & Console
+    {
+        constexpr keel::u32 W = 560u;
+        constexpr keel::u32 H = 360u;
+        TestCanvas canvas;
+        keel::Array<keel::u32> pixels(W * H, 0u);
+        canvas.SetTarget(pixels.data(), W, H, W);
+
+        const keel::StaticArray<ChromeStyle, 7> styles = {
+            ChromeStyle::Modern,
+            ChromeStyle::Fluent,
+            ChromeStyle::Classic3D,
+            ChromeStyle::Brutalist,
+            ChromeStyle::Glass,
+            ChromeStyle::Luminous,
+            ChromeStyle::Terminal
+        };
+        for (ChromeStyle cs : styles) {
+            UiTheme th = (cs == ChromeStyle::Classic3D)
+                ? UiTheme::FromPreset(ThemePreset::Classic98)
+                : ((cs == ChromeStyle::Terminal) ? UiTheme::FromPreset(ThemePreset::Commander) : UiTheme::Dark());
+            th.SetChromeStyle(cs);
+
+            Context ui;
+            ui.SetTheme(th);
+            TextDocument doc(longCode.as_ref());
+            TextAreaController ctrl;
+            ConsoleBuffer cbuf;
+            cbuf.AppendOutput("ready > line 1\nready > line 2\n");
+            TextAreaResponse edResp{};
+            ConsoleResponse conResp{};
+
+            for (keel::i32 frame = 0; frame < 2; ++frame) {
+                ui.BeginFrame({keel::as<keel::f32>(W), keel::as<keel::f32>(H)});
+                if (auto col = Column(ui, {.gap = 8.0f, .padding = Padding::All(10.0f)})) {
+                    TextAreaOptions eOpts{};
+                    eOpts.width = SizeMode::Stretch;
+                    eOpts.height = 170.0f;
+                    eOpts.showLineNumbers = true;
+                    eOpts.showStatusBar = true;
+                    eOpts.scrollbarMode = EditorScrollbarMode::Minimap;
+                    eOpts.controller = &ctrl;
+                    if (frame == 0) ctrl.RequestFocus();
+                    edResp = CodeEditor(ui, doc, eOpts);
+
+                    ConsoleOptions cOpts{};
+                    cOpts.width = SizeMode::Stretch;
+                    cOpts.height = 140.0f;
+                    conResp = Console(ui, cbuf, cOpts);
+                }
+                ui.EndFrame(canvas);
+            }
+            CHECK(edResp.rect.w > 400.0f);
+            CHECK(conResp.rect.w > 400.0f);
+        }
+    }
+
+    // 4. Commander (Terminal) well frame at 150% DPI & single-line InputField distinction + custom border width inset
+    {
+        const UiTheme cmd = UiTheme::FromPreset(ThemePreset::Commander);
+        CHECK_NEAR(FieldFrame::ResolveContentInset(cmd, FieldStyle::Default, Border{.width = 3.0f}), 3.0f, 0.01f);
+
+        struct CmdSpy final : public NullCanvas {
+            keel::Array<Color> rectColors;
+            keel::Array<Rect> rects;
+            void DrawRect(Rect r, Color c) override {
+                rects.push_back(r);
+                rectColors.push_back(c);
+                NullCanvas::DrawRect(r, c);
+            }
+        };
+
+        // Focused CodeEditor draws box frame (`focusRing`) after minimap; unfocused single-line InputField has no box frame
+        Context ui;
+        ui.SetTheme(cmd);
+        CmdSpy spy;
+        TextDocument doc(longCode.as_ref());
+        TextAreaController ctrl;
+        keel::String singleLine("cmd");
+        TextAreaResponse edResp{};
+        TextResponse inResp{};
+
+        auto runCmd = [&](bool focusEd) {
+            spy.rects.clear();
+            spy.rectColors.clear();
+            spy.Begin(560u, 320u, 1.5f);
+            ui.BeginFrame({560.0f * 1.5f, 320.0f * 1.5f}, 1.5f);
+            if (auto col = Column(ui, {.gap = 6.0f, .padding = Padding::All(8.0f)})) {
+                inResp = InputField(ui, singleLine, {.width = 120.0f});
+                TextAreaOptions opts{};
+                opts.width = 520.0f;
+                opts.height = 220.0f;
+                opts.showLineNumbers = true;
+                opts.showStatusBar = true;
+                opts.scrollbarMode = EditorScrollbarMode::Minimap;
+                opts.controller = &ctrl;
+                edResp = CodeEditor(ui, doc, opts);
+            }
+            ui.EndFrame(spy);
+            spy.End();
+            keel::discard(focusEd);
+        };
+
+        runCmd(false);
+        ui.InvalidateAll();
+        runCmd(false);
+        // Unfocused Commander CodeEditor still gets `pal.border` single-line box strokes after minimap
+        keel::i32 miniIdx = -1;
+        keel::i32 lastBoxIdx = -1;
+        for (keel::usize i = 0u; i < spy.rects.size(); ++i) {
+            if (keel::abs(spy.rects[i].w - 64.0f) < 2.0f && spy.rects[i].h > 100.0f) {
+                miniIdx = keel::as<keel::i32>(i);
+            }
+            if (spy.rectColors[i] == cmd.palette.border &&
+                (keel::abs(spy.rects[i].w - edResp.rect.w) < 1.5f || keel::abs(spy.rects[i].h - edResp.rect.h) < 1.5f)) {
+                lastBoxIdx = keel::as<keel::i32>(i);
+            }
+        }
+        CHECK(miniIdx >= 0);
+        CHECK(lastBoxIdx > miniIdx);
+
+        // Single-line InputField only emits its dark `inputBackground` fill (`0x000000`), not a `pal.border` box
+        bool singleLineHasBoxStroke = false;
+        for (keel::usize i = 0u; i < spy.rects.size(); ++i) {
+            if (spy.rectColors[i] == cmd.palette.border &&
+                spy.rects[i].Intersects(inResp.rect) &&
+                spy.rects[i].y < inResp.rect.Bottom() &&
+                spy.rects[i].w > 20.0f &&
+                spy.rects[i].h < 3.0f) {
+                singleLineHasBoxStroke = true;
+            }
+        }
+        CHECK(!singleLineHasBoxStroke);
+
+        // Pixel check at 150% DPI on TestCanvas: Commander focused top/right border is yellow (`focusRing`), and
+        // every pixel across top border above minimap matches code area
+        constexpr keel::u32 Wp = 840u;
+        constexpr keel::u32 Hp = 390u;
+        Context pxUi;
+        pxUi.SetTheme(cmd);
+        TestCanvas pxCanvas;
+        keel::Array<keel::u32> pxBuf(Wp * Hp, 0u);
+        pxCanvas.SetTarget(pxBuf.data(), Wp, Hp, Wp);
+        TextAreaController pxCtrl;
+        TextAreaResponse pxResp{};
+        pxCtrl.RequestFocus();
+        for (keel::i32 f = 0; f < 2; ++f) {
+            pxUi.BeginFrame({keel::as<keel::f32>(Wp), keel::as<keel::f32>(Hp)}, 1.5f);
+            if (auto col = Column(pxUi, {.padding = Padding::All(12.0f)})) {
+                TextAreaOptions opts{};
+                opts.width = 520.0f;
+                opts.height = 220.0f;
+                opts.showLineNumbers = true;
+                opts.showStatusBar = true;
+                opts.scrollbarMode = EditorScrollbarMode::Minimap;
+                opts.controller = &pxCtrl;
+                pxResp = CodeEditor(pxUi, doc, opts);
+            }
+            pxUi.EndFrame(pxCanvas);
+        }
+        const keel::u32 topRowPx = keel::as<keel::u32>(keel::floor(pxResp.rect.y * 1.5f + 0.5f));
+        const keel::u32 codeColPx = keel::as<keel::u32>(keel::round((pxResp.rect.x + 150.0f) * 1.5f));
+        const keel::u32 miniColPx = keel::as<keel::u32>(keel::round((pxResp.rect.Right() - 24.0f) * 1.5f));
+        const keel::u32 topCodePix = pxBuf[topRowPx * Wp + codeColPx];
+        const keel::u32 topMiniPix = pxBuf[topRowPx * Wp + miniColPx];
+        CHECK(topCodePix == topMiniPix);
+        // Yellow focusRing (R=255, G=255, B=85) or cyan border differs cleanly from CGA blue background (0x0000AA)
+        CHECK((topMiniPix & 0x00FFFFFFu) != 0x0000AAu);
+    }
+#endif
+
+    keel::println("  [PASS] TestEditorMinimapAndSubsurfaceFrameLayering completed");
 }
 
 

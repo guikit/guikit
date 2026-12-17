@@ -265,9 +265,9 @@ void detail::ta_impl::RenderTextArea(
     const Rect editorBox = L.editorBox;
     if (editorBox.w <= 0.0f || editorBox.h <= 0.0f) return;
 
-    // 1. Editor frame via FieldFrame
+    // 1. Editor frame background via FieldFrame (border/focus drawn last on top of interior sub-surfaces)
     const keel::f32 r = theme.ResolveRadius(opts.border.radius, size);
-    FieldFrame::Draw(canvas, theme, FieldFrameParams{
+    const FieldFrameParams frameParams{
         .rect = editorBox,
         .style = opts.style,
         .status = opts.status,
@@ -278,11 +278,16 @@ void detail::ta_impl::RenderTextArea(
         .defaultBgOverride = editorBgCol,
         .hovered = hovered,
         .focused = focused,
-        .disabled = disabled
-    });
+        .disabled = disabled,
+        .multilineWell = true
+    };
+    FieldFrame::DrawBackground(canvas, theme, frameParams);
 
     const Rect innerBounds = L.innerBounds;
-    if (innerBounds.w <= 2.0f || innerBounds.h <= 2.0f) return;
+    if (innerBounds.w <= 2.0f || innerBounds.h <= 2.0f) {
+        FieldFrame::DrawBorder(canvas, theme, frameParams);
+        return;
+    }
 
     // 2. Reuse precomputed search matches & overview ruler buckets (0 work in Render!)
     keel::Array<SearchMatch> fallbackSearchMatches;
@@ -324,16 +329,28 @@ void detail::ta_impl::RenderTextArea(
     const bool hasBracketPair = opts.matchBrackets && focused && !disabled &&
         FindMatchingBracketPair(source, safeCursor, matchBracketOpen, matchBracketClose);
 
+    const keel::f32 effOuterRadius = FieldFrame::ResolveEffectiveRadius(theme, opts.style, opts.border, r);
+    const keel::f32 innerClipRadius = keel::max(0.0f, effOuterRadius - L.frameInset);
+    if (innerClipRadius > 0.5f) {
+        canvas.PushRoundedClip(L.fullInner, innerClipRadius);
+    } else {
+        canvas.PushClip(L.fullInner);
+    }
     canvas.PushClip(innerBounds);
 
     // 3. Gutter background
     if (L.gutterWidth > 0.0f) {
         canvas.DrawRect(L.gutterRect, editorGutterBg);
-        canvas.DrawLine(
-            Vec2{L.gutterRect.Right(), L.gutterRect.y},
-            Vec2{L.gutterRect.Right(), L.gutterRect.Bottom()},
-            editorBorderSubtle,
-            1.0f
+        const PixelGrid pgGutter = PixelGrid::From(canvas);
+        const keel::i32 gx1 = pgGutter.SnapXToPx(L.gutterRect.Right());
+        canvas.DrawRect(
+            pgGutter.PxRectToLogical(
+                gx1 - pgGutter.UnitStepPx(),
+                pgGutter.SnapYToPx(L.gutterRect.y),
+                gx1,
+                pgGutter.SnapYToPx(L.gutterRect.Bottom())
+            ),
+            editorBorderSubtle
         );
     }
 
@@ -1016,11 +1033,16 @@ void detail::ta_impl::RenderTextArea(
         canvas.PushClip(L.minimapRect);
         const Color miniBg = editorGutterBg.WithAlphaF(0.92f);
         canvas.DrawRect(L.minimapRect, miniBg);
-        canvas.DrawLine(
-            {L.minimapRect.x, L.minimapRect.y},
-            {L.minimapRect.x, L.minimapRect.Bottom()},
-            editorBorderSubtle,
-            1.0f
+        const PixelGrid pgMini = PixelGrid::From(canvas);
+        const keel::i32 mx0 = pgMini.SnapXToPx(L.minimapRect.x);
+        canvas.DrawRect(
+            pgMini.PxRectToLogical(
+                mx0,
+                pgMini.SnapYToPx(L.minimapRect.y),
+                mx0 + pgMini.UnitStepPx(),
+                pgMini.SnapYToPx(L.minimapRect.Bottom())
+            ),
+            editorBorderSubtle
         );
 
         const keel::f32 microStep = 3.0f;
@@ -1049,7 +1071,7 @@ void detail::ta_impl::RenderTextArea(
             );
         }
 
-        const keel::f32 codeLaneRight = L.minimapRect.Right() - 5.5f;
+        const keel::f32 codeLaneRight = L.minimapRect.Right() - 6.0f;
         const keel::f32 charScale = keel::max(0.35f, (L.minimapRect.w - 10.0f) / 90.0f);
         keel::String miniScratch;
         for (keel::usize mv = startVis; mv < endVis; ++mv) {
@@ -1105,8 +1127,8 @@ void detail::ta_impl::RenderTextArea(
 
         // Full-document overview lane along right edge of minimap (search matches, breakpoints, diagnostics)
         const keel::f64 effOverviewH = keel::as<keel::f64>(keel::max(microStep, L.minimapEffH));
-        const keel::f32 laneX = L.minimapRect.Right() - 4.2f;
-        const keel::f32 laneW = 3.4f;
+        const keel::f32 laneX = L.minimapRect.Right() - 4.8f;
+        const keel::f32 laneW = 3.1f;
         const keel::f64 totalLinesD = keel::as<keel::f64>(keel::max<keel::usize>(1u, totalLogicalLines));
 
         if (!searchRulerBuckets.empty()) {
@@ -1389,11 +1411,16 @@ void detail::ta_impl::RenderTextArea(
                 ? (isEditorDark ? editorGutterBg.Darken(0.015f) : editorGutterBg.Darken(0.025f))
                 : pal.surfaceElevated);
         canvas.DrawRect(L.statusBarRect, sbBg);
-        canvas.DrawLine(
-            {L.statusBarRect.x, L.statusBarRect.y},
-            {L.statusBarRect.Right(), L.statusBarRect.y},
-            editorBorderSubtle,
-            1.0f
+        const PixelGrid pgSb = PixelGrid::From(canvas);
+        const keel::i32 sy0 = pgSb.SnapYToPx(L.statusBarRect.y);
+        canvas.DrawRect(
+            pgSb.PxRectToLogical(
+                pgSb.SnapXToPx(L.statusBarRect.x),
+                sy0,
+                pgSb.SnapXToPx(L.statusBarRect.Right()),
+                sy0 + pgSb.UnitStepPx()
+            ),
+            editorBorderSubtle
         );
 
         const keel::f32 sbFs = theme.GetFontSize(TextRole::LabelSmall, size);
@@ -1490,6 +1517,10 @@ void detail::ta_impl::RenderTextArea(
         );
         canvas.PopClip();
     }
+
+    // 13. Pop unified interior rounded clip and stroke outer frame / focus indicator on top
+    canvas.PopClip(); // L.fullInner
+    FieldFrame::DrawBorder(canvas, theme, frameParams);
 }
 
 } // namespace guikit
