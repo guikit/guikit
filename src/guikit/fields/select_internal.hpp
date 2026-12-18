@@ -64,6 +64,44 @@ struct SelectBoxRects {
     Rect chevronRect{};
 };
 
+inline constexpr keel::f32 kSelectPopupOuterPadX = 4.0f;
+inline constexpr keel::f32 kSelectPopupOuterPadY = 4.0f;
+inline constexpr keel::f32 kSelectPopupCheckGap = 6.0f;
+inline constexpr keel::f32 kMultiSelectCheckboxSize = 14.0f;
+inline constexpr keel::f32 kMultiSelectCheckboxGap = 8.0f;
+
+struct SelectPopupLayout {
+    keel::f32 outerPadX{kSelectPopupOuterPadX};
+    keel::f32 outerPadY{kSelectPopupOuterPadY};
+    keel::f32 popInset{1.0f};
+    keel::f32 rightPad{kSelectPopupOuterPadX};
+    keel::f32 innerPadX{4.0f};
+    keel::f32 itemW{0.0f};
+    keel::f32 viewportH{0.0f};
+    keel::f32 maxScrollY{0.0f};
+    bool hasScrollbar{false};
+};
+
+SelectPopupLayout ResolveSelectPopupLayout(
+    Rect popupRect,
+    keel::f32 totalContentH,
+    UiSize size,
+    const UiTheme& theme
+) noexcept;
+
+Rect ComputeSelectPopupRect(
+    Rect boxRect,
+    keel::f32 fallbackW,
+    keel::f32 maxPopupRowContentW,
+    keel::f32 emptyTextW,
+    bool showEmptyState,
+    keel::usize rowCount,
+    const SelectOptions& opts,
+    UiSize size,
+    const UiTheme& theme,
+    Rect viewport
+) noexcept;
+
 
 SelectBoxRects ResolveSelectBoxRects(
     Rect bounds,

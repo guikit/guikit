@@ -12365,6 +12365,7 @@ void TestThemeGutterAndUtf8FitMetrics();
 void TestEditorScrollbarModeAndMinimapPhysics();
 void TestEditorGoToDefinitionAndNavigationActions();
 void TestEditorMinimapAndSubsurfaceFrameLayering();
+void TestSelectPopupAlignmentAndNaturalWidth();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15431,6 +15432,7 @@ int main() {
     TestEditorScrollbarModeAndMinimapPhysics();
     TestEditorGoToDefinitionAndNavigationActions();
     TestEditorMinimapAndSubsurfaceFrameLayering();
+    TestSelectPopupAlignmentAndNaturalWidth();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -30805,6 +30807,397 @@ void TestEditorMinimapAndSubsurfaceFrameLayering() {
 #endif
 
     keel::println("  [PASS] TestEditorMinimapAndSubsurfaceFrameLayering completed");
+}
+
+void TestSelectPopupAlignmentAndNaturalWidth() {
+    using namespace guikit;
+    keel::println("  -> TestSelectPopupAlignmentAndNaturalWidth...");
+
+    struct TextSpyCanvas final : public NullCanvas {
+        struct DrawEntry {
+            keel::FixedString<128> text{};
+            Rect rect{};
+        };
+        keel::Array<DrawEntry> draws;
+
+        void ClearDraws() noexcept {
+            draws.clear();
+        }
+
+        void DrawTextBox(
+            keel::StringRef text,
+            Rect bounds,
+            keel::f32 /*fontSize*/,
+            Color /*color*/,
+            keel::f32 /*alignX*/,
+            keel::f32 /*alignY*/
+        ) override {
+            DrawEntry e{};
+            e.text.set(text);
+            e.rect = bounds;
+            draws.push_back(e);
+        }
+
+        void DrawTextBoxStyled(
+            keel::StringRef text,
+            Rect bounds,
+            keel::f32 /*fontSize*/,
+            Color /*color*/,
+            FontStyle /*style*/,
+            keel::f32 /*alignX*/,
+            keel::f32 /*alignY*/
+        ) override {
+            DrawEntry e{};
+            e.text.set(text);
+            e.rect = bounds;
+            draws.push_back(e);
+        }
+
+        keel::Optional<Rect> FindInRect(keel::StringRef needle, Rect region) const noexcept {
+            for (const auto& d : draws) {
+                if (d.text.as_ref() == needle &&
+                    d.rect.x >= region.x - 0.5f &&
+                    d.rect.y >= region.y - 0.5f &&
+                    d.rect.Bottom() <= region.Bottom() + 0.5f) {
+                    return d.rect;
+                }
+            }
+            return keel::kNullOpt;
+        }
+    };
+
+    // 1. Compact SizeMode::Fit Select ("1x".."4x", UiSize::Sm): selected "2x" must render
+    //    untruncated inside the popup, flush with trigger width and optically aligned to trigger text.
+    {
+        Context ui;
+        TextSpyCanvas spy;
+        keel::usize selIdx = 1u; // "2x"
+        const keel::StringRef kZooms[4] = {"1x", "2x", "3x", "4x"};
+        Response selRes{};
+
+        auto runFrame = [&]() {
+            spy.ClearDraws();
+            spy.Begin(400, 300, 1.0f);
+            ui.BeginFrame({400.0f, 300.0f}, 1.0f);
+            if (auto row = Row(ui, {.padding = Padding::All(16.0f)})) {
+                selRes = Select(ui, selIdx, keel::ArrayRef<keel::StringRef>(kZooms, 4u), {
+                    .size = UiSize::Sm,
+                    .width = SizeMode::Fit
+                });
+            }
+            ui.EndFrame(spy);
+            spy.End();
+        };
+
+        runFrame();
+        runFrame();
+        CHECK(selRes.rect.w >= 21.0f && selRes.rect.w < 54.0f);
+
+        ui.OnMouseMove(selRes.rect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        runFrame();
+        ui.OnMouseUp(MouseButton::Left);
+        runFrame();
+
+        CHECK(ui.IsPopupOpen(selRes.id));
+        const Rect popRect = ui.GetOpenPopupRect();
+        CHECK_NEAR(popRect.w, selRes.rect.w, 1.5f);
+
+        const auto trigTxt = spy.FindInRect("2x", selRes.rect);
+        const auto row1Txt = spy.FindInRect("1x", popRect);
+        const auto row2Txt = spy.FindInRect("2x", popRect);
+        const auto row3Txt = spy.FindInRect("3x", popRect);
+        const auto row4Txt = spy.FindInRect("4x", popRect);
+        CHECK(trigTxt.has_value());
+        CHECK(row1Txt.has_value());
+        CHECK(row2Txt.has_value());
+        CHECK(row3Txt.has_value());
+        CHECK(row4Txt.has_value());
+        if (trigTxt.has_value() && row2Txt.has_value()) {
+            CHECK(keel::abs(row2Txt->x - trigTxt->x) <= 1.0f);
+        }
+    }
+
+    // 2. UiSize::Md optical alignment: popup item text X matches trigger text X identically.
+    {
+        Context ui;
+        TextSpyCanvas spy;
+        keel::usize selIdx = 0u;
+        const keel::StringRef kOpts[3] = {"Alpha", "Beta", "Gamma"};
+        Response selRes{};
+
+        auto runFrame = [&]() {
+            spy.ClearDraws();
+            spy.Begin(400, 300, 1.0f);
+            ui.BeginFrame({400.0f, 300.0f}, 1.0f);
+            if (auto row = Row(ui, {.padding = Padding::All(16.0f)})) {
+                selRes = Select(ui, selIdx, keel::ArrayRef<keel::StringRef>(kOpts, 3u), {
+                    .size = UiSize::Md,
+                    .width = SizeMode::Fit
+                });
+            }
+            ui.EndFrame(spy);
+            spy.End();
+        };
+
+        runFrame();
+        runFrame();
+        ui.OnMouseMove(selRes.rect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        runFrame();
+        ui.OnMouseUp(MouseButton::Left);
+        runFrame();
+
+        const Rect popRect = ui.GetOpenPopupRect();
+        const auto trigTxt = spy.FindInRect("Alpha", selRes.rect);
+        const auto popTxt = spy.FindInRect("Alpha", popRect);
+        CHECK(trigTxt.has_value());
+        CHECK(popTxt.has_value());
+        if (trigTxt.has_value() && popTxt.has_value()) {
+            CHECK_NEAR(popTxt->x, trigTxt->x, 0.05f);
+        }
+    }
+
+    // 3. Narrow fixed-width Select & searchable ComboBox: popup expands to fit widest item + checkmark,
+    //    stays stable while filtering, and clamps cleanly inside narrow viewports.
+    {
+        Context ui;
+        TextSpyCanvas spy;
+        keel::usize selIdx = 1u;
+        const keel::StringRef kLongItems[3] = {"1x", "Very Long Option Name", "2x"};
+        Response selRes{};
+        keel::f32 vpW = 500.0f;
+
+        auto runFrame = [&]() {
+            spy.ClearDraws();
+            spy.Begin(keel::as<keel::u32>(vpW), 300u, 1.0f);
+            ui.BeginFrame({vpW, 300.0f}, 1.0f);
+            if (auto row = Row(ui, {.padding = Padding::All(12.0f)})) {
+                selRes = ComboBox(ui, selIdx, keel::ArrayRef<keel::StringRef>(kLongItems, 3u), {
+                    .size = UiSize::Sm,
+                    .width = 48.0f
+                });
+            }
+            ui.EndFrame(spy);
+            spy.End();
+        };
+
+        runFrame();
+        runFrame();
+        ui.OnMouseMove(selRes.rect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        runFrame();
+        ui.OnMouseUp(MouseButton::Left);
+        runFrame();
+
+        CHECK(ui.IsPopupOpen(selRes.id));
+        const Rect popOpen = ui.GetOpenPopupRect();
+        CHECK(popOpen.w > selRes.rect.w + 60.0f);
+        CHECK(spy.FindInRect("Very Long Option Name", popOpen).has_value());
+
+        // Typing "1" filters to "1x", but popup width stays stable (no horizontal jitter while typing)
+        ui.OnTextInput("1");
+        runFrame();
+        const Rect popFiltered = ui.GetOpenPopupRect();
+        CHECK_NEAR(popFiltered.w, popOpen.w, 0.5f);
+
+        // Narrow viewport clamps popup width inside viewport margins
+        vpW = 120.0f;
+        runFrame();
+        const Rect popClamped = ui.GetOpenPopupRect();
+        CHECK(popClamped.w <= vpW - 8.0f + 0.05f);
+        CHECK(popClamped.x >= 4.0f - 0.05f);
+        CHECK(popClamped.Right() <= vpW - 4.0f + 0.05f);
+    }
+
+    // 4. MultiSelect: narrow fixed trigger expands popup for checkbox + full label; SizeMode::Fit shrinks naturally.
+    {
+        Context ui;
+        TextSpyCanvas spy;
+        keel::SmallArray<keel::usize, 4> selFixed = keel::SmallArray<keel::usize, 4>::from({0u});
+        keel::SmallArray<keel::usize, 4> selFit{};
+        const keel::StringRef kMultiLong[2] = {"Alpha Channel", "Beta Channel"};
+        const keel::StringRef kMultiShort[2] = {"A", "B"};
+        Response rFixed{}, rFit{};
+
+        auto runFrame = [&]() {
+            spy.ClearDraws();
+            spy.Begin(400, 300, 1.0f);
+            ui.BeginFrame({400.0f, 300.0f}, 1.0f);
+            if (auto col = Column(ui, {.gap = 8.0f, .padding = Padding::All(12.0f)})) {
+                rFixed = MultiSelect(ui, selFixed, keel::ArrayRef<keel::StringRef>(kMultiLong, 2u), {
+                    .size = UiSize::Sm,
+                    .width = 52.0f
+                });
+                rFit = MultiSelect(ui, selFit, keel::ArrayRef<keel::StringRef>(kMultiShort, 2u), {
+                    .placeholder = "X",
+                    .size = UiSize::Xs,
+                    .width = SizeMode::Fit
+                });
+            }
+            ui.EndFrame(spy);
+            spy.End();
+        };
+
+        runFrame();
+        runFrame();
+        CHECK(rFit.rect.w < 60.0f);
+
+        ui.OnMouseMove(rFixed.rect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        runFrame();
+        ui.OnMouseUp(MouseButton::Left);
+        runFrame();
+
+        CHECK(ui.IsPopupOpen(rFixed.id));
+        const Rect multiPop = ui.GetOpenPopupRect();
+        CHECK(multiPop.w > rFixed.rect.w + 40.0f);
+        CHECK(spy.FindInRect("Alpha Channel", multiPop).has_value());
+        CHECK(spy.FindInRect("Beta Channel", multiPop).has_value());
+    }
+
+    // 5. Scrolling narrow Select popup (maxVisibleItems = 3 on 8 items): reserves scrollbar gutter so
+    //    selected item renders untruncated AND hit-testing selects the exact clicked row.
+    {
+        Context ui;
+        TextSpyCanvas spy;
+        keel::usize selIdx = 0u;
+        const keel::StringRef kScrollItems[8] = {
+            "Scale Factor 1x", "Scale Factor 2x", "Scale Factor 3x", "Scale Factor 4x",
+            "Scale Factor 5x", "Scale Factor 6x", "Scale Factor 7x", "Scale Factor 8x"
+        };
+        Response selRes{};
+
+        auto runFrame = [&]() {
+            spy.ClearDraws();
+            spy.Begin(500, 300, 1.0f);
+            ui.BeginFrame({500.0f, 300.0f}, 1.0f);
+            if (auto row = Row(ui, {.padding = Padding::All(12.0f)})) {
+                selRes = Select(ui, selIdx, keel::ArrayRef<keel::StringRef>(kScrollItems, 8u), {
+                    .maxVisibleItems = 3u,
+                    .size = UiSize::Sm,
+                    .width = 48.0f
+                });
+            }
+            ui.EndFrame(spy);
+            spy.End();
+        };
+
+        runFrame();
+        runFrame();
+        ui.OnMouseMove(selRes.rect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        runFrame();
+        ui.OnMouseUp(MouseButton::Left);
+        runFrame();
+
+        CHECK(ui.IsPopupOpen(selRes.id));
+        const Rect scrollPop = ui.GetOpenPopupRect();
+        CHECK(scrollPop.w > selRes.rect.w + 60.0f);
+        CHECK(spy.FindInRect("Scale Factor 1x", scrollPop).has_value());
+        CHECK(spy.FindInRect("Scale Factor 3x", scrollPop).has_value());
+
+        // Click row 2 ("Scale Factor 3x") inside the scrollable item area
+        const keel::f32 itemH = ui.GetTheme().GetSelect(UiSize::Sm).itemHeight;
+        const Vec2 row2Click{scrollPop.x + 24.0f, scrollPop.y + 4.0f + 2.5f * itemH};
+        ui.OnMouseMove(row2Click);
+        ui.OnMouseDown(MouseButton::Left);
+        runFrame();
+        ui.OnMouseUp(MouseButton::Left);
+        runFrame();
+        CHECK(selIdx == 2u);
+        CHECK(!ui.IsPopupOpen(selRes.id));
+    }
+
+    // 6. Narrow searchable ComboBox with zero matches: popup fits "No matching items" untruncated.
+    {
+        Context ui;
+        TextSpyCanvas spy;
+        keel::usize selIdx = 0u;
+        const keel::StringRef kShortItems[4] = {"1x", "2x", "3x", "4x"};
+        Response selRes{};
+
+        auto runFrame = [&]() {
+            spy.ClearDraws();
+            spy.Begin(400, 300, 1.0f);
+            ui.BeginFrame({400.0f, 300.0f}, 1.0f);
+            if (auto row = Row(ui, {.padding = Padding::All(12.0f)})) {
+                selRes = ComboBox(ui, selIdx, keel::ArrayRef<keel::StringRef>(kShortItems, 4u), {
+                    .size = UiSize::Sm,
+                    .width = 48.0f
+                });
+            }
+            ui.EndFrame(spy);
+            spy.End();
+        };
+
+        runFrame();
+        runFrame();
+        ui.OnMouseMove(selRes.rect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        runFrame();
+        ui.OnMouseUp(MouseButton::Left);
+        runFrame();
+        CHECK(ui.IsPopupOpen(selRes.id));
+
+        ui.OnTextInput("zzz");
+        runFrame();
+        CHECK(ui.IsPopupOpen(selRes.id));
+        const Rect emptyPop = ui.GetOpenPopupRect();
+        CHECK(emptyPop.w > selRes.rect.w + 50.0f);
+        CHECK(spy.FindInRect("No matching items", emptyPop).has_value());
+    }
+
+#if defined(GUIKIT_HAS_BACKEND_THORVG) && GUIKIT_HAS_BACKEND_THORVG
+    // 7. Real FreeType/ThorVG font metrics at 1.0x and 1.5x DPI: selected "2x" in compact SizeMode::Fit
+    //    Select fits cleanly inside the popup selected-row text budget without truncation.
+    for (keel::f32 scale : {1.0f, 1.5f}) {
+        Context ui;
+        TestCanvas thorCanvas;
+        const keel::u32 W = 400u;
+        const keel::u32 H = 260u;
+        keel::Array<keel::u32> pixels(W * H, 0u);
+        thorCanvas.SetTarget(pixels.data(), W, H, W);
+
+        keel::usize selIdx = 1u; // "2x"
+        const keel::StringRef kZooms[4] = {"1x", "2x", "3x", "4x"};
+        Response selRes{};
+
+        auto runFrame = [&]() {
+            thorCanvas.Begin(W, H, scale);
+            ui.BeginFrame({keel::as<keel::f32>(W), keel::as<keel::f32>(H)}, scale);
+            if (auto row = Row(ui, {.padding = Padding::All(16.0f)})) {
+                selRes = Select(ui, selIdx, keel::ArrayRef<keel::StringRef>(kZooms, 4u), {
+                    .size = UiSize::Sm,
+                    .width = SizeMode::Fit
+                });
+            }
+            ui.EndFrame(thorCanvas);
+            thorCanvas.End();
+        };
+
+        runFrame();
+        runFrame();
+        ui.OnMouseMove(selRes.rect.Center());
+        ui.OnMouseDown(MouseButton::Left);
+        runFrame();
+        ui.OnMouseUp(MouseButton::Left);
+        runFrame();
+
+        CHECK(ui.IsPopupOpen(selRes.id));
+        const Rect popRect = ui.GetOpenPopupRect();
+        const UiTheme theme = ui.GetTheme();
+        const SelectMetrics& m = theme.GetSelect(UiSize::Sm);
+        const keel::f32 innerPadX = keel::max(4.0f, m.paddingX - 4.0f);
+        const keel::f32 itemW = popRect.w - 8.0f;
+        const keel::f32 selectedAvailW = itemW - innerPadX * 2.0f - m.iconSize - 6.0f;
+        const keel::f32 fontSize = theme.ResolveFontSize(UiText{"2x"}, TextRole::LabelMedium, UiSize::Sm);
+        const keel::f32 realTextW = TextUtil::MeasureWidth("2x", fontSize, &thorCanvas);
+        CHECK(selectedAvailW >= realTextW);
+    }
+#endif
+
+    keel::println("  [PASS] TestSelectPopupAlignmentAndNaturalWidth completed");
 }
 
 

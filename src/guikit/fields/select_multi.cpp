@@ -376,8 +376,17 @@ void RenderMultiPopup(
 
     theme.Painter().DrawDropdownSurface(canvas, theme, popupRect, m.cornerRadius);
 
+    const keel::f32 totalContentH = keel::as<keel::f32>(items.size()) * m.itemHeight;
+    const SelectPopupLayout layout = ResolveSelectPopupLayout(popupRect, totalContentH, size, theme);
+
     if (items.empty()) {
-        const Rect emptyRect(popupRect.x + m.paddingX, popupRect.y + 4.0f, keel::max(0.0f, popupRect.w - m.paddingX * 2.0f), keel::max(0.0f, popupRect.h - 8.0f));
+        const keel::f32 emptyPadX = layout.outerPadX + layout.innerPadX;
+        const Rect emptyRect(
+            popupRect.x + emptyPadX,
+            popupRect.y + layout.outerPadY,
+            keel::max(0.0f, popupRect.w - emptyPadX * 2.0f),
+            keel::max(0.0f, popupRect.h - layout.outerPadY * 2.0f)
+        );
         canvas.PushClip(emptyRect);
         const UiText emptyTxt = opts.emptyText.empty() ? UiText{"No matching items"} : opts.emptyText;
         const keel::f32 emptyFont = theme.ResolveFontSize(emptyTxt, TextRole::LabelMedium, size);
@@ -387,27 +396,28 @@ void RenderMultiPopup(
         return;
     }
 
-    const keel::f32 popInset = (theme.Painter().GetChromeMetrics(theme).frameBevelInset > 0.0f)
-        ? 1.0f
-        : theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Popup, 1.0f);
-    const keel::f32 viewportH = keel::max(0.0f, popupRect.h - 8.0f);
-    const keel::f32 totalContentH = keel::as<keel::f32>(items.size()) * m.itemHeight;
-    const keel::f32 maxScrollY = keel::max(0.0f, totalContentH - viewportH);
-    const bool hasScrollbar = (maxScrollY > 0.5f);
+    const keel::f32 popInset = layout.popInset;
+    const keel::f32 viewportH = layout.viewportH;
+    const keel::f32 maxScrollY = layout.maxScrollY;
+    const bool hasScrollbar = layout.hasScrollbar;
     const keel::f32 clampedScrollY = keel::clamp(scrollY, 0.0f, maxScrollY);
-    const keel::f32 rightPad = hasScrollbar ? (keel::max(4.0f, popInset + 1.0f) + sm.gutter) : 4.0f;
-    const keel::f32 itemW = keel::max(0.0f, popupRect.w - 4.0f - rightPad);
-    const Rect itemsClipRect(popupRect.x + popInset, popupRect.y + 4.0f, keel::max(0.0f, popupRect.w - popInset * 2.0f), viewportH);
+    const keel::f32 itemW = layout.itemW;
+    const Rect itemsClipRect(
+        popupRect.x + popInset,
+        popupRect.y + layout.outerPadY,
+        keel::max(0.0f, popupRect.w - popInset * 2.0f),
+        viewportH
+    );
 
     canvas.PushClip(itemsClipRect);
 
-    const keel::f32 cbSize = 14.0f;
+    const keel::f32 cbSize = kMultiSelectCheckboxSize;
 
     for (keel::usize i = 0; i < items.size(); ++i) {
         const SelectItem& item = items[i];
         const Rect itemRect(
-            popupRect.x + 4.0f,
-            popupRect.y + 4.0f + keel::as<keel::f32>(i) * m.itemHeight - clampedScrollY,
+            popupRect.x + layout.outerPadX,
+            popupRect.y + layout.outerPadY + keel::as<keel::f32>(i) * m.itemHeight - clampedScrollY,
             itemW,
             m.itemHeight
         );
@@ -435,7 +445,7 @@ void RenderMultiPopup(
                 : (itemDisabled ? pal.textPrimary.WithAlphaF(theme.disabledOpacity) : pal.textPrimary));
 
         // Right side: item suffix
-        keel::f32 textRightX = itemRect.x + itemRect.w - m.paddingX;
+        keel::f32 textRightX = itemRect.x + itemRect.w - layout.innerPadX;
         if (item.suffix.HasContentOrReserve()) {
             const keel::f32 sFont = theme.ResolveFontSize(item.suffix.text, TextRole::LabelMedium, size);
             const Color sTextCol = accentHighlight
@@ -448,7 +458,7 @@ void RenderMultiPopup(
         }
 
         // Left side: 14x14 checkbox + optional prefix + main text
-        keel::f32 textLeftX = itemRect.x + m.paddingX;
+        keel::f32 textLeftX = itemRect.x + layout.innerPadX;
         const Rect cbRect(textLeftX, itemRect.y + (itemRect.h - cbSize) * 0.5f, cbSize, cbSize);
         const keel::f32 cbRadius = keel::min(3.5f, m.cornerRadius);
         const Color cbFill = isSelected
@@ -468,7 +478,7 @@ void RenderMultiPopup(
             .disabled = itemDisabled,
             .onSolidHighlight = accentHighlight
         });
-        textLeftX += cbSize + 8.0f;
+        textLeftX += cbSize + kMultiSelectCheckboxGap;
 
         if (item.prefix.HasContentOrReserve()) {
             const keel::f32 pFont = theme.ResolveFontSize(item.prefix.text, TextRole::LabelMedium, size);
@@ -621,12 +631,22 @@ Response detail::Select::RunMulti(
     };
 
     keel::f32 maxRowW = 0.0f;
+    keel::f32 maxPopupRowContentW = 0.0f;
     for (const SelectItem& it : items) {
-        maxRowW = keel::max(maxRowW, measureRowContentW(it.text, it.prefix, it.suffix) + 22.0f);
+        const keel::f32 popupRowW = measureRowContentW(it.text, it.prefix, it.suffix)
+            + kMultiSelectCheckboxSize + kMultiSelectCheckboxGap;
+        maxRowW = keel::max(maxRowW, popupRowW);
+        maxPopupRowContentW = keel::max(maxPopupRowContentW, popupRowW);
     }
     if (optsCopy.placeholder.HasContentOrReserve()) {
         maxRowW = keel::max(maxRowW, measureRowContentW(optsCopy.placeholder, optsCopy.prefix, optsCopy.suffix));
     }
+    const keel::f32 emptyTextW = isSearchable
+        ? TextUtil::MeasureUiTextWidth(
+            optsCopy.emptyText,
+            theme.ResolveFontSize(optsCopy.emptyText, TextRole::LabelMedium, activeSize),
+            canvas)
+        : 0.0f;
 
     const bool exceedsVisibleItems = optsCopy.maxVisibleItems.has_value()
         && *optsCopy.maxVisibleItems > 0
@@ -636,6 +656,8 @@ Response detail::Select::RunMulti(
     keel::f32 intrinsicW = maxRowW + m.paddingX * 2.0f + m.iconSize + 8.0f + clearExtraW + (exceedsVisibleItems ? sm.gutter : 0.0f);
     if (optsCopy.minWidth.has_value()) {
         intrinsicW = keel::max(*optsCopy.minWidth, intrinsicW);
+    } else if (effWidthMode == SizeMode::Fit) {
+        intrinsicW = keel::max(m.defaultHeight, intrinsicW);
     } else {
         intrinsicW = keel::max(m.minWidth, intrinsicW);
     }
@@ -948,32 +970,18 @@ Response detail::Select::RunMulti(
     };
 
     auto computePopupRect = [&](keel::usize rowCount) -> Rect {
-        const keel::f32 popupW = boxRect.w > 0.0f ? boxRect.w : intrinsicW;
-        const keel::usize clampedRows = keel::max<keel::usize>(1, rowCount);
-        const keel::usize visibleCount = (opts.maxVisibleItems.has_value() && *opts.maxVisibleItems > 0)
-            ? keel::min(clampedRows, keel::as<keel::usize>(*opts.maxVisibleItems))
-            : clampedRows;
-        const keel::f32 contentH = keel::as<keel::f32>(visibleCount) * m.itemHeight + 8.0f;
-        keel::f32 popupH = contentH;
-        keel::f32 popupX = boxRect.x;
-        keel::f32 popupY = boxRect.y + boxRect.h + 4.0f;
-
-        const Rect vp = ctx.GetPopupViewportRect();
-        if (vp.h > 0.0f) {
-            const keel::f32 availDown = vp.Bottom() - popupY - 6.0f;
-            const keel::f32 availUp = boxRect.y - 4.0f - (vp.y + 6.0f);
-            if (popupY + popupH > vp.Bottom() - 6.0f && availUp > availDown) {
-                popupY = keel::max(vp.y + 6.0f, boxRect.y - 4.0f - popupH);
-                popupH = keel::clamp(boxRect.y - 4.0f - popupY, keel::min(m.itemHeight + 8.0f, vp.h - 8.0f), popupH);
-            } else if (popupY + popupH > vp.Bottom() - 6.0f) {
-                popupH = keel::max(keel::min(m.itemHeight + 8.0f, vp.h - 8.0f), availDown);
-                popupY = keel::clamp(popupY, vp.y + 4.0f, keel::max(vp.y + 4.0f, vp.Bottom() - popupH - 4.0f));
-            }
-        }
-        if (vp.w > 0.0f) {
-            popupX = keel::clamp(popupX, vp.x + 4.0f, keel::max(vp.x + 4.0f, vp.Right() - popupW - 4.0f));
-        }
-        return Rect(popupX, popupY, popupW, popupH);
+        return ComputeSelectPopupRect(
+            boxRect,
+            intrinsicW,
+            maxPopupRowContentW,
+            emptyTextW,
+            filteredIndices.empty() && isSearchable,
+            rowCount,
+            opts,
+            activeSize,
+            theme,
+            ctx.GetPopupViewportRect()
+        );
     };
 
     if (isOpen && effectiveRowCount > 0) {
@@ -1007,9 +1015,10 @@ Response detail::Select::RunMulti(
         auto hitScope = ctx.ScopedOverlayHitCheck(id);
         const Rect popupRect = ctx.GetOpenPopupRect();
         const Vec2 mouse = ctx.GetMousePos();
-        const keel::f32 viewportH = keel::max(0.0f, popupRect.h - 8.0f);
-        const keel::f32 maxScrollY = keel::max(0.0f, totalContentH - viewportH);
-        const bool hasScrollbar = (maxScrollY > 0.5f);
+        const SelectPopupLayout popupLayout = ResolveSelectPopupLayout(popupRect, totalContentH, activeSize, theme);
+        const keel::f32 viewportH = popupLayout.viewportH;
+        const keel::f32 maxScrollY = popupLayout.maxScrollY;
+        const bool hasScrollbar = popupLayout.hasScrollbar;
 
         popupState.scrollY = keel::clamp(popupState.scrollY, 0.0f, maxScrollY);
 
@@ -1023,9 +1032,7 @@ Response detail::Select::RunMulti(
 
         popupState.scrollbarHovered = false;
         if (hasScrollbar && popupRect.h > 10.0f) {
-            const keel::f32 popInset = (theme.Painter().GetChromeMetrics(theme).frameBevelInset > 0.0f)
-                ? 1.0f
-                : theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Popup, 1.0f);
+            const keel::f32 popInset = popupLayout.popInset;
             const Rect sbViewport(
                 popupRect.x + popInset,
                 popupRect.y + popInset,
@@ -1089,8 +1096,8 @@ Response detail::Select::RunMulti(
         }
         popupState.scrollbarActive = popupState.draggingScrollbar;
 
-        const keel::f32 itemW = keel::max(0.0f, popupRect.w - 8.0f - (hasScrollbar ? sm.gutter : 0.0f));
-        const Rect itemsViewport(popupRect.x + 4.0f, popupRect.y + 4.0f, itemW, viewportH);
+        const keel::f32 itemW = popupLayout.itemW;
+        const Rect itemsViewport(popupRect.x + popupLayout.outerPadX, popupRect.y + popupLayout.outerPadY, itemW, viewportH);
         const bool mouseMoved = (mouse != popupState.lastPopupMousePos);
         popupState.lastPopupMousePos = mouse;
 
@@ -1098,8 +1105,8 @@ Response detail::Select::RunMulti(
             for (keel::usize fi = 0; fi < filteredIndices.size(); ++fi) {
                 const keel::usize origIdx = filteredIndices[fi];
                 const Rect itemRect(
-                    popupRect.x + 4.0f,
-                    popupRect.y + 4.0f + keel::as<keel::f32>(fi) * m.itemHeight - popupState.scrollY,
+                    popupRect.x + popupLayout.outerPadX,
+                    popupRect.y + popupLayout.outerPadY + keel::as<keel::f32>(fi) * m.itemHeight - popupState.scrollY,
                     itemW,
                     m.itemHeight
                 );
