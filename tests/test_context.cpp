@@ -29881,7 +29881,7 @@ void TestDockTabResponseContextMenu() {
     drv.RightClick(tabRes[1].rect.Center());
     drv.Settle(2u);
     CHECK(layout.IsPanelActive("doc_1") && !layout.IsPanelActive("doc_2"));
-    CHECK(activeIdSnapshot.empty());
+    CHECK(activeIdSnapshot == "doc_1");
     CHECK(drv.Exists("Body of alpha.m"));
     CHECK(!drv.Exists("Body of beta.m"));
     CHECK(drv.Exists("Inspect beta.m"));
@@ -29911,6 +29911,85 @@ void TestDockTabResponseContextMenu() {
     CHECK(drv.Click("Inspect gamma.m"));
     drv.Settle(2u);
     CHECK(clickedMenuDoc == "doc_3");
+
+    // 1b. Multi-split group activity, body-click activation, and tool-pane separation
+    {
+        TestDriver dSplit({960.0f, 560.0f});
+        DockLayout laySplit;
+        CHECK(laySplit.DockPanelInGroup("doc_1", "scripts", DockSide::Center, {}, 0.5f));
+        CHECK(laySplit.DockPanelInGroup("doc_2", "scripts"));
+        CHECK(laySplit.MovePanelToNode("doc_2", laySplit.FindPanelNode("doc_1"), DockSide::Right, 0.5f));
+        laySplit.SetPanelGroup("doc_2", "scripts");
+        CHECK(laySplit.DockPanelToRoot("terminal", DockSide::Bottom, 0.30f));
+        CHECK(laySplit.SetActivePanel("doc_2"));
+
+        Rect bodyDoc1{};
+        Rect bodyDoc2{};
+        Rect bodyTerm{};
+        keel::String activeSnap;
+        bool includeDoc4 = false;
+
+        dSplit.Mount([&](Context& ui) {
+            if (auto dock = DockArea(ui, laySplit, {
+                .animateLayout = false,
+                .width = SizeMode::Stretch,
+                .height = SizeMode::Stretch
+            })) {
+                activeSnap = keel::String::from(dock.ActivePanelId());
+                if (auto p1 = dock.Panel("doc_1", {.title = "left.m", .group = "scripts", .dragFlags = DockDragFlags::Document})) {
+                    bodyDoc1 = p1.Bounds();
+                    keel::discard(Button(ui, "LeftBtn", {.focusable = true}));
+                }
+                if (auto p2 = dock.Panel("doc_2", {.title = "right.m", .group = "scripts", .dragFlags = DockDragFlags::Document})) {
+                    bodyDoc2 = p2.Bounds();
+                    keel::discard(Button(ui, "RightBtn", {.focusable = true}));
+                }
+                if (includeDoc4) {
+                    if (auto p4 = dock.Panel("doc_4", {.title = "new.m", .group = "scripts", .dragFlags = DockDragFlags::Document})) {
+                        keel::discard(Button(ui, "NewBtn", {.focusable = true}));
+                    }
+                }
+                if (auto pt = dock.Panel("terminal", {.title = "Terminal", .dragFlags = DockDragFlags::ToolPane})) {
+                    bodyTerm = pt.Bounds();
+                    keel::discard(Button(ui, "TermBtn", {.focusable = true}));
+                }
+            }
+        });
+        dSplit.Settle(2u);
+        CHECK(bodyDoc1.w > 100.0f && bodyDoc2.w > 100.0f && bodyTerm.h > 60.0f);
+        CHECK(laySplit.ActivePanelId() == "doc_2");
+        CHECK(laySplit.ActivePanelInGroup("scripts") == "doc_2");
+
+        // Clicking inside left split body activates doc_1 for both global layout and "scripts" group
+        dSplit.Click({bodyDoc1.Center().x, bodyDoc1.Bottom() - 24.0f});
+        dSplit.Settle(2u);
+        CHECK(activeSnap == "doc_1");
+        CHECK(laySplit.ActivePanelId() == "doc_1");
+        CHECK(laySplit.ActivePanelInGroup("scripts") == "doc_1");
+
+        // Opening a new "scripts" panel docks it into doc_1's LEFT split pane
+        const keel::u32 leftNodeIdx = laySplit.FindPanelNode("doc_1");
+        includeDoc4 = true;
+        dSplit.Settle(2u);
+        CHECK(laySplit.FindPanelNode("doc_4") == leftNodeIdx);
+        CHECK(laySplit.ActivePanelInGroup("scripts") == "doc_4");
+
+        // Clicking inside Terminal moves global ActivePanelId to "terminal" while keeping "scripts" on doc_4
+        dSplit.Click({bodyTerm.Center().x, bodyTerm.Bottom() - 24.0f});
+        dSplit.Settle(2u);
+        CHECK(activeSnap == "terminal");
+        CHECK(laySplit.ActivePanelId() == "terminal");
+        CHECK(laySplit.ActivePanelInGroup("scripts") == "doc_4");
+
+        // Removing the active tab in a multi-tab RIGHT split falls back to its sibling (doc_2), NOT left split (doc_4/doc_1)
+        CHECK(laySplit.SetActivePanel("doc_2"));
+        CHECK(laySplit.DockPanelInGroup("doc_5", "scripts"));
+        CHECK(laySplit.FindPanelNode("doc_5") == laySplit.FindPanelNode("doc_2"));
+        CHECK(laySplit.ActivePanelInGroup("scripts") == "doc_5");
+        CHECK(laySplit.RemovePanel("doc_5"));
+        CHECK(laySplit.ActivePanelInGroup("scripts") == "doc_2");
+        CHECK(laySplit.ActivePanelId() == "doc_2");
+    }
 
     // 2. `DockPanelOptions::deferClose` emits `p.Closed()` on middle-click / 'x' WITHOUT removing panel from DockLayout
     {

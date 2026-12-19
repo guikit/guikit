@@ -209,8 +209,8 @@ struct DockAreaPersistState {
     bool hoveredExpandedFullscreen{false};
     bool hoveredExpandedClose{false};
 
-    // Last-focused / closed panel tracking for current frame
-    DockPanelId lastActivePanelId{};
+    // Last-observed keyboard focus ID for detecting focus transitions into dock panel bodies
+    Id lastObservedFocusedId{};
 
     // Smooth layout transition state
     keel::u64 lastLayoutRevision{0u};
@@ -277,6 +277,7 @@ struct LaidOutTab {
     Rect tabRect{};
     Rect closeRect{};
     bool active{false};
+    bool secondarySplit{false};
     bool hovered{false};
     bool closeHovered{false};
     bool beingDragged{false};
@@ -333,7 +334,9 @@ struct DockAreaPayload {
     DockPanelId closedPanelThisFrame{};
     DockPanelId expandRequestedThisFrame{};
     DockPanelId rightClickedTabThisFrame{};
+    DockPanelId clickedTabThisFrame{};
     DockPanelId activePanelId{};
+    bool focusChangedThisFrame{false};
     bool layoutChanged{false};
 
     RegisteredPanelEntry* panels{nullptr};
@@ -1216,6 +1219,7 @@ void DrawDockTab(
 
     canvas.PushClip(bounds);
 
+    const bool mutedActive = tab.active && tab.secondarySplit;
     const keel::f32 yShift = theme.Painter().DrawTabChrome(canvas, theme, TabPaintParams{
         .bounds = bounds,
         .style = ToTabChromeStyle(style),
@@ -1223,14 +1227,14 @@ void DrawDockTab(
         .hovered = tab.hovered,
         .disabled = disabled,
         .showSeparator = true,
-        .accentColor = pal.accent,
-        .pillActiveColor = pal.surfaceActive,
+        .accentColor = mutedActive ? pal.textMuted.WithAlphaF(0.50f) : pal.accent,
+        .pillActiveColor = mutedActive ? pal.surfaceHover : pal.surfaceActive,
         .radius = m.cornerRadius
     });
 
     Color fgCol = disabled
         ? pal.textDisabled
-        : ((tab.active || tab.hovered) ? pal.textPrimary : pal.textSecondary);
+        : (((tab.active && !mutedActive) || tab.hovered) ? pal.textPrimary : pal.textSecondary);
     if (tab.beingDragged) {
         fgCol = fgCol.WithAlphaF(0.45f);
     }
@@ -1292,8 +1296,8 @@ void DrawDockTab(
         curX += 5.0f;
         const keel::f32 badgeH = badgeFont + 5.0f;
         const Rect badgeR(curX, centerY - badgeH * 0.5f, badgeW, badgeH);
-        const Color badgeBg = tab.active ? pal.accent.WithAlphaF(0.22f) : pal.surfaceHover;
-        const Color badgeInk = tab.active ? theme.EnsureReadableInk(pal.accent, pal.surface) : pal.textSecondary;
+        const Color badgeBg = (tab.active && !mutedActive) ? pal.accent.WithAlphaF(0.22f) : pal.surfaceHover;
+        const Color badgeInk = (tab.active && !mutedActive) ? theme.EnsureReadableInk(pal.accent, pal.surface) : pal.textSecondary;
         theme.Painter().DrawBadge(canvas, theme, badgeR, badgeBg, Color::Transparent(), 0.0f, 4.0f);
         canvas.DrawTextBox(badge.text, badgeR, badgeFont, badgeInk, 0.5f, 0.5f);
     }
@@ -2699,6 +2703,37 @@ void ArrangeDockArea(
                 }
             }
 
+            bool isSecondarySplit = false;
+            if (!prevGrp.group.empty()) {
+                keel::usize expandedGroupLeaves = 0u;
+                const auto allNodes = layout.Nodes();
+                for (keel::usize ni = 0u; ni < allNodes.size(); ++ni) {
+                    const DockNode& cand = allNodes[ni];
+                    if (cand.kind != DockNodeKind::Tabs || cand.placeholder || cand.panelIds.empty()) {
+                        continue;
+                    }
+                    if (IsSubtreeCollapsed(allNodes, keel::as<keel::u32>(ni))) {
+                        continue;
+                    }
+                    DockGroupId candGroup = cand.group;
+                    if (candGroup.empty()) {
+                        if (const RegisteredPanelEntry* firstMeta = FindRegisteredPanel(*payload, cand.panelIds[0].as_ref())) {
+                            candGroup = firstMeta->group;
+                        }
+                    }
+                    if (candGroup == prevGrp.group) {
+                        ++expandedGroupLeaves;
+                        if (expandedGroupLeaves >= 2u) {
+                            break;
+                        }
+                    }
+                }
+                if (expandedGroupLeaves >= 2u) {
+                    const keel::StringRef primaryGroupPanel = layout.ActivePanelInGroup(prevGrp.group.as_ref());
+                    isSecondarySplit = !primaryGroupPanel.empty() && (activeId.as_ref() != primaryGroupPanel);
+                }
+            }
+
             keel::f32 tx = tabStripRect.x + 2.0f - scrollX;
             for (keel::usize ti = 0; ti < tabCount; ++ti) {
                 const DockPanelId& pid = dn.panelIds[ti];
@@ -2715,6 +2750,7 @@ void ArrangeDockArea(
                     .tabRect = tr,
                     .closeRect = cr,
                     .active = isActive,
+                    .secondarySplit = isActive && isSecondarySplit,
                     .hovered = isHovered,
                     .closeHovered = isHovered && st.hoveredTabClose,
                     .beingDragged = st.tabDragging && !st.dragFromFloat && (st.dragPanelId == pid)
@@ -3265,6 +3301,7 @@ struct DockInteractOutcome {
     DockPanelId closedPanel{};
     DockPanelId expandRequestedPanel{};
     DockPanelId rightClickedTab{};
+    DockPanelId clickedTab{};
     bool layoutChanged{false};
     bool structuralChange{false};
 };
@@ -3373,8 +3410,8 @@ void UpdateOverflowPopup(
                             }
                         }
                     } else {
-                        layout.SetActivePanel(targetId.as_ref());
-                        st.lastActivePanelId = targetId;
+                        keel::discard(layout.SetActivePanel(targetId.as_ref()));
+                        out.clickedTab = targetId;
                         st.scrollEnsureActiveNode = st.openOverflowNode;
                         st.openOverflowNode = kDockInvalidNode;
                         ctx.ClosePopup();
@@ -3724,7 +3761,8 @@ void ApplyCommonDropTarget(
                     st.dragFlags = fg.dragFlags;
                     st.floatDragStartMouse = mouse;
                     st.floatDragStartBounds = fc->bounds;
-                    st.lastActivePanelId = fg.panelId;
+                    keel::discard(layout.SetActivePanel(fg.panelId.as_ref()));
+                    out.clickedTab = fg.panelId;
                     ctx.SetActiveId(idInteract);
                     ctx.ConsumeMouseClick();
                 }
@@ -3732,7 +3770,16 @@ void ApplyCommonDropTarget(
             return true;
         }
 
-        // Mouse is inside floating card body: do NOT let docked sashes/tabs underneath react
+        // Mouse is inside floating card body: activate on click without consuming, and block docked hit-tests underneath
+        if (ctx.IsMouseClicked() || ctx.IsRightMouseClicked() || ctx.IsMiddleMouseClicked()) {
+            const bool globalDiff = (layout.ActivePanelId() != fg.panelId.as_ref());
+            const bool groupDiff = !fg.group.empty() &&
+                (layout.ActivePanelInGroup(fg.group.as_ref()) != fg.panelId.as_ref());
+            if (globalDiff || groupDiff) {
+                keel::discard(layout.SetActivePanel(fg.panelId.as_ref()));
+                ctx.RequestRepaint(2);
+            }
+        }
         return true;
     }
 
@@ -3897,7 +3944,7 @@ void UpdateIdleHitTest(
                     ctx.SetCursor(CursorType::Pointer);
                     if (ctx.IsMouseClicked()) {
                         if (layout.SetActivePanel(t.panelId.as_ref())) {
-                            st.lastActivePanelId = t.panelId;
+                            out.clickedTab = t.panelId;
                             out.layoutChanged = true;
                             out.structuralChange = true;
                             ctx.InvalidateAll();
@@ -3927,10 +3974,9 @@ void UpdateIdleHitTest(
             if (ctx.IsMouseClicked()) {
                 if (grp.activeDeferExpand) {
                     out.expandRequestedPanel = grp.activePanelId;
-                    st.lastActivePanelId = grp.activePanelId;
+                    keel::discard(layout.SetActivePanel(grp.activePanelId.as_ref()));
                     ctx.InvalidateAll();
                 } else if (layout.ExpandPanel(grp.activePanelId.as_ref(), false)) {
-                    st.lastActivePanelId = grp.activePanelId;
                     out.layoutChanged = true;
                     ctx.InvalidateAll();
                 }
@@ -3953,7 +3999,7 @@ void UpdateIdleHitTest(
                     area
                 );
                 if (layout.FloatPanel(grp.activePanelId.as_ref(), localFloat)) {
-                    st.lastActivePanelId = grp.activePanelId;
+                    keel::discard(layout.SetActivePanel(grp.activePanelId.as_ref()));
                     out.layoutChanged = true;
                     out.structuralChange = true;
                     ctx.InvalidateAll();
@@ -4002,26 +4048,25 @@ void UpdateIdleHitTest(
                 st.tabDragPending = false;
                 st.tabDragging = false;
                 if (t.deferExpand) {
+                    keel::discard(layout.SetActivePanel(t.panelId.as_ref()));
                     if (!t.active) {
-                        layout.SetActivePanel(t.panelId.as_ref());
                         st.scrollEnsureActiveNode = grp.nodeIdx;
                     }
                     out.expandRequestedPanel = t.panelId;
-                    st.lastActivePanelId = t.panelId;
                     ctx.InvalidateAll();
                 } else if (layout.ExpandPanel(t.panelId.as_ref(), false)) {
-                    st.lastActivePanelId = t.panelId;
                     out.layoutChanged = true;
                     ctx.InvalidateAll();
                 }
                 ctx.ConsumeMouseClick();
             } else if (ctx.IsMouseClicked()) {
+                keel::discard(layout.SetActivePanel(t.panelId.as_ref()));
+                out.clickedTab = t.panelId;
                 if (!t.active) {
-                    layout.SetActivePanel(t.panelId.as_ref());
                     st.scrollEnsureActiveNode = grp.nodeIdx;
                     ctx.InvalidateAll();
                 }
-                st.lastActivePanelId = t.panelId;
+                ctx.RequestRepaint(2);
                 if (CanStartTabDrag(st, grp, t, opts)) {
                     st.tabDragPending = true;
                     st.dragFromFloat = false;
@@ -4039,6 +4084,23 @@ void UpdateIdleHitTest(
             return;
         }
         return;
+    }
+
+    // E4. Docked panel content body click activation (never consumes click so child widgets handle it normally)
+    if (ctx.IsMouseClicked() || ctx.IsRightMouseClicked() || ctx.IsMiddleMouseClicked()) {
+        for (const auto& grp : st.prevGroups) {
+            if (grp.isPlaceholder || grp.collapsed || grp.activePanelId.empty()) continue;
+            if (grp.contentRect.Contains(mouse)) {
+                const bool globalDiff = (layout.ActivePanelId() != grp.activePanelId.as_ref());
+                const bool groupDiff = !grp.group.empty() &&
+                    (layout.ActivePanelInGroup(grp.group.as_ref()) != grp.activePanelId.as_ref());
+                if (globalDiff || groupDiff) {
+                    keel::discard(layout.SetActivePanel(grp.activePanelId.as_ref()));
+                    ctx.RequestRepaint(2);
+                }
+                break;
+            }
+        }
     }
 }
 
@@ -4437,6 +4499,10 @@ DockAreaScope OpenDockAreaImpl(
     node->explicitRadius = opts.border.radius.has_value() ? 1 : 0;
     node->SetSurfaceRole(SurfaceRole::Flat);
 
+    const Id curFocusedId = ctx.GetFocusedId();
+    const bool focusChangedThisFrame = (curFocusedId != st.lastObservedFocusedId);
+    st.lastObservedFocusedId = curFocusedId;
+
     auto* payload = ctx.AllocPayload<DockAreaPayload>();
     payload->opts = opts;
     payload->layout = &layout;
@@ -4447,7 +4513,9 @@ DockAreaScope OpenDockAreaImpl(
     payload->closedPanelThisFrame = outcome.closedPanel;
     payload->expandRequestedThisFrame = outcome.expandRequestedPanel;
     payload->rightClickedTabThisFrame = outcome.rightClickedTab;
-    payload->activePanelId = st.lastActivePanelId;
+    payload->clickedTabThisFrame = outcome.clickedTab;
+    payload->activePanelId = DockPanelId(layout.ActivePanelId());
+    payload->focusChangedThisFrame = focusChangedThisFrame;
     payload->layoutChanged = outcome.layoutChanged || (layout.Revision() != revBefore);
     payload->animProgress = animProgress;
 
@@ -4457,6 +4525,7 @@ DockAreaScope OpenDockAreaImpl(
     node->renderFn = &RenderDockArea;
     node->visualHash = keel::hash_args(
         layout.Revision(),
+        payload->activePanelId.as_ref(),
         keel::as<keel::u8>(theme.shellStyle),
         keel::as<keel::u8>(opts.tabStyle),
         opts.sashSize,
@@ -4528,9 +4597,9 @@ DockAreaScope OpenDockAreaImpl(
     const keel::StringRef closedRef = outcome.closedPanel.empty()
         ? keel::StringRef{}
         : ctx.AllocString(outcome.closedPanel.as_ref());
-    const keel::StringRef activeRef = st.lastActivePanelId.empty()
+    const keel::StringRef activeRef = payload->activePanelId.empty()
         ? keel::StringRef{}
-        : ctx.AllocString(st.lastActivePanelId.as_ref());
+        : ctx.AllocString(payload->activePanelId.as_ref());
     const keel::StringRef expandReqRef = outcome.expandRequestedPanel.empty()
         ? keel::StringRef{}
         : ctx.AllocString(outcome.expandRequestedPanel.as_ref());
@@ -4719,6 +4788,7 @@ DockPanelScope detail::DockArea::OpenPanel(
     Response tabRes{};
     tabRes.id = Id(keel::hash_args(dockNode->id.value, kTabRespSeed, panelId));
     tabRes.rightClicked = (payload->rightClickedTabThisFrame.as_ref() == panelId);
+    tabRes.clicked = (payload->clickedTabThisFrame.as_ref() == panelId);
 
     Rect prevBounds{};
     if (isExpanded) {
@@ -4754,6 +4824,10 @@ DockPanelScope detail::DockArea::OpenPanel(
     // survives dragging between tab groups, floating cards, and expanded modal/fullscreen!
     ctx.PushId(panelId);
     const Id panelNodeId = ctx.MakeChildId(loc);
+    const Id focusBefore = ctx.GetFocusedId();
+    const bool suppressFocusSync =
+        !payload->clickedTabThisFrame.empty() && (payload->clickedTabThisFrame.as_ref() != panelId);
+    ctx.PushFocusOwner(panelNodeId, false);
     const UiTheme& theme = dockNode->GetTheme(ctx.GetTheme());
     const bool panelDisabled = opts.disabled || dockNode->disabled;
 
@@ -4867,7 +4941,15 @@ DockPanelScope detail::DockArea::OpenPanel(
             outerCard,
             modalNode,
             /*expanded=*/true,
-            tabRes
+            tabRes,
+            expandReqThisFrame,
+            layout,
+            entry->panelId,
+            panelNodeId,
+            focusBefore,
+            /*hasFocusOwner=*/true,
+            payload->focusChangedThisFrame,
+            suppressFocusSync
         );
     }
 
@@ -4939,7 +5021,27 @@ DockPanelScope detail::DockArea::OpenPanel(
             panelNode = scrollNode;
         }
 
-        return DockPanelScope(&ctx, panelNode, /*hasIdScope=*/true, /*active=*/true, /*floating=*/true, /*closed=*/closedThisFrame, prevBounds, outerFloatContainer, nullptr, false, tabRes, expandReqThisFrame);
+        return DockPanelScope(
+            &ctx,
+            panelNode,
+            /*hasIdScope=*/true,
+            /*active=*/true,
+            /*floating=*/true,
+            /*closed=*/closedThisFrame,
+            prevBounds,
+            outerFloatContainer,
+            nullptr,
+            false,
+            tabRes,
+            expandReqThisFrame,
+            layout,
+            entry->panelId,
+            panelNodeId,
+            focusBefore,
+            /*hasFocusOwner=*/true,
+            payload->focusChangedThisFrame,
+            suppressFocusSync
+        );
     } else if (opts.scrollable) {
         panelNode = CreateDockScrollAreaNode(ctx, panelNodeId, panelDisabled, opts, panelId);
     } else {
@@ -4956,7 +5058,27 @@ DockPanelScope detail::DockArea::OpenPanel(
     entry->contentNode = panelNode;
     ctx.FinishContainer(panelNode);
 
-    return DockPanelScope(&ctx, panelNode, /*hasIdScope=*/true, /*active=*/true, isFloating, /*closed=*/closedThisFrame, prevBounds, nullptr, nullptr, false, tabRes, expandReqThisFrame);
+    return DockPanelScope(
+        &ctx,
+        panelNode,
+        /*hasIdScope=*/true,
+        /*active=*/true,
+        isFloating,
+        /*closed=*/closedThisFrame,
+        prevBounds,
+        nullptr,
+        nullptr,
+        false,
+        tabRes,
+        expandReqThisFrame,
+        layout,
+        entry->panelId,
+        panelNodeId,
+        focusBefore,
+        /*hasFocusOwner=*/true,
+        payload->focusChangedThisFrame,
+        suppressFocusSync
+    );
 }
 
 } // namespace guikit

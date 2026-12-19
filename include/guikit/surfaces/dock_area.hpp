@@ -227,6 +227,13 @@ public:
     /// Activates `id` in its tab group (or brings it to front if floating). Uncollapses the hosting group if collapsed.
     bool SetActivePanel(keel::StringRef id);
 
+    /// Returns the most recently activated panel across the layout (or empty if none).
+    [[nodiscard]] keel::StringRef ActivePanelId() const noexcept;
+
+    /// Returns the most recently activated panel belonging to typed docking `group`
+    /// (falling back to the active tab of the first docked pane in `group`, or empty if none).
+    [[nodiscard]] keel::StringRef ActivePanelInGroup(keel::StringRef group) const noexcept;
+
     /// Queries or updates collapsed compact-rail state for any docked `Tabs` or `Split` node (or the panel `id`).
     /// Collapsing a `Split` preserves the internal accordion `collapsed` state of its descendants.
     /// Invariant: at least one docked `Tabs` group remains expanded in a non-empty docked tree.
@@ -394,7 +401,12 @@ private:
         DockSide hintSide,
         keel::f32 hintRatio
     );
-    void RecordGroupActivity(keel::StringRef panelId);
+    bool RecordGroupActivity(keel::StringRef panelId);
+    void RefreshActiveRecordsAfterRemoval(
+        keel::StringRef removedId,
+        keel::StringRef priorGroup,
+        keel::StringRef preferredPanelId = {}
+    ) noexcept;
     void CaptureRestoreHint(
         keel::StringRef id,
         DockPanelId& outTarget,
@@ -434,6 +446,7 @@ private:
     keel::Array<PanelGroupRecord> m_panelGroups;
     keel::Array<PanelDefaultDockRecord> m_panelDefaults;
     keel::SmallArray<GroupActiveRecord, 8> m_groupActivePanels;
+    DockPanelId m_lastActivePanelId{};
     DockPanelId m_expandedPanelId{};
     bool m_expandedFullscreen{false};
     keel::u64 m_revision{1};
@@ -513,11 +526,25 @@ public:
         detail::Node* modalContainer = nullptr,
         bool expanded = false,
         Response tabResponse = {},
-        bool expandRequested = false
+        bool expandRequested = false,
+        DockLayout* layout = nullptr,
+        DockPanelId panelId = {},
+        Id focusOwnerId = Id::Null(),
+        Id focusBefore = Id::Null(),
+        bool hasFocusOwner = false,
+        bool focusChangedAtOpen = false,
+        bool suppressFocusSync = false
     ) noexcept
         : ContainerScope(ctx, node)
         , m_outerContainer(outerContainer)
         , m_modalContainer(modalContainer)
+        , m_layout(layout)
+        , m_panelId(panelId)
+        , m_focusOwnerId(focusOwnerId)
+        , m_focusBefore(focusBefore)
+        , m_hasFocusOwner(hasFocusOwner)
+        , m_focusChangedAtOpen(focusChangedAtOpen)
+        , m_suppressFocusSync(suppressFocusSync)
         , m_hasIdScope(hasIdScope)
         , m_active(active)
         , m_floating(floating)
@@ -538,6 +565,13 @@ public:
         : ContainerScope(keel::move(other))
         , m_outerContainer(other.m_outerContainer)
         , m_modalContainer(other.m_modalContainer)
+        , m_layout(other.m_layout)
+        , m_panelId(other.m_panelId)
+        , m_focusOwnerId(other.m_focusOwnerId)
+        , m_focusBefore(other.m_focusBefore)
+        , m_hasFocusOwner(other.m_hasFocusOwner)
+        , m_focusChangedAtOpen(other.m_focusChangedAtOpen)
+        , m_suppressFocusSync(other.m_suppressFocusSync)
         , m_hasIdScope(other.m_hasIdScope)
         , m_active(other.m_active)
         , m_floating(other.m_floating)
@@ -548,6 +582,13 @@ public:
         , m_tabResponse(other.m_tabResponse) {
         other.m_outerContainer = nullptr;
         other.m_modalContainer = nullptr;
+        other.m_layout = nullptr;
+        other.m_panelId.clear();
+        other.m_focusOwnerId = Id::Null();
+        other.m_focusBefore = Id::Null();
+        other.m_hasFocusOwner = false;
+        other.m_focusChangedAtOpen = false;
+        other.m_suppressFocusSync = false;
         other.m_hasIdScope = false;
         other.m_active = false;
         other.m_floating = false;
@@ -563,6 +604,13 @@ public:
             ContainerScope::operator=(keel::move(other));
             m_outerContainer = other.m_outerContainer;
             m_modalContainer = other.m_modalContainer;
+            m_layout = other.m_layout;
+            m_panelId = other.m_panelId;
+            m_focusOwnerId = other.m_focusOwnerId;
+            m_focusBefore = other.m_focusBefore;
+            m_hasFocusOwner = other.m_hasFocusOwner;
+            m_focusChangedAtOpen = other.m_focusChangedAtOpen;
+            m_suppressFocusSync = other.m_suppressFocusSync;
             m_hasIdScope = other.m_hasIdScope;
             m_active = other.m_active;
             m_floating = other.m_floating;
@@ -573,6 +621,13 @@ public:
             m_tabResponse = other.m_tabResponse;
             other.m_outerContainer = nullptr;
             other.m_modalContainer = nullptr;
+            other.m_layout = nullptr;
+            other.m_panelId.clear();
+            other.m_focusOwnerId = Id::Null();
+            other.m_focusBefore = Id::Null();
+            other.m_hasFocusOwner = false;
+            other.m_focusChangedAtOpen = false;
+            other.m_suppressFocusSync = false;
             other.m_hasIdScope = false;
             other.m_active = false;
             other.m_floating = false;
@@ -605,9 +660,23 @@ private:
         Context* savedCtx = m_ctx;
         detail::Node* outer = m_outerContainer;
         detail::Node* modal = m_modalContainer;
+        DockLayout* layout = m_layout;
+        const DockPanelId panelId = m_panelId;
+        const Id focusOwnerId = m_focusOwnerId;
+        const Id focusBefore = m_focusBefore;
+        const bool hasFocusOwner = m_hasFocusOwner;
+        const bool focusChangedAtOpen = m_focusChangedAtOpen;
+        const bool suppressFocusSync = m_suppressFocusSync;
         const bool popId = m_hasIdScope;
         m_outerContainer = nullptr;
         m_modalContainer = nullptr;
+        m_layout = nullptr;
+        m_panelId.clear();
+        m_focusOwnerId = Id::Null();
+        m_focusBefore = Id::Null();
+        m_hasFocusOwner = false;
+        m_focusChangedAtOpen = false;
+        m_suppressFocusSync = false;
         m_hasIdScope = false;
         ContainerScope::Close();
         if (outer != nullptr && savedCtx != nullptr) {
@@ -618,6 +687,23 @@ private:
             savedCtx->PopContainer(modal);
             savedCtx->EndModalScope(true, modalId);
         }
+        if (hasFocusOwner && savedCtx != nullptr) {
+            if (!suppressFocusSync && layout != nullptr && !panelId.empty()) {
+                const Id focusAfter = savedCtx->GetFocusedId();
+                const bool focusMoved = (focusAfter != focusBefore) || focusChangedAtOpen;
+                if (focusMoved && focusAfter.IsValid() && savedCtx->IsFocusWithin(focusOwnerId)) {
+                    const keel::StringRef grp = layout->PanelGroup(panelId.as_ref());
+                    const bool needActivate =
+                        (layout->ActivePanelId() != panelId.as_ref()) ||
+                        (!grp.empty() && layout->ActivePanelInGroup(grp) != panelId.as_ref());
+                    if (needActivate) {
+                        keel::discard(layout->SetActivePanel(panelId.as_ref()));
+                        savedCtx->RequestRepaint(2);
+                    }
+                }
+            }
+            savedCtx->PopFocusOwner();
+        }
         if (popId && savedCtx != nullptr) {
             savedCtx->PopId();
         }
@@ -625,6 +711,13 @@ private:
 
     detail::Node* m_outerContainer{nullptr};
     detail::Node* m_modalContainer{nullptr};
+    DockLayout* m_layout{nullptr};
+    DockPanelId m_panelId{};
+    Id m_focusOwnerId{};
+    Id m_focusBefore{};
+    bool m_hasFocusOwner{false};
+    bool m_focusChangedAtOpen{false};
+    bool m_suppressFocusSync{false};
     bool m_hasIdScope{false};
     bool m_active{false};
     bool m_floating{false};

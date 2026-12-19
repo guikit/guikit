@@ -522,6 +522,7 @@ DockLayout DockLayout::Clone() const {
     for (const auto& ga : m_groupActivePanels) {
         copy.m_groupActivePanels.push_back(ga);
     }
+    copy.m_lastActivePanelId = m_lastActivePanelId;
     copy.m_expandedPanelId = m_expandedPanelId;
     copy.m_expandedFullscreen = m_expandedFullscreen;
     return copy;
@@ -536,6 +537,7 @@ void DockLayout::Clear() noexcept {
     m_panelGroups.clear();
     m_panelDefaults.clear();
     m_groupActivePanels.clear();
+    m_lastActivePanelId.clear();
     m_expandedPanelId.clear();
     m_expandedFullscreen = false;
     BumpRevision(true);
@@ -876,8 +878,60 @@ bool DockLayout::RemoveFromFloating(keel::StringRef id) {
     return false;
 }
 
+void DockLayout::RefreshActiveRecordsAfterRemoval(
+    keel::StringRef removedId,
+    keel::StringRef priorGroup,
+    keel::StringRef preferredPanelId
+) noexcept {
+    auto isPreferredInGroup = [&](keel::StringRef pid, keel::StringRef grp) noexcept -> bool {
+        if (pid.empty() || IsPanelClosed(pid)) return false;
+        if (PanelGroup(pid) == grp) return true;
+        const keel::u32 nIdx = FindPanelNode(pid);
+        return (nIdx != kDockInvalidNode && nIdx < m_nodes.size() && m_nodes[nIdx].group.as_ref() == grp);
+    };
+
+    bool erasedGroupRec = false;
+    for (keel::usize i = 0u; i < m_groupActivePanels.size(); ++i) {
+        if (m_groupActivePanels[i].activePanelId.as_ref() == removedId) {
+            m_groupActivePanels.remove_at(i);
+            erasedGroupRec = true;
+            break;
+        }
+    }
+    if (erasedGroupRec && !priorGroup.empty()) {
+        const keel::StringRef fallback = isPreferredInGroup(preferredPanelId, priorGroup)
+            ? preferredPanelId
+            : ActivePanelInGroup(priorGroup);
+        if (!fallback.empty()) {
+            m_groupActivePanels.push_back(GroupActiveRecord{DockGroupId(priorGroup), DockPanelId(fallback)});
+        }
+    }
+    if (m_lastActivePanelId.as_ref() == removedId) {
+        m_lastActivePanelId.clear();
+        if (!preferredPanelId.empty() && !IsPanelClosed(preferredPanelId)) {
+            m_lastActivePanelId = DockPanelId(preferredPanelId);
+        } else if (!priorGroup.empty()) {
+            const keel::StringRef fallback = ActivePanelInGroup(priorGroup);
+            if (!fallback.empty()) {
+                m_lastActivePanelId = DockPanelId(fallback);
+            }
+        }
+    }
+}
+
 bool DockLayout::RemovePanel(keel::StringRef id) {
     if (id.empty()) return false;
+    const DockGroupId priorGroup(PanelGroup(id));
+    DockPanelId siblingAnchor{};
+    const keel::u32 priorNode = FindPanelNode(id);
+    if (priorNode != kDockInvalidNode && priorNode < m_nodes.size()) {
+        for (const auto& pid : m_nodes[priorNode].panelIds) {
+            if (pid.as_ref() != id) {
+                siblingAnchor = pid;
+                break;
+            }
+        }
+    }
     if (m_expandedPanelId.as_ref() == id) {
         m_expandedPanelId.clear();
         m_expandedFullscreen = false;
@@ -890,17 +944,33 @@ bool DockLayout::RemovePanel(keel::StringRef id) {
             break;
         }
     }
-    for (keel::usize i = 0u; i < m_groupActivePanels.size(); ++i) {
-        if (m_groupActivePanels[i].activePanelId.as_ref() == id) {
-            m_groupActivePanels.remove_at(i);
-            break;
+    DockPanelId preferredPanel{};
+    if (!siblingAnchor.empty()) {
+        const keel::u32 sibNode = FindPanelNode(siblingAnchor.as_ref());
+        if (sibNode != kDockInvalidNode && sibNode < m_nodes.size() && !m_nodes[sibNode].panelIds.empty()) {
+            const keel::usize ai = (m_nodes[sibNode].activeTab < m_nodes[sibNode].panelIds.size())
+                ? m_nodes[sibNode].activeTab
+                : 0u;
+            preferredPanel = m_nodes[sibNode].panelIds[ai];
         }
     }
+    RefreshActiveRecordsAfterRemoval(id, priorGroup.as_ref(), preferredPanel.as_ref());
     return r1 || r2;
 }
 
 bool DockLayout::ClosePanel(keel::StringRef id) {
     if (!IsValidPanelId(id)) return false;
+    const DockGroupId priorGroup(PanelGroup(id));
+    DockPanelId siblingAnchor{};
+    const keel::u32 priorNode = FindPanelNode(id);
+    if (priorNode != kDockInvalidNode && priorNode < m_nodes.size()) {
+        for (const auto& pid : m_nodes[priorNode].panelIds) {
+            if (pid.as_ref() != id) {
+                siblingAnchor = pid;
+                break;
+            }
+        }
+    }
 
     ClosedPanelRecord rec{};
     rec.panelId = DockPanelId(id);
@@ -919,6 +989,17 @@ bool DockLayout::ClosePanel(keel::StringRef id) {
     const bool r1 = RemoveFromDockedTree(id);
     const bool r2 = RemoveFromFloating(id);
     const bool removed = r1 || r2;
+    DockPanelId preferredPanel{};
+    if (!siblingAnchor.empty()) {
+        const keel::u32 sibNode = FindPanelNode(siblingAnchor.as_ref());
+        if (sibNode != kDockInvalidNode && sibNode < m_nodes.size() && !m_nodes[sibNode].panelIds.empty()) {
+            const keel::usize ai = (m_nodes[sibNode].activeTab < m_nodes[sibNode].panelIds.size())
+                ? m_nodes[sibNode].activeTab
+                : 0u;
+            preferredPanel = m_nodes[sibNode].panelIds[ai];
+        }
+    }
+    RefreshActiveRecordsAfterRemoval(id, priorGroup.as_ref(), preferredPanel.as_ref());
     if (!IsPanelClosed(id)) {
         m_closedPanels.push_back(DockPanelId(id));
         if (removed) {
@@ -1093,16 +1174,79 @@ keel::StringRef DockLayout::PanelGroup(keel::StringRef panelId) const noexcept {
     return {};
 }
 
-void DockLayout::RecordGroupActivity(keel::StringRef panelId) {
-    const keel::StringRef grp = PanelGroup(panelId);
-    if (grp.empty()) return;
+bool DockLayout::RecordGroupActivity(keel::StringRef panelId) {
+    if (!IsValidPanelId(panelId)) return false;
+    bool changed = false;
+    if (m_lastActivePanelId.as_ref() != panelId) {
+        m_lastActivePanelId = DockPanelId(panelId);
+        changed = true;
+    }
+    keel::StringRef grp = PanelGroup(panelId);
+    if (grp.empty()) {
+        const keel::u32 nIdx = FindPanelNode(panelId);
+        if (nIdx != kDockInvalidNode && nIdx < m_nodes.size()) {
+            grp = m_nodes[nIdx].group.as_ref();
+        }
+    }
+    if (grp.empty()) return changed;
     for (auto& rec : m_groupActivePanels) {
         if (rec.group.as_ref() == grp) {
-            rec.activePanelId = DockPanelId(panelId);
-            return;
+            if (rec.activePanelId.as_ref() != panelId) {
+                rec.activePanelId = DockPanelId(panelId);
+                changed = true;
+            }
+            return changed;
         }
     }
     m_groupActivePanels.push_back(GroupActiveRecord{DockGroupId(grp), DockPanelId(panelId)});
+    return true;
+}
+
+keel::StringRef DockLayout::ActivePanelId() const noexcept {
+    if (!m_expandedPanelId.empty() &&
+        HasPanel(m_expandedPanelId.as_ref()) &&
+        !IsPanelClosed(m_expandedPanelId.as_ref())) {
+        return m_expandedPanelId.as_ref();
+    }
+    if (!m_lastActivePanelId.empty() &&
+        HasPanel(m_lastActivePanelId.as_ref()) &&
+        !IsPanelClosed(m_lastActivePanelId.as_ref())) {
+        return m_lastActivePanelId.as_ref();
+    }
+    return {};
+}
+
+keel::StringRef DockLayout::ActivePanelInGroup(keel::StringRef group) const noexcept {
+    if (group.empty()) return {};
+    for (const auto& rec : m_groupActivePanels) {
+        if (rec.group.as_ref() == group && !rec.activePanelId.empty() && !IsPanelClosed(rec.activePanelId.as_ref())) {
+            const keel::u32 nIdx = FindPanelNode(rec.activePanelId.as_ref());
+            if (nIdx != kDockInvalidNode && nIdx < m_nodes.size()) {
+                const DockNode& n = m_nodes[nIdx];
+                if (!n.panelIds.empty()) {
+                    const keel::usize ai = (n.activeTab < n.panelIds.size()) ? n.activeTab : 0u;
+                    return n.panelIds[ai].as_ref();
+                }
+            } else if (IsPanelFloating(rec.activePanelId.as_ref())) {
+                return rec.activePanelId.as_ref();
+            }
+        }
+    }
+    for (keel::usize i = 0u; i < m_nodes.size(); ++i) {
+        const DockNode& n = m_nodes[i];
+        if (n.kind == DockNodeKind::Tabs && !n.placeholder && !n.panelIds.empty()) {
+            if (n.group.as_ref() == group || PanelGroup(n.panelIds[0].as_ref()) == group) {
+                const keel::usize ai = (n.activeTab < n.panelIds.size()) ? n.activeTab : 0u;
+                return n.panelIds[ai].as_ref();
+            }
+        }
+    }
+    for (const auto& f : m_floating) {
+        if (PanelGroup(f.panelId.as_ref()) == group) {
+            return f.panelId.as_ref();
+        }
+    }
+    return {};
 }
 
 keel::u32 DockLayout::FindActiveGroupNode(keel::StringRef group) const noexcept {
@@ -1440,6 +1584,7 @@ bool DockLayout::FloatPanel(keel::StringRef id, Rect localBounds) {
         existing->bounds = localBounds;
         existing->zOrder = NextZOrder();
         existing->minimized = false;
+        RecordGroupActivity(id);
         BumpRevision(true);
         return true;
     }
@@ -1465,6 +1610,7 @@ bool DockLayout::FloatPanel(keel::StringRef id, Rect localBounds) {
     card.lastDockSide = hintSide;
     card.lastDockRatio = hintRatio;
     m_floating.push_back(card);
+    RecordGroupActivity(id);
     BumpRevision(true);
     return true;
 }
@@ -1489,16 +1635,25 @@ bool DockLayout::SetActivePanel(keel::StringRef id) {
         for (keel::usize i = 0; i < tab.panelIds.size(); ++i) {
             if (tab.panelIds[i].as_ref() == id) {
                 const bool uncollapsed = UncollapsePathToRoot(nodeIdx);
-                if (tab.activeTab != i || uncollapsed) {
-                    tab.activeTab = i;
+                const bool tabChanged = (tab.activeTab != i);
+                tab.activeTab = i;
+                const bool activeChanged = RecordGroupActivity(id);
+                if (tabChanged || uncollapsed) {
                     BumpRevision(true);
+                } else if (activeChanged) {
+                    BumpRevision(false);
                 }
-                RecordGroupActivity(id);
                 return true;
             }
         }
     }
-    return BringFloatToFront(id);
+    if (BringFloatToFront(id)) {
+        if (RecordGroupActivity(id)) {
+            BumpRevision(false);
+        }
+        return true;
+    }
+    return false;
 }
 
 bool DockLayout::IsNodeCollapsed(keel::u32 nodeIdx) const noexcept {
@@ -2039,6 +2194,7 @@ bool DockLayout::LoadLayout(keel::StringRef serialized) {
     m_closedHistory.clear();
     m_panelGroups.clear();
     m_groupActivePanels.clear();
+    m_lastActivePanelId.clear();
     m_expandedPanelId.clear();
     m_expandedFullscreen = false;
     BumpRevision(true);
