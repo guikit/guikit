@@ -13,6 +13,7 @@
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/i18n.hpp"
 #include "guikit/core/id.hpp"
+#include "guikit/core/navigation_history.hpp"
 #include "guikit/core/response.hpp"
 #include "guikit/core/sizing.hpp"
 #include "keel/sink.h"
@@ -88,6 +89,7 @@
 #include "guikit/overlays/modal.hpp"
 #include "guikit/overlays/popover.hpp"
 #include "guikit/overlays/context_menu.hpp"
+#include "guikit/overlays/folder_picker_modal.hpp"
 #include "guikit/overlays/command_palette.hpp"
 #include "guikit/overlays/toast.hpp"
 
@@ -103,6 +105,7 @@
 
 // 5. Fields (text & selection inputs)
 #include "guikit/fields/address_bar.hpp"
+#include "guikit/fields/path_address_bar.hpp"
 #include "guikit/fields/input_field.hpp"
 #include "guikit/fields/text_area.hpp"
 #include "guikit/fields/select.hpp"
@@ -133,6 +136,8 @@
 // 8. Views (complex data views & canvases)
 #include "guikit/views/table.hpp"
 #include "guikit/views/tree_view.hpp"
+#include "guikit/views/file_explorer.hpp"
+#include "guikit/views/data_grid.hpp"
 #include "guikit/views/markdown.hpp"
 #include "guikit/views/image_view.hpp"
 #include "guikit/views/scene.hpp"

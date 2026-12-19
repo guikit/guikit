@@ -168,6 +168,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/layout/split_view.cpp
     src/guikit/actions/breadcrumb.cpp
     src/guikit/fields/address_bar.cpp
+    src/guikit/fields/path_address_bar.cpp
     src/guikit/fields/date_picker.cpp
     src/guikit/display/level_meter.cpp
     src/guikit/display/canvas_widget.cpp
@@ -176,12 +177,15 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/display/tag.cpp
     src/guikit/fields/tag_input.cpp
     src/guikit/overlays/context_menu.cpp
+    src/guikit/overlays/folder_picker_modal.cpp
     src/guikit/surfaces/menu_bar.cpp
     src/guikit/overlays/modal.cpp
     src/guikit/overlays/popover.cpp
     src/guikit/layout/scroll_area.cpp
     src/guikit/views/scene.cpp
     src/guikit/views/console.cpp
+    src/guikit/views/data_grid.cpp
+    src/guikit/views/file_explorer.cpp
     src/guikit/surfaces/sidebar.cpp
     src/guikit/surfaces/status_bar.cpp
     src/guikit/surfaces/header_bar.cpp

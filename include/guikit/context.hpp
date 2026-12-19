@@ -43,6 +43,34 @@ namespace guikit {
 
 class Context;
 
+/// Operation mode for OS/in-app file-list clipboard entries (`Copy` vs `Cut`).
+enum class FileClipboardOp : keel::u8 {
+    None = 0u,
+    Copy = 1u,
+    Cut = 2u,
+};
+
+/// Move-only file-list clipboard payload (orthogonal to text clipboard).
+struct FileClipboardData {
+    FileClipboardOp op = FileClipboardOp::None;
+    keel::Array<keel::String> paths{};
+
+    void Clear() noexcept {
+        op = FileClipboardOp::None;
+        paths.clear();
+    }
+    [[nodiscard]] bool HasFiles() const noexcept {
+        return op != FileClipboardOp::None && !paths.empty();
+    }
+    void SetSingle(FileClipboardOp nextOp, keel::StringRef path);
+    [[nodiscard]] keel::StringRef FirstPath() const noexcept {
+        return paths.empty() ? keel::StringRef{} : paths[0u].as_ref();
+    }
+    [[nodiscard]] FileClipboardData Clone() const;
+    [[nodiscard]] bool Equals(const FileClipboardData& other) const noexcept;
+    [[nodiscard]] bool IsCutTarget(keel::StringRef normPath) const noexcept;
+};
+
 /// Optional host-window & OS dialog service bound to a `Context` by `MainWindow` (or tests).
 struct WindowHostService {
     keel::Function<void(keel::StringRef)> setTitle{};
@@ -734,11 +762,21 @@ public:
     // --- Clipboard & Host Services ---
     using ClipboardGetFn = keel::Function<keel::String()>;
     using ClipboardSetFn = keel::Function<void(keel::StringRef)>;
+    using FileClipboardGetFn = keel::Function<FileClipboardData()>;
+    using FileClipboardSetFn = keel::Function<void(const FileClipboardData&)>;
     using OpenUrlFn = keel::Function<void(keel::StringRef)>;
 
     void SetClipboardCallbacks(ClipboardGetFn getFn, ClipboardSetFn setFn);
     void SetClipboardText(keel::StringRef text);
     [[nodiscard]] keel::String GetClipboardText() const;
+
+    void SetFileClipboardCallbacks(FileClipboardGetFn getFn, FileClipboardSetFn setFn);
+    void SetClipboardFiles(FileClipboardOp op, keel::ArrayRef<keel::String> paths);
+    void SetClipboardFile(FileClipboardOp op, keel::StringRef path);
+    void ClearClipboardFiles();
+    [[nodiscard]] FileClipboardData GetClipboardFiles() const;
+    [[nodiscard]] bool HasClipboardFiles() const;
+    [[nodiscard]] bool HasFileClipboardCallbacks() const noexcept { return m_fileClipboardGetFn ? true : false; }
 
     void SetOpenUrlCallback(OpenUrlFn fn) { m_openUrlFn = keel::move(fn); }
     void OpenUrl(keel::StringRef url) const {
@@ -1273,9 +1311,12 @@ private:
     // Clipboard & host state
     ClipboardGetFn m_clipboardGetFn{};
     ClipboardSetFn m_clipboardSetFn{};
+    FileClipboardGetFn m_fileClipboardGetFn{};
+    FileClipboardSetFn m_fileClipboardSetFn{};
     OpenUrlFn m_openUrlFn{};
     WindowHostService m_windowHost{};
     keel::String m_clipboardText{};
+    FileClipboardData m_clipboardFiles{};
     CursorType m_cursor{CursorType::Default};
 
     // Per-frame & retained Client-Side Decoration (CSD) window drag and control regions

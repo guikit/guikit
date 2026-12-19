@@ -12366,6 +12366,9 @@ void TestEditorScrollbarModeAndMinimapPhysics();
 void TestEditorGoToDefinitionAndNavigationActions();
 void TestEditorMinimapAndSubsurfaceFrameLayering();
 void TestSelectPopupAlignmentAndNaturalWidth();
+void TestFileClipboardAndPathNavigation();
+void TestFileExplorerWorkflow();
+void TestDataGridVirtualizedAutoFitWorkflow();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15433,6 +15436,9 @@ int main() {
     TestEditorGoToDefinitionAndNavigationActions();
     TestEditorMinimapAndSubsurfaceFrameLayering();
     TestSelectPopupAlignmentAndNaturalWidth();
+    TestFileClipboardAndPathNavigation();
+    TestFileExplorerWorkflow();
+    TestDataGridVirtualizedAutoFitWorkflow();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -31198,6 +31204,423 @@ void TestSelectPopupAlignmentAndNaturalWidth() {
 #endif
 
     keel::println("  [PASS] TestSelectPopupAlignmentAndNaturalWidth completed");
+}
+
+void TestFileClipboardAndPathNavigation() {
+    using namespace guikit;
+    keel::println("  -> TestFileClipboardAndPathNavigation...");
+
+    // 1. Context ClipboardFiles orthogonality with ClipboardText
+    {
+        Context ctx;
+        ctx.SetClipboardText("keep_editor_text");
+        ctx.SetClipboardFile(FileClipboardOp::Cut, "C:/alpha/beta.m");
+        CHECK(ctx.GetClipboardText() == "keep_editor_text");
+        CHECK(ctx.HasClipboardFiles());
+        const FileClipboardData clip = ctx.GetClipboardFiles();
+        CHECK(clip.op == FileClipboardOp::Cut);
+        CHECK(clip.paths.size() == 1u);
+        CHECK(clip.IsCutTarget("c:/alpha/beta.m"));
+        CHECK(!clip.IsCutTarget("c:/alpha/other.m"));
+        ctx.SetClipboardText("updated_text");
+        CHECK(ctx.HasClipboardFiles());
+        CHECK(clip.Equals(ctx.GetClipboardFiles()));
+        FileClipboardData otherClip;
+        otherClip.SetSingle(FileClipboardOp::Copy, "c:/alpha/beta.m");
+        CHECK(!clip.Equals(otherClip));
+        ctx.ClearClipboardFiles();
+        CHECK(!ctx.HasClipboardFiles());
+        CHECK(ctx.GetClipboardText() == "updated_text");
+    }
+
+    // 2. NavigationHistory (Visit / GoBack / GoForward / RemoveRecent / SetRecent)
+    {
+        NavigationHistory hist;
+        hist.Visit("dir_a");
+        hist.Visit("dir_b");
+        hist.Visit("dir_c");
+        CHECK(hist.CanGoBack());
+        CHECK(!hist.CanGoForward());
+        CHECK(hist.GoBack() == "dir_b");
+        CHECK(hist.CanGoForward());
+        CHECK(hist.GoForward() == "dir_c");
+        CHECK(hist.RemoveRecent("DIR_B"));
+        CHECK(!hist.RemoveRecent("nonexistent"));
+        bool foundB = false;
+        const auto rec = hist.Recent();
+        for (keel::usize i = 0u; i < rec.size(); ++i) {
+            if (rec[i] == "dir_b") {
+                foundB = true;
+            }
+        }
+        CHECK(!foundB);
+    }
+
+    // 3. FolderPickerModal & PathAddressBar (with dead-folder MRU pruning + Danger toast)
+    auto tmpA = keel::fs_create_temp_dir("gk_pab_a_");
+    auto tmpB = keel::fs_create_temp_dir("gk_pab_b_");
+    CHECK(tmpA.is_ok() && tmpB.is_ok());
+    if (tmpA.is_ok() && tmpB.is_ok()) {
+        const keel::String dirA = keel::path_normalize(tmpA->as_ref());
+        const keel::String dirB = keel::path_normalize(tmpB->as_ref());
+        keel::String activeDir = dirA.clone();
+
+        PathAddressBar bar;
+        TestDriver drv({960.0f, 600.0f});
+        drv.Mount([&](Context& ui) {
+            if (auto row = Row(ui, {.gap = 4.0f, .align = Alignment::Center, .width = SizeMode::Stretch})) {
+                PathAddressBarOptions opts{};
+                opts.width = SizeMode::Stretch;
+                bar.Render(
+                    ui,
+                    activeDir.as_ref(),
+                    nullptr,
+                    opts,
+                    [&](keel::StringRef nextDir) {
+                        activeDir = keel::String::from(nextDir);
+                    }
+                );
+            }
+        }, 2u);
+
+        CHECK(keel::ascii_equals_ignore_case(bar.CurrentPath(), dirA.as_ref()));
+        bar.RecordRecentDirectory(dirB.as_ref());
+        drv.Settle(2u);
+
+        // Browse button opens embedded FolderPickerModal when no native dialog host is bound
+        drv.Click(drv.GetBounds(bar.BrowseButtonId()).Center());
+        drv.Settle(2u);
+        CHECK(bar.IsPickerOpen());
+        CHECK(drv.Exists("Choose Folder"));
+        CHECK(drv.Click("Cancel"));
+        drv.Settle(2u);
+        CHECK(!bar.IsPickerOpen());
+
+        // Selecting a deleted directory prunes MRU and shows "Cannot Open Folder" toast
+        CHECK(keel::fs_remove_all(dirB.as_ref()).is_ok());
+        ClearToasts(drv.GetContext());
+        bar.SelectDirectory(drv.GetContext(), dirB.as_ref(), [&](keel::StringRef nextDir) {
+            activeDir = keel::String::from(nextDir);
+        });
+        drv.Settle(2u);
+        CHECK(drv.Exists("Cannot Open Folder"));
+        CHECK(keel::ascii_equals_ignore_case(activeDir.as_ref(), dirA.as_ref()));
+        bool bStillInRecent = false;
+        const auto recs = bar.RecentDirectories();
+        for (keel::usize i = 0u; i < recs.size(); ++i) {
+            if (keel::ascii_equals_ignore_case(recs[i].as_ref(), dirB.as_ref())) {
+                bStillInRecent = true;
+            }
+        }
+        CHECK(!bStillInRecent);
+
+        // Manual text submit for nonexistent directory shows "Cannot Open Folder" toast and restores CurrentPath()
+        ClearToasts(drv.GetContext());
+        const keel::String missingDir = keel::path_normalize(keel::path_join(dirA.as_ref(), "definitely_missing_xyz").as_ref());
+        // Click inside the address bar text area to enter edit mode (between UpButton and BrowseButton)
+        const Rect upR = drv.GetBounds(bar.UpButtonId());
+        const Rect browseR = drv.GetBounds(bar.BrowseButtonId());
+        drv.Click({browseR.x - 40.0f, upR.Center().y});
+        drv.Settle(2u);
+        drv.PressChord(Key::A, {.ctrl = true});
+        drv.TypeText(missingDir.as_ref());
+        drv.PressKey(Key::Enter);
+        drv.Settle(2u);
+        CHECK(drv.Exists("Cannot Open Folder"));
+        CHECK(keel::ascii_equals_ignore_case(bar.CurrentPath(), dirA.as_ref()));
+        CHECK(keel::ascii_equals_ignore_case(activeDir.as_ref(), dirA.as_ref()));
+
+        // With validateExists = false, manual text submit accepts a virtual path without filesystem check
+        PathAddressBar virtualBar;
+        keel::String virtualDir = keel::String::from("/virtual/root");
+        TestDriver vdrv({960.0f, 600.0f});
+        vdrv.Mount([&](Context& ui) {
+            if (auto row = Row(ui, {.gap = 4.0f, .align = Alignment::Center, .width = SizeMode::Stretch})) {
+                PathAddressBarOptions vopts{};
+                vopts.validateExists = false;
+                vopts.width = SizeMode::Stretch;
+                virtualBar.Render(
+                    ui,
+                    virtualDir.as_ref(),
+                    nullptr,
+                    vopts,
+                    [&](keel::StringRef nextDir) {
+                        virtualDir = keel::String::from(nextDir);
+                    }
+                );
+            }
+        }, 2u);
+        const Rect vUpR = vdrv.GetBounds(virtualBar.UpButtonId());
+        const Rect vBrowseR = vdrv.GetBounds(virtualBar.BrowseButtonId());
+        vdrv.Click({vBrowseR.x - 40.0f, vUpR.Center().y});
+        vdrv.Settle(2u);
+        vdrv.PressChord(Key::A, {.ctrl = true});
+        vdrv.TypeText("/virtual/custom_node");
+        vdrv.PressKey(Key::Enter);
+        vdrv.Settle(2u);
+        CHECK(virtualDir == "/virtual/custom_node");
+
+        keel::discard(keel::fs_remove_all(dirA.as_ref()));
+    }
+
+    keel::println("  [PASS] TestFileClipboardAndPathNavigation completed");
+}
+
+void TestFileExplorerWorkflow() {
+    using namespace guikit;
+    keel::println("  -> TestFileExplorerWorkflow...");
+
+    auto tmpRes = keel::fs_create_temp_dir("gk_fe_");
+    CHECK(tmpRes.is_ok());
+    if (tmpRes.is_ok()) {
+        const keel::String rootDir = keel::path_normalize(tmpRes->as_ref());
+        const keel::String fileA = keel::path_normalize(keel::path_join(rootDir.as_ref(), "alpha.txt").as_ref());
+        const keel::String subDir = keel::path_normalize(keel::path_join(rootDir.as_ref(), "sub").as_ref());
+        const keel::String innerFile = keel::path_normalize(keel::path_join(subDir.as_ref(), "inner.txt").as_ref());
+        CHECK(keel::fs_write_text(fileA.as_ref(), "hello").is_ok());
+        CHECK(keel::fs_create_dir(subDir.as_ref()).is_ok());
+        CHECK(keel::fs_write_text(innerFile.as_ref(), "world").is_ok());
+
+        FileExplorer explorer;
+        explorer.SetInternalWatcherEnabled(false);
+
+        TestDriver drv({960.0f, 640.0f});
+        FileExplorerOptions opts;
+        opts.windowLayout = true;
+        opts.windowMetricsText = "60 FPS";
+        drv.Mount([&](Context& ui) {
+            explorer.Render(ui, rootDir.as_ref(), opts);
+        }, 3u);
+
+        CHECK(drv.Exists("alpha.txt"));
+        CHECK(drv.Exists("sub"));
+        CHECK(drv.Exists("60 FPS"));
+
+        // Click alpha.txt, Copy (Ctrl+C), verify text clipboard untouched, Paste (Ctrl+V)
+        const Rect tb = explorer.TreeBounds();
+        bool clickedAlpha = false;
+        const keel::usize nAlpha = drv.CountText("alpha.txt");
+        for (keel::usize i = 0u; i < nAlpha; ++i) {
+            const Rect r = drv.GetBounds("alpha.txt", i);
+            if (tb.Contains(r.Center())) {
+                drv.Click(r.Center());
+                clickedAlpha = true;
+                break;
+            }
+        }
+        CHECK(clickedAlpha);
+        drv.Settle(2u);
+        CHECK(keel::ascii_equals_ignore_case(explorer.SelectedPath(), fileA.as_ref()));
+
+        drv.GetContext().SetClipboardText("preserve_me");
+        drv.PressChord(Key::C, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(drv.GetContext().GetClipboardText() == "preserve_me");
+        CHECK(explorer.Clipboard().op == FileClipboardOp::Copy);
+        CHECK(drv.GetContext().HasClipboardFiles());
+
+        drv.PressChord(Key::V, {.ctrl = true});
+        drv.Settle(3u);
+        const keel::String fileACopy = keel::path_normalize(keel::path_join(rootDir.as_ref(), "alpha_copy.txt").as_ref());
+        CHECK(keel::fs_exists(fileACopy.as_ref()));
+        CHECK(drv.Exists("alpha_copy.txt"));
+
+        // Copy Path (Ctrl+Shift+C)
+        drv.PressChord(Key::C, {.ctrl = true, .shift = true});
+        drv.Settle(2u);
+        CHECK(keel::ascii_equals_ignore_case(drv.GetContext().GetClipboardText().as_ref(), fileACopy.as_ref()));
+
+        // Rename via F2
+        drv.PressKey(Key::F2);
+        drv.Settle(2u);
+        CHECK(explorer.IsSubModalOpen());
+        drv.TypeText("beta.txt");
+        drv.PressKey(Key::Enter);
+        drv.Settle(3u);
+        const keel::String fileBeta = keel::path_normalize(keel::path_join(rootDir.as_ref(), "beta.txt").as_ref());
+        CHECK(keel::fs_exists(fileBeta.as_ref()));
+        CHECK(!keel::fs_exists(fileACopy.as_ref()));
+
+        // Delete confirm modal (Delete + Enter)
+        drv.PressKey(Key::Delete);
+        drv.Settle(2u);
+        CHECK(drv.Exists("Delete File"));
+        drv.PressKey(Key::Enter);
+        drv.Settle(3u);
+        CHECK(!keel::fs_exists(fileBeta.as_ref()));
+
+        // Cross-platform Reveal label in item context menu
+        {
+            const keel::String expectedReveal = keel::format("Reveal in {}", FileManagerDisplayName());
+            const keel::usize nAlpha2 = drv.CountText("alpha.txt");
+            bool rclicked = false;
+            for (keel::usize i = 0u; i < nAlpha2; ++i) {
+                const Rect r = drv.GetBounds("alpha.txt", i);
+                if (tb.Contains(r.Center())) {
+                    drv.RightClick(r.Center());
+                    rclicked = true;
+                    break;
+                }
+            }
+            CHECK(rclicked);
+            drv.Settle(2u);
+            CHECK(drv.Exists(expectedReveal.as_ref()));
+            drv.PressKey(Key::Escape);
+            drv.Settle(2u);
+        }
+
+        // Multi-file paste + shared clipboard external update sync
+        {
+            FileClipboardData sharedClip;
+            explorer.SetSharedClipboard(&sharedClip);
+            const keel::String m1 = keel::path_normalize(keel::path_join(rootDir.as_ref(), "multi1.txt").as_ref());
+            const keel::String m2 = keel::path_normalize(keel::path_join(rootDir.as_ref(), "multi2.txt").as_ref());
+            CHECK(keel::fs_write_text(m1.as_ref(), "m1").is_ok());
+            CHECK(keel::fs_write_text(m2.as_ref(), "m2").is_ok());
+            explorer.Refresh();
+            drv.Settle(2u);
+
+            // Put stale single item into shared clipboard, then overwrite Context clipboard with 2 files
+            sharedClip.SetSingle(FileClipboardOp::Copy, fileA.as_ref());
+            keel::String batch[2] = {m1.clone(), m2.clone()};
+            drv.GetContext().SetClipboardFiles(FileClipboardOp::Copy, keel::ArrayRef<keel::String>(batch, 2u));
+
+            // Select `sub` folder and paste via Ctrl+V -> both files land inside `sub`
+            bool clickedSub = false;
+            const keel::usize nSub = drv.CountText("sub");
+            for (keel::usize i = 0u; i < nSub; ++i) {
+                const Rect r = drv.GetBounds("sub", i);
+                if (tb.Contains(r.Center())) {
+                    drv.Click(r.Center());
+                    clickedSub = true;
+                    break;
+                }
+            }
+            CHECK(clickedSub);
+            drv.Settle(2u);
+            drv.PressChord(Key::V, {.ctrl = true});
+            drv.Settle(3u);
+            CHECK(keel::fs_exists(keel::path_join(subDir.as_ref(), "multi1.txt").as_ref()));
+            CHECK(keel::fs_exists(keel::path_join(subDir.as_ref(), "multi2.txt").as_ref()));
+            CHECK(explorer.Clipboard().paths.size() == 2u);
+            explorer.SetSharedClipboard(nullptr);
+        }
+
+        keel::discard(keel::fs_remove_all(rootDir.as_ref()));
+    }
+
+    keel::println("  [PASS] TestFileExplorerWorkflow completed");
+}
+
+void TestDataGridVirtualizedAutoFitWorkflow() {
+    using namespace guikit;
+    keel::println("  -> TestDataGridVirtualizedAutoFitWorkflow...");
+
+    DataGrid grid;
+    keel::u64 committedRow = 0u;
+    keel::u64 committedCol = 0u;
+    keel::String committedText{};
+    keel::u64 commitCount = 0u;
+
+    constexpr keel::u64 kRows = 1000u;
+    constexpr keel::u64 kCols = 200u;
+    keel::u64 lastVisibleCol = 0u;
+    Id siblingBtnId{};
+
+    auto makeOpts = [&]() -> DataGridOptions {
+        DataGridOptions opts;
+        opts.rowCount = kRows;
+        opts.colCount = kCols;
+        opts.defaultColWidth = 180.0f;
+        opts.minAutoFitColWidth = 48.0f;
+        opts.cornerText = "1000x200";
+        opts.onVisibleRange = [&](keel::u64, keel::u64, keel::u64, keel::u64 c1) {
+            lastVisibleCol = c1;
+        };
+        opts.formatColHeader = [](keel::u64 col, keel::Arena& arena) -> DataGridColHeader {
+            return DataGridColHeader{.title = keel::format_arena(arena, "{}", col + 1u)};
+        };
+        opts.queryCell = [](keel::u64 row, keel::u64 col, keel::Arena& arena) -> DataGridCellView {
+            keel::unused(row);
+            if (col == 25u) {
+                return DataGridCellView{.loaded = true, .text = "a_very_long_wide_column_payload_value"};
+            }
+            return DataGridCellView{.loaded = true, .text = keel::format_arena(arena, "0.0")};
+        };
+        opts.onCommitCellEdit = [&](keel::u64 r, keel::u64 c, keel::StringRef txt) {
+            committedRow = r;
+            committedCol = c;
+            committedText = keel::String::from(txt);
+            ++commitCount;
+        };
+        return opts;
+    };
+
+    TestDriver drv({640.0f, 360.0f});
+    drv.Mount([&](Context& ui) {
+        if (auto col = Column(ui, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+            const Response btn = Button(ui, "Other", {.focusable = true, .size = UiSize::Sm});
+            siblingBtnId = btn.id;
+            const DataGridOptions opts = makeOpts();
+            keel::discard(grid.Render(ui, opts));
+        }
+    }, 3u);
+
+    // Before Auto-Fit, default width is 180dp
+    CHECK_NEAR(grid.ColumnWidthFor(0u, 180.0f), 180.0f, 0.5f);
+    const keel::u64 preFitLastCol = lastVisibleCol;
+
+    // Auto-Fit visible columns shrinks narrow "0.0" columns and expands onVisibleRange on the very first frame
+    {
+        const DataGridOptions opts = makeOpts();
+        grid.AutoFitVisibleColumns(drv.GetContext(), opts);
+    }
+    drv.StepFrame();
+    CHECK(grid.AutoFitColumns());
+    CHECK(grid.ColumnWidthFor(0u, 180.0f) < 100.0f);
+    CHECK(lastVisibleCol > preFitLastCol);
+    drv.Settle(1u);
+
+    // Horizontal scroll to expose wide column 25 -> reactive Auto-Fit expands column 25
+    grid.SetScrollCol(22.0);
+    drv.Settle(3u);
+    CHECK(grid.ColumnWidthFor(25u, 180.0f) > grid.ColumnWidthFor(0u, 180.0f) + 60.0f);
+
+    // Keyboard focus isolation: when sibling button is focused, Down must NOT move grid selection
+    grid.SetScrollCol(0.0);
+    grid.SetSelection(0u, 0u, 0u, 0u);
+    drv.GetContext().RequestFocus(siblingBtnId, FocusReason::Keyboard);
+    drv.Settle(2u);
+    drv.PressKey(Key::Down);
+    drv.Settle(2u);
+    CHECK(grid.ActiveRow() == 0u);
+    CHECK(grid.ActiveCol() == 0u);
+
+    // Clicking inside the grid focuses it, so Down/Right navigate normally
+    drv.Click(grid.LastGridBounds().Center());
+    drv.Settle(2u);
+    CHECK(drv.GetContext().IsFocused(grid.LastGridId()));
+    grid.SetSelection(0u, 0u, 0u, 0u);
+    drv.Settle(1u);
+    drv.PressKey(Key::Down);
+    drv.PressKey(Key::Right);
+    drv.Settle(2u);
+    CHECK(grid.ActiveRow() == 1u);
+    CHECK(grid.ActiveCol() == 1u);
+
+    grid.BeginCellEdit(1u, 1u, "0.0");
+    drv.Settle(2u);
+    CHECK(grid.IsEditingCell());
+    drv.TypeText("42.5");
+    drv.PressKey(Key::Enter);
+    drv.Settle(2u);
+    CHECK(!grid.IsEditingCell());
+    CHECK(commitCount == 1u);
+    CHECK(committedRow == 1u);
+    CHECK(committedCol == 1u);
+    CHECK(committedText == "42.5");
+
+    keel::println("  [PASS] TestDataGridVirtualizedAutoFitWorkflow completed");
 }
 
 

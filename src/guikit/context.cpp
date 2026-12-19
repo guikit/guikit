@@ -3,9 +3,11 @@
 #include "guikit/engine/solver.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/text/text_util.hpp"
+#include "keel/fs.h"
 #include "keel/math.h"
 #include "keel/memory.h"
 #include "keel/time.h"
+#include "keel/utf8.h"
 
 namespace guikit {
 
@@ -851,6 +853,105 @@ keel::String Context::GetClipboardText() const {
         }
     }
     return m_clipboardText.clone();
+}
+
+void FileClipboardData::SetSingle(FileClipboardOp nextOp, keel::StringRef path) {
+    paths.clear();
+    if (nextOp == FileClipboardOp::None || path.empty()) {
+        op = FileClipboardOp::None;
+        return;
+    }
+    op = nextOp;
+    paths.push_back(keel::path_normalize(path));
+}
+
+FileClipboardData FileClipboardData::Clone() const {
+    FileClipboardData out;
+    out.op = op;
+    out.paths.reserve(paths.size());
+    for (keel::usize i = 0u; i < paths.size(); ++i) {
+        out.paths.push_back(paths[i].clone());
+    }
+    return out;
+}
+
+bool FileClipboardData::Equals(const FileClipboardData& other) const noexcept {
+    if (op != other.op || paths.size() != other.paths.size()) {
+        return false;
+    }
+    for (keel::usize i = 0u; i < paths.size(); ++i) {
+        if (!keel::ascii_equals_ignore_case(paths[i].as_ref(), other.paths[i].as_ref())) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool FileClipboardData::IsCutTarget(keel::StringRef normPath) const noexcept {
+    if (op != FileClipboardOp::Cut || normPath.empty()) {
+        return false;
+    }
+    for (keel::usize i = 0u; i < paths.size(); ++i) {
+        const keel::StringRef p = paths[i].as_ref();
+        if (p.empty()) {
+            continue;
+        }
+        if (keel::ascii_equals_ignore_case(p, normPath) || keel::fs_same_file(p, normPath)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Context::SetFileClipboardCallbacks(FileClipboardGetFn getFn, FileClipboardSetFn setFn) {
+    m_fileClipboardGetFn = keel::move(getFn);
+    m_fileClipboardSetFn = keel::move(setFn);
+}
+
+void Context::SetClipboardFiles(FileClipboardOp op, keel::ArrayRef<keel::String> paths) {
+    m_clipboardFiles.Clear();
+    if (op != FileClipboardOp::None && !paths.empty()) {
+        m_clipboardFiles.op = op;
+        m_clipboardFiles.paths.reserve(paths.size());
+        for (keel::usize i = 0u; i < paths.size(); ++i) {
+            if (!paths[i].empty()) {
+                m_clipboardFiles.paths.push_back(keel::path_normalize(paths[i].as_ref()));
+            }
+        }
+        if (m_clipboardFiles.paths.empty()) {
+            m_clipboardFiles.op = FileClipboardOp::None;
+        }
+    }
+    if (m_fileClipboardSetFn) {
+        m_fileClipboardSetFn(m_clipboardFiles);
+    }
+}
+
+void Context::SetClipboardFile(FileClipboardOp op, keel::StringRef path) {
+    if (op == FileClipboardOp::None || path.empty()) {
+        ClearClipboardFiles();
+        return;
+    }
+    keel::String single = keel::path_normalize(path);
+    SetClipboardFiles(op, keel::ArrayRef<keel::String>(&single, 1u));
+}
+
+void Context::ClearClipboardFiles() {
+    m_clipboardFiles.Clear();
+    if (m_fileClipboardSetFn) {
+        m_fileClipboardSetFn(m_clipboardFiles);
+    }
+}
+
+FileClipboardData Context::GetClipboardFiles() const {
+    if (m_fileClipboardGetFn) {
+        return m_fileClipboardGetFn();
+    }
+    return m_clipboardFiles.Clone();
+}
+
+bool Context::HasClipboardFiles() const {
+    return GetClipboardFiles().HasFiles();
 }
 
 void Context::RequestRepaint(keel::i32 frames) noexcept {
@@ -3378,6 +3479,16 @@ MessageBoxChoice ShowMessageBox(Context& ui, const MessageBoxOptions& opts) {
     const MessageBoxChoice choice = host.showMessageBox(opts);
     ui.ResetMouseButtonsAfterModalDialog();
     return choice;
+}
+
+keel::StringRef FileManagerDisplayName() noexcept {
+#if defined(_WIN32)
+    return "File Explorer";
+#elif defined(__APPLE__)
+    return "Finder";
+#else
+    return "File Manager";
+#endif
 }
 
 bool SupportsFileManagerReveal(const Context& ui) noexcept {

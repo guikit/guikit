@@ -120,6 +120,10 @@ void ShowFileDialogAsync(
 /// Displays a native OS message box anchored to the active window.
 [[nodiscard]] MessageBoxChoice ShowMessageBox(Context& ui, const MessageBoxOptions& opts);
 
+/// Returns the platform's native desktop file manager display name
+/// ("File Explorer" on Windows, "Finder" on macOS, "File Manager" on Linux/other).
+[[nodiscard]] keel::StringRef FileManagerDisplayName() noexcept;
+
 /// Returns true when the active window host supports revealing files/folders in the native desktop file manager.
 [[nodiscard]] bool SupportsFileManagerReveal(const Context& ui) noexcept;
 
