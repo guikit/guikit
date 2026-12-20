@@ -13,15 +13,32 @@ keel::StringRef TrimView(keel::StringRef sv) noexcept {
     return sv;
 }
 
+[[nodiscard]] bool IsEscapedPipe(keel::StringRef s, keel::usize idx) noexcept {
+    keel::usize bs = 0;
+    while (idx > 0 && s[idx - 1] == '\\') {
+        ++bs;
+        --idx;
+    }
+    return (bs & 1u) != 0u;
+}
+
 keel::Array<keel::StringRef> SplitTableCells(keel::StringRef rowLine) {
     keel::StringRef s = TrimView(rowLine);
     if (!s.empty() && s.front() == '|') s.remove_prefix(1);
-    if (!s.empty() && s.back() == '|') s.remove_suffix(1);
+    if (!s.empty() && s.back() == '|' && !IsEscapedPipe(s, s.size() - 1u)) {
+        s.remove_suffix(1);
+    }
 
     keel::Array<keel::StringRef> cells;
     keel::usize pos = 0;
     while (pos <= s.size()) {
-        const keel::usize pipe = s.find('|', pos);
+        keel::usize pipe = keel::StringRef::npos;
+        for (keel::usize scan = pos; scan < s.size(); ++scan) {
+            if (s[scan] == '|' && !IsEscapedPipe(s, scan)) {
+                pipe = scan;
+                break;
+            }
+        }
         if (pipe == keel::StringRef::npos) {
             cells.push_back(TrimView(s.substr(pos)));
             break;
@@ -230,7 +247,21 @@ keel::Arc<const ParsedMarkdownDoc> GetOrParseMarkdown(keel::StringRef source) {
                 keel::Array<TableCell> row;
                 row.reserve(rawCells.size());
                 for (keel::StringRef c : rawCells) {
-                    row.push_back(TableCell{ParseInlineSpans(c)});
+                    if (c.find("\\|") != keel::StringRef::npos || c.find("\\\\") != keel::StringRef::npos) {
+                        keel::String unescaped;
+                        unescaped.reserve(c.size());
+                        for (keel::usize ci = 0u; ci < c.size(); ++ci) {
+                            if (c[ci] == '\\' && ci + 1u < c.size() && (c[ci + 1u] == '|' || c[ci + 1u] == '\\')) {
+                                unescaped.push_back(c[ci + 1u]);
+                                ++ci;
+                            } else {
+                                unescaped.push_back(c[ci]);
+                            }
+                        }
+                        row.push_back(TableCell{ParseInlineSpans(unescaped.as_ref())});
+                    } else {
+                        row.push_back(TableCell{ParseInlineSpans(c)});
+                    }
                 }
                 return row;
             };

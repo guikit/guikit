@@ -891,7 +891,7 @@ void BuildVisualLines(
             keel::usize hi = lineStr.size();
             while (lo < hi) {
                 keel::usize mid = lo + (hi - lo + 1u) / 2u;
-                while (mid > lo && !keel::utf8_is_lead_byte(keel::as<keel::u8>(lineStr[mid]))) {
+                while (mid > lo && mid < lineStr.size() && !keel::utf8_is_lead_byte(keel::as<keel::u8>(lineStr[mid]))) {
                     --mid;
                 }
                 if (mid <= lo) {
@@ -906,7 +906,7 @@ void BuildVisualLines(
                     lo = mid;
                 } else {
                     hi = mid - 1u;
-                    while (hi > lo && !keel::utf8_is_lead_byte(keel::as<keel::u8>(lineStr[hi]))) {
+                    while (hi > lo && hi < lineStr.size() && !keel::utf8_is_lead_byte(keel::as<keel::u8>(lineStr[hi]))) {
                         --hi;
                     }
                 }
@@ -1459,7 +1459,11 @@ Vec2 MeasureEditorBoxFromStats(
         boxH = opts.height.Dp();
     } else if (opts.autoHeight) {
         // Clamp autoHeight on absurdly huge files to avoid float overflow in layout solver.
-        const keel::f64 rawH = keel::as<keel::f64>(safeLines) * keel::as<keel::f64>(lineHeight) + keel::as<keel::f64>(padV) + statusH;
+        const keel::usize minRows = opts.rows.has_value() ? keel::max<keel::usize>(1u, *opts.rows) : 1u;
+        const keel::usize effLines = keel::max(safeLines, minRows);
+        const keel::f32 frameInset = FieldFrame::ResolveContentInset(theme, opts.style, opts.border, canvas);
+        const keel::f64 rawH = keel::as<keel::f64>(effLines) * keel::as<keel::f64>(lineHeight)
+            + keel::as<keel::f64>(padV) + keel::as<keel::f64>(frameInset * 2.0f) + statusH;
         boxH = keel::as<keel::f32>(keel::min(rawH, 1000000.0));
     } else if (opts.rows.has_value()) {
         const keel::u32 r = keel::max(1u, *opts.rows);
@@ -1487,6 +1491,45 @@ Vec2 MeasureEditorBoxFromStats(
     return Control::Measure({boxW, boxH}, Control::FromOptions(opts, SizeMode::Stretch, SizeMode::Fit), theme);
 }
 
+keel::usize ResolveAutoHeightVisualLineCount(
+    const TextSourceView& source,
+    const TextAreaOptions& opts,
+    UiSize size,
+    ICanvas* canvas,
+    const UiTheme& theme,
+    keel::f32 effZoom,
+    keel::f32 availableWidth
+) {
+    const keel::usize logicalLines = source.LineCount();
+    if (!opts.autoHeight || !opts.wordWrap || opts.height.IsFixed() || logicalLines == 0u || logicalLines > 200u) {
+        return logicalLines;
+    }
+    const keel::f32 boxW = opts.width.IsFixed()
+        ? opts.width.Dp()
+        : (availableWidth > 0.0f ? availableWidth : 280.0f);
+    const keel::f32 frameInset = FieldFrame::ResolveContentInset(theme, opts.style, opts.border, canvas);
+    const Padding pad = ResolveEditorPadding(opts, theme.GetMetrics(size));
+    const FontStyle textStyle = opts.monospace ? FontStyle::Monospace : FontStyle::Regular;
+    const keel::f32 baseFontSize = opts.monospace
+        ? theme.ResolveFontSize(TextRole::CodeMedium, size)
+        : theme.ResolveFontSize(TextRole::BodyMedium, size);
+    const EditorFontMetrics fm = ResolveEditorFontMetrics(
+        canvas, theme, baseFontSize, effZoom, textStyle, opts.tabSize
+    );
+    const keel::f32 gutterW = ComputeGutterGeometry(
+        opts, fm, keel::max<keel::usize>(1u, logicalLines), effZoom
+    ).totalWidth;
+    const keel::f32 wrapW = keel::max(0.0f, boxW - frameInset * 2.0f - gutterW - pad.Horizontal());
+    if (wrapW > 24.0f) {
+        keel::Array<VisualLine> visBuf;
+        BuildVisualLines(source, true, wrapW, fm.fontSize, textStyle, canvas, visBuf, {}, {}, opts.tabSize);
+        if (!visBuf.empty()) {
+            return visBuf.size();
+        }
+    }
+    return logicalLines;
+}
+
 Vec2 MeasureEditorBox(
     keel::StringRef text,
     const TextAreaOptions& opts,
@@ -1495,20 +1538,39 @@ Vec2 MeasureEditorBox(
     const UiTheme& theme,
     keel::f32 effZoom,
     keel::f32 availableWidth
-) noexcept {
+) {
     keel::usize lineCount = 1u;
     keel::usize maxLineChars = 0u;
     keel::usize curChars = 0u;
+    keel::usize maxLineBytes = 0u;
+    keel::usize curBytes = 0u;
+    bool pureAsciiNoTabs = true;
     for (char c : text) {
         if (c == '\n') {
             ++lineCount;
             maxLineChars = keel::max(maxLineChars, curChars);
+            maxLineBytes = keel::max(maxLineBytes, curBytes);
             curChars = 0u;
-        } else if (c != '\r' && keel::utf8_is_lead_byte(keel::as<keel::u8>(c))) {
-            ++curChars;
+            curBytes = 0u;
+        } else if (c != '\r') {
+            ++curBytes;
+            const keel::u8 ub = keel::as<keel::u8>(c);
+            if (ub >= 0x80u || c == '\t') {
+                pureAsciiNoTabs = false;
+            }
+            if (keel::utf8_is_lead_byte(ub)) {
+                ++curChars;
+            }
         }
     }
     maxLineChars = keel::max(maxLineChars, curChars);
+    maxLineBytes = keel::max(maxLineBytes, curBytes);
+    if (opts.autoHeight && opts.wordWrap && !opts.height.IsFixed() && lineCount <= 200u) {
+        keel::Array<LogicalLine> lines;
+        SplitLogicalLines(text, lines);
+        const TextSourceView src = TextSourceView::FromFlat(text, lines, maxLineBytes, pureAsciiNoTabs);
+        lineCount = ResolveAutoHeightVisualLineCount(src, opts, size, canvas, theme, effZoom, availableWidth);
+    }
     return MeasureEditorBoxFromStats(lineCount, maxLineChars, opts, size, canvas, theme, effZoom, availableWidth);
 }
 
@@ -1611,10 +1673,11 @@ EditorLayoutRects ComputeEditorLayout(
     L.hasMinimap = wantMinimap && !opts.autoHeight && (L.innerBounds.w > 280.0f) && (L.innerBounds.h > 60.0f);
     L.minimapWidth = L.hasMinimap ? 64.0f : 0.0f;
 
+    const bool allowVScroll = !opts.autoHeight || opts.maxHeight.has_value() || opts.height.IsFixed();
     const keel::f64 availTextH = keel::as<keel::f64>(keel::max(0.0f, L.innerBounds.h - padV));
     // When `L.hasMinimap` is active, the scrollable minimap replaces the vertical scrollbar (falls back to `Standard` if pane < 280dp).
     // Predict guaranteed vertical scrollbar upfront in O(1) so wordWrap doesn't ping-pong wrapWidth across two passes!
-    const bool guaranteedVScroll = !L.hasMinimap && !opts.autoHeight && sm.trackWidth > 0.0f && foldedLines.empty() &&
+    const bool guaranteedVScroll = !L.hasMinimap && allowVScroll && sm.trackWidth > 0.0f && foldedLines.empty() &&
         (keel::as<keel::f64>(logicalLineCount) * keel::as<keel::f64>(L.lineHeight) > availTextH + 1.0);
     const keel::f32 initialVBarReserve = guaranteedVScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
     keel::f32 prelimTextW = keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - padH - initialVBarReserve);
@@ -1635,7 +1698,7 @@ EditorLayoutRects ComputeEditorLayout(
 
     L.totalVisualRows = keel::max<keel::usize>(1u, outProj.totalVisualRows);
     L.totalContentH = keel::as<keel::f64>(L.totalVisualRows) * keel::as<keel::f64>(L.lineHeight);
-    L.needVScroll = !L.hasMinimap && !opts.autoHeight && (L.totalContentH > availTextH + 1.0) && sm.trackWidth > 0.0f;
+    L.needVScroll = !L.hasMinimap && allowVScroll && (L.totalContentH > availTextH + 1.0) && sm.trackWidth > 0.0f;
 
     const keel::f32 vBarReserve = L.needVScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
     if (L.needVScroll && !guaranteedVScroll && opts.wordWrap) {
@@ -1725,7 +1788,7 @@ EditorLayoutRects ComputeEditorLayout(
     const keel::f32 hBarReserve = L.needHScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
 
     const keel::f32 finalViewportH = keel::max(0.0f, L.innerBounds.h - padV - hBarReserve);
-    L.needVScroll = !L.hasMinimap && !opts.autoHeight && (L.totalContentH > keel::as<keel::f64>(finalViewportH) + 1.0) && sm.trackWidth > 0.0f;
+    L.needVScroll = !L.hasMinimap && allowVScroll && (L.totalContentH > keel::as<keel::f64>(finalViewportH) + 1.0) && sm.trackWidth > 0.0f;
     const keel::f32 finalVBarReserve = L.needVScroll ? (sm.trackWidth + sm.margin * 2.0f) : 0.0f;
 
     if (L.hasMinimap) {
@@ -1788,10 +1851,12 @@ EditorLayoutRects ComputeEditorLayout(
     const ScrollbarStyleTokens& sbStyle = theme.scrollbarStyle;
     const keel::f32 sbBtnLen = (sbStyle.buttonSize > 0.0f) ? sbStyle.buttonSize : sm.trackWidth;
 
+    const keel::f32 innerCornerReserve = (opts.resizable && L.statusBarHeight <= 0.0f) ? 14.0f : 0.0f;
+
     if (L.needVScroll) {
         const keel::f32 barX = keel::floor(L.innerBounds.Right() - sm.trackWidth - sm.margin);
         const keel::f32 barY = keel::floor(L.innerBounds.y + sm.margin);
-        const keel::f32 barH = keel::max(0.0f, L.innerBounds.h - sm.margin * 2.0f - hBarReserve);
+        const keel::f32 barH = keel::max(0.0f, L.innerBounds.h - sm.margin * 2.0f - keel::max(hBarReserve, innerCornerReserve));
         L.vHasButtons = sbStyle.showButtons && (barH >= sbBtnLen * 2.0f + 12.0f);
         if (L.vHasButtons) {
             L.vStartBtnRect = Rect(barX, barY, sm.trackWidth, sbBtnLen);
@@ -1811,9 +1876,13 @@ EditorLayoutRects ComputeEditorLayout(
     }
 
     if (L.needHScroll) {
+        const keel::f32 rightCornerOrVBar = keel::max(
+            L.needVScroll ? (sm.trackWidth + sm.margin) : 0.0f,
+            (L.minimapWidth > 0.0f) ? 0.0f : innerCornerReserve
+        );
         const keel::f32 barX = keel::floor(L.innerBounds.x + L.gutterWidth + sm.margin);
         const keel::f32 barY = keel::floor(L.innerBounds.Bottom() - sm.trackWidth - sm.margin);
-        const keel::f32 barW = keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - sm.margin * 2.0f - (L.needVScroll ? (sm.trackWidth + sm.margin) : 0.0f));
+        const keel::f32 barW = keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - sm.margin * 2.0f - rightCornerOrVBar);
         L.hHasButtons = sbStyle.showButtons && (barW >= sbBtnLen * 2.0f + 12.0f);
         if (L.hHasButtons) {
             L.hStartBtnRect = Rect(barX, barY, sbBtnLen, sm.trackWidth);

@@ -101,8 +101,12 @@ Vec2 detail::TextArea::Measure(
     const UiTheme& theme,
     keel::f32 availableWidth
 ) {
+    const TextSourceView src = TextSourceView::FromDocument(doc);
+    const keel::usize visLines = ResolveAutoHeightVisualLineCount(
+        src, opts, size, canvas, theme, opts.zoom, availableWidth
+    );
     return MeasureEditorBoxFromStats(
-        doc.LineCount(),
+        visLines,
         doc.MaxLineByteLength(),
         opts,
         size,
@@ -1507,9 +1511,15 @@ void detail::ta_impl::RenderTextArea(
             keel::round_i32(effZoom * 100.0f),
             langName
         );
+        const keel::f32 rightStatusPad = opts.resizable ? 18.0f : 10.0f;
         canvas.DrawTextBox(
             rightStr,
-            Rect(L.statusBarRect.x + L.statusBarRect.w * 0.45f, L.statusBarRect.y, L.statusBarRect.w * 0.55f - 10.0f, L.statusBarRect.h),
+            Rect(
+                L.statusBarRect.x + L.statusBarRect.w * 0.45f,
+                L.statusBarRect.y,
+                keel::max(0.0f, L.statusBarRect.w * 0.55f - rightStatusPad),
+                L.statusBarRect.h
+            ),
             sbFs,
             editorTextSecondary,
             1.0f,
@@ -1521,6 +1531,17 @@ void detail::ta_impl::RenderTextArea(
     // 13. Pop unified interior rounded clip and stroke outer frame / focus indicator on top
     canvas.PopClip(); // L.fullInner
     FieldFrame::DrawBorder(canvas, theme, frameParams);
+
+    if (opts.resizable && L.editorBox.w > 24.0f && L.editorBox.h > 24.0f) {
+        const bool activeGrip = extData && (extData->resizeCornerHovered || extData->resizeCornerDragging);
+        const Color gripColor = activeGrip
+            ? theme.palette.accent
+            : Color(theme.palette.textMuted.r, theme.palette.textMuted.g, theme.palette.textMuted.b, 150u);
+        const keel::f32 gripR = L.editorBox.Right() - 3.0f;
+        const keel::f32 gripB = L.editorBox.Bottom() - 3.0f;
+        canvas.DrawLine(Vec2{gripR - 7.0f, gripB}, Vec2{gripR, gripB - 7.0f}, gripColor, 1.25f);
+        canvas.DrawLine(Vec2{gripR - 3.5f, gripB}, Vec2{gripR, gripB - 3.5f}, gripColor, 1.25f);
+    }
 }
 
 } // namespace guikit

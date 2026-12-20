@@ -12369,6 +12369,7 @@ void TestSelectPopupAlignmentAndNaturalWidth();
 void TestFileClipboardAndPathNavigation();
 void TestFileExplorerWorkflow();
 void TestDataGridVirtualizedAutoFitWorkflow();
+void TestMarkdownTableEscapedPipes();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15439,6 +15440,7 @@ int main() {
     TestFileClipboardAndPathNavigation();
     TestFileExplorerWorkflow();
     TestDataGridVirtualizedAutoFitWorkflow();
+    TestMarkdownTableEscapedPipes();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -32230,6 +32232,72 @@ void TestDataGridVirtualizedAutoFitWorkflow() {
     CHECK(committedText == "42.5");
 
     keel::println("  [PASS] TestDataGridVirtualizedAutoFitWorkflow completed");
+}
+
+void TestMarkdownTableEscapedPipes() {
+    using namespace guikit;
+    keel::println("  -> TestMarkdownTableEscapedPipes...");
+
+    static constexpr keel::StringRef kMd =
+        "| Expr | Kind |\n"
+        "| --- | --- |\n"
+        "| a \\| b | plain-pipe |\n"
+        "| `x \\| y` | code-pipe |\n"
+        "| C:\\\\| backslash-delim |\n"
+        "| esc \\\\\\| pipe | triple-slash |\n"
+        "| no-close | tail \\|\n";
+
+    TestDriver drv({800.0f, 600.0f});
+    drv.Mount([&](Context& ui) {
+        if (auto col = Column(ui, {.padding = Padding::All(8.0f), .height = SizeMode::Stretch})) {
+            Markdown(ui, kMd, {.width = 720.0f, .height = 480.0f});
+        }
+    });
+
+    auto rowTextAt = [&](keel::f32 targetY, keel::f32 minX, keel::f32 maxX) -> keel::String {
+        keel::Array<const FoundText*> items;
+        for (const FoundText& ft : drv.RenderedTexts()) {
+            if (keel::abs(ft.bounds.y - targetY) <= 4.0f && ft.bounds.x >= minX && ft.bounds.x < maxX) {
+                items.push_back(&ft);
+            }
+        }
+        keel::sort(items, [](const FoundText* a, const FoundText* b) noexcept {
+            return a->bounds.x < b->bounds.x;
+        });
+        keel::String out;
+        for (const FoundText* ft : items) {
+            if (!out.empty() && out.back() != ' ' && !ft->text.empty() && ft->text.front() != ' ') {
+                out.push_back(' ');
+            }
+            out.append(ft->text);
+        }
+        return out;
+    };
+
+    const auto plainKind = drv.FindByText("plain-pipe");
+    const auto codeKind = drv.FindByText("code-pipe");
+    const auto bsKind = drv.FindByText("backslash-delim");
+    const auto tripleKind = drv.FindByText("triple-slash");
+    const auto noCloseExpr = drv.FindByText("no-close");
+    CHECK(plainKind.has_value() && codeKind.has_value() && bsKind.has_value() &&
+          tripleKind.has_value() && noCloseExpr.has_value());
+
+    if (plainKind.has_value() && codeKind.has_value() && bsKind.has_value() &&
+        tripleKind.has_value() && noCloseExpr.has_value()) {
+        // Every Kind column label must share the same X coordinate (proving no row split into extra columns).
+        const keel::f32 col2X = plainKind->x;
+        CHECK(keel::abs(codeKind->x - col2X) <= 1.0f);
+        CHECK(keel::abs(bsKind->x - col2X) <= 1.0f);
+        CHECK(keel::abs(tripleKind->x - col2X) <= 1.0f);
+
+        CHECK(rowTextAt(plainKind->y, 0.0f, col2X - 2.0f) == "a | b");
+        CHECK(rowTextAt(codeKind->y, 0.0f, col2X - 2.0f) == "x | y");
+        CHECK(rowTextAt(bsKind->y, 0.0f, col2X - 2.0f) == "C:\\");
+        CHECK(rowTextAt(tripleKind->y, 0.0f, col2X - 2.0f) == "esc \\| pipe");
+        CHECK(rowTextAt(noCloseExpr->y, col2X - 2.0f, 800.0f) == "tail |");
+    }
+
+    keel::println("  [PASS] TestMarkdownTableEscapedPipes completed");
 }
 
 

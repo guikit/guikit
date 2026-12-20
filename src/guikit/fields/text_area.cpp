@@ -710,7 +710,11 @@ struct ArenaCompletionRow {
         o.tabSize,
         o.insertSpaces,
         o.autoHeight,
+        o.resizable,
         o.rows.value_or(0u),
+        d.resizeCornerHovered,
+        d.resizeCornerDragging,
+        d.userResizedHeight,
         o.background,
         o.border,
         o.syntax.has_value() ? o.syntax->enabled : false,
@@ -870,6 +874,13 @@ TextAreaResponse RunTextAreaCore(
         : "//";
 
     auto& state = ctx.GetOrCreatePersistentState<TextAreaState>(id);
+    if (optsCopy.resizable && state.userResizedHeight > 0.0f) {
+        const keel::f32 minH = keel::max(28.0f, opts.minHeight.value_or(48.0f));
+        const keel::f32 maxH = keel::max(minH, opts.maxHeight.value_or(2400.0f));
+        state.userResizedHeight = keel::clamp(state.userResizedHeight, minH, maxH);
+        optsCopy.height = AxisSize::Fixed(state.userResizedHeight);
+        optsCopy.autoHeight = false;
+    }
     TextAreaController* ctrl = opts.controller;
     if (state.lastControllerPtr != ctrl) {
         state.lastControllerPtr = ctrl;
@@ -1005,7 +1016,9 @@ TextAreaResponse RunTextAreaCore(
         state.draggingHThumb = false;
         state.draggingMinimap = false;
         state.draggingDebugToolbar = false;
-    } else if (state.draggingVThumb || state.draggingHThumb || state.draggingMinimap || state.draggingDebugToolbar) {
+        state.draggingResizeCorner = false;
+    } else if (state.draggingVThumb || state.draggingHThumb || state.draggingMinimap ||
+               state.draggingDebugToolbar || state.draggingResizeCorner) {
         ctx.ClaimTouchDrag();
     } else if (ctx.IsTouchPanning()) {
         state.draggingText = false;
@@ -2503,6 +2516,10 @@ TextAreaResponse RunTextAreaCore(
     }
 
     const bool editorHovered = res.hovered && !overCompPopup;
+    const Rect resizeGripRect = (optsCopy.resizable && L.editorBox.w > 24.0f && L.editorBox.h > 24.0f)
+        ? Rect(L.editorBox.Right() - 14.0f, L.editorBox.Bottom() - 14.0f, 14.0f, 14.0f)
+        : Rect{};
+    const bool resizeCornerHovered = optsCopy.resizable && !effectiveDisabled && editorHovered && resizeGripRect.Contains(mousePos);
     const bool copyHovered = opts.showCopyButton && editorHovered && L.copyBtnRect.w > 0.0f && L.copyBtnRect.Contains(mousePos);
     const bool zoomHovered = opts.allowZoom && editorHovered && L.zoomBtnRect.w > 0.0f && L.zoomBtnRect.Contains(mousePos);
     const bool vStartBtnHovered = L.needVScroll && L.vHasButtons && editorHovered && L.vStartBtnRect.Contains(mousePos);
@@ -2598,6 +2615,7 @@ TextAreaResponse RunTextAreaCore(
             }
         }
 
+        const bool allowVScrollTouch = !optsCopy.autoHeight || optsCopy.maxHeight.has_value() || optsCopy.height.IsFixed();
         keel::discard(InteractTouchScroll(
             ctx,
             id,
@@ -2607,18 +2625,19 @@ TextAreaResponse RunTextAreaCore(
             L.maxScrollX,
             L.maxScrollY,
             !opts.wordWrap,
-            !opts.autoHeight
+            allowVScrollTouch
         ));
     }
 
     if (res.hovered && !effectiveDisabled && !consumedByCompPopup) {
+        const bool allowVScrollWheel = !optsCopy.autoHeight || optsCopy.maxHeight.has_value() || optsCopy.height.IsFixed();
         const Vec2 wheel = ctx.GetMouseWheel();
         if (keel::abs(wheel.y) > 0.001f || keel::abs(wheel.x) > 0.001f) {
             if (!opts.wordWrap && (ctx.GetKeyModifiers().shift || keel::abs(wheel.x) > keel::abs(wheel.y)) && L.maxScrollX > 0.0) {
                 const keel::f64 delta = keel::as<keel::f64>((keel::abs(wheel.x) > 0.001f) ? wheel.x : wheel.y);
                 state.scrollX = keel::clamp(state.scrollX - delta * keel::as<keel::f64>(L.lineHeight) * 2.5, 0.0, L.maxScrollX);
                 ctx.ConsumeMouseWheel();
-            } else if (!opts.autoHeight && L.maxScrollY > 0.0 && keel::abs(wheel.y) > 0.001f) {
+            } else if (allowVScrollWheel && L.maxScrollY > 0.0 && keel::abs(wheel.y) > 0.001f) {
                 state.scrollY = keel::clamp(state.scrollY - keel::as<keel::f64>(wheel.y) * keel::as<keel::f64>(L.lineHeight) * 2.5, 0.0, L.maxScrollY);
                 ctx.ConsumeMouseWheel();
             }
@@ -2679,7 +2698,22 @@ TextAreaResponse RunTextAreaCore(
         layoutDirty = true;
     };
     if (mouseJustPressed && !consumedByCompPopup) {
-        if (hoveredDebugBtn >= 0) {
+        if (resizeCornerHovered) {
+            consumedByChrome = true;
+            if (res.doubleClicked) {
+                state.userResizedHeight = 0.0f;
+                state.draggingResizeCorner = false;
+                optsCopy.height = opts.height;
+                optsCopy.autoHeight = opts.autoHeight;
+                optsCopy.maxHeight = opts.maxHeight;
+                ctx.RequestRepaint(2);
+            } else {
+                state.draggingResizeCorner = true;
+                state.resizeStartMouseY = mousePos.y;
+                state.resizeStartBoxH = L.editorBox.h;
+                ctx.RequestRepaint(2);
+            }
+        } else if (hoveredDebugBtn >= 0) {
             consumedByChrome = true;
             if (hoveredDebugBtn == 0) res.debugAction = CodeDebugAction::Continue;
             else if (hoveredDebugBtn == 1) res.debugAction = CodeDebugAction::StepOver;
@@ -2877,7 +2911,9 @@ TextAreaResponse RunTextAreaCore(
             const bool overScrollbar =
                 vStartBtnHovered || vEndBtnHovered || hStartBtnHovered || hEndBtnHovered ||
                 vThumbHovered || hThumbHovered || vTrackHovered || hTrackHovered;
-            if (hoveredDebugBtn == 98) {
+            if (state.draggingResizeCorner || resizeCornerHovered) {
+                ctx.SetCursor(CursorType::ResizeNS);
+            } else if (hoveredDebugBtn == 98) {
                 ctx.SetCursor(CursorType::Move);
             } else if (hasCtrlHoverLink ||
                        (hoveredDebugBtn >= 0 && hoveredDebugBtn < 6) ||
@@ -2892,6 +2928,19 @@ TextAreaResponse RunTextAreaCore(
         }
     }
 
+    if (state.draggingResizeCorner && ctx.IsMouseDown()) {
+        const keel::f32 minH = keel::max(28.0f, opts.minHeight.value_or(48.0f));
+        const keel::f32 maxH = keel::max(minH, opts.maxHeight.value_or(2400.0f));
+        state.userResizedHeight = keel::clamp(
+            state.resizeStartBoxH + (mousePos.y - state.resizeStartMouseY),
+            minH,
+            maxH
+        );
+        optsCopy.height = AxisSize::Fixed(state.userResizedHeight);
+        optsCopy.autoHeight = false;
+        ctx.SetCursor(CursorType::ResizeNS);
+        ctx.RequestRepaint(2);
+    }
     if (state.draggingMinimap && ctx.IsMouseDown() && L.hasMinimap && L.minimapRect.h > 0.0f) {
         const keel::f32 sliderTravel = keel::max(1.0f, L.minimapEffH - L.minimapSliderRect.h);
         const keel::f64 t = (L.minimapEffH > L.minimapSliderRect.h + 0.5f && L.maxScrollY > 0.0)
@@ -3997,6 +4046,9 @@ TextAreaResponse RunTextAreaCore(
         data->ctrlHoverLine = ctrlHoverLine0;
         data->ctrlHoverStartCol = ctrlHoverCol0;
         data->ctrlHoverLen = hasCtrlHoverLink ? ctrlHoverSym.size() : 0u;
+        data->resizeCornerHovered = resizeCornerHovered;
+        data->resizeCornerDragging = state.draggingResizeCorner;
+        data->userResizedHeight = state.userResizedHeight;
     }
     node->SetPayload(data);
 
@@ -4018,8 +4070,14 @@ TextAreaResponse RunTextAreaCore(
             return detail::TextArea::Measure(*d->document, mOpts, n->uiSize, c, t, availableWidth);
         }
         if (!d->precomputedLogicalLines.empty()) {
+            const detail::ta_impl::TextSourceView src = detail::ta_impl::TextSourceView::FromFlat(
+                d->text, d->precomputedLogicalLines, d->cachedMaxLineBytes, d->cachedPureAsciiNoTabs
+            );
+            const keel::usize visualLineCount = detail::ta_impl::ResolveAutoHeightVisualLineCount(
+                src, mOpts, n->uiSize, c, t, d->zoom, availableWidth
+            );
             return MeasureEditorBoxFromStats(
-                d->precomputedLogicalLines.size(), d->cachedMaxLineBytes, mOpts, n->uiSize, c, t, d->zoom, availableWidth);
+                visualLineCount, d->cachedMaxLineBytes, mOpts, n->uiSize, c, t, d->zoom, availableWidth);
         }
         return detail::TextArea::Measure(d->text, mOpts, n->uiSize, c, t, availableWidth);
     };

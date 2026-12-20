@@ -1658,6 +1658,109 @@ void TestDiagnosticStylingContrastZOrderAndThemeRoundTrip() {
     }
 }
 
+void TestAutoHeightWordWrapMaxHeightAndResizableEditor() {
+    keel::println("  -> TestAutoHeightWordWrapMaxHeightAndResizableEditor...");
+
+    // 1. autoHeight + wordWrap grows height for both TextDocument and StringRef (including UTF-8 Cyrillic!)
+    {
+        guikit::TestDriver drv({500.0f, 500.0f});
+        guikit::TextDocument shortDoc("Привет");
+        guikit::TextDocument longWrapDoc(
+            "Длинная строка с кириллицей для проверки корректного бинарного поиска границ UTF-8 и авто-высоты при переносе слов"
+        );
+        keel::String shortStr = keel::String::from("Привет");
+        keel::String longWrapStr = keel::String::from(
+            "Длинная строка с кириллицей для проверки корректного бинарного поиска границ UTF-8 и авто-высоты при переносе слов"
+        );
+        guikit::Rect shortDocRect{};
+        guikit::Rect longDocRect{};
+        guikit::Rect shortStrRect{};
+        guikit::Rect longStrRect{};
+
+        drv.Mount([&](guikit::Context& ui) {
+            if (auto col = guikit::Column(ui, {.gap = 8.0f, .padding = guikit::Padding::All(8.0f)})) {
+                guikit::CodeEditorOptions opts{};
+                opts.autoHeight = true;
+                opts.wordWrap = true;
+                opts.width = 180.0f;
+                opts.showLineNumbers = false;
+                shortDocRect = guikit::CodeEditor(ui, shortDoc, opts).rect;
+                longDocRect = guikit::CodeEditor(ui, longWrapDoc, opts).rect;
+                shortStrRect = guikit::TextArea(ui, shortStr, opts).rect;
+                longStrRect = guikit::TextArea(ui, longWrapStr, opts).rect;
+            }
+        });
+
+        CHECK(longDocRect.h >= shortDocRect.h + 24.0f);
+        CHECK(longStrRect.h >= shortStrRect.h + 24.0f);
+    }
+
+    // 2. autoHeight + maxHeight clamps height and allows vertical wheel scrolling
+    {
+        guikit::TestDriver drv({500.0f, 400.0f});
+        keel::String multiLine;
+        for (keel::u32 i = 1u; i <= 30u; ++i) {
+            multiLine.append(keel::format("Line {}\n", i));
+        }
+        guikit::TextDocument doc(multiLine.as_ref());
+        guikit::CodeEditorController ctrl;
+        guikit::Rect edRect{};
+
+        drv.Mount([&](guikit::Context& ui) {
+            guikit::CodeEditorOptions opts{};
+            opts.autoHeight = true;
+            opts.maxHeight = 110.0f;
+            opts.width = 320.0f;
+            opts.controller = &ctrl;
+            edRect = guikit::CodeEditor(ui, doc, opts).rect;
+        });
+
+        CHECK(edRect.h > 40.0f && edRect.h <= 112.0f);
+        CHECK(drv.ContainsText("Line 1"));
+        const keel::f64 scrollBefore = ctrl.ScrollY();
+        drv.ScrollWheel(edRect.Center(), 0.0f, -4.0f);
+        drv.Settle(2u);
+        CHECK(ctrl.ScrollY() > scrollBefore);
+    }
+
+    // 3. resizable grip: drag grows height, respects opts.maxHeight, double-click resets to initial height
+    {
+        guikit::TestDriver drv({500.0f, 500.0f});
+        guikit::TextDocument doc("Row 1\nRow 2\nRow 3\nRow 4\nRow 5\nRow 6\nRow 7\nRow 8\n");
+        guikit::Rect edRect{};
+
+        drv.Mount([&](guikit::Context& ui) {
+            if (auto col = guikit::Column(ui, {.gap = 8.0f, .padding = guikit::Padding::All(8.0f)})) {
+                guikit::CodeEditorOptions opts{};
+                opts.resizable = true;
+                opts.rows = 3u;
+                opts.maxHeight = 240.0f;
+                opts.width = 320.0f;
+                edRect = guikit::CodeEditor(ui, doc, opts).rect;
+            }
+        });
+
+        const keel::f32 h0 = edRect.h;
+        CHECK(h0 > 40.0f && h0 < 160.0f);
+
+        const guikit::Vec2 grip0{edRect.Right() - 5.0f, edRect.Bottom() - 5.0f};
+        drv.Drag(grip0, {grip0.x, grip0.y + 80.0f}, 4u);
+        drv.Settle(2u);
+        CHECK(keel::abs(edRect.h - (h0 + 80.0f)) <= 2.5f);
+
+        const guikit::Vec2 grip1{edRect.Right() - 5.0f, edRect.Bottom() - 5.0f};
+        drv.Drag(grip1, {grip1.x, grip1.y + 300.0f}, 4u);
+        drv.Settle(2u);
+        CHECK(edRect.h <= 240.5f);
+        CHECK(edRect.h >= 238.0f);
+
+        const guikit::Vec2 grip2{edRect.Right() - 5.0f, edRect.Bottom() - 5.0f};
+        drv.DoubleClick(grip2);
+        drv.Settle(2u);
+        CHECK(keel::abs(edRect.h - h0) <= 1.5f);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1675,6 +1778,7 @@ int main() {
     TestCodeFoldingWithCursorInsideBlock();
     TestUnifiedSyntaxTokenizerAndTokenBounds();
     TestDiagnosticStylingContrastZOrderAndThemeRoundTrip();
+    TestAutoHeightWordWrapMaxHeightAndResizableEditor();
 
     if (g_failures == 0) {
         keel::println("[PASS] All TextDocument tests passed (0 failures).");

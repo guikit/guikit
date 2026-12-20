@@ -393,6 +393,7 @@ struct TextAreaOptions {
     UiText placeholder{};                                        ///< Placeholder text when empty
     keel::Optional<keel::u32> rows{keel::kNullOpt};              ///< Visible height expressed in rows/lines
     bool autoHeight{false};                                      ///< Automatically fit height to content line count
+    bool resizable{false};                                       ///< Allow dragging bottom-right corner grip to resize height manually (double-click grip resets)
     bool readOnly{false};                                        ///< Non-editable display mode (still allows selection & copy)
     bool showLineNumbers{true};                                  ///< Toggleable line numbers gutter (1, 2, 3...)
     bool showCopyButton{false};                                  ///< Optional quick Copy action button in top-right corner

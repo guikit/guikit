@@ -89,7 +89,11 @@ struct TextAreaState {
     bool draggingHThumb{false};
     bool draggingMinimap{false};
     bool draggingDebugToolbar{false};
+    bool draggingResizeCorner{false};
     keel::f32 dragGrabOffset{0.0f};
+    keel::f32 userResizedHeight{0.0f};
+    keel::f32 resizeStartMouseY{0.0f};
+    keel::f32 resizeStartBoxH{0.0f};
     keel::f32 debugToolbarGrabOffset{0.0f};
     keel::f32 debugToolbarRatio{-1.0f};
     Alignment lastDebugToolbarAlign{Alignment::Center};
@@ -304,6 +308,9 @@ struct TextAreaData {
     keel::usize ctrlHoverLine{0};
     keel::usize ctrlHoverStartCol{0};
     keel::usize ctrlHoverLen{0};
+    bool resizeCornerHovered{false};
+    bool resizeCornerDragging{false};
+    keel::f32 userResizedHeight{0.0f};
 };
 
 } // namespace detail
@@ -860,6 +867,18 @@ EditorFontMetrics ResolveEditorFontMetrics(
     keel::u8 tabSize = 4
 ) noexcept;
 
+[[nodiscard]] Padding ResolveEditorPadding(const TextAreaOptions& opts, const ComponentMetrics& cm) noexcept;
+
+[[nodiscard]] keel::usize ResolveAutoHeightVisualLineCount(
+    const TextSourceView& source,
+    const TextAreaOptions& opts,
+    UiSize size,
+    ICanvas* canvas,
+    const UiTheme& theme,
+    keel::f32 effZoom,
+    keel::f32 availableWidth
+);
+
 Vec2 MeasureEditorBoxFromStats(
     keel::usize lineCount,
     keel::usize maxLineBytes,
@@ -879,7 +898,7 @@ Vec2 MeasureEditorBox(
     const UiTheme& theme,
     keel::f32 effZoom,
     keel::f32 availableWidth = 0.0f
-) noexcept;
+);
 
 EditorLayoutRects ComputeEditorLayout(
     Rect bounds,
