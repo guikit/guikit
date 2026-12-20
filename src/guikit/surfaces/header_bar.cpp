@@ -336,10 +336,6 @@ void EmitWindowControlButton(
     keel::f32 btnW,
     keel::f32 btnH
 ) {
-    if (hovered && !disabled) {
-        ctx.SetCursor(CursorType::Pointer);
-    }
-
     Node* btn = ctx.CreateNode(NodeType::Button, btnId, disabled);
     btn->widthMode = SizeMode::Fixed;
     btn->heightMode = SizeMode::Fixed;

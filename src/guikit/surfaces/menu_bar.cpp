@@ -328,10 +328,6 @@ void MenuBarScope::EnsureOverflowSlot(const ContextMenuOptions& sampleOpts, keel
                          prevTriggerRect.Contains(mouse) &&
                          (ctx.IsRectHovered(triggerId, prevTriggerRect) || st.openIndex >= 0);
 
-    if (hovered) {
-        ctx.SetCursor(CursorType::Pointer);
-    }
-
     const bool isOpen = !effDisabled && (st.openIndex == slotIdx);
 
     Node* trigNode = ctx.CreateNode(NodeType::Custom, triggerId, effDisabled);
@@ -432,10 +428,6 @@ MenuBarScope::TriggerResult MenuBarScope::RunMenuTrigger(
                          !pointerInOpenPopup &&
                          prevTriggerRect.Contains(mouse) &&
                          (ctx.IsRectHovered(triggerId, prevTriggerRect) || st.openIndex >= 0);
-
-    if (hovered) {
-        ctx.SetCursor(CursorType::Pointer);
-    }
 
     const bool isOpen = !effDisabled && (st.openIndex == idx);
 
@@ -829,7 +821,6 @@ MenuBarScope detail::MenuBar::Open(
                 }
                 if (st.prevTriggerRects[i].Contains(mouse)) {
                     const keel::i32 idx = keel::as<keel::i32>(i);
-                    ctx.SetCursor(CursorType::Pointer);
                     if (mouseMoved && st.openIndex >= 0 && st.openIndex != idx) {
                         st.openIndex = idx;
                         st.openedByKeyboard = false;

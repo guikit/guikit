@@ -390,7 +390,6 @@ TagResponse detail::Tag::Run(
             }
 
             if (closeHovered) {
-                ctx.SetCursor(CursorType::Pointer);
                 if (ctx.IsMouseDown()) {
                     closePressed = true;
                 }
@@ -401,7 +400,6 @@ TagResponse detail::Tag::Run(
                     ctx.InvalidateAll();
                 }
             } else if (opts.clickable) {
-                ctx.SetCursor(CursorType::Pointer);
                 if (ctx.IsMouseDown()) {
                     pressed = true;
                 }

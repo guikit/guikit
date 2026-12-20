@@ -899,20 +899,22 @@ Response detail::Select::RunMulti(
 
     if (!effectiveDisabled && res.hovered) {
         const bool splitTextAndChevron = isSearchable && isEditingText;
-        if (hoveredChipRemove >= 0 || clearHovered || (chevronHovered && splitTextAndChevron)) {
-            ctx.SetCursor(CursorType::Pointer);
-        } else if (splitTextAndChevron) {
-            bool overChip = (chipLayout.overflowRect.w > 0.0f && chipLayout.overflowRect.Contains(mousePos));
-            if (!overChip) {
-                for (const MultiChipBox& chip : chipLayout.visibleChips) {
-                    if (chip.chipRect.Contains(mousePos)) {
-                        overChip = true;
-                        break;
+        if (splitTextAndChevron) {
+            if (hoveredChipRemove >= 0 || clearHovered || chevronHovered) {
+                ctx.SetCursor(CursorType::Pointer);
+            } else {
+                bool overChip = (chipLayout.overflowRect.w > 0.0f && chipLayout.overflowRect.Contains(mousePos));
+                if (!overChip) {
+                    for (const MultiChipBox& chip : chipLayout.visibleChips) {
+                        if (chip.chipRect.Contains(mousePos)) {
+                            overChip = true;
+                            break;
+                        }
                     }
                 }
-            }
-            if (!overChip) {
-                ctx.SetCursor(CursorType::Text);
+                if (!overChip) {
+                    ctx.SetCursor(CursorType::Text);
+                }
             }
         }
     }

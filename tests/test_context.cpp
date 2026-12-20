@@ -29325,6 +29325,7 @@ void TestTextWidgetMouseCursors() {
         keel::String comboVal{"Alpha"};
         keel::usize searchIdx = 0;
         keel::Array<keel::usize> multiSel;
+        multiSel.push_back(0u);
         const keel::StringRef items[] = {"Alpha", "Beta", "Gamma"};
         Response comboRes{};
         Response searchRes{};
@@ -29340,11 +29341,13 @@ void TestTextWidgetMouseCursors() {
 
                 SelectOptions searchOpts{};
                 searchOpts.searchable = true;
+                searchOpts.clearable = true;
                 searchOpts.width = AxisSize::Fixed(220.0f);
                 searchRes = Select(ui, searchIdx, items, searchOpts);
 
                 SelectOptions multiOpts{};
                 multiOpts.searchable = true;
+                multiOpts.clearable = true;
                 multiOpts.width = AxisSize::Fixed(220.0f);
                 multiRes = MultiSelect(ui, multiSel, items, multiOpts);
             }
@@ -29366,11 +29369,11 @@ void TestTextWidgetMouseCursors() {
         drv.StepFrame();
         drv.PressKey(Key::Escape);
 
-        // Searchable Select: closed body & chevron stay uniform Default; open body -> Text, chevron -> Pointer
-        drv.MoveTo({searchRes.rect.x + 40.0f, searchRes.rect.Center().y});
-        CHECK(drv.Ui().GetCursor() == CursorType::Default);
-        drv.MoveTo({searchRes.rect.Right() - 14.0f, searchRes.rect.Center().y});
-        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        // Searchable Select (clearable): closed sweep stays uniform Default everywhere (including clear 'x' and chevron)
+        for (keel::f32 dx = 8.0f; dx <= searchRes.rect.w - 6.0f; dx += 8.0f) {
+            drv.MoveTo({searchRes.rect.x + dx, searchRes.rect.Center().y});
+            CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        }
         drv.Click({searchRes.rect.x + 40.0f, searchRes.rect.Center().y});
         drv.MoveTo({searchRes.rect.x + 40.0f, searchRes.rect.Center().y});
         CHECK(drv.Ui().GetCursor() == CursorType::Text);
@@ -29378,14 +29381,25 @@ void TestTextWidgetMouseCursors() {
         CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
         drv.PressKey(Key::Escape);
 
-        // Searchable MultiSelect: closed chevron -> Default; open typing area -> Text, chevron -> Pointer
-        drv.MoveTo({multiRes.rect.Right() - 14.0f, multiRes.rect.Center().y});
-        CHECK(drv.Ui().GetCursor() == CursorType::Default);
-        drv.Click({multiRes.rect.x + 40.0f, multiRes.rect.Center().y});
-        drv.MoveTo({multiRes.rect.x + 40.0f, multiRes.rect.Center().y});
+        // Searchable MultiSelect (clearable with chip): closed sweep stays uniform Default everywhere
+        for (keel::f32 dx = 8.0f; dx <= multiRes.rect.w - 6.0f; dx += 8.0f) {
+            drv.MoveTo({multiRes.rect.x + dx, multiRes.rect.Center().y});
+            CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        }
+        drv.Click({multiRes.rect.x + 130.0f, multiRes.rect.Center().y});
+        drv.MoveTo({multiRes.rect.x + 130.0f, multiRes.rect.Center().y});
         CHECK(drv.Ui().GetCursor() == CursorType::Text);
         drv.MoveTo({multiRes.rect.Right() - 14.0f, multiRes.rect.Center().y});
         CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
+        bool sawMultiClearPointer = false;
+        for (keel::f32 dx = multiRes.rect.w - 50.0f; dx <= multiRes.rect.w - 22.0f; dx += 4.0f) {
+            drv.MoveTo({multiRes.rect.x + dx, multiRes.rect.Center().y});
+            if (drv.Ui().GetCursor() == CursorType::Pointer) {
+                sawMultiClearPointer = true;
+                break;
+            }
+        }
+        CHECK(sawMultiClearPointer);
     }
 
     // 6. Markdown: selectable text -> Text, empty margin -> Default, link -> Pointer, drag -> Text
@@ -29446,6 +29460,127 @@ void TestTextWidgetMouseCursors() {
         disabled = true;
         drv.MoveTo(mdTextPt);
         CHECK(drv.Ui().GetCursor() == CursorType::Default);
+    }
+
+    // 7. Desktop UI chrome keeps Default arrow cursor (HeaderBar window controls, MenuBar, Tag)
+    {
+        TestDriver drv({640.0f, 240.0f});
+        HeaderBarOptions hbOpts{};
+        hbOpts.title = "Demo";
+        hbOpts.showWindowControls = true;
+        hbOpts.controlsPlacement = WindowControlsPlacement::Right;
+        hbOpts.bindToWindow = false;
+        TagResponse tagRes{};
+        Rect hbRect{};
+        bool fileItemClicked = false;
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 8.0f, .width = SizeMode::Stretch})) {
+                if (auto hb = HeaderBar(ui, hbOpts)) {
+                    hbRect = hb.response.rect;
+                }
+                if (auto mb = MenuBar(ui)) {
+                    if (auto m = mb.Menu("File")) {
+                        if (m.Item("Open")) {
+                            fileItemClicked = true;
+                        }
+                    }
+                }
+                TagOptions tOpts{};
+                tOpts.clickable = true;
+                tOpts.closable = true;
+                tagRes = Tag(ui, "Chip", tOpts);
+            }
+        });
+
+        // HeaderBar right-edge window control buttons (Close / Maximize / Minimize) -> Default
+        drv.MoveTo({hbRect.Right() - 18.0f, hbRect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        drv.MoveTo({hbRect.Right() - 62.0f, hbRect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+
+        // MenuBar trigger hover -> Default; clicking still opens menu
+        const Rect fileRect = drv.GetBounds("File");
+        CHECK(fileRect.w > 0.0f);
+        drv.MoveTo(fileRect.Center());
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        drv.Click(fileRect.Center());
+        drv.Settle(2u);
+        CHECK(drv.Exists("Open"));
+        drv.PressKey(Key::Escape);
+        drv.Settle(1u);
+        CHECK(!fileItemClicked);
+
+        // Tag clickable body & close 'x' -> Default
+        drv.MoveTo({tagRes.rect.x + 12.0f, tagRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        drv.MoveTo({tagRes.rect.Right() - 8.0f, tagRes.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Default);
+    }
+
+    // 8. AddressBar: breadcrumb mode stays Default everywhere; inline edit mode shows Text + Pointer on history trigger
+    {
+        TestDriver drv({420.0f, 180.0f});
+        keel::String editPath{"Workspace/L"};
+        keel::String roPath{"Workspace/L"};
+        const AddressBarSegment segs[] = {
+            {.text = "Workspace"},
+            {.text = "L"},
+        };
+        const keel::StringRef hist[] = {"Workspace/L"};
+        AddressBarResult editRes{};
+        AddressBarResult roRes{};
+
+        drv.Mount([&](Context& ui) {
+            if (auto col = Column(ui, {.gap = 8.0f, .padding = Padding::All(8.0f)})) {
+                AddressBarOptions editOpts{};
+                editOpts.editable = true;
+                editOpts.width = AxisSize::Fixed(320.0f);
+                editRes = AddressBar(
+                    ui,
+                    editPath,
+                    keel::ArrayRef<AddressBarSegment>(segs, 2u),
+                    keel::ArrayRef<keel::StringRef>(hist, 1u),
+                    [](keel::usize, keel::Array<AddressBarEntry>& out) {
+                        out.push_back(AddressBarEntry{.text = keel::String::from("Child")});
+                    },
+                    editOpts
+                );
+
+                AddressBarOptions roOpts{};
+                roOpts.editable = false;
+                roOpts.width = AxisSize::Fixed(320.0f);
+                roRes = AddressBar(
+                    ui,
+                    roPath,
+                    keel::ArrayRef<AddressBarSegment>(segs, 2u),
+                    keel::ArrayRef<keel::StringRef>(hist, 1u),
+                    [](keel::usize, keel::Array<AddressBarEntry>& out) {
+                        out.push_back(AddressBarEntry{.text = keel::String::from("Child")});
+                    },
+                    roOpts
+                );
+            }
+        });
+
+        // Breadcrumb mode: sweep full width of both editable & non-editable AddressBars -> Default
+        for (keel::f32 dx = 8.0f; dx <= editRes.response.rect.w - 6.0f; dx += 10.0f) {
+            drv.MoveTo({editRes.response.rect.x + dx, editRes.response.rect.Center().y});
+            CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        }
+        for (keel::f32 dx = 8.0f; dx <= roRes.response.rect.w - 6.0f; dx += 10.0f) {
+            drv.MoveTo({roRes.response.rect.x + dx, roRes.response.rect.Center().y});
+            CHECK(drv.Ui().GetCursor() == CursorType::Default);
+        }
+
+        // Enter inline text-edit mode by clicking empty trailing space left of history button
+        drv.Click({editRes.response.rect.Right() - 60.0f, editRes.response.rect.Center().y});
+        drv.Settle(1u);
+        CHECK(editRes.isEditing);
+        drv.MoveTo({editRes.response.rect.x + 40.0f, editRes.response.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Text);
+        drv.MoveTo({editRes.response.rect.Right() - 12.0f, editRes.response.rect.Center().y});
+        CHECK(drv.Ui().GetCursor() == CursorType::Pointer);
     }
 
     keel::println("  [PASS] TestTextWidgetMouseCursors completed");

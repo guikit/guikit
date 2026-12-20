@@ -784,12 +784,8 @@ Response detail::Select::Run(
         const bool splitTextAndChevron = isEditable || (isSearchable && isEditingText);
         if (res.pressed && popupState.draggingText) {
             ctx.SetCursor(CursorType::Text);
-        } else if (res.hovered) {
-            if (clearHovered || (chevronHovered && splitTextAndChevron)) {
-                ctx.SetCursor(CursorType::Pointer);
-            } else if (splitTextAndChevron) {
-                ctx.SetCursor(CursorType::Text);
-            }
+        } else if (res.hovered && splitTextAndChevron) {
+            ctx.SetCursor((clearHovered || chevronHovered) ? CursorType::Pointer : CursorType::Text);
         }
     }
 

@@ -627,7 +627,6 @@ ReadoutResponse detail::Readout::Run(
                 actionHovered = true;
                 const bool actDis = activeCh.actionDisabled;
                 if (!actDis) {
-                    ctx.SetCursor(CursorType::Pointer);
                     actionPressed = ctx.IsMouseDown();
                     if (ctx.IsMouseClicked()) {
                         res.actionClicked = true;
@@ -643,7 +642,6 @@ ReadoutResponse detail::Readout::Run(
                 }
             } else if (canOpenChannel && prevGeom.headerRect.Contains(mouse)) {
                 headerHovered = true;
-                ctx.SetCursor(CursorType::Pointer);
                 if (ctx.IsMouseClicked()) {
                     persist.openMenu = (persist.openMenu == ReadoutOpenMenu::Channel)
                         ? ReadoutOpenMenu::None
@@ -653,7 +651,6 @@ ReadoutResponse detail::Readout::Run(
                 }
             } else if (canOpenPrecision && prevGeom.valueRect.Contains(mouse)) {
                 valueHovered = true;
-                ctx.SetCursor(CursorType::Pointer);
                 if (ctx.IsMouseClicked()) {
                     persist.openMenu = (persist.openMenu == ReadoutOpenMenu::Precision)
                         ? ReadoutOpenMenu::None
@@ -663,7 +660,6 @@ ReadoutResponse detail::Readout::Run(
                 }
             } else if (canOpenUnit && prevGeom.unitRect.Contains(mouse)) {
                 unitHovered = true;
-                ctx.SetCursor(CursorType::Pointer);
                 if (ctx.IsMouseClicked()) {
                     persist.openMenu = (persist.openMenu == ReadoutOpenMenu::Unit)
                         ? ReadoutOpenMenu::None

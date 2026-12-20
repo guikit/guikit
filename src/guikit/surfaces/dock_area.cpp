@@ -3366,9 +3366,6 @@ void UpdateOverflowPopup(
                 const keel::f32 btnSz = 16.0f;
                 const Rect closeR(rowR.Right() - btnSz - 6.0f, rowR.Center().y - btnSz * 0.5f, btnSz, btnSz);
                 st.hoveredOverflowItemClose = itemClosable && closeR.Contains(mouse);
-                if (!itemDisabled) {
-                    ctx.SetCursor(CursorType::Pointer);
-                }
 
                 if (!itemDisabled && ctx.IsRightMouseClicked()) {
                     out.rightClickedTab = targetId;
@@ -3668,7 +3665,6 @@ void ApplyCommonDropTarget(
 
         if (fg.closable && fg.closeRect.Contains(mouse)) {
             st.hoveredFloatClose = true;
-            ctx.SetCursor(CursorType::Pointer);
             if (ctx.IsMouseClicked()) {
                 out.closedPanel = fg.panelId;
                 if (!fg.deferClose) {
@@ -3684,7 +3680,6 @@ void ApplyCommonDropTarget(
 
         if (opts.expandable && fg.expandable && fg.expandRect.Contains(mouse)) {
             st.hoveredFloatExpand = true;
-            ctx.SetCursor(CursorType::Pointer);
             ctx.SetTooltip(
                 fg.expandTooltip.empty() ? keel::StringRef("Expand panel") : fg.expandTooltip.as_ref(),
                 fg.expandRect
@@ -3705,7 +3700,6 @@ void ApplyCommonDropTarget(
         const bool fgCanRedock = CanAnyDock(fg.dragFlags);
         if (fgCanRedock && fg.redockRect.Contains(mouse)) {
             st.hoveredFloatRedock = true;
-            ctx.SetCursor(CursorType::Pointer);
             ctx.SetTooltip("Return panel to dock", fg.redockRect);
             if (ctx.IsMouseClicked()) {
                 if (layout.RedockPanel(fg.panelId.as_ref())) {
@@ -3833,7 +3827,6 @@ void UpdateIdleHitTest(
         if (grp.isPlaceholder) {
             if (grp.placeholderCloseRect.w > 1.0f && grp.placeholderCloseRect.Contains(mouse)) {
                 st.hoveredPlaceholderCloseNode = grp.nodeIdx;
-                ctx.SetCursor(CursorType::Pointer);
                 ctx.SetTooltip(
                     ctx.Tr("guikit.dock.close_empty_slot", "Close empty dock area"),
                     grp.placeholderCloseRect
@@ -3869,7 +3862,6 @@ void UpdateIdleHitTest(
         // Overflow dropdown trigger ('▼')
         if (grp.hasOverflow && grp.overflowBtnRect.Contains(mouse)) {
             st.hoveredOverflowNode = grp.nodeIdx;
-            ctx.SetCursor(CursorType::Pointer);
             ctx.SetTooltip("Show all tabs in group", grp.overflowBtnRect);
             if (ctx.IsMouseClicked()) {
                 if (st.openOverflowNode == grp.nodeIdx && ctx.IsPopupOpen(idOverflowPopup)) {
@@ -3893,7 +3885,6 @@ void UpdateIdleHitTest(
             grp.groupCollapseTargetNode != kDockInvalidNode &&
             grp.groupCollapseBtnRect.Contains(mouse)) {
             st.hoveredTabGroupCollapseNode = grp.nodeIdx;
-            ctx.SetCursor(CursorType::Pointer);
             ctx.SetTooltip(
                 ctx.Tr("guikit.dock.collapse_group", "Collapse group"),
                 grp.groupCollapseBtnRect
@@ -3912,7 +3903,6 @@ void UpdateIdleHitTest(
         // Trailing Collapse / Expand rail button
         if (opts.collapsible && grp.collapsible && grp.collapseBtnRect.Contains(mouse)) {
             st.hoveredTabCollapseNode = grp.nodeIdx;
-            ctx.SetCursor(CursorType::Pointer);
             ctx.SetTooltip(
                 grp.collapsed
                     ? ctx.Tr("guikit.dock.expand_panel", "Expand panel")
@@ -3941,7 +3931,6 @@ void UpdateIdleHitTest(
                     if (!t.tabRect.Contains(mouse)) continue;
                     st.hoveredTabId = t.panelId;
                     if (t.disabled) return;
-                    ctx.SetCursor(CursorType::Pointer);
                     if (ctx.IsMouseClicked()) {
                         if (layout.SetActivePanel(t.panelId.as_ref())) {
                             out.clickedTab = t.panelId;
@@ -3964,7 +3953,6 @@ void UpdateIdleHitTest(
         // Trailing Expand button (Modal / Fullscreen overlay)
         if (opts.expandable && grp.activeExpandable && !grp.activePanelId.empty() && grp.expandBtnRect.Contains(mouse)) {
             st.hoveredTabExpandNode = grp.nodeIdx;
-            ctx.SetCursor(CursorType::Pointer);
             ctx.SetTooltip(
                 grp.activeExpandTooltip.empty()
                     ? keel::StringRef("Expand panel (double-click tab)")
@@ -3988,7 +3976,6 @@ void UpdateIdleHitTest(
         // Trailing Float / Undock button (deliberate detach as floating card)
         if (opts.tearable && grp.activeFloatable && !grp.activePanelId.empty() && grp.floatBtnRect.Contains(mouse)) {
             st.hoveredTabFloatNode = grp.nodeIdx;
-            ctx.SetCursor(CursorType::Pointer);
             ctx.SetTooltip("Detach as floating card", grp.floatBtnRect);
             if (ctx.IsMouseClicked()) {
                 const Rect area = st.prevInnerRect;
@@ -4023,7 +4010,6 @@ void UpdateIdleHitTest(
                 ctx.InvalidateAll();
             } else if (t.closable && t.closeRect.Contains(mouse)) {
                 st.hoveredTabClose = true;
-                ctx.SetCursor(CursorType::Pointer);
                 if (ctx.IsMouseClicked()) {
                     out.closedPanel = t.panelId;
                     if (!t.deferClose) {
@@ -4236,7 +4222,6 @@ void UpdateExpandedModalInteraction(
     // Header Close / Return-to-dock button ('×')
     if (st.expandedCloseBtnRect.w > 1.0f && st.expandedCloseBtnRect.Contains(mouse)) {
         st.hoveredExpandedClose = true;
-        ctx.SetCursor(CursorType::Pointer);
         ctx.SetTooltip("Return to dock", st.expandedCloseBtnRect);
         if (ctx.IsMouseClicked()) {
             layout.RestoreExpanded();
@@ -4251,7 +4236,6 @@ void UpdateExpandedModalInteraction(
     // Header Fullscreen / Restore button ('□' / '❐')
     if (st.expandedFullscreenBtnRect.w > 1.0f && st.expandedFullscreenBtnRect.Contains(mouse)) {
         st.hoveredExpandedFullscreen = true;
-        ctx.SetCursor(CursorType::Pointer);
         ctx.SetTooltip(layout.IsExpandedFullscreen() ? "Exit fullscreen" : "Fullscreen", st.expandedFullscreenBtnRect);
         if (ctx.IsMouseClicked()) {
             layout.ToggleExpandedFullscreen();

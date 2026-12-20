@@ -1315,21 +1315,14 @@ AddressBarResult detail::AddressBar::Run(
     }
 
     // ── 5. Cursor & Tooltip ──────────────────────────────────────────────────
-    if (!effectiveDisabled && res.hovered && !isOpen) {
-        if (historyHovered) {
-            ctx.SetCursor(CursorType::Pointer);
-        } else if (state.editing) {
+    if (!effectiveDisabled && state.editing && opts.editable) {
+        const bool draggingEditText = res.pressed && !justEnteredEdit &&
+                                      (!hasHistory || !prevLay.historyBtnRect.Contains(state.lastClickPos));
+        const bool overOpenPopup = isOpen && ctx.IsPointInOpenPopup(mousePos);
+        if (draggingEditText) {
             ctx.SetCursor(CursorType::Text);
-        } else if (hoveredSlot >= 0 && keel::as<keel::usize>(hoveredSlot) < prevLay.slots.size()) {
-            const AddressBarSlot& s = prevLay.slots[keel::as<keel::usize>(hoveredSlot)];
-            if (s.kind == SlotKind::Segment || s.kind == SlotKind::Ellipsis ||
-                (s.kind == SlotKind::Chevron && hasChildrenCb)) {
-                ctx.SetCursor(CursorType::Pointer);
-            } else if (opts.editable) {
-                ctx.SetCursor(CursorType::Text);
-            }
-        } else if (opts.editable) {
-            ctx.SetCursor(CursorType::Text);
+        } else if (res.hovered && !overOpenPopup) {
+            ctx.SetCursor(historyHovered ? CursorType::Pointer : CursorType::Text);
         }
     }
 
