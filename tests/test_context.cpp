@@ -22097,6 +22097,174 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
         CHECK(ui.ResolveWindowHitRegion({689.0f, 20.0f}) == WindowHitRegion::MinimizeButton);
         CHECK(ui.ResolveWindowHitRegion({400.0f, 20.0f}) == WindowHitRegion::Caption);
 
+        // Regression:
+        //  1) Switching between PopoverButton and MenuButton in either tree order never leaves two menus open.
+        //  2) A child Select inside an open Popover keeps the Popover open until an external MenuButton is clicked.
+        //  3) Uncovered HeaderBar space stays Caption so press-and-drag works on the first gesture while
+        //     immediately dismissing open overlays; points covered by an open overlay return Client.
+        //  4) DismissTransientOverlays() and OnFocusLost() close both popovers and menus.
+        {
+            Context ovUi;
+            keel::i32 moveCalls = 0;
+            ovUi.SetWindowHostService(WindowHostService{
+                .startSystemMove = [&]() { ++moveCalls; }
+            });
+
+            Rect fitBtnRect{};
+            Rect axesBtnRect{};
+            Rect gridBtnRect{};
+            Rect decorBtnRect{};
+            Rect childSelRect{};
+            Rect overlapPopRect{};
+            bool overlapPopOpen = false;
+            keel::usize childSelIdx = 0u;
+            const keel::StaticArray<keel::StringRef, 2> childSelItems = {{"Linear", "Log"}};
+
+            auto ovFrame = [&]() {
+                ovUi.BeginFrame({800.0f, 500.0f}, 1.0f);
+                if (auto col = guikit::Column(ovUi, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                    if (auto hb = guikit::HeaderBar(ovUi, {
+                        .title = "Figures",
+                        .controlsPlacement = WindowControlsPlacement::Right,
+                        .height = 40.0f
+                    })) {}
+                    if (auto row = guikit::Row(ovUi, {.gap = 8.0f})) {
+                        if (auto menu = guikit::MenuButton(ovUi, ButtonOptions{.text = "Fit"})) {
+                            keel::discard(menu.Item("Default"));
+                        }
+                        if (fitBtnRect.w <= 0.0f) fitBtnRect = ovUi.GetLastItemRect();
+
+                        if (auto pop = guikit::PopoverButton(ovUi, ButtonOptions{.text = "Axes"}, PopoverOptions{.offset = 4.0f})) {
+                            guikit::Text(ovUi, "Box");
+                            childSelRect = guikit::Select(ovUi, childSelIdx, childSelItems, {.width = 110.0f}).rect;
+                        }
+                        if (axesBtnRect.w <= 0.0f) axesBtnRect = ovUi.GetLastItemRect();
+
+                        if (auto pop = guikit::PopoverButton(ovUi, ButtonOptions{.text = "Grid"}, PopoverOptions{.offset = 4.0f})) {
+                            guikit::Text(ovUi, "Major");
+                        }
+                        if (gridBtnRect.w <= 0.0f) gridBtnRect = ovUi.GetLastItemRect();
+
+                        if (auto menu = guikit::MenuButton(ovUi, ButtonOptions{.text = "Decoration"})) {
+                            keel::discard(menu.Item("Legend"));
+                        }
+                        if (decorBtnRect.w <= 0.0f) decorBtnRect = ovUi.GetLastItemRect();
+                    }
+                    if (auto op = guikit::Popover(ovUi, overlapPopOpen, {
+                        .anchorRect = Rect(350.0f, 80.0f, 80.0f, 24.0f),
+                        .placement = PopoverPlacement::TopStart,
+                        .offset = 4.0f
+                    })) {
+                        overlapPopRect = op.response.rect;
+                        if (auto card = guikit::Card(ovUi, {.padding = Padding::All(8.0f), .width = 120.0f, .height = 60.0f})) {
+                            guikit::Text(ovUi, "Over header");
+                        }
+                    }
+                }
+                ovUi.EndFrame(canvas);
+            };
+            auto ovClick = [&](Vec2 pos) {
+                ovUi.OnMouseMove(pos);
+                ovUi.OnMouseDown(MouseButton::Left);
+                ovFrame();
+                ovUi.OnMouseUp(MouseButton::Left);
+                ovFrame();
+            };
+
+            ovFrame();
+            ovFrame();
+            CHECK(ovUi.ResolveWindowHitRegion({400.0f, 20.0f}) == WindowHitRegion::Caption);
+
+            // 1. Axes (PopoverButton) open -> click Fit (MenuButton earlier in tree): only Fit stays open
+            ovClick(axesBtnRect.Center());
+            CHECK(ovUi.HasOpenPopover());
+            CHECK(!ovUi.GetOpenPopupId().IsValid());
+            CHECK(ovUi.ResolveWindowHitRegion({400.0f, 20.0f}) == WindowHitRegion::Caption);
+
+            ovClick(fitBtnRect.Center());
+            CHECK(!ovUi.HasOpenPopover());
+            CHECK(ovUi.GetOpenPopupId().IsValid());
+
+            // 2. Fit (MenuButton) open -> click Grid (PopoverButton later in tree): only Grid stays open
+            ovClick(gridBtnRect.Center());
+            CHECK(!ovUi.GetOpenPopupId().IsValid());
+            CHECK(ovUi.HasOpenPopover());
+
+            // 3. Grid (PopoverButton) open -> click Decoration (MenuButton later in tree): only Decoration stays open
+            ovClick(decorBtnRect.Center());
+            CHECK(!ovUi.HasOpenPopover());
+            CHECK(ovUi.GetOpenPopupId().IsValid());
+
+            // 4. Decoration (MenuButton) open -> click Axes (PopoverButton earlier in tree): only Axes stays open
+            ovClick(axesBtnRect.Center());
+            CHECK(!ovUi.GetOpenPopupId().IsValid());
+            CHECK(ovUi.HasOpenPopover());
+
+            // 5. Child Select inside Axes stays open with Axes; clicking external Fit closes Axes and opens Fit
+            ovFrame();
+            ovClick(childSelRect.Center());
+            CHECK(ovUi.HasOpenPopover());
+            CHECK(ovUi.GetOpenPopupId().IsValid());
+
+            ovClick(fitBtnRect.Center());
+            CHECK(!ovUi.HasOpenPopover());
+            CHECK(ovUi.GetOpenPopupId().IsValid());
+            ovUi.DismissTransientOverlays();
+            ovFrame();
+            ovFrame();
+            CHECK(!ovUi.GetOpenPopupId().IsValid());
+
+            // 6. Clicking free HeaderBar space while Axes is open starts drag immediately AND dismisses Axes
+            ovClick(axesBtnRect.Center());
+            CHECK(ovUi.HasOpenPopover());
+            CHECK(ovUi.ResolveWindowHitRegion({400.0f, 20.0f}) == WindowHitRegion::Caption);
+            ovClick({400.0f, 20.0f});
+            CHECK(moveCalls == 1);
+            CHECK(!ovUi.HasOpenPopover());
+            CHECK(!ovUi.HasOpenTransientOverlay());
+
+            // 7. A Popover that geometrically overlaps the HeaderBar returns Client at the overlap point
+            overlapPopOpen = true;
+            ovFrame();
+            ovFrame();
+            ovFrame();
+            CHECK(overlapPopRect.y < 40.0f);
+            CHECK(ovUi.ResolveWindowHitRegion(overlapPopRect.Center()) == WindowHitRegion::Client);
+            overlapPopOpen = false;
+            ovFrame();
+            ovFrame();
+
+            // 8. OnFocusLost() closes both open PopoverButton and open MenuButton
+            ovClick(axesBtnRect.Center());
+            CHECK(ovUi.HasOpenPopover());
+            ovUi.OnFocusLost();
+            ovFrame();
+            ovFrame();
+            CHECK(!ovUi.HasOpenPopover());
+
+            ovClick(decorBtnRect.Center());
+            CHECK(ovUi.GetOpenPopupId().IsValid());
+            ovUi.OnFocusLost();
+            ovFrame();
+            ovFrame();
+            CHECK(!ovUi.GetOpenPopupId().IsValid());
+
+            // 9. DismissTransientOverlays() closes open PopoverButton and MenuButton
+            ovClick(axesBtnRect.Center());
+            CHECK(ovUi.HasOpenPopover());
+            ovUi.DismissTransientOverlays();
+            ovFrame();
+            ovFrame();
+            CHECK(!ovUi.HasOpenPopover());
+
+            ovClick(decorBtnRect.Center());
+            CHECK(ovUi.GetOpenPopupId().IsValid());
+            ovUi.DismissTransientOverlays();
+            ovFrame();
+            ovFrame();
+            CHECK(!ovUi.GetOpenPopupId().IsValid());
+        }
+
         // Windows 98 (Classic3D / Bevel3D) HeaderBar uses accent caption metrics & compact 20x18 beveled controls
         const UiTheme win98 = UiTheme::Classic98();
         // Verify Context::GetMousePressPos preserves exact press coordinates even when mouse moves later in the same frame

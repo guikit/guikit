@@ -699,10 +699,10 @@ void detail::Button::Render(
         } else if (opts.iconPlacement == Placement::Trailing) {
             const keel::f32 availTextW = keel::max(0.0f, contentBounds.w - padX - rightPad - m.iconSize - gap);
             const keel::f32 iconY = contentBounds.y + (contentBounds.h - m.iconSize) * 0.5f;
-            if (availTextW < capFontSize * 1.25f) {
+            keel::f32 textW = canvas.MeasureText(effectiveCapsuleText.text, capFontSize).x;
+            if (textW > availTextW + kTextSubpixelTolerance && availTextW < capFontSize * 1.25f) {
                 DrawButtonGlyph(canvas, opts, Rect(contentBounds.x + (contentBounds.w - m.iconSize) * 0.5f, iconY, m.iconSize, m.iconSize), icoCol, loadingPhase);
             } else {
-                keel::f32 textW = canvas.MeasureText(effectiveCapsuleText.text, capFontSize).x;
                 keel::FixedString<256> truncatedLabel;
                 keel::StringRef displayLabel = effectiveCapsuleText.text;
                 if (textW > availTextW + kTextSubpixelTolerance && availTextW > 0.0f) {
@@ -729,10 +729,10 @@ void detail::Button::Render(
         } else { // Leading / default
             const keel::f32 availTextW = keel::max(0.0f, contentBounds.w - padX - rightPad - m.iconSize - gap);
             const keel::f32 iconY = contentBounds.y + (contentBounds.h - m.iconSize) * 0.5f;
-            if (availTextW < capFontSize * 1.25f) {
+            keel::f32 textW = canvas.MeasureText(effectiveCapsuleText.text, capFontSize).x;
+            if (textW > availTextW + kTextSubpixelTolerance && availTextW < capFontSize * 1.25f) {
                 DrawButtonGlyph(canvas, opts, Rect(contentBounds.x + (contentBounds.w - m.iconSize) * 0.5f, iconY, m.iconSize, m.iconSize), icoCol, loadingPhase);
             } else {
-                keel::f32 textW = canvas.MeasureText(effectiveCapsuleText.text, capFontSize).x;
                 keel::FixedString<256> truncatedLabel;
                 keel::StringRef displayLabel = effectiveCapsuleText.text;
                 if (textW > availTextW + kTextSubpixelTolerance && availTextW > 0.0f) {

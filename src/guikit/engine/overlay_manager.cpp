@@ -61,6 +61,7 @@ void OverlayManager::BeginFrame() noexcept {
     m_modalClosedThisFrame = false;
     m_popoverClosedThisFrame = false;
     m_popupDismissedThisFrame = false;
+    m_dismissedPopupOwnerPopovers.clear();
     m_activeTooltip = {};
     m_activeTooltipAnchor = {};
     m_activeTooltipViewport = {};
@@ -117,6 +118,10 @@ void OverlayManager::OpenPopup(
     Id portalId
 ) {
     if (m_openPopupId != id || m_openPopupPortalId != portalId || m_openPopupRect != frameBounds || m_openPopupAnchorRect != anchorFrameBounds) {
+        if (m_openPopupId != id) {
+            m_popupDismissedThisFrame = false;
+            m_dismissedPopupOwnerPopovers.clear();
+        }
         if (m_openPopupId.IsValid() && m_openPopupRect.w > 0.0f && m_openPopupRect.h > 0.0f) {
             outInvalidated.push_back(ExpandPopupDamageRect(m_openPopupRect));
         }
@@ -131,6 +136,12 @@ void OverlayManager::OpenPopup(
         m_openPopupAnchorRect = anchorFrameBounds;
         if (m_openPopupRect.w > 0.0f && m_openPopupRect.h > 0.0f) {
             outInvalidated.push_back(ExpandPopupDamageRect(m_openPopupRect));
+        }
+    }
+    m_openPopupOwnerPopovers.clear();
+    for (const Id popId : m_activePopoverStack) {
+        if (popId.IsValid() && popId != portalId) {
+            m_openPopupOwnerPopovers.push_back(popId);
         }
     }
     m_openPopupExtraRects.clear();
@@ -177,6 +188,11 @@ bool OverlayManager::ClosePopup(keel::SmallArray<Rect, 16>& outInvalidated) {
             outInvalidated.push_back(ExpandPopupDamageRect(er));
         }
     }
+    m_dismissedPopupOwnerPopovers.clear();
+    for (const Id owner : m_openPopupOwnerPopovers) {
+        m_dismissedPopupOwnerPopovers.push_back(owner);
+    }
+    m_openPopupOwnerPopovers.clear();
     m_openPopupId = Id::Null();
     m_openPopupPortalId = Id::Null();
     m_openPopupRect = Rect{};
@@ -187,6 +203,28 @@ bool OverlayManager::ClosePopup(keel::SmallArray<Rect, 16>& outInvalidated) {
     EraseIf(m_prevOverlayHitRegions, [closedId](const OverlayHitRegion& r) { return r.id == closedId; });
     EraseIf(m_currOverlayHitRegions, [closedId](const OverlayHitRegion& r) { return r.id == closedId; });
     return true;
+}
+
+bool OverlayManager::HasChildPopupOpenOrDismissed(Id popoverId) const noexcept {
+    if (!popoverId.IsValid()) {
+        return false;
+    }
+    if (m_openPopupId.IsValid()) {
+        for (const Id owner : m_openPopupOwnerPopovers) {
+            if (owner == popoverId) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (m_popupDismissedThisFrame) {
+        for (const Id owner : m_dismissedPopupOwnerPopovers) {
+            if (owner == popoverId) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 void OverlayManager::PushModal(Id id, Rect frameBackdrop) noexcept {

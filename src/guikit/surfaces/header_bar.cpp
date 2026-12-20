@@ -640,6 +640,9 @@ HeaderBarScope detail::HeaderBar::Open(
             const WindowHitRegion reg = ctx.ResolveWindowHitRegion(mouse);
             if (reg == WindowHitRegion::Caption) {
                 if (opts.allowDoubleClickMaximize && ctx.IsMouseDoubleClicked()) {
+                    if (ctx.HasOpenTransientOverlay()) {
+                        ctx.DismissTransientOverlays();
+                    }
                     if (maximized) {
                         if (host.restore) host.restore();
                     } else {
@@ -647,6 +650,9 @@ HeaderBarScope detail::HeaderBar::Open(
                     }
                     ctx.ConsumeMouseClick();
                 } else if (opts.allowDrag && ctx.IsMouseClicked() && host.startSystemMove) {
+                    if (ctx.HasOpenTransientOverlay()) {
+                        ctx.DismissTransientOverlays();
+                    }
                     host.startSystemMove();
                     ctx.ConsumeMouseClick();
                 }

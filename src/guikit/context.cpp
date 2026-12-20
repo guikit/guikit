@@ -115,6 +115,8 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
 
     const bool capturingKeys = m_captureKeysNextFrame;
     m_captureKeysNextFrame = false;
+    m_dismissPopoversThisFrame = m_dismissPopoversRequested;
+    m_dismissPopoversRequested = false;
     if (capturingKeys) {
         m_pendingTextInput.clear();
     }
@@ -1529,6 +1531,7 @@ void Context::OnFocusLost() noexcept {
     }
     m_dragDrop.Cancel();
     m_focus.SetActiveId(Id::Null());
+    DismissTransientOverlays();
     InvalidateAll();
     RequestRepaint(2);
 }
@@ -1566,6 +1569,32 @@ void Context::ClosePopup() {
         for (const Rect& r : invalidated) {
             InvalidateFrameRect(r);
         }
+        RequestRepaint(2);
+    }
+}
+
+bool Context::HasOpenTransientOverlay() const noexcept {
+    return m_overlays.GetOpenPopupId().IsValid() ||
+           m_overlays.HasAnyPrevFramePopover() ||
+           m_overlays.IsInPopoverScope();
+}
+
+void Context::DismissTransientOverlays() {
+    if (m_overlays.GetOpenPopupId().IsValid()) {
+        ClosePopup();
+    }
+    if (m_overlays.HasAnyPrevFramePopover() ||
+        m_overlays.IsInPopoverScope() ||
+        m_overlays.HasCurrFramePopovers()) {
+        if (m_framePhase == FramePhase::Building) {
+            m_dismissPopoversThisFrame = true;
+            if (m_overlays.IsInPopoverScope() || m_overlays.HasCurrFramePopovers()) {
+                m_dismissPopoversRequested = true;
+            }
+        } else {
+            m_dismissPopoversRequested = true;
+        }
+        InvalidateAll();
         RequestRepaint(2);
     }
 }
@@ -3393,9 +3422,22 @@ WindowHitRegion Context::ResolveWindowHitRegion(
         }
     }
 
-    // Active popups or modals always receive client input (never intercepted as window caption/controls)
-    if (m_overlays.GetOpenPopupId().IsValid() || m_overlays.GetPrevFrameModalId().IsValid()) {
+    // Active modal backdrop or any popup/popover/overlay covering logicalPos always receives client input
+    if (m_overlays.GetPrevFrameModalId().IsValid() ||
+        m_overlays.HadModalOverlayLastFrame() ||
+        IsPointInOpenPopup(logicalPos)) {
         return WindowHitRegion::Client;
+    }
+    for (const auto& ov : m_overlays.GetPrevOverlayHitRegions()) {
+        if (keel::as<keel::u8>(ov.layer) >= keel::as<keel::u8>(OverlayLayer::Portal) &&
+            ov.rect.Contains(logicalPos)) {
+            return WindowHitRegion::Client;
+        }
+    }
+    for (const auto& rec : m_hitTree.GetPrevHitNodes()) {
+        if (rec.zLayer >= 2u && rec.blocksHit && rec.rect.Contains(logicalPos)) {
+            return WindowHitRegion::Client;
+        }
     }
 
     // 2. Registered semantic window control buttons (Minimize / Maximize / Close)

@@ -126,6 +126,7 @@ public:
     [[nodiscard]] Id GetOpenPopupPortalId() const noexcept { return m_openPopupPortalId; }
     [[nodiscard]] bool IsPopupOpen(Id id) const noexcept { return m_openPopupId == id && id.IsValid(); }
     [[nodiscard]] bool WasPopupDismissedThisFrame() const noexcept { return m_popupDismissedThisFrame; }
+    [[nodiscard]] bool HasChildPopupOpenOrDismissed(Id popoverId) const noexcept;
     [[nodiscard]] Rect GetOpenPopupRect() const noexcept { return m_openPopupRect; }
     [[nodiscard]] Rect GetOpenPopupAnchorRect() const noexcept { return m_openPopupAnchorRect; }
     void SetOpenPopupVisualHash(keel::u64 hash) noexcept { m_openPopupVisualHash = hash; }
@@ -155,12 +156,15 @@ public:
 
     void MarkModalOverlayActive() noexcept { m_currFrameModalOverlay = true; }
     [[nodiscard]] bool IsModalOverlayActive() const noexcept { return m_currFrameModalOverlay; }
+    [[nodiscard]] bool HadModalOverlayLastFrame() const noexcept { return m_hadModalOverlayLastFrame; }
 
     // --- Popover Stack & Queries ---
     void PushPopover(Id id) noexcept;
     Id PopPopover(bool stillOpen, Id id) noexcept;
     void ClearPopoverStack(Id id) noexcept;
     [[nodiscard]] bool IsInPopoverScope() const noexcept { return !m_activePopoverStack.empty(); }
+    [[nodiscard]] bool HasAnyPrevFramePopover() const noexcept { return !m_prevFramePopovers.empty(); }
+    [[nodiscard]] bool HasCurrFramePopovers() const noexcept { return !m_currFramePopovers.empty(); }
     [[nodiscard]] bool HasPrevFramePopover(Id id) const noexcept;
     [[nodiscard]] bool IsTopPopover(Id id) const noexcept;
 
@@ -209,6 +213,8 @@ private:
     keel::SmallArray<Id, 8> m_prevFramePopovers;
     keel::SmallArray<Id, 8> m_currFramePopovers;
     keel::SmallArray<Id, 8> m_activePopoverStack;
+    keel::SmallArray<Id, 8> m_openPopupOwnerPopovers;
+    keel::SmallArray<Id, 8> m_dismissedPopupOwnerPopovers;
     bool m_hadModalLastFrame{false};
     bool m_modalClosedThisFrame{false};
     bool m_popoverClosedThisFrame{false};

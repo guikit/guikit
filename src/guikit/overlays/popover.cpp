@@ -29,7 +29,8 @@ PopoverScope detail::Popover::OpenButton(
     const bool effectiveDisabled = triggerOpts.disabled || ctx.IsDisabled();
 
     auto scope = ctx.IdScope(rootId.value);
-    triggerOpts.active = triggerOpts.active || state.open;
+    const bool dismissingNow = state.open && popoverOpts.closeOnClickOutside && ctx.WasPopoverDismissRequestedThisFrame();
+    triggerOpts.active = triggerOpts.active || (state.open && !dismissingNow);
 
     Response btnRes{};
     {
@@ -105,7 +106,9 @@ PopoverScope detail::Popover::Open(
     res.rect = prevPopoverRect;
     res.ctx = &ctx;
 
-    const bool popupOpenOrDismissed = ctx.GetOpenPopupId().IsValid() || ctx.WasPopupDismissedThisFrame();
+    const bool childPopupOpenOrDismissed = ctx.HasChildPopupOpenOrDismissed(id);
+    const bool anyPopupOpenOrDismissed = ctx.GetOpenPopupId().IsValid() || ctx.WasPopupDismissedThisFrame();
+    const bool externalPopupOpen = ctx.GetOpenPopupId().IsValid() && !childPopupOpenOrDismissed;
 
     {
         auto hitScope = ctx.ScopedOverlayHitCheck(id, OverlayLayer::Portal);
@@ -113,15 +116,19 @@ PopoverScope detail::Popover::Open(
         const bool occluded = ctx.IsOverlayOccluded(id, mouse, OverlayLayer::Portal);
         res.hovered = !occluded && prevPopoverRect.w > 0.0f && prevPopoverRect.Contains(mouse);
 
-        if (!justOpened && opts.closeOnClickOutside && !occluded && !popupOpenOrDismissed && ctx.IsMouseClicked()) {
-            const bool insidePopover = prevPopoverRect.w > 0.0f && prevPopoverRect.h > 0.0f && prevPopoverRect.Contains(mouse);
-            const bool insideAnchor = opts.anchorRect.w > 0.0f && opts.anchorRect.h > 0.0f && opts.anchorRect.Contains(mouse);
+        const bool anyClicked = ctx.IsMouseClicked(MouseButton::Left) ||
+                                ctx.IsMouseClicked(MouseButton::Right) ||
+                                ctx.IsMouseClicked(MouseButton::Middle);
+        const bool externalDismiss = opts.closeOnClickOutside && (ctx.WasPopoverDismissRequestedThisFrame() || externalPopupOpen);
+        if (!justOpened && opts.closeOnClickOutside && (!occluded || externalPopupOpen) && !childPopupOpenOrDismissed && (anyClicked || externalDismiss)) {
+            const bool insidePopover = !externalDismiss && prevPopoverRect.w > 0.0f && prevPopoverRect.h > 0.0f && prevPopoverRect.Contains(mouse);
+            const bool insideAnchor = !externalDismiss && opts.anchorRect.w > 0.0f && opts.anchorRect.h > 0.0f && opts.anchorRect.Contains(mouse);
 
             if (!insidePopover && !insideAnchor) {
                 open = false;
                 res.changed = true;
                 ctx.ClearPopoverBlock(id);
-                if (opts.consumeOutsideClick) {
+                if (anyClicked && opts.consumeOutsideClick) {
                     ctx.ConsumeMouseClick();
                 }
                 ctx.InvalidateAll();
@@ -130,7 +137,7 @@ PopoverScope detail::Popover::Open(
         }
     }
 
-    if (opts.closeOnEscape && !popupOpenOrDismissed && !ctx.HasModalAboveCurrentScope() &&
+    if (opts.closeOnEscape && !anyPopupOpenOrDismissed && !ctx.HasModalAboveCurrentScope() &&
         ctx.IsTopPopover(id) && ctx.ConsumeAction(KeyAction::Cancel)) {
         open = false;
         res.changed = true;

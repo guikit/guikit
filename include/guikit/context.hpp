@@ -910,8 +910,13 @@ public:
     void OpenPopup(Id id, Rect bounds, Rect anchorRect = Rect{}, Id portalId = Id::Null());
     void AddOpenPopupRect(Rect bounds);
     void ClosePopup();
+    void DismissTransientOverlays();
+    [[nodiscard]] bool HasOpenTransientOverlay() const noexcept;
     [[nodiscard]] bool IsPopupOpen(Id id) const noexcept { return m_overlays.IsPopupOpen(id); }
     [[nodiscard]] bool WasPopupDismissedThisFrame() const noexcept { return m_overlays.WasPopupDismissedThisFrame(); }
+    [[nodiscard]] bool HasChildPopupOpenOrDismissed(Id popoverId) const noexcept {
+        return m_overlays.HasChildPopupOpenOrDismissed(popoverId);
+    }
     [[nodiscard]] Id GetOpenPopupId() const noexcept { return m_overlays.GetOpenPopupId(); }
     [[nodiscard]] Id GetOpenPopupPortalId() const noexcept { return m_overlays.GetOpenPopupPortalId(); }
     [[nodiscard]] Rect GetOpenPopupRect() const noexcept { return CurrentSpace().Invert(m_overlays.GetOpenPopupRect()); }
@@ -1019,6 +1024,8 @@ public:
     void EndPopoverScope(bool stillOpen = true, Id id = Id::Null()) noexcept;
     void ClearPopoverBlock(Id id) noexcept;
     [[nodiscard]] bool HasPrevFramePopover(Id id) const noexcept;
+    [[nodiscard]] bool HasOpenPopover() const noexcept { return m_overlays.HasAnyPrevFramePopover() || m_overlays.IsInPopoverScope(); }
+    [[nodiscard]] bool WasPopoverDismissRequestedThisFrame() const noexcept { return m_dismissPopoversThisFrame; }
     [[nodiscard]] bool IsTopPopover(Id id) const noexcept;
 
     [[nodiscard]] bool IsInModalScope() const noexcept { return m_overlays.IsInModalScope(); }
@@ -1363,6 +1370,8 @@ private:
     bool m_latchedAcceleratorConsumed{false};
     bool m_acceleratorsDispatchedThisFrame{false};
     bool m_captureKeysNextFrame{false};
+    bool m_dismissPopoversRequested{false};
+    bool m_dismissPopoversThisFrame{false};
 
     // Active overlay hit-builder / scope tracking
     enum class FramePhase : keel::u8 {
