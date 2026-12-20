@@ -37,6 +37,7 @@ struct TableTextCellRecord {
     keel::usize rowIndex{0};
     keel::usize colIndex{0};
     TableCellOptions opts{};
+    bool rowHighlighted{false};
     bool rowDisabled{false};
 };
 
@@ -194,6 +195,7 @@ struct TableData {
 
     bool hasActiveRow{false};
     bool activeRowSelected{false};
+    bool activeRowHighlighted{false};
     bool activeRowDisabled{false};
     keel::usize activeRowIndex{0};
     keel::usize activeColCursor{0};
@@ -208,6 +210,7 @@ struct TableData {
     keel::i32 pressedHeaderCol{-1};
     keel::i32 hoveredDividerCol{-1};
     keel::i32 hoveredRow{-1};
+    keel::i32 highlightedRow{-1};
     keel::i32 clickedRow{-1};
     keel::i32 doubleClickedRow{-1};
     bool sortChanged{false};
@@ -736,6 +739,8 @@ void TableScope::EndTableIfNeeded() noexcept {
                 m_data->state->sortColumn,
                 keel::as<keel::u8>(m_data->state->sortDirection),
                 m_data->hoveredRow,
+                m_data->highlightedRow,
+                m_data->opts.selectable,
                 m_data->hoveredHeaderCol,
                 m_data->pressedHeaderCol,
                 m_data->hoveredDividerCol,
@@ -758,6 +763,7 @@ void TableScope::EndTableIfNeeded() noexcept {
                     tc.rowIndex,
                     tc.colIndex,
                     tc.text,
+                    tc.rowHighlighted,
                     tc.rowDisabled,
                     tc.opts.align.has_value(),
                     keel::as<keel::u8>(tc.opts.align.value_or(Alignment::Start))
@@ -772,6 +778,7 @@ void TableScope::EndTableIfNeeded() noexcept {
             for (const auto& rowRec : m_data->state->visibleRows) {
                 keel::hash_append(h,
                     rowRec.rowIndex,
+                    rowRec.opts.highlighted,
                     rowRec.opts.disabled,
                     rowRec.opts.tint.has_value(),
                     keel::as<keel::u8>(rowRec.opts.tint.value_or(UiVariant::Default))
@@ -975,6 +982,12 @@ keel::i32 TableScope::HoveredRow() const noexcept {
     return m_data ? m_data->hoveredRow : -1;
 }
 
+void TableScope::HighlightRow(keel::usize rowIndex) noexcept {
+    if (m_data) {
+        m_data->highlightedRow = keel::as<keel::i32>(rowIndex);
+    }
+}
+
 keel::i32 TableScope::ClickedRow() const noexcept {
     return m_data ? m_data->clickedRow : -1;
 }
@@ -1010,12 +1023,13 @@ TableRowScope TableScope::Row(keel::usize rowIndex, const TableRowOptions& opts)
     });
 
     const keel::i32 iRow = keel::as<keel::i32>(rowIndex);
-    const bool selected = HasSelectedRow(m_data->state->selectedRows, rowIndex);
-    const bool hovered = (m_data->hoveredRow == iRow) && !opts.disabled;
+    const bool selected = m_data->opts.selectable && HasSelectedRow(m_data->state->selectedRows, rowIndex);
+    const bool hovered = ((m_data->hoveredRow == iRow) || opts.highlighted || (m_data->highlightedRow == iRow)) && !opts.disabled;
     const bool clicked = (m_data->clickedRow == iRow) && !opts.disabled;
     const bool dblClicked = (m_data->doubleClickedRow == iRow) && !opts.disabled;
 
     m_data->activeRowSelected = selected;
+    m_data->activeRowHighlighted = opts.highlighted;
     m_data->activeRowDisabled = opts.disabled;
 
     m_ctx->PushId(keel::as<keel::u64>(rowIndex));
@@ -1113,6 +1127,7 @@ void TableScope::TextCellAt(keel::usize colIndex, UiText text, const TableCellOp
         .rowIndex = m_data->activeRowIndex,
         .colIndex = colIndex,
         .opts = opts,
+        .rowHighlighted = m_data->activeRowHighlighted,
         .rowDisabled = m_data->activeRowDisabled
     });
     m_data->activeColCursor = colIndex + 1;
@@ -1213,7 +1228,11 @@ TableScope detail::Table::Open(
     }
 
     // Sync external bindings into persistent state
-    if (optsCopy.multiSelect) {
+    if (!optsCopy.selectable) {
+        state.selectedRow = -1;
+        state.selectionAnchor = -1;
+        state.selectedRows.clear();
+    } else if (optsCopy.multiSelect) {
         if (optsCopy.selectedRows.valid()) {
             SyncExternalSelectedRowsIn(state, optsCopy.selectedRows);
             if (optsCopy.selectedRow) {
@@ -1725,59 +1744,61 @@ TableScope detail::Table::Open(
                             state.lastClickRow = iHitRow;
                         }
 
-                        const KeyModifiers mods = ctx.GetKeyModifiers();
-                        const bool ctrlOrCmd = mods.IsPrimary();
-                        bool selMutated = false;
+                        if (optsCopy.selectable) {
+                            const KeyModifiers mods = ctx.GetKeyModifiers();
+                            const bool ctrlOrCmd = mods.IsPrimary();
+                            bool selMutated = false;
 
-                        if (optsCopy.multiSelect) {
-                            if (mods.shift && state.selectionAnchor >= 0) {
-                                SetRangeSelection(state, keel::as<keel::usize>(state.selectionAnchor), hitRow, ctrlOrCmd);
-                                state.selectedRow = iHitRow;
-                                selMutated = true;
-                            } else if (ctrlOrCmd) {
-                                if (HasSelectedRow(state.selectedRows, hitRow)) {
-                                    RemoveSelectedRow(state.selectedRows, hitRow);
-                                    if (state.selectedRow == iHitRow) {
-                                        state.selectedRow = state.selectedRows.empty()
-                                            ? -1
-                                            : keel::as<keel::i32>(state.selectedRows[state.selectedRows.size() - 1]);
-                                    }
-                                } else {
-                                    InsertSelectedRow(state.selectedRows, hitRow);
+                            if (optsCopy.multiSelect) {
+                                if (mods.shift && state.selectionAnchor >= 0) {
+                                    SetRangeSelection(state, keel::as<keel::usize>(state.selectionAnchor), hitRow, ctrlOrCmd);
                                     state.selectedRow = iHitRow;
-                                    state.selectionAnchor = iHitRow;
+                                    selMutated = true;
+                                } else if (ctrlOrCmd) {
+                                    if (HasSelectedRow(state.selectedRows, hitRow)) {
+                                        RemoveSelectedRow(state.selectedRows, hitRow);
+                                        if (state.selectedRow == iHitRow) {
+                                            state.selectedRow = state.selectedRows.empty()
+                                                ? -1
+                                                : keel::as<keel::i32>(state.selectedRows[state.selectedRows.size() - 1]);
+                                        }
+                                    } else {
+                                        InsertSelectedRow(state.selectedRows, hitRow);
+                                        state.selectedRow = iHitRow;
+                                        state.selectionAnchor = iHitRow;
+                                    }
+                                    selMutated = true;
+                                } else {
+                                    const bool alreadyOnlyThis = (state.selectedRows.size() == 1 &&
+                                        state.selectedRows[0] == hitRow &&
+                                        state.selectedRow == iHitRow);
+                                    if (!alreadyOnlyThis) {
+                                        SetSingleSelection(state, hitRow);
+                                        selMutated = true;
+                                    }
                                 }
-                                selMutated = true;
                             } else {
-                                const bool alreadyOnlyThis = (state.selectedRows.size() == 1 &&
-                                    state.selectedRows[0] == hitRow &&
-                                    state.selectedRow == iHitRow);
-                                if (!alreadyOnlyThis) {
+                                if (state.selectedRow != iHitRow || state.selectedRows.size() != 1 || state.selectedRows[0] != hitRow) {
                                     SetSingleSelection(state, hitRow);
                                     selMutated = true;
                                 }
                             }
-                        } else {
-                            if (state.selectedRow != iHitRow || state.selectedRows.size() != 1 || state.selectedRows[0] != hitRow) {
-                                SetSingleSelection(state, hitRow);
-                                selMutated = true;
-                            }
-                        }
 
-                        if (selMutated) {
-                            data->selectionChanged = true;
-                            if (optsCopy.selectedRow) {
-                                *optsCopy.selectedRow = state.selectedRow;
+                            if (selMutated) {
+                                data->selectionChanged = true;
+                                if (optsCopy.selectedRow) {
+                                    *optsCopy.selectedRow = state.selectedRow;
+                                }
+                                SyncExternalSelectedRowsOut(state, optsCopy.selectedRows);
+                                ctx.InvalidateRect(data->frameRect);
                             }
-                            SyncExternalSelectedRowsOut(state, optsCopy.selectedRows);
-                            ctx.InvalidateRect(data->frameRect);
-                        }
-                        const Id focusedId = ctx.GetFocusedId();
-                        const bool clickedFocusedChild = focusedId.IsValid() && focusedId != id &&
-                            ctx.IsFocused(focusedId) &&
-                            ctx.GetPrevFrameBounds(focusedId).Contains(mousePos);
-                        if (!clickedFocusedChild) {
-                            ctx.RequestFocus(id);
+                            const Id focusedId = ctx.GetFocusedId();
+                            const bool clickedFocusedChild = focusedId.IsValid() && focusedId != id &&
+                                ctx.IsFocused(focusedId) &&
+                                ctx.GetPrevFrameBounds(focusedId).Contains(mousePos);
+                            if (!clickedFocusedChild) {
+                                ctx.RequestFocus(id);
+                            }
                         }
                     }
                 }
@@ -1785,7 +1806,7 @@ TableScope detail::Table::Open(
         }
 
         // 4. Keyboard navigation strictly when table owns focus and no child text editor is active
-        if (ctx.IsFocused(id) && !ctx.WantsTextInput() && knownTotalRows > 0) {
+        if (optsCopy.selectable && ctx.IsFocused(id) && !ctx.WantsTextInput() && knownTotalRows > 0) {
             const keel::i32 maxRow = keel::as<keel::i32>(knownTotalRows) - 1;
             if (optsCopy.multiSelect && ctx.IsFocused(id) && ctx.ConsumeAction(KeyAction::SelectAll)) {
                 SetRangeSelection(state, 0, knownTotalRows - 1, false);
@@ -1895,6 +1916,7 @@ TableScope detail::Table::Open(
         optsCopy.footerText.text,
         optsCopy.emptyText.text,
         optsCopy.frozenColumns,
+        optsCopy.selectable,
         optsCopy.multiSelect,
         data->rowHeight,
         data->headerHeight,
@@ -2298,8 +2320,10 @@ void detail::Table::RenderBody(
             if (!rowRect.Intersects(data->bodyViewportRect)) continue;
 
             const keel::i32 iRow = keel::as<keel::i32>(rIdx);
-            const bool isSelected = HasSelectedRow(data->state->selectedRows, rIdx);
-            const bool isHovered = data->opts.hoverableRows && (data->hoveredRow == iRow) && !rowRec.opts.disabled;
+            const bool isSelected = data->opts.selectable && HasSelectedRow(data->state->selectedRows, rIdx);
+            const bool isHovered = ((data->opts.hoverableRows && (data->hoveredRow == iRow)) ||
+                                    rowRec.opts.highlighted ||
+                                    (data->highlightedRow == iRow)) && !rowRec.opts.disabled;
 
             bool usedSolidSelection = false;
             const Color dangerBg = theme.GetSemanticAccent(UiVariant::Danger);
@@ -2429,8 +2453,10 @@ void detail::Table::RenderBody(
                     if (textRect.w <= 2.0f || !textRect.Intersects(data->bodyViewportRect)) continue;
 
                     const keel::f32 fs = ResolveTableFontSize(tc.text, TextRole::BodySmall, node->uiSize, theme);
-                    const bool rowSel = HasSelectedRow(data->state->selectedRows, tc.rowIndex);
-                    const bool rowHov = data->opts.hoverableRows && (data->hoveredRow == keel::as<keel::i32>(tc.rowIndex)) && !tc.rowDisabled;
+                    const bool rowSel = data->opts.selectable && HasSelectedRow(data->state->selectedRows, tc.rowIndex);
+                    const bool rowHov = ((data->opts.hoverableRows && (data->hoveredRow == keel::as<keel::i32>(tc.rowIndex))) ||
+                                         tc.rowHighlighted ||
+                                         (data->highlightedRow == keel::as<keel::i32>(tc.rowIndex))) && !tc.rowDisabled;
                     const bool effDis = node->disabled || tc.rowDisabled;
                     const Color rawTxtCol = theme.ResolveTextColor(tc.text, UiVariant::Default, effDis, rowHov, rowSel);
                     Color txtCol = rawTxtCol;

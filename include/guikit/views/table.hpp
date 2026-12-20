@@ -52,6 +52,7 @@ struct TableCellOptions {
 /// Per-row visual & interaction options.
 struct TableRowOptions {
     keel::Optional<UiVariant> tint{keel::kNullOpt}; ///< Optional subtle row background tint (Success/Warning/Danger/Info/Primary)
+    bool highlighted{false};                        ///< Force hover-style row highlight (e.g. while a row context menu is open)
     bool disabled{false};                           ///< Suppresses row selection and dims cell contents
 };
 
@@ -63,6 +64,7 @@ struct TableOptions {
     keel::Optional<keel::f32> headerHeight{keel::kNullOpt}; ///< Sticky header height in points (nullopt = derived from UiSize)
 
     // --- Selection & Sorting Bindings ---
+    bool selectable{true};                                    ///< Enable persistent click/keyboard row selection (when false, rows only highlight on hover/highlighted and do not claim keyboard focus)
     keel::ValueSink<keel::i32> selectedRow{};                       ///< Optional bound index of active/primary selected row (-1 = none)
     bool multiSelect{false};                                  ///< Enable Ctrl+Click toggle, Shift+Click range, Shift+Up/Down & Ctrl+A selection
     keel::IndexListSink selectedRows{};                             ///< Optional bound list of selected row indices when `multiSelect = true`
@@ -256,6 +258,9 @@ public:
     /// Row index currently hovered by the mouse cursor (-1 if none).
     [[nodiscard]] keel::i32 HoveredRow() const noexcept;
 
+    /// Forces hover-style highlight on `rowIndex` for the current frame (e.g. while a right-click context menu is open on that row).
+    void HighlightRow(keel::usize rowIndex) noexcept;
+
     /// Row index clicked this frame (-1 if none).
     [[nodiscard]] keel::i32 ClickedRow() const noexcept;
 
@@ -380,8 +385,13 @@ struct TableViewState {
     TableOptions opts = {},
     keel::SourceLocation loc = keel::SourceLocation::current()
 ) {
-    if (!opts.selectedRow.valid()) opts.selectedRow = state.selectedRow;
-    if (!opts.selectedRows.valid()) opts.selectedRows = state.selectedRows;
+    if (opts.selectable) {
+        if (!opts.selectedRow.valid()) opts.selectedRow = state.selectedRow;
+        if (!opts.selectedRows.valid()) opts.selectedRows = state.selectedRows;
+    } else {
+        state.selectedRow = -1;
+        state.selectedRows.clear();
+    }
     if (!opts.sortColumn.valid()) opts.sortColumn = state.sortColumn;
     if (!opts.sortDirection.valid()) opts.sortDirection = state.sortDirection;
     return detail::Table::Open(ui, columns, opts, loc);
