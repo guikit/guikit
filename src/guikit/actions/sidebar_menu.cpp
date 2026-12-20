@@ -26,7 +26,7 @@ void SidebarMenuScope::InvalidateContext() noexcept {
 void SidebarMenuScope::Section(
     UiText title,
     bool separator,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx || !m_node) return;
 
@@ -54,18 +54,18 @@ void SidebarMenuScope::Section(
 
 Response SidebarMenuScope::Action(
     const SidebarMenuItem& item,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return Response{};
     return detail::SidebarMenu::Item(*m_ctx, item, m_opts, loc);
 }
 
-void SidebarMenuScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
+void SidebarMenuScope::Separator(keel::f32 ratio, keel::CallSite loc) {
     if (!m_ctx || !m_node) return;
     guikit::detail::Separator::Run(*m_ctx, (ratio == 0.55f) ? 0.0f : ratio, Color::Transparent(), loc);
 }
 
-void SidebarMenuScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
+void SidebarMenuScope::Spacer(keel::f32 flex, keel::CallSite loc) {
     if (!m_ctx) return;
     const Id id = m_ctx->MakeChildId(loc);
     Node* spacer = m_ctx->CreateNode(NodeType::Spacer, id);
@@ -78,7 +78,7 @@ void SidebarMenuScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
     };
 }
 
-void SidebarMenuScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
+void SidebarMenuScope::Gap(keel::f32 dp, keel::CallSite loc) {
     if (!m_ctx || !m_node) return;
     const Id gapId = m_ctx->MakeChildId(loc);
     Node* gapNode = m_ctx->CreateNode(NodeType::Box, gapId);
@@ -90,7 +90,7 @@ void SidebarMenuScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
 SidebarMenuScope detail::SidebarMenu::Open(
     Context& ctx,
     const SidebarMenuOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;
@@ -142,7 +142,7 @@ Response detail::SidebarMenu::Run(
     keel::i32& activeIndex,
     keel::ArrayRef<SidebarMenuItem> items,
     const SidebarMenuOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     Response barRes{};
     if (auto scope = Open(ctx, opts, loc)) {
@@ -172,7 +172,7 @@ Response detail::SidebarMenu::Item(
     Context& ctx,
     const SidebarMenuItem& item,
     const SidebarMenuOptions& menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = menuOpts.size;

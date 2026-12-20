@@ -29,7 +29,7 @@ public:
         keel::ArrayRef<ContextMenuItem> items,
         ButtonOptions opts,
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Immediate-mode RAII `MenuScope` SplitButton: sets `primaryClicked` when the left zone is activated.
@@ -38,7 +38,7 @@ public:
         bool& primaryClicked,
         ButtonOptions opts,
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -51,7 +51,7 @@ inline SplitButtonResponse SplitButton(
     keel::ArrayRef<ContextMenuItem> items,
     ButtonOptions opts,
     ContextMenuOptions menuOpts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::SplitButton::Run(ui, items, keel::move(opts), keel::move(menuOpts), loc);
 }
@@ -63,7 +63,7 @@ inline SplitButtonResponse SplitButton(
     bool& primaryClicked,
     ButtonOptions opts,
     ContextMenuOptions menuOpts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::SplitButton::Open(ui, primaryClicked, keel::move(opts), keel::move(menuOpts), loc);
 }

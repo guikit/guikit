@@ -34,7 +34,7 @@ Response detail::CanvasWidget::Run(
     const CanvasWidgetOptions& opts,
     DrawThunk thunk,
     const void* fnObj,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;

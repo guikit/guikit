@@ -10,7 +10,7 @@ namespace guikit {
 ContainerScope detail::Card::Open(
     Context& ctx,
     const CardOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id idOuter = ctx.MakeChildId(loc);
 

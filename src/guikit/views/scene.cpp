@@ -1320,7 +1320,7 @@ void UpdateSceneCameraTransform(
 SceneScope detail::Scene::Open(
     Context& ctx,
     const SceneOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return OpenWithId(ctx, ctx.MakeChildId(loc), opts);
 }

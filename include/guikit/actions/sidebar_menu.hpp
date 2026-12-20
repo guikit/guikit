@@ -64,20 +64,20 @@ public:
     void Section(
         UiText title,
         bool separator = true,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a stateless clickable navigation/command action item and returns its interaction Response.
     Response Action(
         const SidebarMenuItem& item,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a stateful boolean toggle item bound to `active`.
     Response Toggle(
         bool& active,
         SidebarMenuItem item,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         item.active = active;
         Response res = Action(item, loc);
@@ -95,7 +95,7 @@ public:
         T& selectedValue,
         keel::TypeIdentity<T> itemValue,
         SidebarMenuItem item,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         item.active = static_cast<bool>(selectedValue == itemValue);
         Response res = Action(item, loc);
@@ -108,13 +108,13 @@ public:
     }
 
     /// Adds a horizontal separator line between menu groups.
-    void Separator(keel::f32 ratio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Separator(keel::f32 ratio = 0.55f, keel::CallSite loc = keel::CallSite::current());
 
     /// Adds a vertical expanding spacer pushing subsequent items to the bottom of the menu.
-    void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Spacer(keel::f32 flex = 1.0f, keel::CallSite loc = keel::CallSite::current());
 
     /// Adds a fixed vertical gap in logical dp.
-    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Gap(keel::f32 dp = 8.0f, keel::CallSite loc = keel::CallSite::current());
 
     [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
@@ -133,7 +133,7 @@ public:
     [[nodiscard]] static SidebarMenuScope Open(
         Context& ctx,
         const SidebarMenuOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Primary immediate-mode span entry point (renders all items and updates activeIndex on selection).
@@ -142,7 +142,7 @@ public:
         keel::i32& activeIndex,
         keel::ArrayRef<SidebarMenuItem> items,
         const SidebarMenuOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Renders a single standalone SidebarMenuItem inside the current container.
@@ -150,7 +150,7 @@ public:
         Context& ctx,
         const SidebarMenuItem& item,
         const SidebarMenuOptions& menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions of a single sidebar menu item.
@@ -188,7 +188,7 @@ public:
 [[nodiscard]] inline SidebarMenuScope SidebarMenu(
     Context& ui,
     SidebarMenuOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::SidebarMenu::Open(ui, opts, loc);
 }
@@ -200,7 +200,7 @@ Response SidebarMenu(
     IndexT& activeIndex,
     keel::ArrayRef<SidebarMenuItem> items,
     SidebarMenuOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     keel::i32 idx = keel::as<keel::i32>(activeIndex);

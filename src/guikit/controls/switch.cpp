@@ -60,7 +60,7 @@ Response detail::Switch::RunLabeled(
     bool* value,
     bool checkedState,
     const SwitchOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     ElementOptions elOpts{};
     elOpts.label = keel::move(label);
@@ -89,7 +89,7 @@ Response detail::Switch::Run(
     bool* value,
     bool checkedState,
     const SwitchOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);

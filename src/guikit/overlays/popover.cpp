@@ -22,7 +22,7 @@ PopoverScope detail::Popover::OpenButton(
     Context& ctx,
     ButtonOptions triggerOpts,
     PopoverOptions popoverOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id rootId = ctx.MakeChildId(loc);
     auto& state = ctx.GetOrCreateState<PopoverButtonState>(rootId);
@@ -35,7 +35,7 @@ PopoverScope detail::Popover::OpenButton(
     Response btnRes{};
     {
         WidgetExecGuard guard(ctx);
-        btnRes = detail::Button::Run(ctx, triggerOpts, keel::SourceLocation::current());
+        btnRes = detail::Button::Run(ctx, triggerOpts, keel::CallSite::current());
     }
 
     if (effectiveDisabled) {
@@ -48,7 +48,7 @@ PopoverScope detail::Popover::OpenButton(
     if (popoverOpts.anchorRect.w <= 0.0f && popoverOpts.anchorRect.h <= 0.0f) {
         popoverOpts.anchorRect = btnRes.rect;
     }
-    return detail::Popover::Open(ctx, state.open, popoverOpts, keel::SourceLocation::current());
+    return detail::Popover::Open(ctx, state.open, popoverOpts, keel::CallSite::current());
 }
 
 PopoverScope::~PopoverScope() noexcept {
@@ -82,7 +82,7 @@ PopoverScope detail::Popover::Open(
     Context& ctx,
     bool& open,
     const PopoverOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const bool wasOpenPrevFrame = ctx.HasPrevFramePopover(id);

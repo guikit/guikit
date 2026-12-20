@@ -46,7 +46,7 @@ public:
         keel::f64 minVal,
         keel::f64 maxVal,
         const KnobOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -96,7 +96,7 @@ Response Knob(
     keel::TypeIdentity<T> min,
     keel::TypeIdentity<T> max,
     KnobOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<T>, keel::f64>) {

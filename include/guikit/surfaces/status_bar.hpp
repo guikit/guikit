@@ -72,20 +72,20 @@ public:
     /// Renders a passive non-interactive status segment (optional LED dot, icon, text, badge, and tooltip).
     void Segment(
         const StatusItemOptions& opts,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Renders an interactive clickable status command segment with hover/press feedback.
     Response Action(
         const StatusItemOptions& opts,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Renders a stateful boolean toggle status segment bound to `active`.
     Response Toggle(
         bool& active,
         StatusItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Renders a mutually exclusive status option bound to `selectedValue`.
@@ -94,7 +94,7 @@ public:
         T& selectedValue,
         keel::TypeIdentity<T> itemValue,
         StatusItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         opts.active = static_cast<bool>(selectedValue == itemValue);
         Response res = Action(opts, loc);
@@ -109,14 +109,14 @@ public:
     /// Renders a vertical divider line between status segments.
     void Separator(
         keel::f32 ratio = 0.55f,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Inserts an elastic horizontal spacer to push subsequent items to the right edge.
-    void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Spacer(keel::f32 flex = 1.0f, keel::CallSite loc = keel::CallSite::current());
 
     /// Inserts a fixed horizontal gap in logical dp.
-    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Gap(keel::f32 dp = 8.0f, keel::CallSite loc = keel::CallSite::current());
 
     [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
@@ -134,7 +134,7 @@ public:
     [[nodiscard]] static StatusBarScope Open(
         Context& ctx,
         const StatusBarOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Response RenderSegment(
@@ -142,7 +142,7 @@ public:
         const StatusItemOptions& opts,
         StatusBarStyle barStyle,
         bool interactive,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static void Arrange(Node* node, const Rect& availableRect, const UiTheme& theme);
@@ -153,7 +153,7 @@ public:
 [[nodiscard]] inline StatusBarScope StatusBar(
     Context& ui,
     StatusBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::StatusBar::Open(ui, opts, loc);
 }

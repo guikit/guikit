@@ -53,7 +53,7 @@ public:
         keel::f64 min = -60.0,
         keel::f64 max = 0.0,
         const LevelMeterOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Multi-channel (e.g. Stereo L/R or N-channel rack) LevelMeter.
@@ -63,7 +63,7 @@ public:
         keel::f32 min = -60.0f,
         keel::f32 max = 0.0f,
         const LevelMeterOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -88,7 +88,7 @@ inline Response LevelMeter(
     keel::f64 min = -60.0,
     keel::f64 max = 0.0,
     LevelMeterOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::LevelMeter::Run(ui, value, min, max, opts, loc);
@@ -100,7 +100,7 @@ inline Response LevelMeter(
     keel::f32 min = -60.0f,
     keel::f32 max = 0.0f,
     LevelMeterOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::LevelMeter::Run(ui, channelValues, min, max, opts, loc);

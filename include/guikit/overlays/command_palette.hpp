@@ -59,7 +59,7 @@ public:
         bool& isOpen,
         keel::ArrayRef<CommandPaletteItem> items,
         const CommandPaletteOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -70,7 +70,7 @@ inline CommandPaletteResponse CommandPalette(
     bool& isOpen,
     keel::ArrayRef<CommandPaletteItem> items,
     const CommandPaletteOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::CommandPalette::Run(ui, isOpen, items, opts, loc);

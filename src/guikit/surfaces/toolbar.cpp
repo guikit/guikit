@@ -214,12 +214,12 @@ void ToolbarScope::InvalidateContext() noexcept {
     }
 }
 
-void ToolbarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
+void ToolbarScope::Separator(keel::f32 ratio, keel::CallSite loc) {
     if (!m_ctx || !m_node) return;
     guikit::detail::Separator::Run(*m_ctx, ratio, m_node->borderColor, loc);
 }
 
-void ToolbarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
+void ToolbarScope::Spacer(keel::f32 flex, keel::CallSite loc) {
     if (!m_ctx) return;
     const Id id = m_ctx->MakeChildId(loc);
     Node* spacer = m_ctx->CreateNode(NodeType::Spacer, id);
@@ -236,14 +236,14 @@ void ToolbarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
     };
 }
 
-void ToolbarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
+void ToolbarScope::Gap(keel::f32 dp, keel::CallSite loc) {
     if (!m_ctx) return;
     guikit::detail::Spacer::Gap(*m_ctx, dp, loc);
 }
 
 Response ToolbarScope::Action(
     ToolButtonOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return Response{};
     if (!opts.style.has_value()) {
@@ -255,7 +255,7 @@ Response ToolbarScope::Action(
 Response ToolbarScope::Toggle(
     bool& active,
     ToolButtonOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return Response{};
     ApplyToggleStyle(opts, m_opts.buttonStyle, active);
@@ -272,7 +272,7 @@ ContextMenuResponse ToolbarScope::Dropdown(
     ToolButtonOptions opts,
     keel::ArrayRef<ContextMenuItem> menuItems,
     ContextMenuOptions menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return ContextMenuResponse{};
     if (!opts.style.has_value()) {
@@ -294,7 +294,7 @@ ContextMenuResponse ToolbarScope::Dropdown(
     opts.active = opts.active || visualOpen;
 
     auto scope = m_ctx->IdScope(rootId.value);
-    const Response btnRes = detail::Toolbar::ToolButton(*m_ctx, opts, keel::SourceLocation::current());
+    const Response btnRes = detail::Toolbar::ToolButton(*m_ctx, opts, keel::CallSite::current());
     if (opts.disabled || m_ctx->IsDisabled()) {
         state.open = false;
     } else if (btnRes.clicked) {
@@ -302,7 +302,7 @@ ContextMenuResponse ToolbarScope::Dropdown(
         m_ctx->InvalidateAll();
     }
     menuOpts.anchorRect = btnRes.rect;
-    ContextMenuResponse res = detail::ContextMenu::Run(*m_ctx, state.open, menuItems, menuOpts, keel::SourceLocation::current());
+    ContextMenuResponse res = detail::ContextMenu::Run(*m_ctx, state.open, menuItems, menuOpts, keel::CallSite::current());
     state.popupId = res.id;
     return res;
 }
@@ -311,7 +311,7 @@ SplitButtonResponse ToolbarScope::SplitButton(
     ToolButtonOptions opts,
     keel::ArrayRef<ContextMenuItem> menuItems,
     ContextMenuOptions menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return SplitButtonResponse{};
     if (!opts.style.has_value()) {
@@ -326,7 +326,7 @@ SplitButtonResponse ToolbarScope::SplitToggle(
     keel::ArrayRef<keel::StringRef> items,
     ToolButtonOptions opts,
     ContextMenuOptions menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return SplitButtonResponse{};
     keel::SmallArray<ContextMenuItem, 16> menuItems;
@@ -347,7 +347,7 @@ SplitButtonResponse ToolbarScope::SplitToggle(
     keel::ArrayRef<ContextMenuItem> items,
     ToolButtonOptions opts,
     ContextMenuOptions menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return SplitButtonResponse{};
     ApplyToggleStyle(opts, m_opts.buttonStyle, active);
@@ -389,7 +389,7 @@ SplitButtonResponse ToolbarScope::SplitToggle(
 ToolbarScope detail::Toolbar::Open(
     Context& ctx,
     ToolbarOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     Node* node = ctx.CreateNode(NodeType::Toolbar, id, opts.disabled);
@@ -574,7 +574,7 @@ ToolbarScope detail::Toolbar::Open(
 Response detail::Toolbar::ToolButton(
     Context& ctx,
     const ToolButtonOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const bool effectiveDisabled = opts.disabled || ctx.IsDisabled();
@@ -692,7 +692,7 @@ SplitButtonResponse detail::Toolbar::SplitButton(
     const ToolButtonOptions& opts,
     keel::ArrayRef<ContextMenuItem> menuItems,
     ContextMenuOptions menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const bool effectiveDisabled = opts.disabled || ctx.IsDisabled();

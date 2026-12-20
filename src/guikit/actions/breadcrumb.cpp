@@ -414,7 +414,7 @@ Response detail::Breadcrumb::Run(
     keel::usize& activeIndex,
     keel::ArrayRef<keel::StringRef> items,
     const BreadcrumbOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     BreadcrumbItem* richItems = ctx.GetArena().create_array<BreadcrumbItem>(items.size());
     for (keel::usize i = 0; i < items.size(); ++i) {
@@ -428,7 +428,7 @@ Response detail::Breadcrumb::Run(
     keel::i32& activeIndex,
     keel::ArrayRef<keel::StringRef> items,
     const BreadcrumbOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     keel::usize idx = (activeIndex >= 0) ? keel::as<keel::usize>(activeIndex) : 0;
     Response res = Run(ctx, idx, items, opts, loc);
@@ -443,7 +443,7 @@ Response detail::Breadcrumb::Run(
     keel::i32& activeIndex,
     keel::ArrayRef<BreadcrumbItem> items,
     const BreadcrumbOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     keel::usize idx = (activeIndex >= 0) ? keel::as<keel::usize>(activeIndex) : 0;
     Response res = Run(ctx, idx, items, opts, loc);
@@ -458,7 +458,7 @@ Response detail::Breadcrumb::Run(
     keel::usize& activeIndex,
     keel::ArrayRef<BreadcrumbItem> items,
     const BreadcrumbOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;

@@ -83,25 +83,25 @@ public:
         : ContainerScope(ctx, node), response(res), m_opts(opts) {}
 
     /// Adds a separator line between tool groups (vertical in Horizontal toolbars, horizontal in Vertical toolbars).
-    void Separator(keel::f32 ratio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Separator(keel::f32 ratio = 0.55f, keel::CallSite loc = keel::CallSite::current());
 
     /// Adds an elastic spacer pushing subsequent tools to the far end of the toolbar.
-    void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Spacer(keel::f32 flex = 1.0f, keel::CallSite loc = keel::CallSite::current());
 
     /// Adds a fixed non-stretching gap in logical dp along the toolbar's main axis.
-    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Gap(keel::f32 dp = 8.0f, keel::CallSite loc = keel::CallSite::current());
 
     /// Adds a stateless command action button with icon and optional label.
     Response Action(
         ToolButtonOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a stateful toggle button bound to `active`, highlighting when active and flipping `active` on click.
     Response Toggle(
         bool& active,
         ToolButtonOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a mutually exclusive tool selector bound to `selectedValue` (enum, int, size_t).
@@ -110,7 +110,7 @@ public:
         T& selectedValue,
         keel::TypeIdentity<T> itemValue,
         ToolButtonOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         const bool isSelected = static_cast<bool>(selectedValue == itemValue);
         ApplyToggleStyle(opts, m_opts.buttonStyle, isSelected);
@@ -128,7 +128,7 @@ public:
         ToolButtonOptions opts,
         keel::ArrayRef<ContextMenuItem> menuItems,
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a split tool button: left zone triggers the primary action, right chevron opens a ContextMenu.
@@ -136,7 +136,7 @@ public:
         ToolButtonOptions opts,
         keel::ArrayRef<ContextMenuItem> menuItems,
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a split toggle button: left zone toggles `active`, right chevron selects `selectedIndex` from `items`.
@@ -146,7 +146,7 @@ public:
         keel::ArrayRef<keel::StringRef> items,
         ToolButtonOptions opts = {},
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     template <keel::IndexLike IndexT>
@@ -157,7 +157,7 @@ public:
         keel::ArrayRef<keel::StringRef> items,
         ToolButtonOptions opts = {},
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         keel::i32 raw = keel::as<keel::i32>(selectedIndex);
         const SplitButtonResponse r = SplitToggle(active, raw, items, keel::move(opts), keel::move(menuOpts), loc);
@@ -174,7 +174,7 @@ public:
         keel::ArrayRef<ContextMenuItem> items,
         ToolButtonOptions opts = {},
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     template <keel::IndexLike IndexT>
@@ -185,7 +185,7 @@ public:
         keel::ArrayRef<ContextMenuItem> items,
         ToolButtonOptions opts = {},
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         keel::i32 raw = keel::as<keel::i32>(selectedIndex);
         const SplitButtonResponse r = SplitToggle(active, raw, items, keel::move(opts), keel::move(menuOpts), loc);
@@ -233,13 +233,13 @@ public:
     [[nodiscard]] static ToolbarScope Open(
         Context& ctx,
         ToolbarOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Response ToolButton(
         Context& ctx,
         const ToolButtonOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static SplitButtonResponse SplitButton(
@@ -247,7 +247,7 @@ public:
         const ToolButtonOptions& opts,
         keel::ArrayRef<ContextMenuItem> menuItems,
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static void RenderSeparator(
@@ -272,7 +272,7 @@ public:
 [[nodiscard]] inline ToolbarScope Toolbar(
     Context& ui,
     ToolbarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Toolbar::Open(ui, opts, loc);
 }
@@ -280,7 +280,7 @@ public:
 inline Response ToolButton(
     Context& ui,
     ToolButtonOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Toolbar::ToolButton(ui, opts, loc);
 }

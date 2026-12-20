@@ -8,7 +8,7 @@ namespace guikit {
 GridScope detail::Grid::Open(
     Context& ctx,
     const GridOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     Node* node = ctx.CreateNode(NodeType::Grid, id, opts.disabled);
@@ -47,7 +47,7 @@ GridScope detail::Grid::Open(
     return GridScope(&ctx, node);
 }
 
-ContainerScope GridScope::Cell(keel::i32 span, CellOptions opts, keel::SourceLocation loc) {
+ContainerScope GridScope::Cell(keel::i32 span, CellOptions opts, keel::CallSite loc) {
     if (!m_ctx) return ContainerScope(nullptr, nullptr);
 
     const Id id = m_ctx->MakeChildId(loc);
@@ -82,36 +82,36 @@ ContainerScope GridScope::Cell(keel::i32 span, CellOptions opts, keel::SourceLoc
     return ContainerScope(m_ctx, node);
 }
 
-ContainerScope GridScope::Cell(CellOptions opts, keel::SourceLocation loc) {
+ContainerScope GridScope::Cell(CellOptions opts, keel::CallSite loc) {
     const keel::i32 maxCols = m_node ? keel::as<keel::i32>(m_node->GetGridColumns()) : 12;
     return Cell(maxCols, opts, loc);
 }
 
-ContainerScope GridScope::Cell12(CellOptions opts, keel::SourceLocation loc) {
+ContainerScope GridScope::Cell12(CellOptions opts, keel::CallSite loc) {
     return Cell(12, opts, loc);
 }
 
-ContainerScope GridScope::Cell8(CellOptions opts, keel::SourceLocation loc) {
+ContainerScope GridScope::Cell8(CellOptions opts, keel::CallSite loc) {
     return Cell(8, opts, loc);
 }
 
-ContainerScope GridScope::Cell6(CellOptions opts, keel::SourceLocation loc) {
+ContainerScope GridScope::Cell6(CellOptions opts, keel::CallSite loc) {
     return Cell(6, opts, loc);
 }
 
-ContainerScope GridScope::Cell4(CellOptions opts, keel::SourceLocation loc) {
+ContainerScope GridScope::Cell4(CellOptions opts, keel::CallSite loc) {
     return Cell(4, opts, loc);
 }
 
-ContainerScope GridScope::Cell3(CellOptions opts, keel::SourceLocation loc) {
+ContainerScope GridScope::Cell3(CellOptions opts, keel::CallSite loc) {
     return Cell(3, opts, loc);
 }
 
-ContainerScope GridScope::Cell2(CellOptions opts, keel::SourceLocation loc) {
+ContainerScope GridScope::Cell2(CellOptions opts, keel::CallSite loc) {
     return Cell(2, opts, loc);
 }
 
-ContainerScope GridScope::Cell1(CellOptions opts, keel::SourceLocation loc) {
+ContainerScope GridScope::Cell1(CellOptions opts, keel::CallSite loc) {
     return Cell(1, opts, loc);
 }
 

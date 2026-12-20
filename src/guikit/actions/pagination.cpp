@@ -343,7 +343,7 @@ Response detail::Pagination::Run(
     keel::i32& currentPage,
     keel::i32 totalPages,
     const PaginationOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     keel::usize curr = (currentPage >= 0) ? keel::as<keel::usize>(currentPage) : 0;
     const keel::usize total = (totalPages > 0) ? keel::as<keel::usize>(totalPages) : 1;
@@ -359,7 +359,7 @@ Response detail::Pagination::Run(
     keel::usize& currentPage,
     keel::usize totalPages,
     const PaginationOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;

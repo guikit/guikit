@@ -53,7 +53,7 @@ public:
         keel::f64 min,
         keel::f64 max,
         const ProgressBarOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -99,7 +99,7 @@ inline Response ProgressBar(
     keel::f64 min,
     keel::f64 max,
     ProgressBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::ProgressBar::Run(ui, value, min, max, opts, loc);
@@ -109,7 +109,7 @@ inline Response ProgressBar(
     Context& ui,
     keel::f64 ratio0to1,
     ProgressBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::ProgressBar::Run(ui, ratio0to1, 0.0, 1.0, opts, loc);

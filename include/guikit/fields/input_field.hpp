@@ -74,7 +74,7 @@ public:
         keel::StringSink stringValue,
         keel::StringRef displayFallback,
         const InputFieldOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions based on content, prefix, suffix, and sizing mode.
@@ -127,7 +127,7 @@ Response InputField(
     Context& ui,
     S& value,
     InputFieldOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::InputField::Run(ui, keel::StringSink(value), keel::StringRef{}, opts, loc);
@@ -137,7 +137,7 @@ inline Response InputField(
     Context& ui,
     keel::StringRef value,
     InputFieldOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::InputField::Run(ui, nullptr, value, opts, loc);

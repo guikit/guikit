@@ -29,7 +29,7 @@ public:
     static void Run(
         Context& ctx,
         const SeparatorOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Creates a Separator layout node that adapts to the current container orientation
@@ -40,7 +40,7 @@ public:
         Context& ctx,
         keel::f32 extentRatio,
         Color colorOverride = Color::Transparent(),
-        keel::SourceLocation loc = keel::SourceLocation::current(),
+        keel::CallSite loc = keel::CallSite::current(),
         keel::Optional<Orientation> lineOrientationOverride = keel::kNullOpt,
         keel::f32 thickness = 1.0f
     );
@@ -71,7 +71,7 @@ public:
 inline void Separator(
     Context& ui,
     const SeparatorOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     detail::Separator::Run(ui, opts, loc);
 }

@@ -16,14 +16,14 @@ public:
     static void Run(
         Context& ctx,
         keel::f32 flex = 1.0f,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Inserts a fixed non-stretching gap of `sizeDp` logical dp along the parent container's main axis.
     static void Gap(
         Context& ctx,
         keel::f32 sizeDp = 8.0f,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -32,7 +32,7 @@ public:
 inline void Spacer(
     Context& ui,
     keel::f32 flex = 1.0f,
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     detail::Spacer::Run(ui, flex, loc);
@@ -41,7 +41,7 @@ inline void Spacer(
 inline void Gap(
     Context& ui,
     keel::f32 sizeDp = 8.0f,
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     detail::Spacer::Gap(ui, sizeDp, loc);
 }

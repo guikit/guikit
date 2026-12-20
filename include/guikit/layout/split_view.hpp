@@ -67,12 +67,12 @@ public:
 
     [[nodiscard]] ContainerScope First(
         const BoxOptions& opts = {.width = SizeMode::Stretch, .height = SizeMode::Stretch, .clipChildren = true},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] ContainerScope Second(
         const BoxOptions& opts = {.width = SizeMode::Stretch, .height = SizeMode::Stretch, .clipChildren = true},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] constexpr keel::f32 Ratio() const noexcept { return m_ratio; }
@@ -93,21 +93,21 @@ public:
     [[nodiscard]] static SplitViewScope Open(
         Context& ctx,
         const SplitViewOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static SplitViewScope Open(
         Context& ctx,
         keel::f32& ratio,
         const SplitViewOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static SplitViewScope Open(
         Context& ctx,
         keel::f32* externalRatio,
         const SplitViewOptions& opts,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -116,7 +116,7 @@ public:
 [[nodiscard]] inline SplitViewScope SplitView(
     Context& ui,
     const SplitViewOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::SplitView::Open(ui, opts, loc);
 }
@@ -125,7 +125,7 @@ public:
     Context& ui,
     keel::f32& ratio,
     const SplitViewOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::SplitView::Open(ui, ratio, opts, loc);
 }

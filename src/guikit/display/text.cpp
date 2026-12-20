@@ -25,7 +25,7 @@ Response detail::Text::Run(
     Context& ctx,
     UiText label,
     const TextOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const bool effectiveDisabled = ctx.IsDisabled();

@@ -371,7 +371,7 @@ Response detail::Segmented::Run(
     keel::u32* selectedMask,
     keel::ArrayRef<keel::StringRef> items,
     const SegmentedOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     keel::SmallArray<SegmentedItem, 16> richItems;
     richItems.reserve(items.size());
@@ -388,7 +388,7 @@ Response detail::Segmented::Run(
     keel::u32* selectedMask,
     keel::ArrayRef<SegmentedItem> items,
     const SegmentedOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);

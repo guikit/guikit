@@ -541,17 +541,17 @@ void TreeViewScope::Finalize() noexcept {
     }
 }
 
-TreeItemScope TreeViewScope::Item(TreeItemOptions opts, keel::SourceLocation loc) {
+TreeItemScope TreeViewScope::Item(TreeItemOptions opts, keel::CallSite loc) {
     if (!m_ctx) return TreeItemScope{};
     return detail::TreeView::OpenItem(*m_ctx, nullptr, opts, /*isLeaf=*/false, /*explicitBranch=*/true, loc);
 }
 
-TreeItemScope TreeViewScope::Item(bool& open, TreeItemOptions opts, keel::SourceLocation loc) {
+TreeItemScope TreeViewScope::Item(bool& open, TreeItemOptions opts, keel::CallSite loc) {
     if (!m_ctx) return TreeItemScope{};
     return detail::TreeView::OpenItem(*m_ctx, &open, opts, /*isLeaf=*/false, /*explicitBranch=*/true, loc);
 }
 
-TreeItemScope TreeViewScope::Leaf(TreeItemOptions opts, keel::SourceLocation loc) {
+TreeItemScope TreeViewScope::Leaf(TreeItemOptions opts, keel::CallSite loc) {
     if (!m_ctx) return TreeItemScope{};
     return detail::TreeView::OpenItem(*m_ctx, nullptr, opts, /*isLeaf=*/true, /*explicitBranch=*/false, loc);
 }
@@ -694,7 +694,7 @@ ContainerScope TreeItemScope::RowCells() noexcept {
 
 ContainerScope TreeItemScope::Cell(
     const TableCellOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_rowCtx || !m_rowNode) {
         return ContainerScope(nullptr, nullptr);
@@ -793,7 +793,7 @@ void TreeItemScope::Finalize() noexcept {
 TreeViewScope detail::TreeView::Open(
     Context& ctx,
     const TreeViewOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id idTree = ctx.MakeChildId(loc);
     const Id idScroll = Id{keel::hash_args(idTree, 0x72EE'5C80'0001ULL)};
@@ -1420,7 +1420,7 @@ TreeItemScope detail::TreeView::OpenItem(
     const TreeItemOptions& opts,
     bool isLeaf,
     bool explicitBranch,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     Node* currContainer = ctx.GetCurrentContainer();
     Node* parentItemOrBranch = (currContainer && (currContainer->type == NodeType::TreeItem || currContainer->type == NodeType::TreeBranch))

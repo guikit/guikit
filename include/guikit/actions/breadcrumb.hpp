@@ -60,7 +60,7 @@ public:
         keel::usize& activeIndex,
         keel::ArrayRef<keel::StringRef> items,
         const BreadcrumbOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Response Run(
@@ -68,7 +68,7 @@ public:
         keel::usize& activeIndex,
         keel::ArrayRef<BreadcrumbItem> items,
         const BreadcrumbOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Response Run(
@@ -76,7 +76,7 @@ public:
         keel::i32& activeIndex,
         keel::ArrayRef<keel::StringRef> items,
         const BreadcrumbOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Response Run(
@@ -84,7 +84,7 @@ public:
         keel::i32& activeIndex,
         keel::ArrayRef<BreadcrumbItem> items,
         const BreadcrumbOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -111,7 +111,7 @@ Response Breadcrumb(
     IndexT& activeIndex,
     keel::ArrayRef<BreadcrumbItem> items,
     BreadcrumbOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<IndexT>, keel::usize>) {
@@ -131,7 +131,7 @@ Response Breadcrumb(
     IndexT& activeIndex,
     keel::ArrayRef<keel::StringRef> items,
     BreadcrumbOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<IndexT>, keel::usize>) {

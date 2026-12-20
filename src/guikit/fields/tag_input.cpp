@@ -344,7 +344,7 @@ Response RunTagInputImpl(
     Context& ctx,
     SinkT tags,
     const TagInputOptions& opts,
-    keel::SourceLocation loc,
+    keel::CallSite loc,
     GetChipFn&& getChip,
     PushTokenFn&& pushToken
 ) {
@@ -737,7 +737,7 @@ Response detail::TagInput::Run(
     Context& ctx,
     keel::StringListSink tags,
     const TagInputOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunTagInputImpl(
         ctx,
@@ -761,7 +761,7 @@ Response detail::TagInput::Run(
     Context& ctx,
     keel::ListSink<TagItem> tags,
     const TagInputOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunTagInputImpl(
         ctx,

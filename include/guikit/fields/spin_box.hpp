@@ -68,7 +68,7 @@ public:
         keel::f64* doubleValue,
         keel::i64* intValue,
         const SpinBoxOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions based on content, prefix, suffix, stepper buttons, and sizing mode.
@@ -129,7 +129,7 @@ Response SpinBox(
     Context& ui,
     T& value,
     SpinBoxOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     using Decayed = keel::Decay<T>;
@@ -185,7 +185,7 @@ Response SpinBox(
     keel::f64 maxVal,
     keel::f64 stepVal = 1.0,
     SpinBoxOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     if (!opts.min.has_value()) opts.min = minVal;
     if (!opts.max.has_value()) opts.max = maxVal;

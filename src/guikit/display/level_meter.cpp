@@ -584,7 +584,7 @@ Response RunLevelMeterImpl(
     keel::f64 min,
     keel::f64 max,
     const LevelMeterOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;
@@ -769,7 +769,7 @@ Response detail::LevelMeter::Run(
     keel::f64 min,
     keel::f64 max,
     const LevelMeterOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunLevelMeterImpl(ctx, &value, 1, min, max, opts, loc);
 }
@@ -780,7 +780,7 @@ Response detail::LevelMeter::Run(
     keel::f32 min,
     keel::f32 max,
     const LevelMeterOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     keel::StaticArray<keel::f64, kMaxLevelMeterChannels> vals{};
     const keel::usize count = channelValues.empty()

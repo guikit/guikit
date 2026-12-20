@@ -29,7 +29,7 @@ Response detail::ProgressBar::Run(
     keel::f64 min,
     keel::f64 max,
     const ProgressBarOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;

@@ -42,7 +42,7 @@ public:
         const CanvasWidgetOptions& opts,
         DrawThunk thunk,
         const void* fnObj,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -58,7 +58,7 @@ inline Response CanvasWidget(
     Context& ui,
     const CanvasWidgetOptions& opts,
     DrawFn&& drawFn,
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     using Fn = keel::Decay<DrawFn>;
     static_assert(
@@ -81,7 +81,7 @@ template <typename DrawFn>
 inline Response CanvasWidget(
     Context& ui,
     DrawFn&& drawFn,
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return CanvasWidget(ui, CanvasWidgetOptions{}, keel::forward<DrawFn>(drawFn), loc);
 }
@@ -96,7 +96,7 @@ inline Response CanvasWidget(
     Vec2 size,
     DrawFn&& drawFn,
     CanvasWidgetOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.width = size.x;
     opts.height = size.y;

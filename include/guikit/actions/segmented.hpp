@@ -60,7 +60,7 @@ public:
         keel::u32* selectedMask,
         keel::ArrayRef<SegmentedItem> items,
         const SegmentedOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Convenience immediate mode entry point for Segmented control with plain StringRef items.
@@ -71,7 +71,7 @@ public:
         keel::u32* selectedMask,
         keel::ArrayRef<keel::StringRef> items,
         const SegmentedOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions of the segmented control based on segment items, icons, and sizing mode.
@@ -118,7 +118,7 @@ Response Segmented(
     IndexT& selectedIndex,
     keel::ArrayRef<SegmentedItem> items,
     SegmentedOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<IndexT>, keel::usize>) {
@@ -140,7 +140,7 @@ Response Segmented(
     IndexT& selectedIndex,
     keel::ArrayRef<keel::StringRef> items,
     SegmentedOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<IndexT>, keel::usize>) {
@@ -160,7 +160,7 @@ inline Response SegmentedMask(
     keel::u32& selectedMask,
     keel::ArrayRef<SegmentedItem> items,
     SegmentedOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Segmented::Run(ui, nullptr, nullptr, &selectedMask, items, opts, loc);
@@ -171,7 +171,7 @@ inline Response SegmentedMask(
     keel::u32& selectedMask,
     keel::ArrayRef<keel::StringRef> items,
     SegmentedOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Segmented::Run(ui, nullptr, nullptr, &selectedMask, items, opts, loc);

@@ -30,7 +30,7 @@ Response detail::Radio::RunLabeled(
     bool* value,
     bool selectedState,
     const RadioOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     ElementOptions elOpts{};
     elOpts.label = keel::move(label);
@@ -59,7 +59,7 @@ Response detail::Radio::Run(
     bool* value,
     bool selectedState,
     const RadioOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);

@@ -288,14 +288,14 @@ public:
         const ImageViewData& data,
         ImageViewParams& params,
         const ImageViewOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static ImageViewResponse Run(
         Context& ctx,
         const ImageViewData& data,
         const ImageViewOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Computes quantile-based Auto Window on a 256-bin histogram distribution.
@@ -316,7 +316,7 @@ inline ImageViewResponse ImageView(
     const ImageViewData& data,
     ImageViewParams& params,
     const ImageViewOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::ImageView::Run(ui, data, params, opts, loc);
@@ -326,7 +326,7 @@ inline ImageViewResponse ImageView(
     Context& ui,
     const ImageViewData& data,
     const ImageViewOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::ImageView::Run(ui, data, opts, loc);

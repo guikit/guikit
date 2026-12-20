@@ -36,7 +36,7 @@ public:
     [[nodiscard]] static ContainerScope Open(
         Context& ctx,
         const RowOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -45,7 +45,7 @@ public:
 [[nodiscard]] inline ContainerScope Row(
     Context& ui,
     RowOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Row::Open(ui, opts, loc);
 }

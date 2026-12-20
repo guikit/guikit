@@ -132,14 +132,14 @@ public:
     static ElementScope Open(
         Context& ctx,
         const ElementOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Immediate mode entry point for a standalone control-less `FieldLabel` (`Label + Badge + Description`).
     static Response Run(
         Context& ctx,
         const ElementOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         ElementScope scope = Open(ctx, opts, loc);
         return scope.response;
@@ -251,7 +251,7 @@ protected:
 [[nodiscard]] inline ElementScope Element(
     Context& ui,
     ElementOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Element::Open(ui, opts, loc);
 }
@@ -260,7 +260,7 @@ protected:
 inline Response FieldLabel(
     Context& ui,
     ElementOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Element::Run(ui, opts, loc);

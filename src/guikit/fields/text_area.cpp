@@ -785,7 +785,7 @@ TextAreaResponse RunTextAreaCore(
     keel::StringSink stringValue,
     keel::StringRef displayFallback,
     const TextAreaOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const TextDocument* docPtr = mutDoc ? mutDoc : constDoc;
     const bool isDocMode = (docPtr != nullptr);
@@ -2033,7 +2033,7 @@ TextAreaResponse RunTextAreaCore(
             auto idScope = ctx.IdScope(id.value);
             auto ownerScope = ctx.ScopedFocusOwner(id, /*trapTab=*/false);
 
-            const Id overlayPanelId = ctx.MakeChildId(keel::SourceLocation::current());
+            const Id overlayPanelId = ctx.MakeChildId(keel::CallSite::current());
             state.lastOverlayPanelId = overlayPanelId;
 
             if (auto ov = detail::BeginAnchoredOverlay(ctx, overlayPanelId, {
@@ -2074,7 +2074,7 @@ TextAreaResponse RunTextAreaCore(
 
                         {
                             auto trapScope = ctx.ScopedFocusOwner(overlayPanelId, /*trapTab=*/true);
-                            constexpr keel::SourceLocation kFindLoc = keel::SourceLocation::current();
+                            constexpr keel::CallSite kFindLoc = keel::CallSite::current();
                             const Id findInputId = ctx.PeekNextChildId(kFindLoc);
                             state.lastFindInputId = findInputId;
                             if (state.pendingOverlayFocus == detail::TextAreaOverlayTarget::Find) {
@@ -2234,7 +2234,7 @@ TextAreaResponse RunTextAreaCore(
                         })) {
                             {
                                 auto trapScope = ctx.ScopedFocusOwner(overlayPanelId, /*trapTab=*/true);
-                                constexpr keel::SourceLocation kRepLoc = keel::SourceLocation::current();
+                                constexpr keel::CallSite kRepLoc = keel::CallSite::current();
                                 const Id repInputId = ctx.PeekNextChildId(kRepLoc);
                                 state.lastReplaceInputId = repInputId;
                                 if (state.pendingOverlayFocus == detail::TextAreaOverlayTarget::Replace) {
@@ -2318,7 +2318,7 @@ TextAreaResponse RunTextAreaCore(
                         });
                         {
                             auto trapScope = ctx.ScopedFocusOwner(overlayPanelId, /*trapTab=*/true);
-                            constexpr keel::SourceLocation kGoToLoc = keel::SourceLocation::current();
+                            constexpr keel::CallSite kGoToLoc = keel::CallSite::current();
                             const Id gotoInputId = ctx.PeekNextChildId(kGoToLoc);
                             state.lastGoToInputId = gotoInputId;
                             if (state.pendingOverlayFocus == detail::TextAreaOverlayTarget::GoTo) {
@@ -4725,7 +4725,7 @@ TextAreaResponse detail::TextArea::Run(
     keel::StringSink stringValue,
     keel::StringRef displayFallback,
     const TextAreaOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunTextAreaCore(ctx, nullptr, nullptr, keel::move(stringValue), displayFallback, opts, loc);
 }
@@ -4734,7 +4734,7 @@ TextAreaResponse detail::TextArea::RunDocument(
     Context& ctx,
     TextDocument& doc,
     const TextAreaOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunTextAreaCore(ctx, &doc, &doc, nullptr, keel::StringRef{}, opts, loc);
 }
@@ -4743,7 +4743,7 @@ TextAreaResponse detail::TextArea::RunDocumentReadOnly(
     Context& ctx,
     const TextDocument& doc,
     const TextAreaOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunTextAreaCore(ctx, nullptr, &doc, nullptr, keel::StringRef{}, opts, loc);
 }

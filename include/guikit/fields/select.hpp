@@ -69,7 +69,7 @@ public:
         keel::StringRef* selectedStringView,
         keel::ArrayRef<SelectItem> items,
         const SelectOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Convenience immediate mode entry point for Select with plain StringRef items.
@@ -81,7 +81,7 @@ public:
         keel::StringRef* selectedStringView,
         keel::ArrayRef<keel::StringRef> items,
         const SelectOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Multi-selection immediate mode entry point with plain StringRef items.
@@ -90,7 +90,7 @@ public:
         keel::IndexListSink selectedIndices,
         keel::ArrayRef<keel::StringRef> items,
         const SelectOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Multi-selection immediate mode entry point with rich SelectItem elements.
@@ -99,7 +99,7 @@ public:
         keel::IndexListSink selectedIndices,
         keel::ArrayRef<SelectItem> items,
         const SelectOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions based on content, label, and placement.
@@ -213,7 +213,7 @@ Response Select(
     T& selected,
     keel::ArrayRef<SelectItem> items,
     SelectOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<T>, keel::usize>) {
@@ -264,7 +264,7 @@ Response Select(
     T& selected,
     keel::ArrayRef<keel::StringRef> items,
     SelectOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<T>, keel::usize>) {
@@ -315,7 +315,7 @@ Response ComboBox(
     T& selected,
     keel::ArrayRef<SelectItem> items,
     SelectOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.searchable = true;
     return guikit::Select(ui, selected, items, keel::move(opts), loc);
@@ -327,7 +327,7 @@ Response ComboBox(
     T& selected,
     keel::ArrayRef<keel::StringRef> items,
     SelectOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.searchable = true;
     return guikit::Select(ui, selected, items, keel::move(opts), loc);
@@ -339,7 +339,7 @@ Response Autocomplete(
     S& value,
     keel::ArrayRef<SelectItem> items,
     SelectOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.searchable = true;
     opts.editable = true;
@@ -352,7 +352,7 @@ Response Autocomplete(
     S& value,
     keel::ArrayRef<keel::StringRef> items,
     SelectOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.searchable = true;
     opts.editable = true;
@@ -365,7 +365,7 @@ Response MultiSelect(
     Arr& selectedIndices,
     keel::ArrayRef<SelectItem> items,
     SelectOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Select::RunMulti(ui, keel::IndexListSink(selectedIndices), items, opts, loc);
@@ -377,7 +377,7 @@ Response MultiSelect(
     Arr& selectedIndices,
     keel::ArrayRef<keel::StringRef> items,
     SelectOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Select::RunMulti(ui, keel::IndexListSink(selectedIndices), items, opts, loc);

@@ -4267,7 +4267,7 @@ DockAreaScope OpenDockAreaImpl(
     Context& ctx,
     DockLayout* externalLayout,
     const DockAreaOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     constexpr keel::u64 kInteractSeed      = keel::hash_args("guikit::DockArea::Interact");
     constexpr keel::u64 kOverflowPopupSeed = keel::hash_args("guikit::DockArea::OverflowPopup");
@@ -4590,7 +4590,7 @@ DockAreaScope detail::DockArea::Open(
     Context& ctx,
     DockLayout& layout,
     const DockAreaOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return OpenDockAreaImpl(ctx, &layout, opts, loc);
 }
@@ -4598,7 +4598,7 @@ DockAreaScope detail::DockArea::Open(
 DockAreaScope detail::DockArea::Open(
     Context& ctx,
     const DockAreaOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return OpenDockAreaImpl(ctx, nullptr, opts, loc);
 }
@@ -4606,7 +4606,7 @@ DockAreaScope detail::DockArea::Open(
 DockPanelScope DockAreaScope::Panel(
     keel::StringRef panelId,
     const DockPanelOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx || !m_node) return DockPanelScope{};
     return detail::DockArea::OpenPanel(*m_ctx, m_node, m_layout, panelId, nullptr, opts, loc);
@@ -4616,7 +4616,7 @@ DockPanelScope DockAreaScope::Panel(
     keel::StringRef panelId,
     bool& open,
     const DockPanelOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx || !m_node) return DockPanelScope{};
     return detail::DockArea::OpenPanel(*m_ctx, m_node, m_layout, panelId, &open, opts, loc);
@@ -4629,7 +4629,7 @@ DockPanelScope detail::DockArea::OpenPanel(
     keel::StringRef panelId,
     bool* externalOpen,
     const DockPanelOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!dockNode || !layout || !DockLayout::IsValidPanelId(panelId)) {
         return DockPanelScope{};

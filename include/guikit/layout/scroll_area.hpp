@@ -64,7 +64,7 @@ public:
     [[nodiscard]] static ContainerScope Open(
         Context& ctx,
         const ScrollAreaOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Returns the active visible viewport rectangle (computed bounds minus padding and gutter).
@@ -138,7 +138,7 @@ public:
 [[nodiscard]] inline ContainerScope ScrollArea(
     Context& ui,
     ScrollAreaOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::ScrollArea::Open(ui, opts, loc);
 }

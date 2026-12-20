@@ -35,7 +35,7 @@ public:
         bool* value,
         bool checkedState,
         const CheckboxOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Inline labeled Checkbox (`[x] Label` with clickable label text via `ElementLayout::Trailing`).
@@ -45,7 +45,7 @@ public:
         bool* value,
         bool checkedState,
         const CheckboxOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions based on box size, gap, and label text.
@@ -84,7 +84,7 @@ inline Response Checkbox(
     Context& ui,
     bool& value,
     CheckboxOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Checkbox::Run(ui, &value, value, opts, loc);
@@ -94,7 +94,7 @@ inline Response Checkbox(
     Context& ui,
     const bool& checked,
     CheckboxOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Checkbox::Run(ui, nullptr, checked, opts, loc);
@@ -105,7 +105,7 @@ inline Response Checkbox(
     UiText label,
     bool& value,
     CheckboxOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Checkbox::RunLabeled(ui, keel::move(label), &value, value, opts, loc);
 }
@@ -115,12 +115,12 @@ inline Response Checkbox(
     UiText label,
     const bool& checked,
     CheckboxOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Checkbox::RunLabeled(ui, keel::move(label), nullptr, checked, opts, loc);
 }
 
-Response Checkbox(Context& ui, const bool*, CheckboxOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
-Response Checkbox(Context& ui, UiText, const bool*, CheckboxOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
+Response Checkbox(Context& ui, const bool*, CheckboxOptions = {}, keel::CallSite = keel::CallSite::current()) = delete;
+Response Checkbox(Context& ui, UiText, const bool*, CheckboxOptions = {}, keel::CallSite = keel::CallSite::current()) = delete;
 
 } // namespace guikit

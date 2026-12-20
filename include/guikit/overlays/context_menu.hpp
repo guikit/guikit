@@ -117,7 +117,7 @@ public:
     Response Item(
         UiText label,
         const MenuItemOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a toggleable checkbox entry bound to `value`, flipping `value` on click.
@@ -125,7 +125,7 @@ public:
         UiText label,
         bool& value,
         MenuItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Unified bar/menu alias for `Checkbox`.
@@ -133,7 +133,7 @@ public:
         UiText label,
         bool& value,
         MenuItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         return Checkbox(label, value, keel::move(opts), loc);
     }
@@ -145,7 +145,7 @@ public:
         T& currentValue,
         keel::TypeIdentity<T> optionValue,
         MenuItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         opts.hasCheck = true;
         opts.isRadio = true;
@@ -165,7 +165,7 @@ public:
         T& currentValue,
         keel::TypeIdentity<T> optionValue,
         MenuItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         return Radio(label, currentValue, optionValue, keel::move(opts), loc);
     }
@@ -174,17 +174,17 @@ public:
     [[nodiscard]] MenuScope SubMenu(
         UiText label,
         const MenuItemOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a non-interactive section heading inside the menu.
     void Section(
         UiText label,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a 1px horizontal divider line (duplicate/leading/trailing dividers are automatically collapsed).
-    void Separator(keel::SourceLocation loc = keel::SourceLocation::current());
+    void Separator(keel::CallSite loc = keel::CallSite::current());
 
     /// Imperatively closes the entire menu tree.
     void Close() noexcept;
@@ -227,7 +227,7 @@ public:
         Context& ctx,
         bool& open,
         const ContextMenuOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Autonomous right-click context menu bound to a widget `Response` (stores `open` + `anchorPos` in `StateStore`).
@@ -235,14 +235,14 @@ public:
         Context& ctx,
         const Response& target,
         ContextMenuOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Autonomous right-click context menu bound to the currently open container scope.
     [[nodiscard]] static MenuScope OpenOnRightClick(
         Context& ctx,
         ContextMenuOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Opens an RAII `MenuScope` with an explicit root ID (used internally by `MenuBar`).
@@ -268,7 +268,7 @@ public:
         bool& open,
         keel::ArrayRef<ContextMenuItem> items,
         const ContextMenuOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -278,7 +278,7 @@ public:
     Context& ui,
     bool& open,
     const ContextMenuOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::ContextMenu::Open(ui, open, opts, loc);
 }
@@ -288,7 +288,7 @@ inline ContextMenuResponse ContextMenu(
     bool& open,
     keel::ArrayRef<ContextMenuItem> items,
     const ContextMenuOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::ContextMenu::Run(ui, open, items, opts, loc);
 }
@@ -298,7 +298,7 @@ inline ContextMenuResponse ContextMenu(
     Context& ui,
     const Response& target,
     ContextMenuOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::ContextMenu::OpenOnRightClick(ui, target, keel::move(opts), loc);
 }
@@ -307,7 +307,7 @@ inline ContextMenuResponse ContextMenu(
 [[nodiscard]] inline MenuScope ContextMenuOnRightClick(
     Context& ui,
     ContextMenuOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::ContextMenu::OpenOnRightClick(ui, keel::move(opts), loc);
 }

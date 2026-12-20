@@ -44,7 +44,7 @@ public:
     [[nodiscard]] static ContainerScope Open(
         Context& ctx,
         const BoxOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -53,7 +53,7 @@ public:
 [[nodiscard]] inline ContainerScope Box(
     Context& ui,
     BoxOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Box::Open(ui, opts, loc);
 }
@@ -62,7 +62,7 @@ public:
 [[nodiscard]] inline ContainerScope HBox(
     Context& ui,
     BoxOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.direction = FlexDirection::Row;
     return detail::Box::Open(ui, opts, loc);
@@ -72,7 +72,7 @@ public:
 [[nodiscard]] inline ContainerScope VBox(
     Context& ui,
     BoxOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.direction = FlexDirection::Column;
     return detail::Box::Open(ui, opts, loc);

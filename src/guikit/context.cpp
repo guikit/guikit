@@ -434,50 +434,26 @@ Context::NodeCustomPaint Context::GetNodeCustomPaint(const Node* node) const noe
     return {};
 }
 
-Id Context::MakeChildIdForParent(Id parentId, keel::SourceLocation loc) {
+Id Context::MakeChildIdForParent(Id parentId, keel::CallSite site) {
     const Id effectiveParent = m_idStack.empty()
         ? parentId
         : Id(keel::hash_args(parentId.value, m_idStack.back()));
-    const char* filePtr = loc.file_name();
-    keel::u64 fileHash = keel::kFnv1aOffsetBasis;
-    if (filePtr != nullptr) {
-        if (const keel::u64* cached = m_fileHashCache.get(filePtr)) {
-            fileHash = *cached;
-        } else {
-            fileHash = keel::fnv1a64(keel::StringRef(filePtr));
-            m_fileHashCache.put(filePtr, fileHash);
-        }
-    }
-    const keel::u64 callsiteHash = detail::HashCallsiteWithFileHash(
-        effectiveParent, fileHash, loc.line(), loc.column()
-    );
+    const keel::u64 callsiteHash = detail::HashCallsite(effectiveParent, site);
     const keel::u32 occurrenceIndex = m_childIdCounts.get_or_insert(callsiteHash, 0u)++;
     return detail::FinalizeCallsiteId(callsiteHash, occurrenceIndex);
 }
 
-Id Context::MakeChildId(keel::SourceLocation loc) {
+Id Context::MakeChildId(keel::CallSite site) {
     const Id parentId = m_containerStack.empty() ? Id::Null() : m_containerStack.back()->id;
-    return MakeChildIdForParent(parentId, loc);
+    return MakeChildIdForParent(parentId, site);
 }
 
-Id Context::PeekNextChildId(keel::SourceLocation loc) {
+Id Context::PeekNextChildId(keel::CallSite site) const noexcept {
     const Id parentId = m_containerStack.empty() ? Id::Null() : m_containerStack.back()->id;
     const Id effectiveParent = m_idStack.empty()
         ? parentId
         : Id(keel::hash_args(parentId.value, m_idStack.back()));
-    const char* filePtr = loc.file_name();
-    keel::u64 fileHash = keel::kFnv1aOffsetBasis;
-    if (filePtr != nullptr) {
-        if (const keel::u64* cached = m_fileHashCache.get(filePtr)) {
-            fileHash = *cached;
-        } else {
-            fileHash = keel::fnv1a64(keel::StringRef(filePtr));
-            m_fileHashCache.put(filePtr, fileHash);
-        }
-    }
-    const keel::u64 callsiteHash = detail::HashCallsiteWithFileHash(
-        effectiveParent, fileHash, loc.line(), loc.column()
-    );
+    const keel::u64 callsiteHash = detail::HashCallsite(effectiveParent, site);
     const keel::u32* existing = m_childIdCounts.get(callsiteHash);
     const keel::u32 occurrenceIndex = existing ? *existing : 0u;
     return detail::FinalizeCallsiteId(callsiteHash, occurrenceIndex);

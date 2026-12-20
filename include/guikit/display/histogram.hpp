@@ -185,7 +185,7 @@ public:
         const HistogramData& data,
         ChannelTransferParams& transfer,
         const HistogramOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -196,7 +196,7 @@ inline HistogramResponse Histogram(
     const HistogramData& data,
     ChannelTransferParams& transfer,
     const HistogramOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Histogram::Run(ui, data, transfer, opts, loc);

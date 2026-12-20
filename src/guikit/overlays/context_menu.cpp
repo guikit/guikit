@@ -914,7 +914,7 @@ namespace {
 
 } // namespace
 
-Response MenuScope::Item(UiText label, const MenuItemOptions& opts, keel::SourceLocation /*loc*/) {
+Response MenuScope::Item(UiText label, const MenuItemOptions& opts, keel::CallSite /*loc*/) {
     Response res{};
     if (m_probeCtx != nullptr && m_active) {
         const keel::u32 ordinal = m_probeOrdinal++;
@@ -971,7 +971,7 @@ Response MenuScope::Item(UiText label, const MenuItemOptions& opts, keel::Source
     return res;
 }
 
-Response MenuScope::Checkbox(UiText label, bool& value, MenuItemOptions opts, keel::SourceLocation loc) {
+Response MenuScope::Checkbox(UiText label, bool& value, MenuItemOptions opts, keel::CallSite loc) {
     opts.hasCheck = true;
     opts.isRadio = false;
     opts.checked = value;
@@ -983,7 +983,7 @@ Response MenuScope::Checkbox(UiText label, bool& value, MenuItemOptions opts, ke
     return r;
 }
 
-MenuScope MenuScope::SubMenu(UiText label, const MenuItemOptions& opts, keel::SourceLocation /*loc*/) {
+MenuScope MenuScope::SubMenu(UiText label, const MenuItemOptions& opts, keel::CallSite /*loc*/) {
     if (m_probeCtx != nullptr && m_active) {
         const keel::u32 ordinal = m_probeOrdinal++;
         const Id subId = MakeMenuItemId(m_probePanelId, ordinal, label.text);
@@ -1044,7 +1044,7 @@ MenuScope MenuScope::SubMenu(UiText label, const MenuItemOptions& opts, keel::So
     return MenuScope{};
 }
 
-void MenuScope::Section(UiText label, keel::SourceLocation /*loc*/) {
+void MenuScope::Section(UiText label, keel::CallSite /*loc*/) {
     if (label.empty()) {
         return;
     }
@@ -1065,7 +1065,7 @@ void MenuScope::Section(UiText label, keel::SourceLocation /*loc*/) {
     panel.items.push_back(rec);
 }
 
-void MenuScope::Separator(keel::SourceLocation /*loc*/) {
+void MenuScope::Separator(keel::CallSite /*loc*/) {
     if (m_probeCtx != nullptr && m_active) {
         ++m_probeOrdinal;
         return;
@@ -1112,11 +1112,11 @@ MenuScope detail::ContextMenu::OpenOnRightClick(
     Context& ctx,
     const Response& target,
     ContextMenuOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     constexpr keel::u64 kTargetRightClickSeed = keel::hash_args("guikit::ContextMenu::TargetRightClick");
     const Id stateId = target.id.IsValid()
-        ? Id(keel::hash_args(target.id.value, loc.file_name(), loc.line()))
+        ? Id(keel::hash_args(target.id.value, loc))
         : ctx.MakeChildId(loc);
     auto& state = ctx.GetOrCreateState<AutonomousContextMenuState>(stateId);
     const Id menuId(keel::hash_args(stateId.value, kTargetRightClickSeed));
@@ -1135,7 +1135,7 @@ MenuScope detail::ContextMenu::OpenOnRightClick(
 MenuScope detail::ContextMenu::OpenOnRightClick(
     Context& ctx,
     ContextMenuOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     constexpr keel::u64 kParentRightClickSeed = keel::hash_args("guikit::ContextMenu::ParentRightClick");
     const Id stateId = ctx.MakeChildId(loc);
@@ -1558,7 +1558,7 @@ MenuScope detail::ContextMenu::Open(
     Context& ctx,
     bool& open,
     const ContextMenuOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id rootId = ctx.MakeChildId(loc);
     return OpenWithId(ctx, rootId, open, opts, nullptr);
@@ -1569,7 +1569,7 @@ ContextMenuResponse detail::ContextMenu::Run(
     bool& open,
     keel::ArrayRef<ContextMenuItem> items,
     const ContextMenuOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id rootId = ctx.MakeChildId(loc);
     ContextMenuResponse res{};

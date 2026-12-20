@@ -19,7 +19,7 @@ public:
         Context& ctx,
         ButtonOptions opts,
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Renders a declarative array-based dropdown menu anchored to the button trigger.
@@ -28,7 +28,7 @@ public:
         keel::ArrayRef<ContextMenuItem> items,
         ButtonOptions opts,
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -40,7 +40,7 @@ public:
     Context& ui,
     ButtonOptions opts,
     ContextMenuOptions menuOpts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::MenuButton::Open(ui, keel::move(opts), keel::move(menuOpts), loc);
 }
@@ -52,7 +52,7 @@ inline ContextMenuResponse MenuButton(
     keel::ArrayRef<ContextMenuItem> items,
     ButtonOptions opts,
     ContextMenuOptions menuOpts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::MenuButton::Run(ui, items, keel::move(opts), keel::move(menuOpts), loc);
 }

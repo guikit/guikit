@@ -463,21 +463,21 @@ public:
         keel::StringSink stringValue,
         keel::StringRef displayFallback,
         const TextAreaOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static TextAreaResponse RunDocument(
         Context& ctx,
         TextDocument& doc,
         const TextAreaOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static TextAreaResponse RunDocumentReadOnly(
         Context& ctx,
         const TextDocument& doc,
         const TextAreaOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -516,7 +516,7 @@ inline TextAreaResponse TextArea(
     Context& ui,
     TextDocument& doc,
     const TextAreaOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::TextArea::RunDocument(ui, doc, opts, loc);
@@ -526,7 +526,7 @@ inline TextAreaResponse TextArea(
     Context& ui,
     const TextDocument& doc,
     const TextAreaOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::TextArea::RunDocumentReadOnly(ui, doc, opts, loc);
@@ -537,7 +537,7 @@ TextAreaResponse TextArea(
     Context& ui,
     S& value,
     const TextAreaOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::TextArea::Run(ui, keel::StringSink(value), keel::StringRef{}, opts, loc);
@@ -547,7 +547,7 @@ inline TextAreaResponse TextArea(
     Context& ui,
     keel::StringRef value,
     const TextAreaOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::TextArea::Run(ui, nullptr, value, opts, loc);
@@ -557,7 +557,7 @@ inline CodeEditorResponse CodeEditor(
     Context& ui,
     TextDocument& doc,
     const CodeEditorOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return guikit::TextArea(ui, doc, opts, loc);
 }
@@ -566,7 +566,7 @@ inline CodeEditorResponse CodeEditor(
     Context& ui,
     const TextDocument& doc,
     const CodeEditorOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return guikit::TextArea(ui, doc, opts, loc);
 }
@@ -576,7 +576,7 @@ CodeEditorResponse CodeEditor(
     Context& ui,
     S& value,
     const CodeEditorOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return guikit::TextArea(ui, value, opts, loc);
 }
@@ -585,7 +585,7 @@ inline CodeEditorResponse CodeEditor(
     Context& ui,
     keel::StringRef value,
     const CodeEditorOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return guikit::TextArea(ui, value, opts, loc);
 }

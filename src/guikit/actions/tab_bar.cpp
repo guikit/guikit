@@ -94,7 +94,7 @@ TabBarResponse RunTabBarImpl(
     const TabBarOptions& opts,
     bool drawBaseline,
     bool stretchInScope,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     TabBarResponse res;
     if (tabs.empty()) return res;
@@ -314,7 +314,7 @@ TabBarResponse RunTabBarImpl(
 TabBarScope detail::TabBar::Open(
     Context& ctx,
     const TabBarOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id barId = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;
@@ -381,7 +381,7 @@ void TabBarScope::PopHeaderScope() noexcept {
 
 Response TabBarScope::Action(
     TabBarActionOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return Response{};
     return detail::TabBar::ActionButton(*m_ctx, opts, m_opts, loc);
@@ -391,7 +391,7 @@ TabContentScope detail::TabBar::RunScopedTab(
     TabBarScope& bar,
     UiText label,
     TabItem item,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!bar.m_ctx || !bar.m_node) {
         return TabContentScope{};
@@ -610,7 +610,7 @@ TabBarResponse detail::TabBar::Run(
     keel::i32& activeIndex,
     keel::ArrayRef<TabItem> tabs,
     const TabBarOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunTabBarImpl(ctx, activeIndex, tabs, opts, /*drawBaseline=*/true, /*stretchInScope=*/false, loc);
 }
@@ -620,7 +620,7 @@ TabBarResponse detail::TabBar::RunStrip(
     keel::i32& activeIndex,
     keel::ArrayRef<TabItem> tabs,
     const TabBarOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     TabBarOptions stripOpts = opts;
     stripOpts.background = StateColor::None();
@@ -633,7 +633,7 @@ Response detail::TabBar::ActionButton(
     Context& ctx,
     const TabBarActionOptions& opts,
     const TabBarOptions& barOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     ButtonOptions btnOpts{};
     btnOpts.text = opts.text;

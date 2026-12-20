@@ -3077,7 +3077,7 @@ ConsoleResponse RunConsoleImpl(
     ConsoleBuffer& buffer,
     bool forceReadOnly,
     const ConsoleOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;
@@ -4168,7 +4168,7 @@ ConsoleResponse RunConsoleImpl(
             auto idScope = ctx.IdScope(id.value);
             auto ownerScope = ctx.ScopedFocusOwner(id, /*trapTab=*/false);
 
-            const Id searchPanelId = ctx.MakeChildId(keel::SourceLocation::current());
+            const Id searchPanelId = ctx.MakeChildId(keel::CallSite::current());
             st.lastSearchPanelId = searchPanelId;
 
             if (auto ov = detail::BeginAnchoredOverlay(ctx, searchPanelId, {
@@ -4191,7 +4191,7 @@ ConsoleResponse RunConsoleImpl(
                 })) {
                     {
                         auto trapScope = ctx.ScopedFocusOwner(searchPanelId, /*trapTab=*/true);
-                        constexpr keel::SourceLocation kFindLoc = keel::SourceLocation::current();
+                        constexpr keel::CallSite kFindLoc = keel::CallSite::current();
                         const Id findInputId = ctx.PeekNextChildId(kFindLoc);
                         st.lastSearchInputId = findInputId;
                         if (st.pendingSearchFocus) {
@@ -5501,7 +5501,7 @@ ConsoleResponse detail::Console::Run(
     Context& ctx,
     ConsoleBuffer& buffer,
     const ConsoleOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunConsoleImpl(ctx, buffer, /*forceReadOnly=*/false, opts, loc);
 }
@@ -5510,7 +5510,7 @@ ConsoleResponse detail::Console::RunReadOnly(
     Context& ctx,
     const ConsoleBuffer& buffer,
     const ConsoleOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunConsoleImpl(ctx, const_cast<ConsoleBuffer&>(buffer), /*forceReadOnly=*/true, opts, loc);
 }

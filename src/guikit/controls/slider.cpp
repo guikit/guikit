@@ -483,7 +483,7 @@ Response detail::Slider::Run(
     keel::f64 min,
     keel::f64 max,
     const SliderOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;
@@ -812,7 +812,7 @@ Response detail::StepSlider::Run(
     keel::i32* indexInt,
     keel::usize totalSteps,
     const StepSliderOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;
@@ -1227,7 +1227,7 @@ Response StepSlider(
     Context& ui,
     UiSize& size,
     StepSliderOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     static constexpr keel::StaticArray<keel::StringRef, 6> kSizeLabelsWithNone = {{"A", "XS", "SM", "MD", "LG", "XL"}};
     static constexpr keel::StaticArray<UiSize, 6> kSizesWithNone = {{
@@ -1266,7 +1266,7 @@ Response StepSlider(
     Context& ui,
     UiVariant& variant,
     StepSliderOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     static constexpr keel::StaticArray<keel::StringRef, 8> kVariantLabels = {{
         "Def", "Pri", "Sec", "Suc", "Wrn", "Dgr", "Inf", "Gho"

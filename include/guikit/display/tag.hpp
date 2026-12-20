@@ -56,7 +56,7 @@ public:
         Context& ctx,
         UiText text,
         const TagOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -76,7 +76,7 @@ inline TagResponse Tag(
     Context& ui,
     UiText text,
     TagOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Tag::Run(ui, text, opts, loc);

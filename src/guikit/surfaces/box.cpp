@@ -8,7 +8,7 @@ namespace guikit {
 ContainerScope detail::Box::Open(
     Context& ctx,
     const BoxOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     Node* node = ctx.CreateNode(NodeType::Box, id, opts.disabled);

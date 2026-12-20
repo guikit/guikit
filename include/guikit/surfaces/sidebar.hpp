@@ -105,7 +105,7 @@ public:
     [[nodiscard]] static SidebarScope Open(
         Context& ctx,
         const SidebarOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         return Open(ctx, nullptr, opts, loc);
     }
@@ -114,7 +114,7 @@ public:
         Context& ctx,
         SidebarMode* externalMode,
         const SidebarOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -123,7 +123,7 @@ public:
 [[nodiscard]] inline SidebarScope Sidebar(
     Context& ui,
     SidebarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Sidebar::Open(ui, nullptr, opts, loc);
 }
@@ -132,7 +132,7 @@ public:
     Context& ui,
     SidebarMode& mode,
     SidebarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Sidebar::Open(ui, &mode, opts, loc);
 }
@@ -141,7 +141,7 @@ public:
     Context& ui,
     bool& open,
     SidebarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     SidebarMode mode = open ? SidebarMode::Expanded : SidebarMode::Collapsed;
     SidebarScope scope = detail::Sidebar::Open(ui, &mode, opts, loc);

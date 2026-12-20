@@ -354,7 +354,7 @@ TagResponse detail::Tag::Run(
     Context& ctx,
     UiText text,
     const TagOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;

@@ -109,7 +109,7 @@ public:
         Context& ctx,
         bool& open,
         const PopoverOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Autonomous button trigger that owns its open/anchor state in `StateStore` and opens a `PopoverScope`.
@@ -117,7 +117,7 @@ public:
         Context& ctx,
         ButtonOptions triggerOpts,
         PopoverOptions popoverOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -148,7 +148,7 @@ public:
     Context& ui,
     bool& open,
     const PopoverOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Popover::Open(ui, open, opts, loc);
 }
@@ -159,7 +159,7 @@ public:
     Context& ui,
     ButtonOptions triggerOpts,
     PopoverOptions popoverOpts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Popover::OpenButton(ui, keel::move(triggerOpts), keel::move(popoverOpts), loc);
 }
@@ -171,7 +171,7 @@ template <typename TextT>
     TextT&& text,
     ButtonOptions triggerOpts = {},
     PopoverOptions popoverOpts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     triggerOpts.text = UiText(keel::forward<TextT>(text));
     return detail::Popover::OpenButton(ui, keel::move(triggerOpts), keel::move(popoverOpts), loc);

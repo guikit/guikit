@@ -81,7 +81,7 @@ public:
     [[nodiscard]] static AccordionScope Open(
         Context& ctx,
         const AccordionOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         return Open(ctx, nullptr, opts, loc);
     }
@@ -90,7 +90,7 @@ public:
         Context& ctx,
         bool* externalOpen,
         const AccordionOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static Vec2 MeasureHeader(
@@ -118,7 +118,7 @@ public:
 [[nodiscard]] inline AccordionScope Accordion(
     Context& ui,
     AccordionOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Accordion::Open(ui, nullptr, opts, loc);
 }
@@ -127,7 +127,7 @@ public:
     Context& ui,
     keel::StringRef label,
     AccordionOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.label.text = label;
     return detail::Accordion::Open(ui, nullptr, opts, loc);
@@ -137,7 +137,7 @@ public:
     Context& ui,
     bool& open,
     AccordionOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Accordion::Open(ui, &open, opts, loc);
 }
@@ -149,7 +149,7 @@ template <typename T>
     keel::Optional<T>& activeValue,
     keel::TypeIdentity<T> sectionValue,
     AccordionOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     bool isOpen = activeValue.has_value() && static_cast<bool>(*activeValue == sectionValue);
     auto scope = detail::Accordion::Open(ui, &isOpen, opts, loc);
@@ -171,7 +171,7 @@ template <typename T>
     T& activeValue,
     keel::TypeIdentity<T> sectionValue,
     AccordionOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     bool isOpen = static_cast<bool>(activeValue == sectionValue);
     auto scope = detail::Accordion::Open(ui, &isOpen, opts, loc);

@@ -4143,7 +4143,7 @@ void TestCanvasTransformMatchesMappedGeometry() {
 // hit testing and damage happen in frame space, and rendering lands where the frame-space rect says.
 namespace {
 struct ScaledTestPanel {
-    static guikit::ContainerScope Open(guikit::Context& ctx, keel::SourceLocation loc = keel::SourceLocation::current()) {
+    static guikit::ContainerScope Open(guikit::Context& ctx, keel::CallSite loc = keel::CallSite::current()) {
         using namespace guikit;
         const Id id = ctx.MakeChildId(loc);
         Node* node = ctx.CreateNode(NodeType::Box, id);
@@ -4842,7 +4842,7 @@ using namespace guikit;
 
 // Definition of a 3rd party user-defined widget
 struct MyCustomBadge {
-    static Response Run(Context& ctx, keel::StringRef text, UiVariant variant = UiVariant::Success, keel::SourceLocation loc = keel::SourceLocation::current()) {
+    static Response Run(Context& ctx, keel::StringRef text, UiVariant variant = UiVariant::Success, keel::CallSite loc = keel::CallSite::current()) {
         keel::unused(variant);
         const Id id = ctx.MakeChildId(loc);
         Node* node = ctx.CreateNode(NodeType::Custom, id);
@@ -4856,7 +4856,7 @@ struct MyCustomBadge {
 
 // Definition of a 3rd party user-defined container
 struct MyCustomPanel {
-    static ContainerScope Open(Context& ctx, keel::f32 minWidth = 100.0f, keel::SourceLocation loc = keel::SourceLocation::current()) {
+    static ContainerScope Open(Context& ctx, keel::f32 minWidth = 100.0f, keel::CallSite loc = keel::CallSite::current()) {
         const Id id = ctx.MakeChildId(loc);
         Node* node = ctx.CreateNode(NodeType::Box, id);
         node->direction = FlexDirection::Column;
@@ -30195,7 +30195,7 @@ void TestDockTabResponseContextMenu() {
     CHECK(clickedMenuDoc == "doc_2");
     CHECK(layout.IsPanelActive("doc_1") && !layout.IsPanelActive("doc_2"));
 
-    // Right-click ACTIVE tab `alpha.m` (`doc_1`) -> distinct menu state despite sharing loop SourceLocation
+    // Right-click ACTIVE tab `alpha.m` (`doc_1`) -> distinct menu state despite sharing loop CallSite
     drv.RightClick(tabRes[0].rect.Center());
     drv.Settle(2u);
     CHECK(drv.Exists("Inspect alpha.m"));

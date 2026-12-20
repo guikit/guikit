@@ -452,7 +452,7 @@ Response detail::SpinBox::Run(
     keel::f64* doubleValue,
     keel::i64* intValue,
     const SpinBoxOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);

@@ -250,7 +250,7 @@ void StatusBarScope::InvalidateContext() noexcept {
 
 void StatusBarScope::Segment(
     const StatusItemOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return;
     detail::StatusBar::RenderSegment(*m_ctx, opts, m_opts.style, false, loc);
@@ -258,7 +258,7 @@ void StatusBarScope::Segment(
 
 Response StatusBarScope::Action(
     const StatusItemOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return Response{};
     return detail::StatusBar::RenderSegment(*m_ctx, opts, m_opts.style, true, loc);
@@ -267,7 +267,7 @@ Response StatusBarScope::Action(
 Response StatusBarScope::Toggle(
     bool& active,
     StatusItemOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return Response{};
     opts.active = active;
@@ -280,7 +280,7 @@ Response StatusBarScope::Toggle(
     return res;
 }
 
-void StatusBarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
+void StatusBarScope::Separator(keel::f32 ratio, keel::CallSite loc) {
     if (!m_ctx || !m_node) return;
     const Color col = (m_opts.style == StatusBarStyle::Accent)
         ? m_ctx->GetTheme().palette.accentText.WithAlphaF(0.3f)
@@ -288,7 +288,7 @@ void StatusBarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
     guikit::detail::Separator::Run(*m_ctx, ratio, col, loc);
 }
 
-void StatusBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
+void StatusBarScope::Spacer(keel::f32 flex, keel::CallSite loc) {
     if (!m_ctx) return;
     const Id id = m_ctx->MakeChildId(loc);
     Node* spacer = m_ctx->CreateNode(NodeType::Spacer, id);
@@ -300,7 +300,7 @@ void StatusBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
     };
 }
 
-void StatusBarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
+void StatusBarScope::Gap(keel::f32 dp, keel::CallSite loc) {
     if (!m_ctx) return;
     guikit::detail::Spacer::Gap(*m_ctx, dp, loc);
 }
@@ -308,7 +308,7 @@ void StatusBarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
 StatusBarScope detail::StatusBar::Open(
     Context& ctx,
     const StatusBarOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     Node* node = ctx.CreateNode(NodeType::StatusBar, id, opts.disabled);
@@ -661,7 +661,7 @@ Response detail::StatusBar::RenderSegment(
     const StatusItemOptions& opts,
     StatusBarStyle barStyle,
     bool interactive,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const bool effectiveDisabled = opts.disabled || ctx.IsDisabled();

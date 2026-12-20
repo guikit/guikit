@@ -67,14 +67,14 @@ public:
     /// Adds a stateless utility/action button (e.g. Settings or Account at the bottom of the rail).
     Response Action(
         const ActivityBarItem& item,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a stateful boolean toggle rail item bound to `active`.
     Response Toggle(
         bool& active,
         ActivityBarItem item,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         item.active = active;
         Response res = Action(item, loc);
@@ -95,7 +95,7 @@ public:
         T& selectedValue,
         keel::TypeIdentity<T> itemValue,
         ActivityBarItem item,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         const bool isSelected = static_cast<bool>(selectedValue == itemValue);
         const bool isSidebarOpen = !m_opts.linkedSidebarMode.valid() ||
@@ -123,13 +123,13 @@ public:
     }
 
     /// Adds a subtle horizontal separator line across the ActivityBar.
-    void Separator(keel::f32 ratio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Separator(keel::f32 ratio = 0.55f, keel::CallSite loc = keel::CallSite::current());
 
     /// Adds an elastic vertical spacer pushing subsequent items (e.g. Settings/Account) to the bottom.
-    void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Spacer(keel::f32 flex = 1.0f, keel::CallSite loc = keel::CallSite::current());
 
     /// Adds a fixed vertical gap in logical dp.
-    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Gap(keel::f32 dp = 8.0f, keel::CallSite loc = keel::CallSite::current());
 
     [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
@@ -148,7 +148,7 @@ public:
     [[nodiscard]] static ActivityBarScope Open(
         Context& ctx,
         const ActivityBarOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Convenience overload binding a companion SidebarMode directly for VS Code toggle behavior.
@@ -156,7 +156,7 @@ public:
         Context& ctx,
         SidebarMode& linkedSidebarMode,
         ActivityBarOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         opts.linkedSidebarMode = keel::ValueSink<SidebarMode>(linkedSidebarMode);
         return Open(ctx, opts, loc);
@@ -168,7 +168,7 @@ public:
         keel::i32& activeIndex,
         keel::ArrayRef<ActivityBarItem> items,
         const ActivityBarOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Renders a single standalone ActivityBarItem inside the current container.
@@ -176,7 +176,7 @@ public:
         Context& ctx,
         const ActivityBarItem& item,
         const ActivityBarOptions& barOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions of a single ActivityBar item cell.
@@ -208,7 +208,7 @@ public:
 [[nodiscard]] inline ActivityBarScope ActivityBar(
     Context& ui,
     ActivityBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::ActivityBar::Open(ui, opts, loc);
 }
@@ -217,7 +217,7 @@ public:
     Context& ui,
     SidebarMode& linkedSidebarMode,
     ActivityBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::ActivityBar::Open(ui, linkedSidebarMode, keel::move(opts), loc);
 }
@@ -229,7 +229,7 @@ Response ActivityBar(
     IndexT& activeIndex,
     keel::ArrayRef<ActivityBarItem> items,
     ActivityBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<IndexT>, keel::i32>) {

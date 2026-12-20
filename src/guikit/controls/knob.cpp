@@ -122,7 +122,7 @@ Response detail::Knob::Run(
     keel::f64 minVal,
     keel::f64 maxVal,
     const KnobOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);

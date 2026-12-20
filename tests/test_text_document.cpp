@@ -926,7 +926,7 @@ void TestCheckpointedLexerAndWindowedFolding() {
     };
     TextAreaResponse resp{};
 
-    // Single call-site guarantees identical SourceLocation -> stable widget Id across frames.
+    // Single call-site guarantees identical CallSite -> stable widget Id across frames.
     auto drawFrame = [&]() {
         ui.BeginFrame({1024.0f, 640.0f});
         resp = guikit::CodeEditor(ui, doc, opts);

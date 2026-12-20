@@ -695,7 +695,7 @@ MarkdownResponse detail::Markdown::Run(
     Context& ctx,
     keel::StringRef markdownText,
     const MarkdownOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);
@@ -961,7 +961,7 @@ MarkdownResponse detail::Markdown::Run(
             auto idScope = ctx.IdScope(id.value);
             auto ownerScope = ctx.ScopedFocusOwner(id, /*trapTab=*/false);
 
-            const Id searchPanelId = ctx.MakeChildId(keel::SourceLocation::current());
+            const Id searchPanelId = ctx.MakeChildId(keel::CallSite::current());
             state.lastSearchPanelId = searchPanelId;
 
             if (auto ov = detail::BeginAnchoredOverlay(ctx, searchPanelId, {
@@ -984,7 +984,7 @@ MarkdownResponse detail::Markdown::Run(
                 })) {
                     {
                         auto trapScope = ctx.ScopedFocusOwner(searchPanelId, /*trapTab=*/true);
-                        constexpr keel::SourceLocation kFindLoc = keel::SourceLocation::current();
+                        constexpr keel::CallSite kFindLoc = keel::CallSite::current();
                         const Id findInputId = ctx.PeekNextChildId(kFindLoc);
                         state.lastSearchInputId = findInputId;
                         if (state.pendingSearchFocus) {

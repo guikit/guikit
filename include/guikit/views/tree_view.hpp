@@ -138,19 +138,19 @@ public:
     /// Emits a collapsible branch node (`operator bool()` is `true` strictly when expanded — true `O(0)` subtree culling).
     [[nodiscard]] TreeItemScope Item(
         TreeItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
     template <typename TextT>
         requires (keel::IsConstructible<UiText, TextT> && !keel::IsSame<keel::RemoveCvRef<TextT>, TreeItemOptions> && !keel::IsSame<keel::RemoveCvRef<TextT>, bool>)
     [[nodiscard]] TreeItemScope Item(
         TextT&& label,
         TreeItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
     [[nodiscard]] TreeItemScope Item(
         bool& open,
         TreeItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
     template <typename TextT>
         requires (keel::IsConstructible<UiText, TextT> && !keel::IsSame<keel::RemoveCvRef<TextT>, TreeItemOptions>)
@@ -158,20 +158,20 @@ public:
         bool& open,
         TextT&& label,
         TreeItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Emits a leaf node without an expander (`operator bool()` is `true` when the row is inside the virtualized viewport).
     [[nodiscard]] TreeItemScope Leaf(
         TreeItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
     template <typename TextT>
         requires (keel::IsConstructible<UiText, TextT> && !keel::IsSame<keel::RemoveCvRef<TextT>, TreeItemOptions>)
     [[nodiscard]] TreeItemScope Leaf(
         TextT&& label,
         TreeItemOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Imperatively expands all branch items inside this TreeView.
@@ -328,7 +328,7 @@ public:
     /// Opens a multi-widget cell container for the next column (`Col 1`, `Col 2`, ...) on this TreeItem row.
     [[nodiscard]] ContainerScope Cell(
         const TableCellOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
 private:
@@ -344,7 +344,7 @@ template <typename TextT>
 inline TreeItemScope TreeViewScope::Item(
     TextT&& label,
     TreeItemOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     opts.text = UiText(keel::forward<TextT>(label));
     return Item(keel::move(opts), loc);
@@ -356,7 +356,7 @@ inline TreeItemScope TreeViewScope::Item(
     bool& open,
     TextT&& label,
     TreeItemOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     opts.text = UiText(keel::forward<TextT>(label));
     return Item(open, keel::move(opts), loc);
@@ -367,7 +367,7 @@ template <typename TextT>
 inline TreeItemScope TreeViewScope::Leaf(
     TextT&& label,
     TreeItemOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     opts.text = UiText(keel::forward<TextT>(label));
     return Leaf(keel::move(opts), loc);
@@ -381,7 +381,7 @@ public:
     [[nodiscard]] static TreeViewScope Open(
         Context& ctx,
         const TreeViewOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static TreeItemScope OpenItem(
@@ -390,7 +390,7 @@ public:
         const TreeItemOptions& opts = {},
         bool isLeaf = false,
         bool explicitBranch = false,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static Vec2 MeasureRow(
@@ -436,7 +436,7 @@ public:
 [[nodiscard]] inline TreeViewScope TreeView(
     Context& ui,
     TreeViewOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::TreeView::Open(ui, opts, loc);
 }
@@ -445,7 +445,7 @@ public:
     Context& ui,
     keel::ArrayRef<TableColumn> columns,
     TreeViewOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.columns = columns;
     return guikit::TreeView(ui, keel::move(opts), loc);
@@ -454,7 +454,7 @@ public:
 [[nodiscard]] inline TreeItemScope TreeItem(
     Context& ui,
     TreeItemOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::TreeView::OpenItem(ui, nullptr, opts, /*isLeaf=*/false, /*explicitBranch=*/false, loc);
 }
@@ -465,7 +465,7 @@ template <typename TextT>
     Context& ui,
     TextT&& text,
     TreeItemOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.text = UiText(keel::forward<TextT>(text));
     return detail::TreeView::OpenItem(ui, nullptr, opts, /*isLeaf=*/false, /*explicitBranch=*/false, loc);
@@ -475,7 +475,7 @@ template <typename TextT>
     Context& ui,
     bool& open,
     TreeItemOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::TreeView::OpenItem(ui, &open, opts, /*isLeaf=*/false, /*explicitBranch=*/true, loc);
 }
@@ -487,7 +487,7 @@ template <typename TextT>
     bool& open,
     TextT&& text,
     TreeItemOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.text = UiText(keel::forward<TextT>(text));
     return detail::TreeView::OpenItem(ui, &open, opts, /*isLeaf=*/false, /*explicitBranch=*/true, loc);
@@ -496,7 +496,7 @@ template <typename TextT>
 [[nodiscard]] inline TreeItemScope TreeLeaf(
     Context& ui,
     TreeItemOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::TreeView::OpenItem(ui, nullptr, opts, /*isLeaf=*/true, /*explicitBranch=*/false, loc);
 }
@@ -507,7 +507,7 @@ template <typename TextT>
     Context& ui,
     TextT&& text,
     TreeItemOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.text = UiText(keel::forward<TextT>(text));
     return detail::TreeView::OpenItem(ui, nullptr, opts, /*isLeaf=*/true, /*explicitBranch=*/false, loc);

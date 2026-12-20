@@ -785,7 +785,7 @@ public:
     [[nodiscard]] DockPanelScope Panel(
         keel::StringRef panelId,
         const DockPanelOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Registers a dockable panel synchronized with an external `open` boolean.
@@ -794,7 +794,7 @@ public:
         keel::StringRef panelId,
         bool& open,
         const DockPanelOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] constexpr bool LayoutChanged() const noexcept { return m_layoutChanged; }
@@ -821,13 +821,13 @@ public:
         Context& ctx,
         DockLayout& layout,
         const DockAreaOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static DockAreaScope Open(
         Context& ctx,
         const DockAreaOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static DockPanelScope OpenPanel(
@@ -837,7 +837,7 @@ public:
         keel::StringRef panelId,
         bool* externalOpen,
         const DockPanelOptions& opts,
-        keel::SourceLocation loc
+        keel::CallSite loc
     );
 };
 
@@ -848,7 +848,7 @@ public:
     Context& ui,
     DockLayout& layout,
     const DockAreaOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::DockArea::Open(ui, layout, opts, loc);
 }
@@ -857,7 +857,7 @@ public:
 [[nodiscard]] inline DockAreaScope DockArea(
     Context& ui,
     const DockAreaOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::DockArea::Open(ui, opts, loc);
 }

@@ -109,7 +109,7 @@ SidebarScope detail::Sidebar::Open(
     Context& ctx,
     SidebarMode* externalMode,
     const SidebarOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     keel::u32 sameSideIndex = 0;
     bool hasFlushSibling = false;

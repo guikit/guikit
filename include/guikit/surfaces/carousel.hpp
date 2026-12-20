@@ -69,7 +69,7 @@ public:
     [[nodiscard]] static ContainerScope Open(
         Context& ctx,
         const CarouselOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions for a Carousel container ribbon.
@@ -128,7 +128,7 @@ public:
 [[nodiscard]] inline ContainerScope Carousel(
     Context& ui,
     CarouselOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Carousel::Open(ui, opts, loc);
 }

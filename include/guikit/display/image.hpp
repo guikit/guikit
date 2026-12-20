@@ -51,7 +51,7 @@ public:
         Context& ctx,
         keel::StringRef source,
         const ImageOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Immediate mode entry point for in-memory ABGR8888 `PixelRef` Image widget.
@@ -59,7 +59,7 @@ public:
         Context& ctx,
         PixelRef pixels,
         const ImageOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Immediate mode entry point for backend GPU `textureId` Image widget.
@@ -68,7 +68,7 @@ public:
         keel::u64 textureId,
         Vec2 naturalSize,
         const ImageOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures total dimensions of the composite Image Element given constrained available width.
@@ -116,7 +116,7 @@ inline Response Image(
     Context& ui,
     keel::StringRef source,
     ImageOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Image::Run(ui, source, opts, loc);
@@ -125,7 +125,7 @@ inline Response Image(
 inline Response Image(
     Context& ui,
     ImageOptions opts,
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Image::Run(ui, opts.source, opts, loc);
@@ -137,7 +137,7 @@ inline Response Image(
     Context& ui,
     PixelRef pixels,
     ImageOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Image::RunPixels(ui, pixels, opts, loc);
@@ -149,7 +149,7 @@ inline Response Image(
     keel::u64 textureId,
     Vec2 naturalSize,
     ImageOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Image::RunTexture(ui, textureId, naturalSize, opts, loc);

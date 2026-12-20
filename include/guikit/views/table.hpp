@@ -319,7 +319,7 @@ public:
         Context& ctx,
         keel::ArrayRef<TableColumn> columns,
         const TableOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static Vec2 Measure(
@@ -373,7 +373,7 @@ struct TableViewState {
     Context& ui,
     keel::ArrayRef<TableColumn> columns,
     const TableOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Table::Open(ui, columns, opts, loc);
 }
@@ -383,7 +383,7 @@ struct TableViewState {
     TableViewState& state,
     keel::ArrayRef<TableColumn> columns,
     TableOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     if (opts.selectable) {
         if (!opts.selectedRow.valid()) opts.selectedRow = state.selectedRow;
@@ -402,7 +402,7 @@ struct TableViewState {
     keel::ArrayRef<TableColumn> columns,
     TableViewState& state,
     TableOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return Table(ui, state, columns, opts, loc);
 }

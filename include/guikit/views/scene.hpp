@@ -449,7 +449,7 @@ public:
     [[nodiscard]] static SceneScope Open(
         Context& ctx,
         const SceneOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Opens an immediate mode 2D Scene container using an already-resolved widget ID (e.g. MapView wrapper).
@@ -513,7 +513,7 @@ public:
 [[nodiscard]] inline SceneScope Scene(
     Context& ui,
     SceneOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Scene::Open(ui, opts, loc);
 }
@@ -566,7 +566,7 @@ inline Response Scene(
     Context& ui,
     const SceneOptions& opts,
     PaintFn&& paintFn,
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return OpenSceneWithId(ui, ui.MakeChildId(loc), opts, keel::forward<PaintFn>(paintFn));
 }

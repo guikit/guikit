@@ -108,7 +108,7 @@ public:
         ReadoutState& state,
         keel::ArrayRef<ReadoutChannel> channels,
         const ReadoutOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Single-channel convenience overload.
@@ -120,7 +120,7 @@ public:
         keel::i32& precision,
         keel::ArrayRef<ReadoutUnit> units = {},
         const ReadoutOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -144,7 +144,7 @@ inline ReadoutResponse Readout(
     ReadoutState& state,
     keel::ArrayRef<ReadoutChannel> channels,
     ReadoutOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Readout::Run(ui, state, channels, opts, loc);
@@ -158,7 +158,7 @@ inline ReadoutResponse Readout(
     keel::i32& precision,
     keel::ArrayRef<ReadoutUnit> units = {},
     ReadoutOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Readout::Run(ui, label, value, unitIndex, precision, units, opts, loc);

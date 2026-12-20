@@ -1413,7 +1413,7 @@ ImageViewResponse RunImageViewImpl(
     const ImageViewData& data,
     ImageViewParams* externalParams,
     const ImageViewOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id rootId = ctx.MakeChildId(loc);
@@ -1771,7 +1771,7 @@ ImageViewResponse detail::ImageView::Run(
     Context& ctx,
     const ImageViewData& data,
     const ImageViewOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunImageViewImpl(ctx, data, nullptr, opts, loc);
 }
@@ -1781,7 +1781,7 @@ ImageViewResponse detail::ImageView::Run(
     const ImageViewData& data,
     ImageViewParams& params,
     const ImageViewOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunImageViewImpl(ctx, data, &params, opts, loc);
 }

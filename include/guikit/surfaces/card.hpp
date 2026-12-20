@@ -45,7 +45,7 @@ public:
     [[nodiscard]] static ContainerScope Open(
         Context& ctx,
         const CardOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -54,7 +54,7 @@ public:
 [[nodiscard]] inline ContainerScope Card(
     Context& ui,
     CardOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Card::Open(ui, opts, loc);
 }

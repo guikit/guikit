@@ -108,7 +108,7 @@ public:
         Context& ctx,
         bool& open,
         const ModalOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -140,7 +140,7 @@ public:
     Context& ui,
     bool& open,
     const ModalOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Modal::Open(ui, open, opts, loc);
 }

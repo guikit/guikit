@@ -204,7 +204,7 @@ keel::f32 detail::Heading::ComputeBottomSeparatorSpace(
 Response detail::Heading::Run(
     Context& ctx,
     const HeadingOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const bool effectiveDisabled = opts.disabled || ctx.IsDisabled();

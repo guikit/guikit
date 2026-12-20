@@ -565,7 +565,7 @@ AddressBarResult detail::AddressBar::Run(
     keel::ArrayRef<AddressBarHistoryItem> history,
     const AddressBarCallbacks& callbacks,
     const AddressBarOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     AddressBarResult out{};
     const UiTheme& theme = ctx.GetTheme();

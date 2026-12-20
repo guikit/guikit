@@ -50,18 +50,18 @@ public:
     using ContainerScope::ContainerScope;
 
     /// Arbitrary span cell slot (1..12 columns)
-    [[nodiscard]] ContainerScope Cell(keel::i32 span, CellOptions opts = {}, keel::SourceLocation loc = keel::SourceLocation::current());
+    [[nodiscard]] ContainerScope Cell(keel::i32 span, CellOptions opts = {}, keel::CallSite loc = keel::CallSite::current());
 
     /// Full-width cell slot spanning all columns of this Grid
-    [[nodiscard]] ContainerScope Cell(CellOptions opts = {}, keel::SourceLocation loc = keel::SourceLocation::current());
+    [[nodiscard]] ContainerScope Cell(CellOptions opts = {}, keel::CallSite loc = keel::CallSite::current());
 
-    [[nodiscard]] ContainerScope Cell12(CellOptions opts = {}, keel::SourceLocation loc = keel::SourceLocation::current());
-    [[nodiscard]] ContainerScope Cell8(CellOptions opts = {}, keel::SourceLocation loc = keel::SourceLocation::current());
-    [[nodiscard]] ContainerScope Cell6(CellOptions opts = {}, keel::SourceLocation loc = keel::SourceLocation::current());
-    [[nodiscard]] ContainerScope Cell4(CellOptions opts = {}, keel::SourceLocation loc = keel::SourceLocation::current());
-    [[nodiscard]] ContainerScope Cell3(CellOptions opts = {}, keel::SourceLocation loc = keel::SourceLocation::current());
-    [[nodiscard]] ContainerScope Cell2(CellOptions opts = {}, keel::SourceLocation loc = keel::SourceLocation::current());
-    [[nodiscard]] ContainerScope Cell1(CellOptions opts = {}, keel::SourceLocation loc = keel::SourceLocation::current());
+    [[nodiscard]] ContainerScope Cell12(CellOptions opts = {}, keel::CallSite loc = keel::CallSite::current());
+    [[nodiscard]] ContainerScope Cell8(CellOptions opts = {}, keel::CallSite loc = keel::CallSite::current());
+    [[nodiscard]] ContainerScope Cell6(CellOptions opts = {}, keel::CallSite loc = keel::CallSite::current());
+    [[nodiscard]] ContainerScope Cell4(CellOptions opts = {}, keel::CallSite loc = keel::CallSite::current());
+    [[nodiscard]] ContainerScope Cell3(CellOptions opts = {}, keel::CallSite loc = keel::CallSite::current());
+    [[nodiscard]] ContainerScope Cell2(CellOptions opts = {}, keel::CallSite loc = keel::CallSite::current());
+    [[nodiscard]] ContainerScope Cell1(CellOptions opts = {}, keel::CallSite loc = keel::CallSite::current());
 };
 
 /// Autonomous immediate mode Grid layout entry point.
@@ -72,7 +72,7 @@ public:
     [[nodiscard]] static GridScope Open(
         Context& ctx,
         const GridOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -81,7 +81,7 @@ public:
 [[nodiscard]] inline GridScope Grid(
     Context& ui,
     GridOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Grid::Open(ui, opts, loc);
 }

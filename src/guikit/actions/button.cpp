@@ -145,7 +145,7 @@ bool detail::Button::IsGhostNode(const Node* node) noexcept {
            (p->opts.style == ButtonStyle::Default && p->opts.variant == UiVariant::Ghost);
 }
 
-Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::SourceLocation loc) {
+Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::CallSite loc) {
 
     const Id id = ctx.MakeChildId(loc);
     const bool effectiveDisabled = opts.disabled || ctx.IsDisabled();

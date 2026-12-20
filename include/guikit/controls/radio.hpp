@@ -34,7 +34,7 @@ public:
         bool* value,
         bool selectedState,
         const RadioOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Inline labeled Radio (`(o) Label` with clickable label text via `ElementLayout::Trailing`).
@@ -44,7 +44,7 @@ public:
         bool* value,
         bool selectedState,
         const RadioOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions based on radio indicator size and control spec.
@@ -86,7 +86,7 @@ Response Radio(
     T& currentValue,
     keel::TypeIdentity<T> optionValue,
     RadioOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     const bool isSelected = static_cast<bool>(currentValue == optionValue);
@@ -105,7 +105,7 @@ inline Response Radio(
     Context& ui,
     bool& value,
     RadioOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Radio::Run(ui, &value, value, opts, loc);
@@ -115,13 +115,13 @@ inline Response Radio(
     Context& ui,
     const bool& checked,
     RadioOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Radio::Run(ui, nullptr, checked, opts, loc);
 }
 
-Response Radio(Context& ui, const bool*, RadioOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
+Response Radio(Context& ui, const bool*, RadioOptions = {}, keel::CallSite = keel::CallSite::current()) = delete;
 
 template <typename T>
     requires (!keel::IsConst<T> && requires(const T& a, const T& b) { static_cast<bool>(a == b); })
@@ -131,7 +131,7 @@ Response Radio(
     T& currentValue,
     keel::TypeIdentity<T> optionValue,
     RadioOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     const bool isSelected = static_cast<bool>(currentValue == optionValue);
     bool state = isSelected;
@@ -150,7 +150,7 @@ inline Response Radio(
     UiText label,
     bool& value,
     RadioOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Radio::RunLabeled(ui, keel::move(label), &value, value, opts, loc);
 }
@@ -160,12 +160,12 @@ inline Response Radio(
     UiText label,
     const bool& checked,
     RadioOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Radio::RunLabeled(ui, keel::move(label), nullptr, checked, opts, loc);
 }
 
-Response Radio(Context& ui, UiText, const bool*, RadioOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
+Response Radio(Context& ui, UiText, const bool*, RadioOptions = {}, keel::CallSite = keel::CallSite::current()) = delete;
 
 template <typename T>
     requires (!keel::IsConst<T> && requires(const T& a, const T& b) { static_cast<bool>(a == b); })
@@ -174,7 +174,7 @@ Response RadioButton(
     T& currentValue,
     keel::TypeIdentity<T> optionValue,
     RadioOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return guikit::Radio(ui, currentValue, optionValue, keel::move(opts), loc);
 }
@@ -183,7 +183,7 @@ inline Response RadioButton(
     Context& ui,
     bool& checked,
     RadioOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return guikit::Radio(ui, checked, keel::move(opts), loc);
 }

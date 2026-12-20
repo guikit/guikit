@@ -48,7 +48,7 @@ public:
         keel::usize& currentPage,
         keel::usize totalPages,
         const PaginationOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Response Run(
@@ -56,7 +56,7 @@ public:
         keel::i32& currentPage,
         keel::i32 totalPages,
         const PaginationOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -84,7 +84,7 @@ Response Pagination(
     IndexT& currentPage,
     CountT totalPages,
     PaginationOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<IndexT>, keel::usize>) {

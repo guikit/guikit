@@ -22,14 +22,14 @@ MenuButtonPrepared RunMenuButtonTrigger(
     Context& ctx,
     ButtonOptions opts,
     ContextMenuOptions& menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id rootId = ctx.MakeChildId(loc);
     auto& state = ctx.GetOrCreateState<MenuButtonState>(rootId);
     const bool effectiveDisabled = opts.disabled || ctx.IsDisabled();
 
     auto scope = ctx.IdScope(rootId.value);
-    const Id menuId = ctx.MakeChildId(keel::SourceLocation::current());
+    const Id menuId = ctx.MakeChildId(keel::CallSite::current());
 
     // Automatically append a trailing chevron unless the button is square or already defines a trailing icon.
     const bool hasExplicitTrailing =
@@ -42,7 +42,7 @@ MenuButtonPrepared RunMenuButtonTrigger(
     const bool visualOpen = state.open && state.popupId.IsValid() && ctx.IsPopupOpen(state.popupId);
     opts.active = opts.active || visualOpen;
 
-    const Response btnRes = detail::Button::Run(ctx, opts, keel::SourceLocation::current());
+    const Response btnRes = detail::Button::Run(ctx, opts, keel::CallSite::current());
 
     if (effectiveDisabled) {
         state.open = false;
@@ -80,7 +80,7 @@ MenuScope detail::MenuButton::Open(
     Context& ctx,
     ButtonOptions opts,
     ContextMenuOptions menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const MenuButtonPrepared prep = RunMenuButtonTrigger(ctx, keel::move(opts), menuOpts, loc);
     prep.state->popupId = prep.menuId;
@@ -92,11 +92,11 @@ ContextMenuResponse detail::MenuButton::Run(
     keel::ArrayRef<ContextMenuItem> items,
     ButtonOptions opts,
     ContextMenuOptions menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const MenuButtonPrepared prep = RunMenuButtonTrigger(ctx, keel::move(opts), menuOpts, loc);
     auto scope = ctx.IdScope(prep.menuId.value);
-    ContextMenuResponse res = detail::ContextMenu::Run(ctx, prep.state->open, items, menuOpts, keel::SourceLocation::current());
+    ContextMenuResponse res = detail::ContextMenu::Run(ctx, prep.state->open, items, menuOpts, keel::CallSite::current());
     prep.state->popupId = res.id;
     res.rect = prep.btnRes.rect;
     res.hovered = prep.btnRes.hovered;

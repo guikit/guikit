@@ -311,7 +311,7 @@ Response detail::InputField::Run(
     keel::StringSink stringValue,
     keel::StringRef displayFallback,
     const InputFieldOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);

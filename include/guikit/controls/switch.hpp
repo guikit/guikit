@@ -37,7 +37,7 @@ public:
         bool* value,
         bool checkedState,
         const SwitchOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Response RunLabeled(
@@ -46,7 +46,7 @@ public:
         bool* value,
         bool checkedState,
         const SwitchOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions based on track size, gap, and label text.
@@ -85,7 +85,7 @@ inline Response Switch(
     Context& ui,
     bool& value,
     SwitchOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Switch::Run(ui, &value, value, opts, loc);
@@ -95,7 +95,7 @@ inline Response Switch(
     Context& ui,
     const bool& checked,
     SwitchOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Switch::Run(ui, nullptr, checked, opts, loc);
@@ -106,7 +106,7 @@ inline Response Switch(
     UiText label,
     bool& value,
     SwitchOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Switch::RunLabeled(ui, keel::move(label), &value, value, opts, loc);
 }
@@ -116,12 +116,12 @@ inline Response Switch(
     UiText label,
     const bool& checked,
     SwitchOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Switch::RunLabeled(ui, keel::move(label), nullptr, checked, opts, loc);
 }
 
-Response Switch(Context& ui, const bool*, SwitchOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
-Response Switch(Context& ui, UiText, const bool*, SwitchOptions = {}, keel::SourceLocation = keel::SourceLocation::current()) = delete;
+Response Switch(Context& ui, const bool*, SwitchOptions = {}, keel::CallSite = keel::CallSite::current()) = delete;
+Response Switch(Context& ui, UiText, const bool*, SwitchOptions = {}, keel::CallSite = keel::CallSite::current()) = delete;
 
 } // namespace guikit

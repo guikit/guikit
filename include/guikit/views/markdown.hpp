@@ -100,7 +100,7 @@ public:
         Context& ctx,
         keel::StringRef markdownText,
         const MarkdownOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures the full height and width of the Markdown document given constrained `availableWidth`.
@@ -134,7 +134,7 @@ inline MarkdownResponse Markdown(
     Context& ui,
     keel::StringRef markdownText,
     const MarkdownOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Markdown::Run(ui, markdownText, opts, loc);

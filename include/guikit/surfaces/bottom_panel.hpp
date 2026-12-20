@@ -95,7 +95,7 @@ public:
     [[nodiscard]] static BottomPanelScope Open(
         Context& ctx,
         const BottomPanelOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         return Open(ctx, static_cast<BottomPanelMode*>(nullptr), opts, loc);
     }
@@ -104,14 +104,14 @@ public:
         Context& ctx,
         bool* open,
         const BottomPanelOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static BottomPanelScope Open(
         Context& ctx,
         BottomPanelMode* externalMode,
         const BottomPanelOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -120,7 +120,7 @@ public:
 [[nodiscard]] inline BottomPanelScope BottomPanel(
     Context& ui,
     BottomPanelOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::BottomPanel::Open(ui, opts, loc);
 }
@@ -129,7 +129,7 @@ public:
     Context& ui,
     BottomPanelMode& mode,
     BottomPanelOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::BottomPanel::Open(ui, &mode, opts, loc);
 }
@@ -138,7 +138,7 @@ public:
     Context& ui,
     bool& open,
     BottomPanelOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::BottomPanel::Open(ui, &open, opts, loc);
 }

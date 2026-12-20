@@ -229,7 +229,7 @@ Response RunImageCommon(
     keel::u64 textureId,
     Vec2 explicitNaturalSize,
     const ImageOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const bool effectiveDisabled = opts.disabled || ctx.IsDisabled();
@@ -348,7 +348,7 @@ Response detail::Image::Run(
     Context& ctx,
     keel::StringRef source,
     const ImageOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunImageCommon(ctx, ImagePayload::SourceKind::AssetOrFile, source, PixelRef{}, 0, {0.0f, 0.0f}, opts, loc);
 }
@@ -357,7 +357,7 @@ Response detail::Image::RunPixels(
     Context& ctx,
     PixelRef pixels,
     const ImageOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunImageCommon(ctx, ImagePayload::SourceKind::Pixels, {}, pixels, 0, {0.0f, 0.0f}, opts, loc);
 }
@@ -367,7 +367,7 @@ Response detail::Image::RunTexture(
     keel::u64 textureId,
     Vec2 naturalSize,
     const ImageOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return RunImageCommon(ctx, ImagePayload::SourceKind::Texture, {}, PixelRef{}, textureId, naturalSize, opts, loc);
 }

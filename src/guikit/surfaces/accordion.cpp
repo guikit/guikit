@@ -24,7 +24,7 @@ AccordionScope detail::Accordion::Open(
     Context& ctx,
     bool* externalOpen,
     const AccordionOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id idOuter = ctx.MakeChildId(loc);
     const Id idHeader = Id{keel::hash_args(idOuter, 0xACC0'4EAD'0001ULL)};

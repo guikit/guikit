@@ -289,7 +289,7 @@ Response detail::ColorPicker::Run(
     Context& ctx,
     Color& value,
     const ColorPickerOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);

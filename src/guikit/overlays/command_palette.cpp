@@ -698,7 +698,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
     bool& isOpen,
     keel::ArrayRef<CommandPaletteItem> items,
     const CommandPaletteOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     auto idScope = ctx.IdScope(id.value);
@@ -709,7 +709,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
     res.ctx = &ctx;
 
     if (!isOpen) {
-        keel::discard(detail::Modal::Open(ctx, isOpen, {}, keel::SourceLocation::current()));
+        keel::discard(detail::Modal::Open(ctx, isOpen, {}, keel::CallSite::current()));
         if (st.wasOpen) {
             st.wasOpen = false;
             st.pendingInputFocus = false;
@@ -785,7 +785,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
     modalOpts.align = Alignment::Center;
     modalOpts.verticalAlign = Alignment::Start;
 
-    auto modal = detail::Modal::Open(ctx, isOpen, modalOpts, keel::SourceLocation::current());
+    auto modal = detail::Modal::Open(ctx, isOpen, modalOpts, keel::CallSite::current());
     if (!modal) {
         st.wasOpen = false;
         st.scrollbar = {};
@@ -795,7 +795,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
     const bool deferKeysToPopup = ctx.GetOpenPopupId().IsValid() || (!justOpened && ctx.WasPopupDismissedThisFrame());
 
     // 3. Build card container node & real child `guikit::InputField` search box inside the Modal portal
-    const Id cardId = ctx.MakeChildId(keel::SourceLocation::current());
+    const Id cardId = ctx.MakeChildId(keel::CallSite::current());
     Node* cardNode = ctx.CreateNode(NodeType::Column, cardId);
     cardNode->direction = FlexDirection::Column;
     cardNode->widthMode = SizeMode::Fixed;
@@ -822,7 +822,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
     Response searchRes{};
     ctx.PushContainer(cardNode);
     {
-        constexpr keel::SourceLocation kSearchLoc = keel::SourceLocation::current();
+        constexpr keel::CallSite kSearchLoc = keel::CallSite::current();
         const Id searchInputId = ctx.PeekNextChildId(kSearchLoc);
         st.lastSearchInputId = searchInputId;
 

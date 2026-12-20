@@ -482,13 +482,13 @@ void HeaderBarScope::CloseHeaderBar() noexcept {
     ContainerScope::Close();
 }
 
-void HeaderBarScope::Segment(const StatusItemOptions& opts, keel::SourceLocation loc) {
+void HeaderBarScope::Segment(const StatusItemOptions& opts, keel::CallSite loc) {
     if (!m_ctx) return;
     StatusItemOptions eff = opts;
     detail::StatusBar::RenderSegment(*m_ctx, eff, StatusBarStyle::Header, false, loc);
 }
 
-Response HeaderBarScope::Action(ToolButtonOptions opts, keel::SourceLocation loc) {
+Response HeaderBarScope::Action(ToolButtonOptions opts, keel::CallSite loc) {
     if (!m_ctx) return Response{};
     if (!opts.style.has_value()) {
         opts.style = ButtonStyle::Ghost;
@@ -499,7 +499,7 @@ Response HeaderBarScope::Action(ToolButtonOptions opts, keel::SourceLocation loc
     return detail::Toolbar::ToolButton(*m_ctx, opts, loc);
 }
 
-Response HeaderBarScope::Toggle(bool& active, ToolButtonOptions opts, keel::SourceLocation loc) {
+Response HeaderBarScope::Toggle(bool& active, ToolButtonOptions opts, keel::CallSite loc) {
     if (!m_ctx) return Response{};
     opts.active = active;
     if (!opts.style.has_value()) {
@@ -523,7 +523,7 @@ void HeaderBarScope::InvalidateContext() noexcept {
     }
 }
 
-void HeaderBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
+void HeaderBarScope::Spacer(keel::f32 flex, keel::CallSite loc) {
     if (!m_ctx) return;
     const Id id = m_ctx->MakeChildId(loc);
     Node* spacer = m_ctx->CreateNode(NodeType::Spacer, id);
@@ -535,12 +535,12 @@ void HeaderBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
     };
 }
 
-void HeaderBarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
+void HeaderBarScope::Gap(keel::f32 dp, keel::CallSite loc) {
     if (!m_ctx) return;
     guikit::detail::Spacer::Gap(*m_ctx, dp, loc);
 }
 
-void HeaderBarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
+void HeaderBarScope::Separator(keel::f32 ratio, keel::CallSite loc) {
     if (!m_ctx || !m_node) return;
     const UiTheme& theme = m_node->GetTheme(m_ctx->GetTheme());
     Color sepCol = theme.palette.borderSubtle;
@@ -582,7 +582,7 @@ void detail::HeaderBar::EmitTrailingControls(
 HeaderBarScope detail::HeaderBar::Open(
     Context& ctx,
     const HeaderBarOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     constexpr keel::u64 kMinimizeBtnSeed = keel::hash_args("guikit::HeaderBar::Minimize");
     constexpr keel::u64 kMaximizeBtnSeed = keel::hash_args("guikit::HeaderBar::Maximize");

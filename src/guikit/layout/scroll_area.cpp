@@ -25,7 +25,7 @@ const PanelHooks* detail::ScrollArea::Hooks() noexcept {
 ContainerScope detail::ScrollArea::Open(
     Context& ctx,
     const ScrollAreaOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     Node* node = ctx.CreateNode(NodeType::ScrollArea, id, opts.disabled);

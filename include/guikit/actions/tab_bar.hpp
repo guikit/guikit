@@ -93,7 +93,7 @@ public:
     [[nodiscard]] static TabBarScope Open(
         Context& ctx,
         const TabBarOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Renders a single declarative tab inside `TabBarScope` and pushes the shared body pane when active.
@@ -101,7 +101,7 @@ public:
         TabBarScope& bar,
         UiText label,
         TabItem item,
-        keel::SourceLocation loc
+        keel::CallSite loc
     );
 
     /// Primary immediate mode entry point for TabBar widget.
@@ -110,7 +110,7 @@ public:
         keel::i32& activeIndex,
         keel::ArrayRef<TabItem> tabs,
         const TabBarOptions& opts,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Renders the scrollable tab strip inside an open `TabBarScope` (baseline is owned by the outer bar).
@@ -119,7 +119,7 @@ public:
         keel::i32& activeIndex,
         keel::ArrayRef<TabItem> tabs,
         const TabBarOptions& opts,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Renders a compact trailing/leading action button inside an open `TabBarScope`.
@@ -127,7 +127,7 @@ public:
         Context& ctx,
         const TabBarActionOptions& opts,
         const TabBarOptions& barOpts,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions of a single tab item.
@@ -180,7 +180,7 @@ public:
     TabBarResponse Items(
         IndexT& activeIndex,
         keel::ArrayRef<TabItem> tabs,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         if (!m_ctx) return TabBarResponse{};
         WidgetExecGuard guard(*m_ctx);
@@ -195,14 +195,14 @@ public:
     /// Adds a compact trailing/leading action button (inheriting `TabBarOptions::size` and defaulting to `ButtonStyle::Ghost`).
     Response Action(
         TabBarActionOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Declares a tab item and opens its content pane when active (`if (auto tab = bar.Tab("General")) { ... }`).
     [[nodiscard]] TabContentScope Tab(
         UiText label,
         TabItem item = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         return detail::TabBar::RunScopedTab(*this, keel::move(label), keel::move(item), loc);
     }
@@ -300,7 +300,7 @@ private:
 [[nodiscard]] inline TabBarScope TabBar(
     Context& ui,
     TabBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::TabBar::Open(ui, opts, loc);
 }
@@ -312,7 +312,7 @@ template <keel::IndexLike IndexT>
     Context& ui,
     IndexT& activeIndex,
     TabBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     TabBarScope scope = detail::TabBar::Open(ui, opts, loc);
     scope.BindExternalIndex(activeIndex);
@@ -326,7 +326,7 @@ TabBarResponse TabBar(
     IndexT& activeIndex,
     keel::ArrayRef<TabItem> tabs,
     TabBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     keel::i32 idx = keel::as<keel::i32>(activeIndex);

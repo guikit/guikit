@@ -468,7 +468,7 @@ Response detail::DatePicker::Run(
     Context& ctx,
     DateTime& value,
     const DatePickerOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);

@@ -43,7 +43,7 @@ void detail::Separator::Render(
 void detail::Separator::Run(
     Context& ctx,
     const SeparatorOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     Color resolvedColor = Color::Transparent();
     if (opts.color.HasAny()) {
@@ -57,7 +57,7 @@ void detail::Separator::Run(
     Context& ctx,
     keel::f32 extentRatio,
     Color colorOverride,
-    keel::SourceLocation loc,
+    keel::CallSite loc,
     keel::Optional<Orientation> lineOrientationOverride,
     keel::f32 thickness
 ) {

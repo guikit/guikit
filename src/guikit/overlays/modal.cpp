@@ -82,7 +82,7 @@ ModalScope detail::Modal::Open(
     Context& ctx,
     bool& open,
     const ModalOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     if (!open) {

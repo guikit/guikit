@@ -15,7 +15,7 @@ using detail::ScrollState;
 ContainerScope detail::Carousel::Open(
     Context& ctx,
     const CarouselOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     Node* node = ctx.CreateNode(NodeType::Carousel, id, opts.disabled);

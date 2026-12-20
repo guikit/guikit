@@ -23,7 +23,7 @@ struct EmptyStateIconPayload {
 Response detail::EmptyState::Run(
     Context& ctx,
     const EmptyStateOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     ContainerScope col = guikit::Column(ctx, {
         .gap = 6.0f,

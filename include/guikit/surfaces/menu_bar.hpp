@@ -66,7 +66,7 @@ public:
     [[nodiscard]] MenuScope Menu(
         UiText label,
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a top-level menu trigger backed by a declarative `ContextMenuItem` array (supporting `children` submenus).
@@ -74,17 +74,17 @@ public:
         UiText label,
         keel::ArrayRef<ContextMenuItem> items,
         ContextMenuOptions menuOpts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds an elastic spacer pushing subsequent widgets/badges to the trailing edge of the MenuBar.
-    void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Spacer(keel::f32 flex = 1.0f, keel::CallSite loc = keel::CallSite::current());
 
     /// Adds a fixed horizontal gap in logical dp.
-    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Gap(keel::f32 dp = 8.0f, keel::CallSite loc = keel::CallSite::current());
 
     /// Adds a subtle vertical divider line between menu groups or trailing widgets.
-    void Separator(keel::f32 ratio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Separator(keel::f32 ratio = 0.55f, keel::CallSite loc = keel::CallSite::current());
 
     /// Returns true if any menu in this MenuBar is currently expanded.
     [[nodiscard]] bool IsAnyMenuOpen() const noexcept;
@@ -101,14 +101,14 @@ private:
     MenuBarScope(Context* ctx, detail::Node* node, Id barId, const MenuBarOptions& opts, Response res) noexcept;
     void FinishBarIfNeeded() noexcept;
     void RecordOverflowMenuWidth(keel::i32 idx, UiText label) noexcept;
-    void EnsureOverflowSlot(const ContextMenuOptions& sampleOpts, keel::SourceLocation loc);
+    void EnsureOverflowSlot(const ContextMenuOptions& sampleOpts, keel::CallSite loc);
 
     struct TriggerResult {
         Id popupId{Id::Null()};
         Rect triggerRect{};
         bool isOpen{false};
     };
-    TriggerResult RunMenuTrigger(UiText label, bool itemDisabled, keel::SourceLocation loc);
+    TriggerResult RunMenuTrigger(UiText label, bool itemDisabled, keel::CallSite loc);
 
     Id m_barId{Id::Null()};
     MenuBarOptions m_opts{};
@@ -136,7 +136,7 @@ public:
     [[nodiscard]] static MenuBarScope Open(
         Context& ctx,
         MenuBarOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -145,7 +145,7 @@ public:
 [[nodiscard]] inline MenuBarScope MenuBar(
     Context& ui,
     MenuBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::MenuBar::Open(ui, opts, loc);
 }

@@ -265,7 +265,7 @@ HistogramResponse detail::Histogram::Run(
     const HistogramData& data,
     ChannelTransferParams& transfer,
     const HistogramOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);

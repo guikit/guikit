@@ -489,7 +489,7 @@ void detail::Element::SyncWithChildren(Context& /*ctx*/, Node* elNode) noexcept 
 ElementScope detail::Element::Open(
     Context& ctx,
     const ElementOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     Node* node = ctx.CreateNode(NodeType::Element, id, opts.disabled);

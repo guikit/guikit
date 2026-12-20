@@ -358,14 +358,14 @@ public:
         Context& ctx,
         ConsoleBuffer& buffer,
         const ConsoleOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static ConsoleResponse RunReadOnly(
         Context& ctx,
         const ConsoleBuffer& buffer,
         const ConsoleOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -376,7 +376,7 @@ inline ConsoleResponse Console(
     Context& ui,
     ConsoleBuffer& buffer,
     const ConsoleOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Console::Run(ui, buffer, opts, loc);
@@ -387,7 +387,7 @@ inline ConsoleResponse Console(
     Context& ui,
     const ConsoleBuffer& buffer,
     const ConsoleOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Console::RunReadOnly(ui, buffer, opts, loc);

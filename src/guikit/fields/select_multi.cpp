@@ -560,7 +560,7 @@ Response detail::Select::RunMulti(
     keel::IndexListSink selectedIndices,
     keel::ArrayRef<keel::StringRef> items,
     const SelectOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     keel::SmallArray<SelectItem, 32> richItems;
     richItems.reserve(items.size());
@@ -575,7 +575,7 @@ Response detail::Select::RunMulti(
     keel::IndexListSink selectedIndices,
     keel::ArrayRef<SelectItem> items,
     const SelectOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);

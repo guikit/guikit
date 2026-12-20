@@ -36,7 +36,7 @@ public:
     static Response Run(
         Context& ctx,
         const EmptyStateOptions& opts,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Canvas paint mode for virtualized views (`Table`, `DataGrid`).
@@ -55,7 +55,7 @@ public:
 inline Response EmptyState(
     Context& ui,
     const EmptyStateOptions& opts,
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::EmptyState::Run(ui, opts, loc);
@@ -66,7 +66,7 @@ inline Response EmptyState(
     Context& ui,
     UiText title,
     EmptyStateOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.title = keel::move(title);
     return EmptyState(ui, opts, loc);

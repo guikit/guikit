@@ -25,18 +25,18 @@ void ActivityBarScope::InvalidateContext() noexcept {
 
 Response ActivityBarScope::Action(
     const ActivityBarItem& item,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx) return Response{};
     return detail::ActivityBar::Item(*m_ctx, item, m_opts, loc);
 }
 
-void ActivityBarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
+void ActivityBarScope::Separator(keel::f32 ratio, keel::CallSite loc) {
     if (!m_ctx || !m_node) return;
     guikit::detail::Separator::Run(*m_ctx, (ratio == 0.55f) ? 0.0f : ratio, Color::Transparent(), loc);
 }
 
-void ActivityBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
+void ActivityBarScope::Spacer(keel::f32 flex, keel::CallSite loc) {
     if (!m_ctx) return;
     const Id id = m_ctx->MakeChildId(loc);
     Node* spacer = m_ctx->CreateNode(NodeType::Spacer, id);
@@ -49,7 +49,7 @@ void ActivityBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
     };
 }
 
-void ActivityBarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
+void ActivityBarScope::Gap(keel::f32 dp, keel::CallSite loc) {
     if (!m_ctx || !m_node) return;
     const Id gapId = m_ctx->MakeChildId(loc);
     Node* gapNode = m_ctx->CreateNode(NodeType::Box, gapId);
@@ -61,7 +61,7 @@ void ActivityBarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
 ActivityBarScope detail::ActivityBar::Open(
     Context& ctx,
     const ActivityBarOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;
@@ -146,7 +146,7 @@ Response detail::ActivityBar::Run(
     keel::i32& activeIndex,
     keel::ArrayRef<ActivityBarItem> items,
     const ActivityBarOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     Response barRes{};
     if (auto scope = Open(ctx, opts, loc)) {
@@ -171,7 +171,7 @@ Response detail::ActivityBar::Item(
     Context& ctx,
     const ActivityBarItem& item,
     const ActivityBarOptions& barOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = barOpts.size;

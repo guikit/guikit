@@ -160,20 +160,20 @@ public:
     /// Renders a passive non-interactive status/metadata segment inside the header bar.
     void Segment(
         const StatusItemOptions& opts,
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a stateless command action button inside the header bar.
     Response Action(
         ToolButtonOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a stateful boolean toggle button inside the header bar.
     Response Toggle(
         bool& active,
         ToolButtonOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Adds a mutually exclusive selector button inside the header bar.
@@ -182,7 +182,7 @@ public:
         T& selectedValue,
         keel::TypeIdentity<T> itemValue,
         ToolButtonOptions opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     ) {
         const bool isSelected = static_cast<bool>(selectedValue == itemValue);
         opts.active = isSelected;
@@ -202,13 +202,13 @@ public:
     }
 
     /// Inserts an elastic horizontal spacer pushing subsequent items toward the right edge.
-    void Spacer(keel::f32 flex = 1.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Spacer(keel::f32 flex = 1.0f, keel::CallSite loc = keel::CallSite::current());
 
     /// Inserts a fixed horizontal gap in logical dp.
-    void Gap(keel::f32 dp = 8.0f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Gap(keel::f32 dp = 8.0f, keel::CallSite loc = keel::CallSite::current());
 
     /// Renders a subtle vertical hairline divider inside the header bar.
-    void Separator(keel::f32 ratio = 0.55f, keel::SourceLocation loc = keel::SourceLocation::current());
+    void Separator(keel::f32 ratio = 0.55f, keel::CallSite loc = keel::CallSite::current());
 
     [[nodiscard]] constexpr bool IsMaximized() const noexcept { return m_maximized; }
     [[nodiscard]] constexpr bool IsWindowFocused() const noexcept { return m_focused; }
@@ -242,7 +242,7 @@ public:
     [[nodiscard]] static HeaderBarScope Open(
         Context& ctx,
         const HeaderBarOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static void EmitTrailingControls(
@@ -269,7 +269,7 @@ public:
 [[nodiscard]] inline HeaderBarScope HeaderBar(
     Context& ui,
     HeaderBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::HeaderBar::Open(ui, opts, loc);
 }

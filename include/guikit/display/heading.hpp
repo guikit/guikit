@@ -51,7 +51,7 @@ public:
     static Response Run(
         Context& ctx,
         const HeadingOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -95,7 +95,7 @@ public:
 inline Response Heading(
     Context& ui,
     HeadingOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Heading::Run(ui, opts, loc);

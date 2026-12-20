@@ -1173,7 +1173,7 @@ TableScope detail::Table::Open(
     Context& ctx,
     keel::ArrayRef<TableColumn> columns,
     const TableOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;

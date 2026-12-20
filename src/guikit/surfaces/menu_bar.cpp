@@ -293,7 +293,7 @@ void MenuBarScope::RecordOverflowMenuWidth(keel::i32 idx, UiText label) noexcept
     }
 }
 
-void MenuBarScope::EnsureOverflowSlot(const ContextMenuOptions& sampleOpts, keel::SourceLocation /*loc*/) {
+void MenuBarScope::EnsureOverflowSlot(const ContextMenuOptions& sampleOpts, keel::CallSite /*loc*/) {
     if (m_overflowEmitted || !m_ctx || !m_activeBar) {
         return;
     }
@@ -384,7 +384,7 @@ void MenuBarScope::EnsureOverflowSlot(const ContextMenuOptions& sampleOpts, keel
 MenuBarScope::TriggerResult MenuBarScope::RunMenuTrigger(
     UiText label,
     bool itemDisabled,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     TriggerResult out{};
     if (!m_ctx || !m_activeBar) {
@@ -469,7 +469,7 @@ MenuBarScope::TriggerResult MenuBarScope::RunMenuTrigger(
 MenuScope MenuBarScope::Menu(
     UiText label,
     ContextMenuOptions menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx || !m_activeBar) {
         return MenuScope{};
@@ -525,7 +525,7 @@ ContextMenuResponse MenuBarScope::Menu(
     UiText label,
     keel::ArrayRef<ContextMenuItem> items,
     ContextMenuOptions menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     ContextMenuResponse res{};
     if (!m_ctx || !m_activeBar) {
@@ -630,18 +630,18 @@ ContextMenuResponse MenuBarScope::Menu(
     return res;
 }
 
-void MenuBarScope::Spacer(keel::f32 flex, keel::SourceLocation loc) {
+void MenuBarScope::Spacer(keel::f32 flex, keel::CallSite loc) {
     if (!m_ctx || !m_activeBar) return;
     m_seenSpacer = true;
     guikit::detail::Spacer::Run(*m_ctx, flex, loc);
 }
 
-void MenuBarScope::Gap(keel::f32 dp, keel::SourceLocation loc) {
+void MenuBarScope::Gap(keel::f32 dp, keel::CallSite loc) {
     if (!m_ctx || !m_activeBar) return;
     guikit::detail::Spacer::Gap(*m_ctx, dp, loc);
 }
 
-void MenuBarScope::Separator(keel::f32 ratio, keel::SourceLocation loc) {
+void MenuBarScope::Separator(keel::f32 ratio, keel::CallSite loc) {
     if (!m_ctx || !m_activeBar) return;
     if (m_overflowEmitted && !m_seenSpacer) {
         if (m_overflowMenu) {
@@ -686,7 +686,7 @@ void MenuBarScope::CloseMenu() noexcept {
 MenuBarScope detail::MenuBar::Open(
     Context& ctx,
     MenuBarOptions opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id barId = ctx.MakeChildId(loc);
     const bool effDisabled = opts.disabled || ctx.IsDisabled();

@@ -30,7 +30,7 @@ Response detail::Checkbox::RunLabeled(
     bool* value,
     bool checkedState,
     const CheckboxOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     ElementOptions elOpts{};
     elOpts.label = keel::move(label);
@@ -59,7 +59,7 @@ Response detail::Checkbox::Run(
     bool* value,
     bool checkedState,
     const CheckboxOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);

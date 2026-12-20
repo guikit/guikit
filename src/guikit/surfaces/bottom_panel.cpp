@@ -61,7 +61,7 @@ BottomPanelScope detail::BottomPanel::Open(
     Context& ctx,
     bool* open,
     const BottomPanelOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (open == nullptr) {
         return Open(ctx, static_cast<BottomPanelMode*>(nullptr), opts, loc);
@@ -76,7 +76,7 @@ BottomPanelScope detail::BottomPanel::Open(
     Context& ctx,
     BottomPanelMode* externalMode,
     const BottomPanelOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     constexpr keel::u64 kSashSeed = keel::hash_args("guikit::BottomPanel::Sash");
     const Id id = ctx.MakeChildId(loc);

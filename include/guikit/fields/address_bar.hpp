@@ -117,7 +117,7 @@ public:
         keel::ArrayRef<AddressBarHistoryItem> history,
         const AddressBarCallbacks& callbacks,
         const AddressBarOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -139,7 +139,7 @@ AddressBarResult AddressBar(
     keel::ArrayRef<AddressBarHistoryItem> history,
     AddressBarCallbacks callbacks,
     AddressBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::AddressBar::Run(ui, keel::StringSink(text), segments, history, callbacks, opts, loc);
@@ -154,7 +154,7 @@ AddressBarResult AddressBar(
     keel::ArrayRef<AddressBarHistoryItem> history = {},
     AddressBarChildrenCallback onChildren = {},
     AddressBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     AddressBarCallbacks cbs{};
@@ -171,7 +171,7 @@ AddressBarResult AddressBar(
     keel::ArrayRef<keel::StringRef> history,
     AddressBarChildrenCallback onChildren = {},
     AddressBarOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     AddressBarHistoryItem* items = history.empty()

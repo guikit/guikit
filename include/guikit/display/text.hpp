@@ -30,7 +30,7 @@ public:
         Context& ctx,
         UiText label,
         const TextOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions based on text content and typography metrics.
@@ -66,7 +66,7 @@ inline Response Text(
     Context& ui,
     UiText label,
     TextOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Text::Run(ui, label, opts, loc);

@@ -7,7 +7,7 @@ namespace guikit {
 void detail::Spacer::Run(
     Context& ctx,
     keel::f32 flex,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     Node* node = ctx.CreateNode(NodeType::Spacer, id);
@@ -32,7 +32,7 @@ void detail::Spacer::Run(
 void detail::Spacer::Gap(
     Context& ctx,
     keel::f32 sizeDp,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     Node* node = ctx.CreateNode(NodeType::Spacer, id);

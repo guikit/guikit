@@ -144,7 +144,7 @@ public:
         keel::f64 min,
         keel::f64 max,
         const SliderOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -197,7 +197,7 @@ public:
         keel::i32* indexInt,
         keel::usize totalSteps,
         const StepSliderOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -251,7 +251,7 @@ public:
         keel::f64 min,
         keel::f64 max,
         const RangeSliderOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -314,7 +314,7 @@ public:
         keel::f64 min,
         keel::f64 max,
         const HybridSliderOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     static Vec2 Measure(
@@ -378,7 +378,7 @@ Response Slider(
     keel::TypeIdentity<T> min,
     keel::TypeIdentity<T> max,
     SliderOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<T>, keel::f64>) {
@@ -403,7 +403,7 @@ Response RangeSlider(
     keel::TypeIdentity<T> min,
     keel::TypeIdentity<T> max,
     RangeSliderOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<T>, keel::f64>) {
@@ -429,7 +429,7 @@ Response StepSlider(
     IndexT& index,
     keel::usize totalSteps,
     StepSliderOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     if constexpr (keel::IsSame<keel::Decay<IndexT>, keel::usize>) {
@@ -453,7 +453,7 @@ Response StepSlider(
     IndexT& index,
     keel::ArrayRef<keel::StringRef> labels,
     StepSliderOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     opts.stepLabels = labels;
     return guikit::StepSlider(ui, index, labels.size(), opts, loc);
@@ -463,14 +463,14 @@ Response StepSlider(
     Context& ui,
     UiSize& size,
     StepSliderOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 );
 
 Response StepSlider(
     Context& ui,
     UiVariant& variant,
     StepSliderOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 );
 
 /// HybridSlider with 1 discrete leading stop (default `"Off"`, customizable via `opts.stops`) + continuous `[min .. max]` value.
@@ -483,7 +483,7 @@ Response HybridSlider(
     keel::TypeIdentity<T> min,
     keel::TypeIdentity<T> max,
     HybridSliderOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     keel::usize mode = enabled ? 1u : 0u;
@@ -514,7 +514,7 @@ Response HybridSlider(
     keel::TypeIdentity<T> min,
     keel::TypeIdentity<T> max,
     HybridSliderOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     keel::usize mode = value.has_value() ? 1u : 0u;
@@ -553,7 +553,7 @@ Response HybridSlider(
     keel::TypeIdentity<T> max,
     keel::ArrayRef<keel::StringRef> stops,
     HybridSliderOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     opts.stops = stops;

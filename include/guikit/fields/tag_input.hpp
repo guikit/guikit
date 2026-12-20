@@ -62,14 +62,14 @@ public:
         Context& ctx,
         keel::StringListSink tags,
         const TagInputOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static Response Run(
         Context& ctx,
         keel::ListSink<TagItem> tags,
         const TagInputOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static Vec2 Measure(
@@ -91,7 +91,7 @@ Response TagInput(
     Context& ui,
     Arr& tags,
     TagInputOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::TagInput::Run(ui, keel::StringListSink(tags), opts, loc);
@@ -103,7 +103,7 @@ Response TagInput(
     Context& ui,
     Arr& tags,
     TagInputOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::TagInput::Run(ui, keel::ListSink<TagItem>(tags), opts, loc);

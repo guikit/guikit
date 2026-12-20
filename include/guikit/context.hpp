@@ -597,10 +597,10 @@ public:
     // =========================================================================
 
     // --- Core Engine Services for Widgets ---
-    Id MakeChildId(keel::SourceLocation loc);
-    Id MakeChildIdForParent(Id parentId, keel::SourceLocation loc);
-    /// Computes the exact `Id` that the next `MakeChildId(loc)` call in the current container/IdScope will produce without advancing its occurrence counter.
-    [[nodiscard]] Id PeekNextChildId(keel::SourceLocation loc);
+    Id MakeChildId(keel::CallSite site);
+    Id MakeChildIdForParent(Id parentId, keel::CallSite site);
+    /// Computes the exact `Id` that the next `MakeChildId(site)` call in the current container/IdScope will produce without advancing its occurrence counter.
+    [[nodiscard]] Id PeekNextChildId(keel::CallSite site) const noexcept;
     Response Interact(Id id);
     detail::Node* CreateNode(detail::NodeType type, Id id, bool disabled = false);
 
@@ -1402,7 +1402,6 @@ private:
     void ClearPostLayoutCallbacks() noexcept;
     keel::SmallArray<PostLayoutCallback, 4> m_postLayoutCallbacks;
 
-    keel::HashMap<const char*, keel::u64> m_fileHashCache;
     keel::HashMap<keel::u64, keel::u32> m_childIdCounts;
     keel::HashMap<const detail::Node*, NodeGradients> m_nodeGradients;
     keel::HashMap<const detail::Node*, NodeCustomPaint> m_nodeCustomPaint;

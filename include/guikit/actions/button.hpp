@@ -74,7 +74,7 @@ public:
     static Response Run(
         Context& ctx,
         const ButtonOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Returns true if `node` is a `NodeType::Button` rendered with transparent ghost styling.
@@ -104,7 +104,7 @@ public:
 inline Response Button(
     Context& ui,
     ButtonOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::Button::Run(ui, opts, loc);
@@ -117,7 +117,7 @@ inline Response Button(
     Context& ui,
     TextT&& text,
     ButtonOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     opts.text = UiText(keel::forward<TextT>(text));

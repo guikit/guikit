@@ -533,7 +533,7 @@ ReadoutResponse detail::Readout::Run(
     ReadoutState& state,
     keel::ArrayRef<ReadoutChannel> channels,
     const ReadoutOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const UiSize activeSize = opts.size;
@@ -861,7 +861,7 @@ ReadoutResponse detail::Readout::Run(
     keel::i32& precision,
     keel::ArrayRef<ReadoutUnit> units,
     const ReadoutOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     ReadoutChannel ch{};
     ch.label = label;

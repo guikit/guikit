@@ -270,7 +270,7 @@ void RenderSplitView(
 
 ContainerScope SplitViewScope::First(
     const BoxOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx || !m_node) {
         return ContainerScope(nullptr, nullptr);
@@ -293,7 +293,7 @@ ContainerScope SplitViewScope::First(
 
 ContainerScope SplitViewScope::Second(
     const BoxOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     if (!m_ctx || !m_node) {
         return ContainerScope(nullptr, nullptr);
@@ -317,7 +317,7 @@ ContainerScope SplitViewScope::Second(
 SplitViewScope detail::SplitView::Open(
     Context& ctx,
     const SplitViewOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return Open(ctx, static_cast<keel::f32*>(nullptr), opts, loc);
 }
@@ -326,7 +326,7 @@ SplitViewScope detail::SplitView::Open(
     Context& ctx,
     keel::f32& ratio,
     const SplitViewOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     return Open(ctx, &ratio, opts, loc);
 }
@@ -335,7 +335,7 @@ SplitViewScope detail::SplitView::Open(
     Context& ctx,
     keel::f32* externalRatio,
     const SplitViewOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     constexpr keel::u64 kSashSeed = keel::hash_args("guikit::SplitView::Sash");
     const Id id = ctx.MakeChildId(loc);

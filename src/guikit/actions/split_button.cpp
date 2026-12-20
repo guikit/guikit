@@ -193,7 +193,7 @@ SplitPrepared RunSplitButtonShell(
     Context& ctx,
     ButtonOptions opts,
     ContextMenuOptions& menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const Id id = ctx.MakeChildId(loc);
     const bool effectiveDisabled = opts.disabled || ctx.IsDisabled();
@@ -203,7 +203,7 @@ SplitPrepared RunSplitButtonShell(
     const keel::f32 chevW = ComputeChevronWidth(metrics);
 
     auto idScope = ctx.IdScope(id.value);
-    const Id menuId = ctx.MakeChildId(keel::SourceLocation::current());
+    const Id menuId = ctx.MakeChildId(keel::CallSite::current());
 
     auto& dropState = ctx.GetOrCreateState<SplitButtonState>(id);
 
@@ -380,7 +380,7 @@ SplitButtonResponse detail::SplitButton::Run(
     keel::ArrayRef<ContextMenuItem> items,
     ButtonOptions opts,
     ContextMenuOptions menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const SplitPrepared prep = RunSplitButtonShell(ctx, keel::move(opts), menuOpts, loc);
     auto scope = ctx.IdScope(prep.menuId.value);
@@ -389,7 +389,7 @@ SplitButtonResponse detail::SplitButton::Run(
         prep.state->open,
         items,
         menuOpts,
-        keel::SourceLocation::current()
+        keel::CallSite::current()
     );
     prep.state->popupId = menuRes.id;
     if (prep.payload) {
@@ -412,7 +412,7 @@ MenuScope detail::SplitButton::Open(
     bool& primaryClicked,
     ButtonOptions opts,
     ContextMenuOptions menuOpts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
     const SplitPrepared prep = RunSplitButtonShell(ctx, keel::move(opts), menuOpts, loc);
     primaryClicked = prep.baseRes.clicked;

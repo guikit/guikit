@@ -123,9 +123,13 @@ void TestIdGeneration() {
     // Distinct parents must yield distinct IDs
     Id parentA{100};
     Id parentB{200};
-    Id childA = MakeId(0, keel::SourceLocation::current(), parentA);
-    Id childB = MakeId(0, keel::SourceLocation::current(), parentB);
+    Id childA = MakeId(0, keel::CallSite::current(), parentA);
+    Id childB = MakeId(0, keel::CallSite::current(), parentB);
     CHECK(childA != childB);
+
+    // Distinct call sites on the same line (different columns) must yield distinct IDs
+    const auto sameLine = keel::make_pair(MakeId(0), MakeId(0));
+    CHECK(sameLine.first != sameLine.second);
 
     // Hash set compatibility
     keel::HashSet<Id> idSet;

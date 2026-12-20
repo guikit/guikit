@@ -71,7 +71,7 @@ public:
         Context& ctx,
         DateTime& value,
         const DatePickerOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Measures intrinsic dimensions for DatePicker control.
@@ -141,7 +141,7 @@ inline Response DatePicker(
     Context& ui,
     DateTime& value,
     DatePickerOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::DatePicker::Run(ui, value, opts, loc);

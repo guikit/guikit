@@ -48,7 +48,7 @@ public:
         Context& ctx,
         Color& value,
         const ColorPickerOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     /// Converts RGB [0..255] to HSV (h in [0..360], s in [0..1], v in [0..1]).
@@ -115,7 +115,7 @@ inline Response ColorPicker(
     Context& ui,
     Color& value,
     ColorPickerOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return detail::ColorPicker::Run(ui, value, opts, loc);

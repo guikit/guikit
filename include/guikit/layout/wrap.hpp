@@ -36,7 +36,7 @@ public:
     [[nodiscard]] static ContainerScope Open(
         Context& ctx,
         const WrapOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 };
 
@@ -45,7 +45,7 @@ public:
 [[nodiscard]] inline ContainerScope Wrap(
     Context& ui,
     WrapOptions opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     return detail::Wrap::Open(ui, opts, loc);
 }
