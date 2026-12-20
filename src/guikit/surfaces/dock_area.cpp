@@ -1,6 +1,7 @@
 #include "guikit/surfaces/dock_area.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
+#include "guikit/display/empty_state.hpp"
 #include "guikit/engine/control.hpp"
 #include "guikit/engine/internal_aliases.hpp"
 #include "guikit/engine/solver.hpp"
@@ -3050,15 +3051,7 @@ void RenderDockArea(
             .borderWidth = 1.0f,
             .explicitBorder = true
         });
-        const keel::f32 hintFont = theme.ResolveFontSize(UiText{}, TextRole::BodySmall, opts.size);
-        canvas.DrawTextBox(
-            "Drop a panel here to dock",
-            payload->innerRect,
-            hintFont,
-            pal.textMuted,
-            0.5f,
-            0.5f
-        );
+        detail::EmptyState::Paint(canvas, payload->innerRect, theme, UiText("Drop a panel here to dock"), node->disabled);
     }
 
     // 1. Render every docked tab group surface, tab bar, and frame

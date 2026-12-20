@@ -31720,6 +31720,233 @@ void TestFileExplorerWorkflow() {
             explorer.SetSharedClipboard(nullptr);
         }
 
+        // Filter must only traverse explicitly expanded folders (never crawl collapsed subtrees on disk)
+        {
+            const keel::String collapsedHeavy = keel::path_normalize(keel::path_join(rootDir.as_ref(), "collapsed_heavy").as_ref());
+            const keel::String lvl1 = keel::path_normalize(keel::path_join(collapsedHeavy.as_ref(), "lvl1").as_ref());
+            const keel::String lvl2 = keel::path_normalize(keel::path_join(lvl1.as_ref(), "lvl2").as_ref());
+            const keel::String hiddenNeedle = keel::path_normalize(keel::path_join(lvl2.as_ref(), "hidden_deep_needle.txt").as_ref());
+            const keel::String openFolder = keel::path_normalize(keel::path_join(rootDir.as_ref(), "open_folder").as_ref());
+            const keel::String openNeedle = keel::path_normalize(keel::path_join(openFolder.as_ref(), "open_needle.txt").as_ref());
+            const keel::String rootNeedle = keel::path_normalize(keel::path_join(rootDir.as_ref(), "root_needle.txt").as_ref());
+
+            CHECK(keel::fs_create_dirs(lvl2.as_ref()).is_ok());
+            CHECK(keel::fs_write_text(hiddenNeedle.as_ref(), "deep").is_ok());
+            CHECK(keel::fs_create_dir(openFolder.as_ref()).is_ok());
+            CHECK(keel::fs_write_text(openNeedle.as_ref(), "open").is_ok());
+            CHECK(keel::fs_write_text(rootNeedle.as_ref(), "root").is_ok());
+
+            explorer.SetShowDateModified(true);
+            explorer.SetShowType(true);
+            explorer.SetShowSize(true);
+            explorer.Refresh();
+            drv.Settle(2u);
+            CHECK(drv.Exists("collapsed_heavy"));
+            CHECK(drv.Exists("open_folder"));
+            CHECK(!drv.Exists("open_needle.txt"));
+
+            // Expand `open_folder` by clicking its leading chevron while keeping `collapsed_heavy` closed
+            const keel::usize nOpen = drv.CountText("open_folder");
+            bool clickedOpenChev = false;
+            for (keel::usize i = 0u; i < nOpen; ++i) {
+                const Rect r = drv.GetBounds("open_folder", i);
+                if (tb.Contains(r.Center())) {
+                    drv.Click({tb.x + 14.0f, r.Center().y});
+                    clickedOpenChev = true;
+                    break;
+                }
+            }
+            CHECK(clickedOpenChev);
+            drv.Settle(2u);
+            CHECK(drv.Exists("open_needle.txt"));
+
+            // Remember filter input bounds so we can re-focus reliably even when non-empty
+            const Rect filterBoxRect = drv.GetBounds("Filter files...");
+            CHECK(filterBoxRect.w > 20.0f);
+
+            // Trimmed filter "  needle  ": finds root_needle.txt & open_folder/open_needle.txt, ignores collapsed_heavy subtree
+            drv.Click(filterBoxRect.Center());
+            drv.Settle(1u);
+            drv.TypeText("  needle  ");
+            drv.Settle(2u);
+            CHECK(drv.Exists("root_needle.txt"));
+            CHECK(drv.Exists("open_folder"));
+            CHECK(drv.Exists("open_needle.txt"));
+            CHECK(!drv.Exists("collapsed_heavy"));
+            CHECK(!drv.Exists("hidden_deep_needle.txt"));
+
+            // Zero metadata false positives: "Folder" matches `open_folder` name, NOT `sub`/`collapsed_heavy` Type column
+            drv.PressChord(Key::A, {.ctrl = true});
+            drv.TypeText("Folder");
+            drv.Settle(2u);
+            CHECK(drv.Exists("open_folder"));
+            CHECK(!drv.Exists("sub"));
+            CHECK(!drv.Exists("collapsed_heavy"));
+
+            // Zero metadata false positives: "202" (year in Date Modified) matches zero names and shows No matching files
+            drv.PressChord(Key::A, {.ctrl = true});
+            drv.TypeText("202");
+            drv.Settle(2u);
+            CHECK(!drv.Exists("alpha.txt"));
+            CHECK(!drv.Exists("root_needle.txt"));
+            CHECK(drv.Exists("No matching files"));
+
+            // Filter by "collapsed": matches collapsed_heavy's own name without crawling its children,
+            // then manually expanding its chevron loads only 1 level (`lvl1`) on demand
+            drv.PressChord(Key::A, {.ctrl = true});
+            drv.TypeText("collapsed");
+            drv.Settle(2u);
+            CHECK(drv.Exists("collapsed_heavy"));
+            CHECK(!drv.Exists("lvl1"));
+            const keel::usize nColl = drv.CountText("collapsed_heavy");
+            bool clickedCollChev = false;
+            for (keel::usize i = 0u; i < nColl; ++i) {
+                const Rect r = drv.GetBounds("collapsed_heavy", i);
+                if (tb.Contains(r.Center())) {
+                    drv.Click({tb.x + 14.0f, r.Center().y});
+                    clickedCollChev = true;
+                    break;
+                }
+            }
+            CHECK(clickedCollChev);
+            drv.Settle(2u);
+            CHECK(drv.Exists("lvl1"));
+            CHECK(!drv.Exists("lvl2"));
+
+            // Escape inside focused filter clears filter text first, then clears focus on second Escape
+            drv.Click(filterBoxRect.Center());
+            drv.Settle(1u);
+            CHECK(drv.GetContext().WantsTextInput());
+            drv.PressKey(Key::Escape);
+            drv.Settle(2u);
+            CHECK(drv.Exists("alpha.txt"));
+            CHECK(drv.GetContext().WantsTextInput());
+            drv.PressKey(Key::Escape);
+            drv.Settle(2u);
+            CHECK(!drv.GetContext().WantsTextInput());
+        }
+
+        // Empty folder shows ".." and centered "Folder is empty", and right-clicking on it still opens background menu
+        {
+            const keel::String emptySub = keel::path_normalize(keel::path_join(rootDir.as_ref(), "empty_sub").as_ref());
+            CHECK(keel::fs_create_dir(emptySub.as_ref()).is_ok());
+
+            FileExplorer emptyExp;
+            emptyExp.SetInternalWatcherEnabled(false);
+            TestDriver edrv({640.0f, 480.0f});
+            edrv.Mount([&](Context& ui) {
+                emptyExp.Render(ui, emptySub.as_ref(), opts);
+            }, 3u);
+
+            CHECK(edrv.Exists(".."));
+            CHECK(edrv.Exists("Folder is empty"));
+            const Rect emptyBounds = edrv.GetBounds("Folder is empty");
+            edrv.RightClick(emptyBounds.Center());
+            edrv.Settle(2u);
+            CHECK(edrv.Exists("New File..."));
+            edrv.PressKey(Key::Escape);
+            edrv.Settle(2u);
+        }
+
+        // EmptyState widget (icon + title + description + action button) & TreeView emptyText
+        {
+            bool actionFired = false;
+            TestDriver esdrv({480.0f, 360.0f});
+            esdrv.Mount([&](Context& ui) {
+                keel::discard(EmptyState(ui, {
+                    .title = "No items here",
+                    .description = "Create an item to get started",
+                    .icon = Icon::Folder(),
+                    .actionLabel = "Create",
+                    .onAction = [&]() { actionFired = true; }
+                }));
+            }, 2u);
+            CHECK(esdrv.Exists("No items here"));
+            CHECK(esdrv.Exists("Create an item to get started"));
+            CHECK(esdrv.Exists("Create"));
+            esdrv.Click(esdrv.GetBounds("Create").Center());
+            esdrv.Settle(1u);
+            CHECK(actionFired);
+
+            TestDriver tvdrv({480.0f, 360.0f});
+            tvdrv.Mount([&](Context& ui) {
+                if (auto tv = TreeView(ui, {.emptyText = "Tree is empty"})) {
+                    keel::unused(tv);
+                }
+            }, 2u);
+            CHECK(tvdrv.Exists("Tree is empty"));
+
+            // Searchable TreeView trims whitespace-only queries and supports two-stage Escape
+            TestDriver stvdrv({480.0f, 360.0f});
+            stvdrv.Mount([&](Context& ui) {
+                if (auto tv = TreeView(ui, {.searchable = true, .searchPlaceholder = "Find node..."})) {
+                    keel::discard(tv.Leaf({.text = "AlphaNode"}));
+                }
+            }, 2u);
+            CHECK(stvdrv.Exists("AlphaNode"));
+            stvdrv.Click(stvdrv.GetBounds("Find node...").Center());
+            stvdrv.Settle(1u);
+            stvdrv.TypeText("   ");
+            stvdrv.Settle(2u);
+            CHECK(stvdrv.Exists("AlphaNode"));
+            CHECK(!stvdrv.Exists(stvdrv.GetContext().GetStrings().noMatchingItems));
+            stvdrv.TypeText("zzz");
+            stvdrv.Settle(2u);
+            CHECK(!stvdrv.Exists("AlphaNode"));
+            CHECK(stvdrv.Exists(stvdrv.GetContext().GetStrings().noMatchingItems));
+            stvdrv.PressKey(Key::Escape);
+            stvdrv.Settle(2u);
+            CHECK(stvdrv.Exists("AlphaNode"));
+            CHECK(stvdrv.GetContext().WantsTextInput());
+            stvdrv.PressKey(Key::Escape);
+            stvdrv.Settle(2u);
+            CHECK(!stvdrv.GetContext().WantsTextInput());
+
+            // Table with gridLines=true draws 0 vertical body grid lines when totalRows == 0
+            struct LineCountCanvas final : NullCanvas {
+                keel::usize verticalBodyLines = 0u;
+                void DrawLine(Vec2 p1, Vec2 p2, Color color, keel::f32 strokeWidth = 1.0f) override {
+                    if (keel::abs(p1.x - p2.x) < 1.0f && (p2.y - p1.y) > 40.0f) {
+                        ++verticalBodyLines;
+                    }
+                    NullCanvas::DrawLine(p1, p2, color, strokeWidth);
+                }
+            };
+            const TableColumn kEmptyGridCols[2] = {
+                {.title = "Name", .width = 160.0f},
+                {.title = "Value", .width = 160.0f}
+            };
+            auto countEmptyTableVerticalLines = [&](keel::usize nRows) -> keel::usize {
+                Context tui;
+                tui.SetTheme(UiTheme::Dark());
+                LineCountCanvas lcanvas;
+                for (keel::u32 f = 0u; f < 2u; ++f) {
+                    lcanvas.verticalBodyLines = 0u;
+                    lcanvas.ResetStats();
+                    tui.InvalidateAll();
+                    tui.BeginFrame({400.0f, 240.0f});
+                    if (auto tbl = Table(tui, kEmptyGridCols, {
+                        .totalRows = nRows,
+                        .stickyHeader = true,
+                        .gridLines = true,
+                        .emptyText = "Empty grid table",
+                        .height = 200.0f
+                    })) {
+                        for (keel::usize r = tbl.FirstVisibleRow(); r < tbl.EndVisibleRow() && r < nRows; ++r) {
+                            if (auto row = tbl.Row(r)) {
+                                keel::discard(Text(tui, "A"));
+                                keel::discard(Text(tui, "B"));
+                            }
+                        }
+                    }
+                    tui.EndFrame(lcanvas);
+                }
+                return lcanvas.verticalBodyLines;
+            };
+            CHECK(countEmptyTableVerticalLines(0u) == 0u);
+            CHECK(countEmptyTableVerticalLines(2u) > 0u);
+        }
+
         keel::discard(keel::fs_remove_all(rootDir.as_ref()));
     }
 

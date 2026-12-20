@@ -1,6 +1,7 @@
 #include "guikit/overlays/folder_picker_modal.hpp"
 
 #include "guikit/actions/button.hpp"
+#include "guikit/display/empty_state.hpp"
 #include "guikit/display/heading.hpp"
 #include "guikit/display/tag.hpp"
 #include "guikit/display/text.hpp"
@@ -197,10 +198,7 @@ void FolderPickerModal::Render(Context& ui, SelectCallback onSelected) {
                 .size = UiSize::Sm
             })) {
                 if (m_subdirs.empty()) {
-                    Text(ui, "No subfolders in this directory", {
-                        .role = TextRole::BodySmall,
-                        .variant = UiVariant::Muted
-                    });
+                    keel::discard(EmptyState(ui, "No subfolders", {.size = UiSize::Sm}));
                 } else {
                     for (keel::usize i = 0u; i < m_subdirs.size(); ++i) {
                         const keel::String& name = m_subdirs[i];

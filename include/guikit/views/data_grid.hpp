@@ -54,7 +54,7 @@ struct DataGridOptions {
     keel::f32 defaultColWidth = 92.0f;
     keel::f32 gutterWidth = 0.0f;
     keel::StringRef cornerText{};
-    keel::StringRef emptyText{"(empty)"};
+    keel::StringRef emptyText{"No data"};
     bool renderOuterBorder = true;
     bool zebraStripes = true;
     bool readOnly = false;

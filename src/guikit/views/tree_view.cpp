@@ -4,6 +4,7 @@
 #include "guikit/surfaces/box.hpp"
 #include "guikit/actions/button.hpp"
 #include "guikit/fields/input_field.hpp"
+#include "guikit/display/empty_state.hpp"
 #include "guikit/display/text.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
@@ -516,8 +517,12 @@ void TreeViewScope::Finalize() noexcept {
     TreeViewPayload* p = m_payload;
     m_payload = nullptr;
 
-    if (!p->activeFilter.empty() && p->visibleItemCount == 0 && m_node) {
-        guikit::Text(*m_ctx, m_ctx->GetStrings().noMatchingItems, {.role = TextRole::LabelMedium, .variant = UiVariant::Muted});
+    if (p->visibleItemCount == 0 && m_node) {
+        if (!p->activeFilter.empty()) {
+            keel::discard(guikit::EmptyState(*m_ctx, m_ctx->GetStrings().noMatchingItems, {.size = p->opts.size}));
+        } else if (!p->opts.emptyText.empty()) {
+            keel::discard(guikit::EmptyState(*m_ctx, p->opts.emptyText, {.size = p->opts.size}));
+        }
     }
 
     if (p->state) {
@@ -1241,18 +1246,30 @@ TreeViewScope detail::TreeView::Open(
                 const UiText searchPh = opts.searchPlaceholder.empty()
                     ? UiText{ctx.GetStrings().treeFilterPlaceholder}
                     : opts.searchPlaceholder;
-                if (guikit::InputField(ctx, st.filterText, {
-                    .placeholder = searchPh,
-                    .prefix = Icon::Search(),
-                    .clearable = true,
-                    .disabled = activeDisabled,
-                    .size = activeSize,
-                    .width = SizeMode::Stretch
-                }).changed) {
+                InputFieldOptions searchOpts;
+                searchOpts.placeholder = searchPh;
+                searchOpts.prefix = Icon::Search();
+                searchOpts.clearable = true;
+                searchOpts.blurOnCancel = st.filterText.empty();
+                searchOpts.disabled = activeDisabled;
+                searchOpts.size = activeSize;
+                searchOpts.width = SizeMode::Stretch;
+                const Response searchRes = guikit::InputField(ctx, st.filterText, searchOpts);
+                if (searchRes.changed) {
                     if (opts.filterText.valid()) {
                         opts.filterText.assign(st.filterText.as_ref());
                     }
                     ctx.InvalidateAll();
+                }
+                if (searchRes.focused && !st.filterText.empty() && ctx.ConsumeKey(Key::Escape)) {
+                    st.filterText.clear();
+                    if (opts.filterText.valid()) {
+                        opts.filterText.assign("");
+                    }
+                    ctx.SetTextEditBuffer(searchRes.id, "");
+                    ctx.SetTextEditCursor(searchRes.id, 0u, 0u);
+                    ctx.InvalidateAll();
+                    ctx.RequestRepaint(2);
                 }
             } else if (opts.title.empty()) {
                 guikit::Spacer(ctx);
@@ -1322,7 +1339,13 @@ TreeViewScope detail::TreeView::Open(
         payload->headerNode = headerNode;
     }
 
-    const keel::StringRef activeQuery = opts.filterText.valid() ? opts.filterText.as_ref() : st.filterText.as_ref();
+    keel::StringRef activeQuery = opts.filterText.valid() ? opts.filterText.as_ref() : st.filterText.as_ref();
+    while (!activeQuery.empty() && (activeQuery.front() == ' ' || activeQuery.front() == '\t' || activeQuery.front() == '\r' || activeQuery.front() == '\n')) {
+        activeQuery = activeQuery.substr(1u);
+    }
+    while (!activeQuery.empty() && (activeQuery.back() == ' ' || activeQuery.back() == '\t' || activeQuery.back() == '\r' || activeQuery.back() == '\n')) {
+        activeQuery = activeQuery.substr(0u, activeQuery.size() - 1u);
+    }
     payload->activeFilter = ctx.AllocString(activeQuery);
 
     Node* scrollNode = ctx.CreateNode(NodeType::ScrollArea, idScroll);

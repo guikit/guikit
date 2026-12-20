@@ -1,6 +1,7 @@
 #include "guikit/views/data_grid.hpp"
 
 #include "guikit/display/canvas_widget.hpp"
+#include "guikit/display/empty_state.hpp"
 #include "guikit/fields/input_field.hpp"
 #include "guikit/overlays/popover.hpp"
 #include "guikit/text/text_util.hpp"
@@ -1002,15 +1003,7 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
             }
 
             if (snap->totalRows == 0u || snap->totalCols == 0u) {
-                canvas.DrawTextBox(
-                    snap->emptyText,
-                    bounds,
-                    13.0f,
-                    pal.textMuted,
-                    0.5f,
-                    0.5f,
-                    FontStyle::Monospace
-                );
+                detail::EmptyState::Paint(canvas, bounds, theme, UiText(snap->emptyText), false);
                 return;
             }
             if (snap->rowCountSnap == 0u || snap->colCountSnap == 0u) {

@@ -171,6 +171,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/fields/path_address_bar.cpp
     src/guikit/fields/date_picker.cpp
     src/guikit/display/level_meter.cpp
+    src/guikit/display/empty_state.cpp
     src/guikit/display/canvas_widget.cpp
     src/guikit/actions/pagination.cpp
     src/guikit/display/readout.cpp

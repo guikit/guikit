@@ -126,6 +126,7 @@
 #include "guikit/display/heading.hpp"
 #include "guikit/display/tag.hpp"
 #include "guikit/display/readout.hpp"
+#include "guikit/display/empty_state.hpp"
 #include "guikit/display/separator.hpp"
 #include "guikit/display/progress_bar.hpp"
 #include "guikit/display/level_meter.hpp"

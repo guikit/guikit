@@ -64,6 +64,7 @@ struct TreeViewOptions {
     bool searchable{false};                                         ///< Show built-in search/filter bar at the top
     UiText searchPlaceholder{};                                     ///< Placeholder text for the search input (empty = `UiStrings::treeFilterPlaceholder`)
     keel::StringSink filterText{};                                  ///< Optional bound external filter query string
+    UiText emptyText{};                                             ///< Optional empty-state message shown when 0 items are visible without an active filter
     bool showToolbar{false};                                        ///< Show Expand All / Collapse All buttons in the header bar
     keel::ValueSink<keel::i32> selectedIndex{};                           ///< Optional bound 0-based index of the primary selected item (-1 = none)
     keel::ValueSink<Id> selectedId{};                                     ///< Optional bound Id of the primary selected item

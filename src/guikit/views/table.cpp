@@ -2,6 +2,7 @@
 #include "guikit/actions/button.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/context.hpp"
+#include "guikit/display/empty_state.hpp"
 #include "guikit/engine/control.hpp"
 #include "guikit/layout/element.hpp"
 #include "guikit/engine/internal_aliases.hpp"
@@ -2389,8 +2390,12 @@ void detail::Table::RenderBody(
             }
         }
 
+        const keel::usize totalRows = (data->opts.totalRows > 0)
+            ? data->opts.totalRows
+            : data->emittedRowCount;
+
         // Draw vertical column grid lines across the body viewport (frozen + visible scrollable columns)
-        if (data->opts.gridLines) {
+        if (data->opts.gridLines && totalRows > 0) {
             const PixelGrid pg = PixelGrid::From(canvas);
             if (data->opts.showRowNumbers && data->rowNumberColW > 0.0f) {
                 const keel::f32 divX = data->bodyViewportRect.x + data->rowNumberColW - rowNumScrollX;
@@ -2499,27 +2504,14 @@ void detail::Table::RenderBody(
         }
 
         // Draw centered empty-state placeholder when dataset is empty
-        const keel::usize totalRows = (data->opts.totalRows > 0)
-            ? data->opts.totalRows
-            : data->emittedRowCount;
         if (totalRows == 0 && !data->opts.emptyText.empty()) {
-            const Rect emptyRect(
-                data->bodyViewportRect.x + 16.0f,
-                data->bodyViewportRect.y + 8.0f,
-                keel::max(0.0f, data->bodyViewportRect.w - data->scrollbarGutterW - 32.0f),
-                keel::max(0.0f, data->bodyViewportRect.h - data->scrollbarGutterH - 16.0f)
+            const Rect bodyArea(
+                data->bodyViewportRect.x,
+                data->bodyViewportRect.y,
+                keel::max(0.0f, data->bodyViewportRect.w - data->scrollbarGutterW),
+                keel::max(0.0f, data->bodyViewportRect.h - data->scrollbarGutterH)
             );
-            if (emptyRect.w > 4.0f && emptyRect.h > 4.0f) {
-                const keel::f32 emptyFontSize = ResolveTableFontSize(data->opts.emptyText, TextRole::BodySmall, node->uiSize, theme);
-                canvas.DrawTextBox(
-                    data->opts.emptyText.text,
-                    emptyRect,
-                    emptyFontSize,
-                    theme.ResolveTextColor(data->opts.emptyText, pal.textMuted, node->disabled),
-                    0.5f,
-                    0.5f
-                );
-            }
+            detail::EmptyState::Paint(canvas, bodyArea, theme, data->opts.emptyText, node->disabled);
         }
 
         // Draw full-height vertical resize guide line when hovering or dragging a column divider

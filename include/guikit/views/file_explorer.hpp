@@ -51,6 +51,8 @@ struct FileExplorerOptions {
     keel::StringRef openRootInExplorerLabel{};
     keel::StringRef openParentInExplorerLabel{};
     keel::StringRef openRootSurfaceLabel{};
+    keel::StringRef emptyText{"Folder is empty"};
+    keel::StringRef noMatchText{"No matching files"};
 
     keel::Function<FileExplorerItemVisual(
         keel::StringRef fullPath,

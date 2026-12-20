@@ -3,6 +3,7 @@
 #include "guikit/actions/button.hpp"
 #include "guikit/actions/menu_button.hpp"
 #include "guikit/backend/system_dialogs.hpp"
+#include "guikit/display/empty_state.hpp"
 #include "guikit/display/heading.hpp"
 #include "guikit/display/tag.hpp"
 #include "guikit/display/text.hpp"
@@ -24,6 +25,8 @@ namespace guikit {
 namespace {
 
 using CachedNode = FileExplorer::CachedDirNode;
+
+constexpr keel::u32 kMaxExplorerTreeDepth = 32u;
 
 struct ExplorerPasteItem {
     keel::String sourcePath{};
@@ -346,15 +349,19 @@ void GatherExpandedDirs(
 
 void RestoreExpandedDirs(
     keel::Array<keel::Arc<CachedNode>>& nodes,
-    const keel::Array<keel::String>& expandedPaths
+    const keel::Array<keel::String>& expandedPaths,
+    keel::u32 depth = 0u
 ) {
+    if (depth >= kMaxExplorerTreeDepth) {
+        return;
+    }
     for (keel::usize i = 0u; i < nodes.size(); ++i) {
         CachedNode& n = *nodes[i];
         if (n.isDir && ContainsPath(expandedPaths, n.fullPath.as_ref())) {
             n.expanded = true;
             CollectEntries(n.fullPath.as_ref(), n.children);
             n.loaded = true;
-            RestoreExpandedDirs(n.children, expandedPaths);
+            RestoreExpandedDirs(n.children, expandedPaths, depth + 1u);
         }
     }
 }
@@ -509,16 +516,22 @@ void FileExplorer::ExpandAncestorsForReveal(
     keel::Array<keel::Arc<CachedDirNode>>& nodes,
     keel::StringRef targetNorm
 ) const {
-    for (keel::usize i = 0u; i < nodes.size(); ++i) {
-        CachedDirNode& n = *nodes[i];
-        if (n.isDir && IsStrictSubpathIgnoreCase(n.fullPath.as_ref(), targetNorm)) {
-            n.expanded = true;
-            if (!n.loaded) {
-                PopulateDirectory(n);
-            }
-            ExpandAncestorsForReveal(n.children, targetNorm);
+    auto expandBounded = [&](auto& selfFn, keel::Array<keel::Arc<CachedDirNode>>& curNodes, keel::u32 depth) -> void {
+        if (depth >= kMaxExplorerTreeDepth) {
+            return;
         }
-    }
+        for (keel::usize i = 0u; i < curNodes.size(); ++i) {
+            CachedDirNode& n = *curNodes[i];
+            if (n.isDir && IsStrictSubpathIgnoreCase(n.fullPath.as_ref(), targetNorm)) {
+                n.expanded = true;
+                if (!n.loaded) {
+                    PopulateDirectory(n);
+                }
+                selfFn(selfFn, n.children, depth + 1u);
+            }
+        }
+    };
+    expandBounded(expandBounded, nodes, 0u);
 }
 
 void FileExplorer::RevealFile(keel::StringRef fullPath, keel::StringRef awaitRootDir) {
@@ -848,9 +861,16 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
         filterOpts.placeholder = "Filter files...";
         filterOpts.prefix.icon = Icon::Search();
         filterOpts.clearable = true;
+        filterOpts.blurOnCancel = m_filter.empty();
         filterOpts.size = UiSize::Sm;
         filterOpts.width = filterW;
-        keel::discard(InputField(ui, m_filter, filterOpts));
+        const Response filterRes = InputField(ui, m_filter, filterOpts);
+        if (ui.IsFocused(filterRes.id) && !ui.GetOpenPopupId().IsValid() && !m_filter.empty() && ui.ConsumeKey(Key::Escape)) {
+            m_filter.clear();
+            ui.SetTextEditBuffer(filterRes.id, "");
+            ui.SetTextEditCursor(filterRes.id, 0u, 0u);
+            ui.RequestRepaint(2);
+        }
 
         const Response nfBtn = Button(ui, {
             .icon = Icon::Plus(),
@@ -1057,16 +1077,18 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
             });
         };
 
+        const keel::StringRef filterQuery = TrimAsciiWhitespace(m_filter.as_ref());
+        const bool filterActive = !filterQuery.empty();
         auto nameMatchesFilter = [&](keel::StringRef name) -> bool {
-            return m_filter.empty() ||
-                   keel::utf8_find_case_insensitive(name, m_filter.as_ref()) != keel::kInvalidIndex;
+            return !filterActive ||
+                   keel::utf8_find_case_insensitive(name, filterQuery) != keel::kInvalidIndex;
         };
 
-        auto nodeOrDescendantMatchesFilter = [&](auto& selfMatchFn, CachedDirNode& node) -> bool {
+        auto nodeOrDescendantMatchesFilter = [&](auto& selfMatchFn, CachedDirNode& node, keel::u32 depth) -> bool {
             if (nameMatchesFilter(node.name.as_ref())) {
                 return true;
             }
-            if (!node.isDir) {
+            if (!node.isDir || !node.expanded || depth >= kMaxExplorerTreeDepth) {
                 return false;
             }
             if (!node.loaded) {
@@ -1076,7 +1098,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                 if (!m_showHiddenFiles && IsHiddenEntry(node.children[ci]->name.as_ref())) {
                     continue;
                 }
-                if (selfMatchFn(selfMatchFn, *node.children[ci])) {
+                if (selfMatchFn(selfMatchFn, *node.children[ci], depth + 1u)) {
                     return true;
                 }
             }
@@ -1087,23 +1109,26 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
             keel::i32 curIdx = (hasParentDir && !applyFilter) ? 1 : 0;
             keel::i32 foundIdx = -1;
 
-            auto scanNode = [&](auto& selfScan, CachedDirNode& node, bool ancestorMatched) -> void {
+            auto scanNode = [&](auto& selfScan, CachedDirNode& node, bool ancestorMatched, keel::u32 depth) -> void {
+                if (depth >= kMaxExplorerTreeDepth) {
+                    return;
+                }
                 const bool selfMatch = !applyFilter || ancestorMatched || nameMatchesFilter(node.name.as_ref());
-                if (applyFilter && !selfMatch && !nodeOrDescendantMatchesFilter(nodeOrDescendantMatchesFilter, node)) {
+                if (applyFilter && !selfMatch && !nodeOrDescendantMatchesFilter(nodeOrDescendantMatchesFilter, node, depth)) {
                     return;
                 }
                 const keel::i32 thisIdx = curIdx++;
                 if (foundIdx < 0 && keel::ascii_equals_ignore_case(node.fullPath.as_ref(), targetNorm)) {
                     foundIdx = thisIdx;
                 }
-                if (node.isDir && (node.expanded || applyFilter)) {
+                if (node.isDir && node.expanded) {
                     if (!node.loaded) {
                         PopulateDirectory(node);
                     }
                     keel::Array<keel::usize> childOrder;
                     collectSortedVisible(node.children, childOrder);
                     for (keel::usize ci = 0u; ci < childOrder.size(); ++ci) {
-                        selfScan(selfScan, *node.children[childOrder[ci]], selfMatch);
+                        selfScan(selfScan, *node.children[childOrder[ci]], selfMatch, depth + 1u);
                     }
                 }
             };
@@ -1112,7 +1137,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
             collectSortedVisible(m_rootChildren, scanRootOrder);
             if (m_groupMode == FileExplorerGroupMode::None) {
                 for (keel::usize ri = 0u; ri < scanRootOrder.size(); ++ri) {
-                    scanNode(scanNode, *m_rootChildren[scanRootOrder[ri]], false);
+                    scanNode(scanNode, *m_rootChildren[scanRootOrder[ri]], false, 0u);
                 }
             } else {
                 constexpr keel::usize kMaxBuckets = 5u;
@@ -1121,7 +1146,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                     for (keel::usize ri = 0u; ri < scanRootOrder.size(); ++ri) {
                         CachedDirNode& child = *m_rootChildren[scanRootOrder[ri]];
                         if (ClassifyGroupBucket(child, m_groupMode, opts, arena) == b &&
-                            (!applyFilter || nodeOrDescendantMatchesFilter(nodeOrDescendantMatchesFilter, child))) {
+                            (!applyFilter || nodeOrDescendantMatchesFilter(nodeOrDescendantMatchesFilter, child, 0u))) {
                             ++bucketCount;
                         }
                     }
@@ -1130,7 +1155,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                     for (keel::usize ri = 0u; ri < scanRootOrder.size(); ++ri) {
                         CachedDirNode& child = *m_rootChildren[scanRootOrder[ri]];
                         if (ClassifyGroupBucket(child, m_groupMode, opts, arena) == b) {
-                            scanNode(scanNode, child, false);
+                            scanNode(scanNode, child, false, 0u);
                         }
                     }
                 }
@@ -1166,7 +1191,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                 m_selectedNodeName.clear();
                 m_selectedNodeIsDir = false;
                 rebindSelectionIdThisFrame = true;
-            } else if (m_filter.empty()) {
+            } else if (!filterActive) {
                 const keel::i32 foundIdx = findVisibleRowIndexForPath(m_preserveSelectedPath.as_ref(), false);
                 m_selectedRowIdx = foundIdx;
                 if (foundIdx < 0) {
@@ -1203,7 +1228,6 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
         tvOpts.sortDirection = boundSortDir;
         tvOpts.guides = TreeGuides::Connected;
         tvOpts.searchable = false;
-        tvOpts.filterText = m_filter;
         tvOpts.size = UiSize::Sm;
         tvOpts.width = SizeMode::Stretch;
         tvOpts.height = SizeMode::Stretch;
@@ -1260,7 +1284,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                 m_sortAsc = (boundSortDir != TableSortDirection::Descending);
             }
 
-            if (hasParentDir && m_filter.empty()) {
+            if (hasParentDir && !filterActive) {
                 auto upScope = ui.IdScope("..parent_entry");
                 TreeItemScope upRow = tree.Leaf("..", {
                     .icon = Icon::ArrowUp(),
@@ -1291,7 +1315,16 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                 }
             }
 
-            auto emitNodeEntry = [&](auto& selfFn, CachedDirNode& node) -> void {
+            keel::usize emittedItemCount = 0u;
+            auto emitNodeEntry = [&](auto& selfFn, CachedDirNode& node, bool ancestorMatched, keel::u32 depth) -> void {
+                if (depth >= kMaxExplorerTreeDepth) {
+                    return;
+                }
+                const bool selfMatch = !filterActive || ancestorMatched || nameMatchesFilter(node.name.as_ref());
+                if (filterActive && !selfMatch && !nodeOrDescendantMatchesFilter(nodeOrDescendantMatchesFilter, node, depth)) {
+                    return;
+                }
+                ++emittedItemCount;
                 auto scopeId = ui.IdScope(node.fullPath.as_ref());
                 const FileExplorerItemVisual visual = opts.resolveItemVisual
                     ? opts.resolveItemVisual(node.fullPath.as_ref(), node.name.as_ref(), node.isDir, m_showType, arena)
@@ -1385,14 +1418,14 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                             action.isDir = true;
                         }
                     }
-                    if (item) {
+                    if (item && node.expanded) {
                         if (!node.loaded) {
                             PopulateDirectory(node);
                         }
                         keel::Array<keel::usize> childOrder;
                         collectSortedVisible(node.children, childOrder);
                         for (keel::usize ci = 0u; ci < childOrder.size(); ++ci) {
-                            selfFn(selfFn, *node.children[childOrder[ci]]);
+                            selfFn(selfFn, *node.children[childOrder[ci]], selfMatch, depth + 1u);
                         }
                     }
                 } else {
@@ -1493,14 +1526,16 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
 
             if (m_groupMode == FileExplorerGroupMode::None) {
                 for (keel::usize ri = 0u; ri < rootOrder.size(); ++ri) {
-                    emitNodeEntry(emitNodeEntry, *m_rootChildren[rootOrder[ri]]);
+                    emitNodeEntry(emitNodeEntry, *m_rootChildren[rootOrder[ri]], false, 0u);
                 }
             } else {
                 constexpr keel::usize kMaxBuckets = 5u;
                 for (keel::usize b = 0u; b < kMaxBuckets; ++b) {
                     keel::usize bucketCount = 0u;
                     for (keel::usize ri = 0u; ri < rootOrder.size(); ++ri) {
-                        if (ClassifyGroupBucket(*m_rootChildren[rootOrder[ri]], m_groupMode, opts, arena) == b) {
+                        CachedDirNode& child = *m_rootChildren[rootOrder[ri]];
+                        if (ClassifyGroupBucket(child, m_groupMode, opts, arena) == b &&
+                            (!filterActive || nodeOrDescendantMatchesFilter(nodeOrDescendantMatchesFilter, child, 0u))) {
                             ++bucketCount;
                         }
                     }
@@ -1526,10 +1561,17 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                         for (keel::usize ri = 0u; ri < rootOrder.size(); ++ri) {
                             CachedDirNode& child = *m_rootChildren[rootOrder[ri]];
                             if (ClassifyGroupBucket(child, m_groupMode, opts, arena) == b) {
-                                emitNodeEntry(emitNodeEntry, child);
+                                emitNodeEntry(emitNodeEntry, child, false, 0u);
                             }
                         }
                     }
+                }
+            }
+
+            if (emittedItemCount == 0u) {
+                const keel::StringRef msg = filterActive ? opts.noMatchText : opts.emptyText;
+                if (!msg.empty()) {
+                    keel::discard(EmptyState(ui, msg, {.size = UiSize::Sm}));
                 }
             }
 
@@ -2045,8 +2087,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                 if (!m_showHiddenFiles && IsHiddenEntry(n.name.as_ref())) {
                     continue;
                 }
-                if (!m_filter.empty() &&
-                    keel::utf8_find_case_insensitive(n.name.as_ref(), m_filter.as_ref()) == keel::kInvalidIndex) {
+                if (!nameMatchesFilter(n.name.as_ref())) {
                     continue;
                 }
                 if (n.isDir) {
@@ -2073,10 +2114,10 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                     .text = FormatFileSize(fileBytes, false, arena),
                     .priority = 5
                 });
-                if (!m_filter.empty()) {
+                if (filterActive) {
                     sb.Separator();
                     sb.Segment({
-                        .text = ui.Format("Filter: \"{}\"", m_filter),
+                        .text = ui.Format("Filter: \"{}\"", filterQuery),
                         .priority = 0
                     });
                 }
