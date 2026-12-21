@@ -44,6 +44,8 @@ struct ChromeMetrics {
     bool       solidSelectionHighlight{false}; ///< True when selected rows use solid accent fill requiring accentText foreground
     bool       recessedRegions{false};         ///< True when dialog/overlay inputs & lists render as inset sunken wells (Bevel3D)
     bool       suppressFocusRing{false};       ///< True when focus uses color/bracket shift (`FocusStyle::ColorOnly`) instead of outer border rings
+    bool       csdWindowFrame{false};          ///< True when theme draws its own outer CSD window frame (`SurfaceRole::Window`)
+    bool       recessedStatusCells{false};     ///< True when StatusBar segments render as individual thin sunken 3D cells (Bevel3D)
 };
 
 /// Tab bar chrome style passed to `IStylePainter::DrawTabChrome` without pulling action headers into style/.
@@ -334,7 +336,10 @@ struct TableHeaderCellPaintParams {
 enum class WindowControlKind : keel::u8 {
     Minimize = 0,
     Maximize,
-    Close
+    Close,
+    PopOut,
+    Redock,
+    Custom
 };
 
 /// Chrome-driven layout & color metrics for `guikit::HeaderBar` returned by `IStylePainter::GetHeaderBarMetrics`.
@@ -346,7 +351,9 @@ struct HeaderBarChromeMetrics {
     keel::f32 controlBtnHeight{0.0f};   ///< <= 0 means barHeight - 6.0f
     keel::f32 controlGap{6.0f};
     keel::f32 closeExtraGap{0.0f};      ///< Extra separation before Close button (e.g. Classic 98 `[ _ ][ □ ]  [ × ]`)
+    keel::f32 leftEdgePadding{8.0f};
     keel::f32 rightEdgePadding{4.0f};
+    keel::f32 bottomMargin{0.0f};       ///< Unpainted face shelf below active caption strip when bottom border is drawn (e.g. 2dp in Bevel3D)
     bool      accentCaption{false};     ///< True when header renders a solid/gradient accent title bar (e.g. Bevel3D)
 };
 
@@ -360,6 +367,7 @@ struct HeaderBarPaintParams {
     keel::f32 topRadius{0.0f};
     bool      drawBottomBorder{true};
     bool      focused{true};
+    keel::f32 topFrameOverlap{0.0f}; ///< Optional OS top border overlap in logical dp (e.g. Win11 CSD top border)
 };
 
 /// Parameters describing a CSD window control button for `IStylePainter::DrawWindowControlButton`.
@@ -372,6 +380,7 @@ struct WindowControlPaintParams {
     bool              hovered{false};
     bool              pressed{false};
     bool              disabled{false};
+    Icon              icon{};
 };
 
 /// Pluggable look-and-feel style painter interface (analogous to Qt QStyle / Flutter ThemeExtension).
@@ -702,6 +711,15 @@ public:
         const UiTheme& theme,
         const WindowControlPaintParams& p
     ) const = 0;
+
+    /// Draws a bottom-right window/panel corner sizing grip according to active chrome.
+    virtual void DrawResizeGrip(
+        ICanvas& canvas,
+        const UiTheme& theme,
+        Rect rect
+    ) const {
+        keel::unused(canvas, theme, rect);
+    }
 };
 
 /// Built-in default look-and-feel painter supporting all `ChromeStyle`, `ChromeTokens`, and `FillStyle` modes
@@ -743,9 +761,12 @@ public:
     [[nodiscard]] HeaderBarChromeMetrics GetHeaderBarMetrics(const UiTheme& theme, bool focused) const noexcept override;
     void DrawHeaderBar(ICanvas& canvas, const UiTheme& theme, const HeaderBarPaintParams& p) const override;
     void DrawWindowControlButton(ICanvas& canvas, const UiTheme& theme, const WindowControlPaintParams& p) const override;
+    void DrawResizeGrip(ICanvas& canvas, const UiTheme& theme, Rect rect) const override;
 
     // Reusable low-level 3D bevel helpers exposed to subclasses
     static void DrawBevelFrame(ICanvas& canvas, Rect r, const BevelPalette& c, bool sunken = false, bool thin = false);
+    static void DrawBevelWindowFrame(ICanvas& canvas, Rect r, Color faceColor, const BevelPalette& c);
+    static void DrawBevelResizeGrip(ICanvas& canvas, Rect r, const BevelPalette& c);
     static void DrawBevelEtchedFrame(ICanvas& canvas, Rect r, const BevelPalette& c);
     static void DrawBevelDividerH(ICanvas& canvas, keel::f32 x0, keel::f32 x1, keel::f32 y, const BevelPalette& c);
     static void DrawBevelDividerV(ICanvas& canvas, keel::f32 x, keel::f32 y0, keel::f32 y1, const BevelPalette& c);

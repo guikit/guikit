@@ -343,8 +343,8 @@ void detail::ScrollArea::RenderScrollbar(
     }
     if (showV && showH) {
         const Rect cornerRect(
-            keel::floor(sbViewport.Right() - m.trackWidth - m.margin),
-            keel::floor(sbViewport.Bottom() - m.trackWidth - m.margin),
+            sbViewport.Right() - m.trackWidth - m.margin,
+            sbViewport.Bottom() - m.trackWidth - m.margin,
             m.trackWidth,
             m.trackWidth
         );

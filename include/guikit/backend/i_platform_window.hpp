@@ -203,6 +203,16 @@ public:
     virtual void StartSystemMove() noexcept {}
     virtual void StartSystemResize(WindowHitRegion /*edge*/) noexcept {}
 
+    /// Returns `true` when the OS/compositor provides external resize borders outside the client area
+    /// on Left, Right, and Bottom (e.g. Win32 `WS_THICKFRAME` CSD windows), so `Context::ResolveWindowHitRegion`
+    /// only reserves the top interior resize edge (`y < resizeBorderDp`).
+    [[nodiscard]] virtual bool HasOuterResizeFrame() const noexcept { return false; }
+
+    /// Returns the thickness in logical `dp` (`physicalPx / dpiScale`) of any OS window border that
+    /// composites over the top of the client area in non-maximized CSD mode (e.g. Windows 11
+    /// `DWMWA_VISIBLE_FRAME_BORDER_THICKNESS`), or `0.0f` when no top border overlaps the client area.
+    [[nodiscard]] virtual keel::f32 GetTopFrameOverlapDp() const noexcept { return 0.0f; }
+
     // --- Native OS System Dialogs ---
     [[nodiscard]] virtual bool SupportsFileDialogs() const noexcept { return false; }
     virtual FileDialogResult ShowFileDialog(const FileDialogOptions& /*opts*/) {

@@ -2204,8 +2204,8 @@ void detail::Scene::RenderOverlays(
     }
     if (showVScroll && showHScroll) {
         const Rect cornerRect(
-            keel::floor(vp.Right() - sm.trackWidth - sm.margin),
-            keel::floor(vp.Bottom() - sm.trackWidth - sm.margin),
+            vp.Right() - sm.trackWidth - sm.margin,
+            vp.Bottom() - sm.trackWidth - sm.margin,
             sm.trackWidth,
             sm.trackWidth
         );

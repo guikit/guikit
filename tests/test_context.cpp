@@ -20624,20 +20624,22 @@ void TestTableProductionFeatures() {
         Rect gridBounds{};
         keel::f32 sbGutter = 0.0f;
 
-        // 8a. Vertical scrollbar only (100x2): header covers all the way to bounds.Right(), no corner box.
+        // 8a. Vertical scrollbar only (100x2): header covers all the way to innerGrid.Right(), no corner box.
         runGridCase(100u, 2u, spy, gridBounds, sbGutter);
+        const Rect innerGridA = gridBounds.Inset(2.0f); // Classic98 sunken 2dp outer bevel
         CHECK(spy.headerCalls >= 3u); // corner + 2 cols (+ trailing filler over scrollbar cap)
-        CHECK(spy.maxHeaderRight >= gridBounds.Right() - 0.5f);
+        CHECK(spy.maxHeaderRight >= innerGridA.Right() - 0.5f);
         CHECK(spy.sawVBar && !spy.sawHBar);
         CHECK(spy.cornerCalls == 0u);
 
         // 8b. Both scrollbars (100x30): corner drawn once, bars meet the single gutter (no double subtraction).
         runGridCase(100u, 30u, spy, gridBounds, sbGutter);
-        CHECK(spy.maxHeaderRight >= gridBounds.Right() - 0.5f);
+        const Rect innerGridB = gridBounds.Inset(2.0f);
+        CHECK(spy.maxHeaderRight >= innerGridB.Right() - 0.5f);
         CHECK(spy.sawVBar && spy.sawHBar);
         CHECK(spy.cornerCalls == 1u);
-        CHECK_NEAR(spy.lastVBarBottom, gridBounds.Bottom() - sbGutter, 1.0f);
-        CHECK_NEAR(spy.lastHBarRight, gridBounds.Right() - sbGutter, 1.0f);
+        CHECK_NEAR(spy.lastVBarBottom, innerGridB.Bottom() - sbGutter, 1.0f);
+        CHECK_NEAR(spy.lastHBarRight, innerGridB.Right() - sbGutter, 1.0f);
 
         // 8c. Two-pass needH -> needV (7x30): 7*24 = 168 <= 200-26=174 initially,
         //     but subtracting sbGutter (14) leaves 160 < 168 so vertical scrollbar must activate!
@@ -20724,7 +20726,7 @@ void TestTableProductionFeatures() {
             const ScrollbarMetrics sm = win98.GetScrollbar(UiSize::Sm);
             const keel::f32 sbGutter = keel::max(sm.gutter, sm.trackWidth + sm.margin * 2.0f);
             const keel::f32 gw = DataGrid::ComputeGutterWidth(&spy, opts.rowCount, opts.cornerText);
-            const Rect bodyClip{gw, 26.0f, 400.0f - gw - sbGutter, 240.0f - 26.0f};
+            const Rect bodyClip{gw + 2.0f, 28.0f, 396.0f - gw - sbGutter, 238.0f - 28.0f};
             const Color expectedStripe = win98.palette.inputBackground.WithAlpha(255u).Darken(0.024f);
             for (keel::i32 f = 0; f < 2; ++f) {
                 spy.Reset(dpiScale, {0.0f, 0.0f}, bodyClip, expectedStripe);
@@ -22482,6 +22484,59 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
         CHECK(ui.ResolveWindowHitRegion({689.0f, 20.0f}) == WindowHitRegion::MinimizeButton);
         CHECK(ui.ResolveWindowHitRegion({400.0f, 20.0f}) == WindowHitRegion::Caption);
 
+        // Regression: outer OS resize frame (Win32 WS_THICKFRAME CSD) + top DWM border overlap compensation
+        {
+            const keel::f32 topOverlap = 2.0f / 1.5f;
+            Context outerUi;
+            outerUi.SetTheme(UiTheme::Classic98());
+            outerUi.SetWindowHostService(WindowHostService{
+                .isMaximized = []() { return false; },
+                .isFocused = []() { return true; },
+                .isResizable = []() { return true; },
+                .hasOuterResizeFrame = []() { return true; },
+                .getTopFrameOverlapDp = [topOverlap]() { return topOverlap; }
+            });
+            Rect outerBarRect{};
+            auto outerFrame = [&]() {
+                outerUi.BeginFrame({1200.0f, 750.0f}, 1.5f);
+                if (auto col = guikit::Column(outerUi, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                    if (auto hb = guikit::HeaderBar(outerUi, {
+                        .title = "Classic CSD",
+                        .controlsPlacement = WindowControlsPlacement::Right,
+                        .height = 28.0f
+                    })) {
+                        outerBarRect = hb.response.rect;
+                    }
+                }
+                outerUi.EndFrame(canvas);
+            };
+            outerFrame();
+            outerFrame();
+
+            // Logical viewport at 1200x750 @ 1.5x is 800x500
+            CHECK_NEAR(outerBarRect.h, 28.0f + topOverlap, 0.25f);
+            // Full [0..6) dp top band stays ResizeTopLeft / ResizeTop / ResizeTopRight
+            CHECK(outerUi.ResolveWindowHitRegion({2.0f, 2.0f})   == WindowHitRegion::ResizeTopLeft);
+            CHECK(outerUi.ResolveWindowHitRegion({2.0f, 5.5f})   == WindowHitRegion::ResizeTopLeft);
+            CHECK(outerUi.ResolveWindowHitRegion({400.0f, 2.0f}) == WindowHitRegion::ResizeTop);
+            CHECK(outerUi.ResolveWindowHitRegion({400.0f, 5.5f}) == WindowHitRegion::ResizeTop);
+            CHECK(outerUi.ResolveWindowHitRegion({798.0f, 2.0f}) == WindowHitRegion::ResizeTopRight);
+            CHECK(outerUi.ResolveWindowHitRegion({798.0f, 5.5f}) == WindowHitRegion::ResizeTopRight);
+            // Left edge below top resize band is draggable Caption (no 6 dp dead zone!)
+            CHECK(outerUi.ResolveWindowHitRegion({2.0f, 18.0f})  == WindowHitRegion::Caption);
+            // Rightmost 1 dp of Classic98 [x] button (rightEdgePadding = 5.0f) stays CloseButton!
+            CHECK(outerUi.ResolveWindowHitRegion({794.5f, 15.0f}) == WindowHitRegion::CloseButton);
+            // Interior left/right/bottom body edges stay Client (outside OS resize borders)
+            CHECK(outerUi.ResolveWindowHitRegion({2.0f, 250.0f})   == WindowHitRegion::Client);
+            CHECK(outerUi.ResolveWindowHitRegion({798.0f, 250.0f}) == WindowHitRegion::Client);
+            CHECK(outerUi.ResolveWindowHitRegion({400.0f, 498.0f}) == WindowHitRegion::Client);
+            // Classic98 close button is vertically centered strictly inside the visible blue strip [topOverlap .. outerBarRect.h - 2.0f]
+            const keel::f32 visMidY = outerBarRect.y + topOverlap + (outerBarRect.h - topOverlap - 2.0f) * 0.5f;
+            CHECK(outerUi.ResolveWindowHitRegion({785.0f, visMidY - 8.5f}, false, false) == WindowHitRegion::CloseButton);
+            CHECK(outerUi.ResolveWindowHitRegion({785.0f, visMidY + 8.5f}) == WindowHitRegion::CloseButton);
+            CHECK(outerUi.ResolveWindowHitRegion({785.0f, visMidY + 9.5f}) == WindowHitRegion::Caption);
+        }
+
         // Regression:
         //  1) Switching between PopoverButton and MenuButton in either tree order never leaves two menus open.
         //  2) A child Select inside an open Popover keeps the Popover open until an external MenuButton is clicked.
@@ -22765,6 +22820,316 @@ void TestHeaderBarAndSystemDialogsWorkflow() {
             CHECK(codeRect.w > 16.0f && codeRect.w <= 28.0f);
             CHECK(cmdRect.Right() <= codeRect.x + 0.5f);
             CHECK(codeRect.Right() <= 320.0f);
+        }
+
+        // 4b. Classic98 modal HeaderBar::CaptionButton (20x18, 2dp close gap, click fires, blocks caption double-click)
+        {
+            Context mUi;
+            mUi.SetTheme(UiTheme::Classic98());
+            Rect popRect{};
+            Rect maxRect{};
+            Rect clsRect{};
+            bool popClicked = false;
+            bool maxClicked = false;
+            bool clsClicked = false;
+            bool captionDbl = false;
+            auto runModal = [&]() {
+                mUi.BeginFrame({400.0f, 200.0f}, 1.0f);
+                if (auto col = guikit::Column(mUi, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                    if (auto hb = guikit::HeaderBar(mUi, {
+                        .title = "Workspace",
+                        .showWindowControls = false,
+                        .bindToWindow = false,
+                        .height = 24.0f
+                    })) {
+                        Response rPop = hb.CaptionButton({.kind = WindowControlKind::PopOut, .tooltip = "Pop out"});
+                        Response rMax = hb.CaptionButton({.kind = WindowControlKind::Maximize, .tooltip = "Expand"});
+                        Response rCls = hb.CaptionButton({.kind = WindowControlKind::Close, .tooltip = "Close"});
+                        popRect = rPop.rect;
+                        maxRect = rMax.rect;
+                        clsRect = rCls.rect;
+                        if (rPop.clicked) popClicked = true;
+                        if (rMax.clicked) maxClicked = true;
+                        if (rCls.clicked) clsClicked = true;
+                        if (hb.ConsumeCaptionDoubleClick()) captionDbl = true;
+                    }
+                }
+                mUi.EndFrame(canvas);
+            };
+            runModal();
+            runModal();
+            CHECK_NEAR(popRect.w, 20.0f, 0.25f);
+            CHECK_NEAR(popRect.h, 18.0f, 0.25f);
+            CHECK_NEAR(maxRect.w, 20.0f, 0.25f);
+            CHECK_NEAR(maxRect.h, 18.0f, 0.25f);
+            CHECK_NEAR(clsRect.w, 20.0f, 0.25f);
+            CHECK_NEAR(clsRect.h, 18.0f, 0.25f);
+            // Vertically centered inside [0 .. 22] (24dp bar minus 2dp bottomMargin shelf) -> symmetric 2dp top & bottom
+            CHECK_NEAR(clsRect.y, 2.0f, 0.25f);
+            CHECK_NEAR(clsRect.Bottom(), 20.0f, 0.25f);
+            // closeExtraGap = 2.0f between Maximize and Close
+            CHECK_NEAR(clsRect.x - maxRect.Right(), 2.0f, 0.25f);
+            CHECK(maxRect.x >= popRect.Right() - 0.1f);
+
+            // Single-click PopOut fires its handler
+            mUi.OnMouseMove(popRect.Center());
+            mUi.OnMouseDown(MouseButton::Left);
+            runModal();
+            mUi.OnMouseUp(MouseButton::Left);
+            runModal();
+            CHECK(popClicked);
+            CHECK(!maxClicked && !clsClicked);
+
+            // Double-click over Close fires Close handler and does NOT trigger ConsumeCaptionDoubleClick()
+            mUi.OnMouseMove(clsRect.Center());
+            mUi.OnMouseDown(MouseButton::Left);
+            runModal();
+            mUi.OnMouseUp(MouseButton::Left);
+            runModal();
+            mUi.OnMouseDown(MouseButton::Left);
+            runModal();
+            mUi.OnMouseUp(MouseButton::Left);
+            runModal();
+            CHECK(clsClicked);
+            CHECK(!captionDbl);
+        }
+
+        // 4c. Classic98 sunken 2dp viewport bevel on DataGrid & borderless Table vs 0dp in Modern
+        {
+            struct SunkenSpyPainter final : public DefaultStylePainter {
+                mutable keel::i32 sunkenFrameCalls{0};
+                void DrawSurfaceFrame(ICanvas& c, const UiTheme& t, const SurfacePaintParams& p) const override {
+                    if (p.role == SurfaceRole::Sunken) ++sunkenFrameCalls;
+                    DefaultStylePainter::DrawSurfaceFrame(c, t, p);
+                }
+            };
+            const UiTheme w98 = UiTheme::Classic98();
+            const UiTheme modern = UiTheme::Dark();
+            CHECK_NEAR(w98.Painter().GetSurfaceFrameInset(w98, SurfaceRole::Sunken, 1.0f, false), 2.0f, 0.01f);
+            CHECK(w98.Painter().GetChromeMetrics(w98).recessedRegions);
+            CHECK(!modern.Painter().GetChromeMetrics(modern).recessedRegions);
+
+            auto checkViewport = [&](UiTheme themeBase, bool expectSunken) {
+                SunkenSpyPainter spy;
+                themeBase.SetStylePainter(&spy);
+
+                // DataGrid with renderOuterBorder = false
+                Context gUi;
+                gUi.SetTheme(themeBase);
+                DataGrid grid;
+                DataGridOptions gOpts;
+                gOpts.rowCount = 5u;
+                gOpts.colCount = 2u;
+                gOpts.renderOuterBorder = false;
+                gOpts.width = 300.0f;
+                gOpts.height = 160.0f;
+                for (keel::i32 f = 0; f < 2; ++f) {
+                    spy.sunkenFrameCalls = 0;
+                    gUi.BeginFrame({300.0f, 160.0f});
+                    keel::discard(grid.Render(gUi, gOpts));
+                    gUi.EndFrame(canvas);
+                }
+                CHECK(expectSunken ? (spy.sunkenFrameCalls >= 1) : (spy.sunkenFrameCalls == 0));
+
+                // Borderless Table
+                Context tUi;
+                tUi.SetTheme(themeBase);
+                const keel::StaticArray<TableColumn, 2> cols = {{
+                    TableColumn{.title = "A", .width = 100.0f},
+                    TableColumn{.title = "B", .width = 100.0f}
+                }};
+                for (keel::i32 f = 0; f < 2; ++f) {
+                    spy.sunkenFrameCalls = 0;
+                    tUi.InvalidateAll();
+                    tUi.BeginFrame({300.0f, 160.0f});
+                    if (auto tbl = guikit::Table(tUi, cols, {
+                        .totalRows = 3u,
+                        .height = 140.0f,
+                        .border = Border{.width = 0.0f}
+                    })) {
+                        keel::unused(tbl);
+                    }
+                    tUi.EndFrame(canvas);
+                }
+                CHECK(expectSunken ? (spy.sunkenFrameCalls >= 1) : (spy.sunkenFrameCalls == 0));
+            };
+            checkViewport(UiTheme::Classic98(), true);
+            checkViewport(UiTheme::Dark(), false);
+        }
+
+        // 4d. Classic98 StatusBar collapses Separator slots & renders 1px thin sunken Badge cells
+        {
+            struct BadgeSpyPainter final : public DefaultStylePainter {
+                mutable keel::i32 badgeFrameCalls{0};
+                void DrawFrame(ICanvas& c, const UiTheme& t, FrameKind kind, const FramePaintParams& p) const override {
+                    if (kind == FrameKind::Badge) ++badgeFrameCalls;
+                    DefaultStylePainter::DrawFrame(c, t, kind, p);
+                }
+            };
+            BadgeSpyPainter spy;
+            UiTheme w98 = UiTheme::Classic98();
+            w98.SetStylePainter(&spy);
+            Context sbUi;
+            sbUi.SetTheme(w98);
+            Rect rA{};
+            Rect rB{};
+            auto runSb98 = [&]() {
+                spy.badgeFrameCalls = 0;
+                sbUi.InvalidateAll();
+                sbUi.BeginFrame({600.0f, 100.0f}, 1.0f);
+                if (auto col = guikit::Column(sbUi, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                    guikit::Spacer(sbUi);
+                    if (auto sb = guikit::StatusBar(sbUi)) {
+                        sb.Segment({.text = "Ready"});
+                        rA = sbUi.GetLastItemRect();
+                        sb.Separator();
+                        sb.Segment({.text = "100 pts"});
+                        rB = sbUi.GetLastItemRect();
+                        sb.Spacer();
+                    }
+                }
+                sbUi.EndFrame(canvas);
+            };
+            runSb98();
+            runSb98();
+            // Separator collapsed: gap between adjacent cells is just the 2dp StatusBar gap (not separator width + 2*gap)
+            CHECK_NEAR(rB.x - rA.Right(), 2.0f, 0.5f);
+            // 2 passive segments + 1 elastic spacer filler cell = 3 sunken Badge frames
+            CHECK(spy.badgeFrameCalls >= 3);
+        }
+
+        // 4e. Client-drawn 4dp CSD frame resize hit-testing, no double topOverlap, & StatusBar sizing grip
+        {
+            struct GripAndFrameSpy final : public DefaultStylePainter {
+                mutable keel::i32 gripCalls{0};
+                mutable keel::i32 headerCalls{0};
+                mutable keel::i32 windowFrameCalls{0};
+                mutable keel::f32 lastWinRadius{-1.0f};
+                void DrawResizeGrip(ICanvas& c, const UiTheme& t, Rect r) const override {
+                    ++gripCalls;
+                    DefaultStylePainter::DrawResizeGrip(c, t, r);
+                }
+                void DrawHeaderBar(ICanvas& c, const UiTheme& t, const HeaderBarPaintParams& p) const override {
+                    ++headerCalls;
+                    DefaultStylePainter::DrawHeaderBar(c, t, p);
+                }
+                void DrawSurfaceFrame(ICanvas& c, const UiTheme& t, const SurfacePaintParams& p) const override {
+                    if (p.role == SurfaceRole::Window) {
+                        ++windowFrameCalls;
+                        lastWinRadius = p.radius;
+                    }
+                    DefaultStylePainter::DrawSurfaceFrame(c, t, p);
+                }
+            };
+            GripAndFrameSpy spy;
+            UiTheme w98 = UiTheme::Classic98();
+            w98.SetStylePainter(&spy);
+
+            const keel::f32 topOverlap = 2.0f;
+            Context csdUi;
+            csdUi.SetTheme(w98);
+            csdUi.SetWindowHostService(WindowHostService{
+                .isMaximized = []() { return false; },
+                .isFocused = []() { return true; },
+                .isResizable = []() { return true; },
+                .hasOuterResizeFrame = []() { return true; },
+                .getTopFrameOverlapDp = [topOverlap]() { return topOverlap; },
+                .startSystemResize = [](WindowHitRegion) {}
+            });
+            Rect csdBarRect{};
+            bool modalOpen = false;
+            auto runCsd = [&]() {
+                spy.gripCalls = 0;
+                csdUi.InvalidateAll();
+                csdUi.BeginFrame({800.0f, 500.0f}, 1.0f);
+                csdUi.RegisterWindowFrameInset(4.0f);
+                if (auto winCard = guikit::Card(csdUi, {
+                    .gap = 0.0f,
+                    .padding = Padding::All(0.0f),
+                    .width = SizeMode::Stretch,
+                    .height = SizeMode::Stretch,
+                    .border = Border{.width = 1.0f, .radius = 0.0f},
+                    .surface = SurfaceRole::Window,
+                    .active = true,
+                    .clipChildren = true
+                })) {
+                    if (auto hb = guikit::HeaderBar(csdUi, {
+                        .title = "Win98 Frame",
+                        .controlsPlacement = WindowControlsPlacement::Right,
+                        .height = 28.0f
+                    })) {
+                        csdBarRect = hb.response.rect;
+                    }
+                    guikit::Spacer(csdUi);
+                    if (auto sb = guikit::StatusBar(csdUi)) {
+                        sb.Segment({.text = "Ready"});
+                        sb.Spacer();
+                    }
+                }
+                if (modalOpen) {
+                    if (auto m = guikit::Modal(csdUi, modalOpen)) {
+                        if (auto mc = guikit::Card(csdUi, {
+                            .gap = 0.0f,
+                            .padding = Padding::All(0.0f),
+                            .width = 300.0f,
+                            .height = 180.0f,
+                            .surface = SurfaceRole::Window
+                        })) {
+                            guikit::Spacer(csdUi);
+                            if (auto msb = guikit::StatusBar(csdUi)) {
+                                msb.Segment({.text = "Modal"});
+                            }
+                        }
+                    }
+                }
+                csdUi.EndFrame(canvas);
+            };
+            runCsd();
+            runCsd();
+            // Client-drawn 4dp border returns resize hit regions even with outerResizeFrame=true
+            CHECK(csdUi.ResolveWindowHitRegion({2.0f, 250.0f}) == WindowHitRegion::ResizeLeft);
+            CHECK(csdUi.ResolveWindowHitRegion({798.0f, 250.0f}) == WindowHitRegion::ResizeRight);
+            CHECK(csdUi.ResolveWindowHitRegion({400.0f, 498.0f}) == WindowHitRegion::ResizeBottom);
+            // HeaderBar inside Card{SurfaceRole::Window} does NOT double-add topOverlap
+            CHECK_NEAR(csdBarRect.h, 28.0f, 0.25f);
+            // Root StatusBar auto-renders grip and registers ResizeBottomRight
+            CHECK(spy.gripCalls == 1);
+            CHECK(csdUi.ResolveWindowHitRegion({790.0f, 490.0f}) == WindowHitRegion::ResizeBottomRight);
+
+            // Modal StatusBar does NOT render an extra resize grip
+            modalOpen = true;
+            runCsd();
+            runCsd();
+            CHECK(spy.gripCalls == 1);
+
+            // DockArea expanded modal & floating panel use sharp SurfaceRole::Window + DrawHeaderBar in Classic98
+            Context dUi;
+            dUi.SetTheme(w98);
+            DockLayout dl;
+            CHECK(dl.LoadLayout("T(0;main)"));
+            dl.FloatPanel("flt", Rect(60.0f, 60.0f, 260.0f, 180.0f));
+            dl.ExpandPanel("main", false);
+            auto runDock = [&]() {
+                spy.headerCalls = 0;
+                spy.windowFrameCalls = 0;
+                spy.lastWinRadius = -1.0f;
+                dUi.InvalidateAll();
+                dUi.BeginFrame({800.0f, 500.0f}, 1.0f);
+                if (auto dock = guikit::DockArea(dUi, dl)) {
+                    if (auto p1 = dock.Panel("main", {.title = "Main"})) {
+                        guikit::Text(dUi, "Expanded");
+                    }
+                    if (auto p2 = dock.Panel("flt", {.title = "Float"})) {
+                        guikit::Text(dUi, "Floating");
+                    }
+                }
+                dUi.EndFrame(canvas);
+            };
+            runDock();
+            runDock();
+            CHECK(spy.windowFrameCalls >= 1);
+            CHECK(spy.headerCalls >= 1);
+            CHECK_NEAR(spy.lastWinRadius, 0.0f, 0.01f);
         }
 
         // 5. HeaderBar & StatusBar ellipsis truncation ("...") on constrained width

@@ -2521,8 +2521,8 @@ void TestScrollbarCustomizationPresetsAndGeometry() {
                                 trackBg = cr.fill;
                             }
                             if (!foundThumb &&
-                                cr.rect.y >= g.thumbRect.y - 0.5f &&
-                                cr.rect.Bottom() <= g.thumbRect.Bottom() + 0.5f &&
+                                cr.rect.y >= g.thumbRect.y - 1.0f &&
+                                cr.rect.Bottom() <= g.thumbRect.Bottom() + 1.0f &&
                                 cr.rect.h >= g.thumbRect.h * 0.8f &&
                                 cr.rect.w >= 3.0f &&
                                 cr.fill.a > 0u) {
@@ -2593,10 +2593,10 @@ void TestScrollbarCustomizationPresetsAndGeometry() {
                         trackBg = cr.fill;
                     }
                     if (!foundThumb &&
-                        keel::abs(cr.rect.x - fg.thumbRect.x) < 0.5f &&
-                        keel::abs(cr.rect.y - fg.thumbRect.y) < 0.5f &&
-                        keel::abs(cr.rect.w - fg.thumbRect.w) < 0.5f &&
-                        keel::abs(cr.rect.h - fg.thumbRect.h) < 0.5f) {
+                        keel::abs(cr.rect.x - fg.thumbRect.x) < 1.0f &&
+                        keel::abs(cr.rect.y - fg.thumbRect.y) < 1.0f &&
+                        keel::abs(cr.rect.w - fg.thumbRect.w) < 1.0f &&
+                        keel::abs(cr.rect.h - fg.thumbRect.h) < 1.0f) {
                         foundThumb = true;
                         thumbCap = cr;
                     }
@@ -2646,6 +2646,214 @@ void TestScrollbarCustomizationPresetsAndGeometry() {
         customTheme.Painter().DrawScrollbarCorner(nullCanvas, customTheme, Rect(184.0f, 184.0f, 16.0f, 16.0f));
         CHECK(spy.scrollbarCalls == 1);
         CHECK(spy.cornerCalls == 1);
+    }
+
+    // 7. Fractional-DPI flush edge alignment & pixel-grid symmetric arrow vertices
+    {
+        const UiTheme win98Theme = UiTheme::Classic98();
+        const ScrollbarMetrics& sm = win98Theme.GetScrollbar(UiSize::Md);
+
+        // Flush right/bottom edge at 150% (1000 px) and 125% (1001 px)
+        {
+            const keel::f32 w150 = 1000.0f / 1.5f;
+            const keel::f32 h150 = 700.0f / 1.5f;
+            const ScrollbarGeometry vg150 = Scrollbar::ComputeVertical(
+                Rect(0.0f, 0.0f, w150, h150), h150 * 4.0f, 0.0f, sm, win98Theme.scrollbarStyle
+            );
+            const ScrollbarGeometry hg150 = Scrollbar::ComputeHorizontal(
+                Rect(0.0f, 0.0f, w150, h150), w150 * 4.0f, 0.0f, sm, win98Theme.scrollbarStyle
+            );
+            CHECK(vg150.visible && hg150.visible);
+            CHECK(keel::abs(vg150.barRect.Right() - w150) < 1e-3f);
+            CHECK(keel::abs(hg150.barRect.Bottom() - h150) < 1e-3f);
+            const PixelGrid pg150 = PixelGrid::FromTransform(Transform2D{1.5f, Vec2{0.0f, 0.0f}});
+            CHECK(pg150.SnapRectPx(vg150.barRect).x1 == 1000);
+            CHECK(pg150.SnapRectPx(hg150.barRect).y1 == 700);
+        }
+        {
+            const keel::f32 w125 = 1001.0f / 1.25f;
+            const keel::f32 h125 = 601.0f / 1.25f;
+            const ScrollbarGeometry vg125 = Scrollbar::ComputeVertical(
+                Rect(0.0f, 0.0f, w125, h125), h125 * 4.0f, 0.0f, sm, win98Theme.scrollbarStyle
+            );
+            CHECK(vg125.visible);
+            CHECK(keel::abs(vg125.barRect.Right() - w125) < 1e-3f);
+            const PixelGrid pg125 = PixelGrid::FromTransform(Transform2D{1.25f, Vec2{0.0f, 0.0f}});
+            CHECK(pg125.SnapRectPx(vg125.barRect).x1 == 1001);
+        }
+
+        // Arrow triangle symmetry & integer pixel alignment across 100%, 125%, 150%, 200%
+        struct TriPts {
+            Vec2 p0{};
+            Vec2 p1{};
+            Vec2 p2{};
+        };
+        struct CaptureTriCanvas final : public NullCanvas {
+            keel::Array<TriPts> tris{};
+            void DrawPath(const VectorPath& path, const PathPaint& paint) override {
+                if (paint.renderFill && !paint.renderStroke && path.points.size() == 3u) {
+                    tris.push_back(TriPts{path.points[0], path.points[1], path.points[2]});
+                }
+                NullCanvas::DrawPath(path, paint);
+            }
+        };
+
+        const keel::f32 scales[4] = {1.0f, 1.25f, 1.5f, 2.0f};
+        for (keel::f32 sc : scales) {
+            const PixelGrid pg = PixelGrid::FromTransform(Transform2D{sc, Vec2{0.0f, 0.0f}});
+            CaptureTriCanvas cap{};
+            cap.Begin(keel::round_i32(300.0f * sc), keel::round_i32(200.0f * sc), sc);
+
+            // Vertical scrollbar arrows
+            const ScrollbarGeometry vg = Scrollbar::ComputeVertical(
+                Rect(0.0f, 0.0f, 1000.0f / sc, 700.0f / sc), 4000.0f / sc, 0.0f, sm, win98Theme.scrollbarStyle
+            );
+            CHECK(vg.visible && vg.hasButtons);
+            cap.tris.clear();
+            Scrollbar::DrawAxis(cap, vg, false, false, false, ScrollbarPart::None, ScrollbarPart::None, sm, win98Theme);
+            CHECK(cap.tris.size() == 2u);
+            if (cap.tris.size() == 2u) {
+                keel::f32 heights[2] = {0.0f, 0.0f};
+                const Rect btnRects[2] = {vg.startButtonRect, vg.endButtonRect};
+                for (keel::usize bi = 0u; bi < 2u; ++bi) {
+                    const PixelGrid::SnappedPxRect sp = pg.SnapRectPx(btnRects[bi]);
+                    const keel::f32 btnMidX = keel::as<keel::f32>(sp.x0) + keel::as<keel::f32>(sp.Width()) * 0.5f;
+                    const TriPts& tri = cap.tris[bi];
+                    const keel::f32 px0 = tri.p0.x * sc;
+                    const keel::f32 px1 = tri.p1.x * sc;
+                    const keel::f32 px2 = tri.p2.x * sc;
+                    const keel::f32 py0 = tri.p0.y * sc;
+                    const keel::f32 py1 = tri.p1.y * sc;
+                    const keel::f32 py2 = tri.p2.y * sc;
+                    const keel::f32 minX = keel::min(px0, keel::min(px1, px2));
+                    const keel::f32 maxX = keel::max(px0, keel::max(px1, px2));
+                    CHECK(keel::abs((minX + maxX) * 0.5f - btnMidX) < 1e-2f);
+                    CHECK(keel::abs(py0 - keel::round(py0)) < 1e-2f);
+                    CHECK(keel::abs(py1 - keel::round(py1)) < 1e-2f);
+                    CHECK(keel::abs(py1 - py2) < 1e-2f);
+                    heights[bi] = keel::abs(py1 - py0);
+                }
+                CHECK(keel::abs(heights[0] - heights[1]) < 1e-2f);
+            }
+
+            // Horizontal scrollbar arrows
+            const ScrollbarGeometry hg = Scrollbar::ComputeHorizontal(
+                Rect(0.0f, 0.0f, 1000.0f / sc, 700.0f / sc), 4000.0f / sc, 0.0f, sm, win98Theme.scrollbarStyle
+            );
+            CHECK(hg.visible && hg.hasButtons);
+            cap.tris.clear();
+            Scrollbar::DrawAxis(cap, hg, true, false, false, ScrollbarPart::None, ScrollbarPart::None, sm, win98Theme);
+            CHECK(cap.tris.size() == 2u);
+            if (cap.tris.size() == 2u) {
+                keel::f32 widths[2] = {0.0f, 0.0f};
+                const Rect btnRects[2] = {hg.startButtonRect, hg.endButtonRect};
+                for (keel::usize bi = 0u; bi < 2u; ++bi) {
+                    const PixelGrid::SnappedPxRect sp = pg.SnapRectPx(btnRects[bi]);
+                    const keel::f32 btnMidY = keel::as<keel::f32>(sp.y0) + keel::as<keel::f32>(sp.Height()) * 0.5f;
+                    const TriPts& tri = cap.tris[bi];
+                    const keel::f32 px0 = tri.p0.x * sc;
+                    const keel::f32 px1 = tri.p1.x * sc;
+                    const keel::f32 py0 = tri.p0.y * sc;
+                    const keel::f32 py1 = tri.p1.y * sc;
+                    const keel::f32 py2 = tri.p2.y * sc;
+                    const keel::f32 minY = keel::min(py0, keel::min(py1, py2));
+                    const keel::f32 maxY = keel::max(py0, keel::max(py1, py2));
+                    CHECK(keel::abs((minY + maxY) * 0.5f - btnMidY) < 1e-2f);
+                    CHECK(keel::abs(px0 - keel::round(px0)) < 1e-2f);
+                    CHECK(keel::abs(px1 - keel::round(px1)) < 1e-2f);
+                    CHECK(keel::abs(px1 - tri.p2.x * sc) < 1e-2f);
+                    widths[bi] = keel::abs(px1 - px0);
+                }
+                CHECK(keel::abs(widths[0] - widths[1]) < 1e-2f);
+            }
+            cap.End();
+        }
+    }
+
+    // 8. Fractional-DPI constant-span thumb quantization (zero ±1px length breathing across scroll offsets)
+    {
+        struct CaptureThumbCanvas final : public NullCanvas {
+            keel::Array<Rect> rects{};
+            void DrawRect(Rect rect, Color color) override {
+                rects.push_back(rect);
+                NullCanvas::DrawRect(rect, color);
+            }
+            void DrawRoundRect(Rect rect, keel::f32 radius, Color fillColor, Color borderColor, keel::f32 borderWidth) override {
+                rects.push_back(rect);
+                NullCanvas::DrawRoundRect(rect, radius, fillColor, borderColor, borderWidth);
+            }
+        };
+
+        const UiTheme themes[2] = {
+            UiTheme::Classic98(),
+            UiTheme::Build({.base = ThemePreset::Dark, .scrollbarChrome = ScrollbarChromeStyle::Flat})
+        };
+        const keel::f32 testScales[2] = {1.25f, 1.5f};
+
+        for (const UiTheme& th : themes) {
+            const ScrollbarMetrics& m = th.GetScrollbar(UiSize::Md);
+            for (keel::f32 sc : testScales) {
+                const PixelGrid pg = PixelGrid::FromTransform(Transform2D{sc, Vec2{0.0f, 0.0f}});
+                const Rect vp(0.0f, 0.0f, 400.0f / sc, 313.0f / sc);
+                const keel::f32 contentLen = vp.h * 3.7f;
+                const keel::f32 maxScroll = contentLen - vp.h;
+
+                CaptureThumbCanvas cap{};
+                cap.Begin(400, 313, sc);
+
+                keel::i32 expectedSpanPx = -1;
+                keel::i32 prevY0 = -1;
+                keel::i32 trackY0 = 0;
+                keel::i32 trackY1 = 0;
+                for (keel::i32 step = 0; step <= 50; ++step) {
+                    const keel::f32 off = (keel::as<keel::f32>(step) / 50.0f) * maxScroll;
+                    const ScrollbarGeometry g = Scrollbar::ComputeVertical(
+                        vp, contentLen, off, m, th.scrollbarStyle
+                    );
+                    CHECK(g.visible);
+                    const PixelGrid::SnappedPxRect trSp = pg.SnapRectPx(g.trackRect);
+                    trackY0 = trSp.y0;
+                    trackY1 = trSp.y1;
+
+                    cap.rects.clear();
+                    Scrollbar::DrawAxis(cap, g, false, false, false, ScrollbarPart::None, ScrollbarPart::None, m, th);
+
+                    bool found = false;
+                    Rect drawnThumb{};
+                    for (const Rect& cr : cap.rects) {
+                        if (cr.y >= g.trackRect.y - 1.0f &&
+                            cr.Bottom() <= g.trackRect.Bottom() + 1.0f &&
+                            cr.h >= g.thumbRect.h - 2.0f &&
+                            cr.h <= g.thumbRect.h + 2.0f &&
+                            cr.w >= 3.0f) {
+                            found = true;
+                            drawnThumb = cr;
+                            break;
+                        }
+                    }
+                    CHECK(found);
+                    if (found) {
+                        const PixelGrid::SnappedPxRect thSp = pg.SnapRectPx(drawnThumb);
+                        if (expectedSpanPx < 0) {
+                            expectedSpanPx = thSp.Height();
+                        }
+                        CHECK(thSp.Height() == expectedSpanPx);
+                        CHECK(thSp.y0 >= trackY0);
+                        CHECK(thSp.y1 <= trackY1);
+                        if (prevY0 >= 0) {
+                            CHECK(thSp.y0 >= prevY0);
+                        }
+                        if (step == 0) {
+                            CHECK(thSp.y0 == trackY0);
+                        } else if (step == 50) {
+                            CHECK(thSp.y0 == trackY1 - expectedSpanPx);
+                        }
+                        prevY0 = thSp.y0;
+                    }
+                }
+                cap.End();
+            }
+        }
     }
 }
 
@@ -4725,6 +4933,210 @@ void TestPixelGridAndPhysicalBevelConsistency() {
             }
             cap.PopTransform();
             cap.End();
+        }
+    }
+
+    // 7b. Classic98 WS_THICKFRAME outer window frame & flush gradient HeaderBar (no etched divider groove)
+    {
+        struct CaptureFrameCanvas final : public NullCanvas {
+            struct RectDraw { Rect rect; Color color; };
+            keel::Array<RectDraw> rects{};
+            keel::Array<Rect> gradRects{};
+            void DrawRect(Rect rect, Color fill) override {
+                rects.push_back(RectDraw{rect, fill});
+                NullCanvas::DrawRect(rect, fill);
+            }
+            void DrawGradientRoundRect(
+                Rect rect,
+                keel::f32 radius,
+                const Gradient& grad,
+                Color borderColor,
+                keel::f32 borderWidth,
+                const Gradient* strokeGradient = nullptr
+            ) override {
+                gradRects.push_back(rect);
+                NullCanvas::DrawGradientRoundRect(rect, radius, grad, borderColor, borderWidth, strokeGradient);
+            }
+        };
+
+        const UiTheme w98 = UiTheme::Classic98();
+        CHECK(w98.Painter().GetChromeMetrics(w98).csdWindowFrame);
+        CHECK(w98.Painter().GetChromeMetrics(w98).recessedStatusCells);
+        CHECK(keel::abs(w98.Painter().GetSurfaceFrameInset(w98, SurfaceRole::Window, 1.0f) - 4.0f) < 1e-3f);
+        CHECK(keel::abs(w98.Painter().GetSurfaceFrameInset(w98, SurfaceRole::Window, 0.0f) - 0.0f) < 1e-3f);
+
+        CaptureFrameCanvas fcap;
+        fcap.Begin(800u, 600u, 1.0f);
+        const Rect winRect(10.0f, 10.0f, 320.0f, 200.0f);
+        w98.Painter().DrawSurfaceFrame(fcap, w98, SurfacePaintParams{
+            .rect = winRect,
+            .role = SurfaceRole::Window,
+            .bg = w98.palette.surface,
+            .border = w98.palette.border,
+            .borderWidth = 1.0f
+        });
+        // 4 solid inner face rim rects + 4 step-0 WS_THICKFRAME rects + 4 step-1 WS_THICKFRAME rects = 12
+        CHECK(fcap.rects.size() == 12u);
+        if (fcap.rects.size() == 12u) {
+            CHECK(fcap.rects[0].color == w98.palette.surface);
+            CHECK(fcap.rects[1].color == w98.palette.surface);
+            CHECK(fcap.rects[2].color == w98.palette.surface);
+            CHECK(fcap.rects[3].color == w98.palette.surface);
+            // Step 0: outer top/left = highlightInner (#DFDFDF), outer bottom/right = shadowOuter (#000000)
+            CHECK(fcap.rects[4].color == w98.bevel.highlightInner);
+            CHECK(fcap.rects[5].color == w98.bevel.highlightInner);
+            CHECK(fcap.rects[6].color == w98.bevel.shadowOuter);
+            CHECK(fcap.rects[7].color == w98.bevel.shadowOuter);
+            CHECK(keel::abs(fcap.rects[4].rect.y - winRect.y) < 1e-3f);
+            CHECK(keel::abs(fcap.rects[5].rect.x - winRect.x) < 1e-3f);
+            CHECK(keel::abs(fcap.rects[6].rect.Bottom() - winRect.Bottom()) < 1e-3f);
+            CHECK(keel::abs(fcap.rects[7].rect.Right() - winRect.Right()) < 1e-3f);
+            // Step 1: inner top/left = highlightOuter (#FFFFFF), inner bottom/right = shadowInner (#808080)
+            CHECK(fcap.rects[8].color == w98.bevel.highlightOuter);
+            CHECK(fcap.rects[9].color == w98.bevel.highlightOuter);
+            CHECK(fcap.rects[10].color == w98.bevel.shadowInner);
+            CHECK(fcap.rects[11].color == w98.bevel.shadowInner);
+            CHECK(keel::abs(fcap.rects[8].rect.y - (winRect.y + 1.0f)) < 1e-3f);
+            CHECK(keel::abs(fcap.rects[9].rect.x - (winRect.x + 1.0f)) < 1e-3f);
+            CHECK(keel::abs(fcap.rects[10].rect.Bottom() - (winRect.Bottom() - 1.0f)) < 1e-3f);
+            CHECK(keel::abs(fcap.rects[11].rect.Right() - (winRect.Right() - 1.0f)) < 1e-3f);
+        }
+
+        // Classic98 HeaderBar: blue gradient flush with [sp.x0..sp.x1) and top edge, no etched bottom groove
+        fcap.rects.clear();
+        fcap.gradRects.clear();
+        const Rect hbRect(14.0f, 14.0f, 312.0f, 24.0f);
+        w98.Painter().DrawHeaderBar(fcap, w98, HeaderBarPaintParams{
+            .rect = hbRect,
+            .bg = w98.palette.surface,
+            .borderColor = w98.palette.border,
+            .borderWidth = 1.0f,
+            .drawBottomBorder = true,
+            .focused = true
+        });
+        // Only the flat surface backdrop rect (no etched divider strips) + 1 flush gradient rect
+        CHECK(fcap.rects.size() == 1u);
+        CHECK(fcap.gradRects.size() == 1u);
+        if (fcap.gradRects.size() == 1u) {
+            const Rect& g = fcap.gradRects[0];
+            CHECK(keel::abs(g.x - hbRect.x) < 1e-3f);
+            CHECK(keel::abs(g.y - hbRect.y) < 1e-3f);
+            CHECK(keel::abs(g.Right() - hbRect.Right()) < 1e-3f);
+            CHECK(keel::abs(g.Bottom() - (hbRect.Bottom() - 2.0f)) < 1e-3f);
+        }
+
+        // Classic98 HeaderBarChromeMetrics symmetry & bottomMargin
+        const HeaderBarChromeMetrics hbM = w98.Painter().GetHeaderBarMetrics(w98, true);
+        CHECK(keel::abs(hbM.leftEdgePadding - 3.0f) < 1e-3f);
+        CHECK(keel::abs(hbM.rightEdgePadding - 2.0f) < 1e-3f);
+        CHECK(keel::abs(hbM.bottomMargin - 2.0f) < 1e-3f);
+
+        // Classic98 diagonal bottom-right resize grip (3 ridges: highlightOuter + shadowInner diagonals)
+        struct CaptureLineCanvas final : public NullCanvas {
+            keel::i32 highlightLines{0};
+            keel::i32 shadowLines{0};
+            Color hiCol{};
+            Color shCol{};
+            void DrawLine(Vec2 a, Vec2 b, Color color, keel::f32 thickness = 1.0f) override {
+                if (color == hiCol) ++highlightLines;
+                if (color == shCol) ++shadowLines;
+                NullCanvas::DrawLine(a, b, color, thickness);
+            }
+        };
+        CaptureLineCanvas lcap;
+        lcap.hiCol = w98.bevel.highlightOuter;
+        lcap.shCol = w98.bevel.shadowInner;
+        lcap.Begin(200u, 200u, 1.0f);
+        w98.Painter().DrawResizeGrip(lcap, w98, Rect(100.0f, 100.0f, 13.0f, 13.0f));
+        CHECK(lcap.highlightLines == 3);
+        CHECK(lcap.shadowLines == 6);
+        lcap.End();
+        fcap.End();
+    }
+
+    // 8. Fractional-DPI constant-span thumb quantization (zero ±1px length breathing across scroll offsets)
+    {
+        struct CaptureThumbCanvas final : public NullCanvas {
+            keel::Array<Rect> rects{};
+            void DrawRect(Rect rect, Color color) override {
+                rects.push_back(rect);
+                NullCanvas::DrawRect(rect, color);
+            }
+            void DrawRoundRect(Rect rect, keel::f32 radius, Color fillColor, Color borderColor, keel::f32 borderWidth) override {
+                rects.push_back(rect);
+                NullCanvas::DrawRoundRect(rect, radius, fillColor, borderColor, borderWidth);
+            }
+        };
+
+        const UiTheme themes[2] = {
+            UiTheme::Classic98(),
+            UiTheme::Build({.base = ThemePreset::Dark, .scrollbarChrome = ScrollbarChromeStyle::Flat})
+        };
+        const keel::f32 testScales[2] = {1.25f, 1.5f};
+
+        for (const UiTheme& th : themes) {
+            const ScrollbarMetrics& m = th.GetScrollbar(UiSize::Md);
+            for (keel::f32 sc : testScales) {
+                const PixelGrid pg = PixelGrid::FromTransform(Transform2D{sc, Vec2{0.0f, 0.0f}});
+                const Rect vp(0.0f, 0.0f, 400.0f / sc, 313.0f / sc);
+                const keel::f32 contentLen = vp.h * 3.7f;
+                const keel::f32 maxScroll = contentLen - vp.h;
+
+                CaptureThumbCanvas cap{};
+                cap.Begin(400, 313, sc);
+
+                keel::i32 expectedSpanPx = -1;
+                keel::i32 prevY0 = -1;
+                keel::i32 trackY0 = 0;
+                keel::i32 trackY1 = 0;
+                for (keel::i32 step = 0; step <= 50; ++step) {
+                    const keel::f32 off = (keel::as<keel::f32>(step) / 50.0f) * maxScroll;
+                    const ScrollbarGeometry g = Scrollbar::ComputeVertical(
+                        vp, contentLen, off, m, th.scrollbarStyle
+                    );
+                    CHECK(g.visible);
+                    const PixelGrid::SnappedPxRect trSp = pg.SnapRectPx(g.trackRect);
+                    trackY0 = trSp.y0;
+                    trackY1 = trSp.y1;
+
+                    cap.rects.clear();
+                    Scrollbar::DrawAxis(cap, g, false, false, false, ScrollbarPart::None, ScrollbarPart::None, m, th);
+
+                    bool found = false;
+                    Rect drawnThumb{};
+                    for (const Rect& cr : cap.rects) {
+                        if (cr.y >= g.trackRect.y - 1.0f &&
+                            cr.Bottom() <= g.trackRect.Bottom() + 1.0f &&
+                            cr.h >= g.thumbRect.h - 2.0f &&
+                            cr.h <= g.thumbRect.h + 2.0f &&
+                            cr.w >= 3.0f) {
+                            found = true;
+                            drawnThumb = cr;
+                            break;
+                        }
+                    }
+                    CHECK(found);
+                    if (found) {
+                        const PixelGrid::SnappedPxRect thSp = pg.SnapRectPx(drawnThumb);
+                        if (expectedSpanPx < 0) {
+                            expectedSpanPx = thSp.Height();
+                        }
+                        CHECK(thSp.Height() == expectedSpanPx);
+                        CHECK(thSp.y0 >= trackY0);
+                        CHECK(thSp.y1 <= trackY1);
+                        if (prevY0 >= 0) {
+                            CHECK(thSp.y0 >= prevY0);
+                        }
+                        if (step == 0) {
+                            CHECK(thSp.y0 == trackY0);
+                        } else if (step == 50) {
+                            CHECK(thSp.y0 == trackY1 - expectedSpanPx);
+                        }
+                        prevY0 = thSp.y0;
+                    }
+                }
+                cap.End();
+            }
         }
     }
 }

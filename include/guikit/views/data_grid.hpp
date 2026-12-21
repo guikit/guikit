@@ -205,6 +205,7 @@ private:
     [[nodiscard]] bool ComputeCellScreenRect(
         const DataGridOptions& opts,
         keel::f32 gutterW,
+        keel::f32 frameInset,
         const ScrollbarMetrics& sm,
         keel::u64 row,
         keel::u64 col,

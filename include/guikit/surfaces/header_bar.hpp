@@ -7,6 +7,7 @@
 #include "guikit/core/sizing.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/style/state_color.hpp"
+#include "guikit/style/style_painter.hpp"
 #include "guikit/style/ui_text.hpp"
 #include "guikit/surfaces/status_bar.hpp"
 #include "guikit/surfaces/toolbar.hpp"
@@ -47,6 +48,15 @@ struct HeaderBarOptions {
     UiSize size{UiSize::Md};
     bool disabled{false};
     UiText centerText{};                                  ///< Optional centered context/document label rendered alongside leading `[icon] [title]`
+};
+
+/// Configuration options for a chrome caption button inside a `HeaderBar` (e.g. modal `[Pop-out][Expand][Close]`).
+struct CaptionButtonOptions {
+    WindowControlKind kind{WindowControlKind::Custom};
+    Icon icon{};
+    UiText tooltip{};
+    bool maximized{false};
+    bool disabled{false};
 };
 
 /// RAII scope guard returned by `guikit::HeaderBar(ui, opts)`.
@@ -129,7 +139,9 @@ public:
         , m_maxPressed(other.m_maxPressed)
         , m_clsHovered(other.m_clsHovered)
         , m_clsPressed(other.m_clsPressed)
+        , m_captionGroupNode(other.m_captionGroupNode)
         , m_activeHeader(other.m_activeHeader) {
+        other.m_captionGroupNode = nullptr;
         other.m_activeHeader = false;
     }
 
@@ -155,7 +167,9 @@ public:
             m_maxPressed = other.m_maxPressed;
             m_clsHovered = other.m_clsHovered;
             m_clsPressed = other.m_clsPressed;
+            m_captionGroupNode = other.m_captionGroupNode;
             m_activeHeader = other.m_activeHeader;
+            other.m_captionGroupNode = nullptr;
             other.m_activeHeader = false;
         }
         return *this;
@@ -214,6 +228,12 @@ public:
     /// Renders a subtle vertical hairline divider inside the header bar.
     void Separator(keel::f32 ratio = 0.55f, keel::CallSite loc = keel::CallSite::current());
 
+    /// Renders a chrome-styled caption button (e.g. modal Pop-out / Maximize / Close) matching native titlebar buttons.
+    Response CaptionButton(
+        const CaptionButtonOptions& opts,
+        keel::CallSite loc = keel::CallSite::current()
+    );
+
     /// Consumes a double-click on free caption/title space of a non-window-bound (modal/embedded) header bar.
     /// Call after emitting all header bar children so child buttons/inputs are excluded from caption hit-testing.
     [[nodiscard]] bool ConsumeCaptionDoubleClick() noexcept;
@@ -242,6 +262,7 @@ private:
     bool m_maxPressed{false};
     bool m_clsHovered{false};
     bool m_clsPressed{false};
+    detail::Node* m_captionGroupNode{nullptr};
     bool m_activeHeader{false};
 };
 

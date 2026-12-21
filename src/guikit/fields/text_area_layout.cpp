@@ -1854,8 +1854,8 @@ EditorLayoutRects ComputeEditorLayout(
     const keel::f32 innerCornerReserve = (opts.resizable && L.statusBarHeight <= 0.0f) ? 14.0f : 0.0f;
 
     if (L.needVScroll) {
-        const keel::f32 barX = keel::floor(L.innerBounds.Right() - sm.trackWidth - sm.margin);
-        const keel::f32 barY = keel::floor(L.innerBounds.y + sm.margin);
+        const keel::f32 barX = L.innerBounds.Right() - sm.trackWidth - sm.margin;
+        const keel::f32 barY = L.innerBounds.y + sm.margin;
         const keel::f32 barH = keel::max(0.0f, L.innerBounds.h - sm.margin * 2.0f - keel::max(hBarReserve, innerCornerReserve));
         L.vHasButtons = sbStyle.showButtons && (barH >= sbBtnLen * 2.0f + 12.0f);
         if (L.vHasButtons) {
@@ -1880,8 +1880,8 @@ EditorLayoutRects ComputeEditorLayout(
             L.needVScroll ? (sm.trackWidth + sm.margin) : 0.0f,
             (L.minimapWidth > 0.0f) ? 0.0f : innerCornerReserve
         );
-        const keel::f32 barX = keel::floor(L.innerBounds.x + L.gutterWidth + sm.margin);
-        const keel::f32 barY = keel::floor(L.innerBounds.Bottom() - sm.trackWidth - sm.margin);
+        const keel::f32 barX = L.innerBounds.x + L.gutterWidth + sm.margin;
+        const keel::f32 barY = L.innerBounds.Bottom() - sm.trackWidth - sm.margin;
         const keel::f32 barW = keel::max(0.0f, L.innerBounds.w - L.gutterWidth - L.minimapWidth - sm.margin * 2.0f - rightCornerOrVBar);
         L.hHasButtons = sbStyle.showButtons && (barW >= sbBtnLen * 2.0f + 12.0f);
         if (L.hHasButtons) {

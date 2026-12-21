@@ -47,20 +47,20 @@ ScrollbarGeometry Scrollbar::ComputeAxis(
     const keel::f32 effContent = keel::max(viewLen, contentLength);
     const keel::f32 minThumb = keel::min(trackLen, keel::max(12.0f, metrics.minThumbLength));
     const keel::f32 thumbLen = keel::clamp(
-        keel::round(trackLen * (viewLen / effContent)),
+        trackLen * (viewLen / effContent),
         minThumb,
         trackLen
     );
     const keel::f32 travel = keel::max(0.0f, trackLen - thumbLen);
     const keel::f32 ratio = (maxScroll > 0.0f) ? keel::clamp(scrollOffset / maxScroll, 0.0f, 1.0f) : 0.0f;
-    const keel::f32 thumbOff = keel::round(travel * ratio);
+    const keel::f32 thumbOff = travel * ratio;
 
     geom.travel = travel;
 
     const keel::f32 hitThick = keel::max(metrics.gutter, trackW + margin * 2.0f);
     if (isHorizontal) {
-        const keel::f32 barX = keel::floor(viewportRect.x + margin);
-        const keel::f32 barY = keel::floor(viewportRect.Bottom() - trackW - margin);
+        const keel::f32 barX = viewportRect.x + margin;
+        const keel::f32 barY = viewportRect.Bottom() - trackW - margin;
         geom.barRect = Rect(barX, barY, barLen, trackW);
         if (fitButtons) {
             geom.startButtonRect = Rect(barX, barY, btnLen, trackW);
@@ -73,8 +73,8 @@ ScrollbarGeometry Scrollbar::ComputeAxis(
         geom.hitTrackRect = Rect(geom.barRect.x, hitY, geom.barRect.w, hitThick);
         geom.hitThumbRect = Rect(geom.thumbRect.x - 1.0f, hitY, geom.thumbRect.w + 2.0f, hitThick);
     } else {
-        const keel::f32 barX = keel::floor(viewportRect.Right() - trackW - margin);
-        const keel::f32 barY = keel::floor(viewportRect.y + margin);
+        const keel::f32 barX = viewportRect.Right() - trackW - margin;
+        const keel::f32 barY = viewportRect.y + margin;
         geom.barRect = Rect(barX, barY, trackW, barLen);
         if (fitButtons) {
             geom.startButtonRect = Rect(barX, barY, trackW, btnLen);

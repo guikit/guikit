@@ -25,6 +25,8 @@ struct HeaderBarRenderPayload {
     Color borderColor{};
     keel::f32 borderWidth{1.0f};
     keel::f32 topRadius{0.0f};
+    keel::f32 topOverlapDp{0.0f};
+    keel::f32 bottomShelfDp{0.0f};
     UiSize size{UiSize::Md};
 };
 
@@ -44,6 +46,7 @@ struct WinCtrlButtonPayload {
     bool hovered{false};
     bool pressed{false};
     bool disabled{false};
+    Icon icon{};
     keel::f32 width{38.0f};
     keel::f32 height{28.0f};
 };
@@ -101,7 +104,8 @@ void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme&
         .borderWidth = payload->borderWidth,
         .topRadius = payload->topRadius,
         .drawBottomBorder = payload->drawBottomBorder,
-        .focused = payload->focused
+        .focused = payload->focused,
+        .topFrameOverlap = payload->topOverlapDp
     });
 
     if (payload->centerTitle && (!payload->centeredTitle.empty() || !payload->centeredSubtitle.empty())) {
@@ -159,16 +163,17 @@ void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme&
             const keel::f32 effGap1 = (icSz > 0.0f && effTitleW > 0.0f) ? 6.0f : 0.0f;
             const keel::f32 effGap2 = (effTitleW > 0.0f && effSubW > 0.0f) ? 8.0f : 0.0f;
             const keel::f32 drawW = keel::min(icSz + effGap1 + effTitleW + effGap2 + effSubW, maxCenterW);
-            keel::f32 cx = keel::round(r.Center().x - drawW * 0.5f);
-            const Rect clipR(keel::round(r.Center().x - maxCenterW * 0.5f), r.y, maxCenterW, r.h);
+            const Rect visR(r.x, r.y + payload->topOverlapDp, r.w, keel::max(1.0f, r.h - payload->topOverlapDp - payload->bottomShelfDp));
+            keel::f32 cx = keel::round(visR.Center().x - drawW * 0.5f);
+            const Rect clipR(keel::round(visR.Center().x - maxCenterW * 0.5f), visR.y, maxCenterW, visR.h);
             canvas.PushClip(clipR);
             if (icSz > 0.0f) {
-                payload->centeredIcon.Draw(canvas, Rect(cx, r.Center().y - icSz * 0.5f, icSz, icSz), titleCol);
+                payload->centeredIcon.Draw(canvas, Rect(cx, visR.Center().y - icSz * 0.5f, icSz, icSz), titleCol);
                 cx += icSz + effGap1;
             }
             if (!drawTitle.empty()) {
                 const keel::f32 avail = keel::max(0.0f, clipR.Right() - cx);
-                canvas.DrawTextBox(drawTitle, Rect(cx, r.y, avail, r.h), titleFont, titleCol, 0.0f, 0.5f);
+                canvas.DrawTextBox(drawTitle, Rect(cx, visR.y, avail, visR.h), titleFont, titleCol, 0.0f, 0.5f);
                 cx += effTitleW + effGap2;
             }
             if (!drawSub.empty() && cx < clipR.Right() - 4.0f) {
@@ -176,7 +181,7 @@ void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme&
                 const keel::f32 subYShift = !drawTitle.empty()
                     ? keel::max(0.0f, (titleFont - subFont) * 0.36f)
                     : 0.0f;
-                canvas.DrawTextBox(drawSub, Rect(cx, r.y + subYShift, avail, r.h), subFont, subCol, 0.0f, 0.5f);
+                canvas.DrawTextBox(drawSub, Rect(cx, visR.y + subYShift, avail, visR.h), subFont, subCol, 0.0f, 0.5f);
             }
             canvas.PopClip();
         }
@@ -192,13 +197,15 @@ Vec2 MeasureHeaderTitleBlock(
     const auto* payload = node ? node->As<HeaderTitleBlockPayload>() : nullptr;
     if (!payload) return {0.0f, 0.0f};
 
+    const HeaderBarChromeMetrics cm = theme.Painter().GetHeaderBarMetrics(theme, payload->focused);
+    const keel::f32 leadPad = cm.accentCaption ? 1.0f : 4.0f;
     const keel::f32 titleFont = theme.ResolveFontSize(payload->title, TextRole::LabelLarge, payload->size);
     const keel::f32 subFont = theme.ResolveFontSize(payload->subtitle, TextRole::LabelSmall, payload->size);
     const keel::f32 icSz = payload->icon.IsValid() ? 16.0f : 0.0f;
     const keel::f32 titleW = payload->title.empty() ? 0.0f : TextUtil::MeasureWidth(payload->title, titleFont, canvas);
     const keel::f32 subW = payload->subtitle.empty() ? 0.0f : TextUtil::MeasureWidth(payload->subtitle, subFont, canvas);
 
-    keel::f32 w = 4.0f;
+    keel::f32 w = leadPad;
     if (icSz > 0.0f) w += icSz;
     if (titleW > 0.0f) w += (icSz > 0.0f ? 6.0f : 0.0f) + titleW;
     if (subW > 0.0f) w += ((icSz > 0.0f || titleW > 0.0f) ? 8.0f : 0.0f) + subW;
@@ -220,8 +227,9 @@ void RenderHeaderTitleBlock(const Node* node, ICanvas& canvas, const UiTheme& th
     const keel::f32 titleFont = theme.ResolveFontSize(payload->title, TextRole::LabelLarge, payload->size);
     const keel::f32 subFont = theme.ResolveFontSize(payload->subtitle, TextRole::LabelSmall, payload->size);
 
+    const keel::f32 leadPad = cm.accentCaption ? 1.0f : 4.0f;
     canvas.PushClip(r);
-    keel::f32 cx = r.x + 4.0f;
+    keel::f32 cx = r.x + leadPad;
     if (payload->icon.IsValid()) {
         const keel::f32 icSz = keel::min(16.0f, r.h * 0.72f);
         payload->icon.Draw(canvas, Rect(cx, r.Center().y - icSz * 0.5f, icSz, icSz), titleCol);
@@ -286,7 +294,8 @@ void RenderWinCtrlButton(const Node* node, ICanvas& canvas, const UiTheme& theme
         .macStyle = p->macStyle,
         .hovered = p->hovered,
         .pressed = p->pressed,
-        .disabled = p->disabled
+        .disabled = p->disabled,
+        .icon = p->icon
     });
 }
 
@@ -459,6 +468,15 @@ bool HeaderBarScope::IsOnFreeCaptionSpace() const noexcept {
         if (ch->IsOutOfFlow() || ch->isSpacer || ch->id == m_titleNodeId) {
             continue;
         }
+        if (m_captionGroupNode != nullptr && ch == m_captionGroupNode) {
+            for (const Node* gc = ch->firstChild; gc != nullptr; gc = gc->nextSibling) {
+                if (gc->IsOutOfFlow() || gc->isSpacer || gc->type == NodeType::Spacer) continue;
+                if (gc->hovered || gc->pressed || m_ctx->GetPrevFrameBounds(gc->id).Contains(mouse)) {
+                    return false;
+                }
+            }
+            continue;
+        }
         if (ch->hovered || ch->pressed || m_ctx->GetPrevFrameBounds(ch->id).Contains(mouse)) {
             return false;
         }
@@ -597,6 +615,125 @@ void HeaderBarScope::Separator(keel::f32 ratio, keel::CallSite loc) {
     guikit::detail::Separator::Run(*m_ctx, ratio, sepCol, loc);
 }
 
+Response HeaderBarScope::CaptionButton(const CaptionButtonOptions& opts, keel::CallSite loc) {
+    if (!m_ctx || !m_node) return Response{};
+    const UiTheme& theme = m_node->GetTheme(m_ctx->GetTheme());
+    const HeaderBarChromeMetrics cm = theme.Painter().GetHeaderBarMetrics(theme, m_focused);
+    const keel::f32 contentBarH = m_opts.height.value_or(ResolveHeaderBarHeight(theme, m_opts.size, m_focused));
+    const keel::f32 btnH = (cm.controlBtnHeight > 0.0f)
+        ? cm.controlBtnHeight
+        : keel::max(22.0f, contentBarH - 6.0f);
+    const keel::f32 btnW = (cm.controlBtnHeight > 0.0f)
+        ? cm.controlBtnWidth
+        : keel::min(cm.controlBtnWidth, btnH + 4.0f);
+
+    if (m_captionGroupNode == nullptr) {
+        if (!m_opts.padding.has_value() && m_placement == WindowControlsPlacement::None) {
+            m_node->padding.right = cm.rightEdgePadding;
+        }
+        constexpr keel::u64 kCaptionGrpSeed = keel::hash_args("guikit::HeaderBar::CaptionButtonsGroup");
+        const Id grpId(keel::hash_args(m_node->id.value, kCaptionGrpSeed));
+        m_captionGroupNode = m_ctx->CreateNode(NodeType::Row, grpId, m_opts.disabled);
+        m_captionGroupNode->direction = FlexDirection::Row;
+        m_captionGroupNode->widthMode = SizeMode::Fixed;
+        m_captionGroupNode->fixedWidth = 0.0f;
+        m_captionGroupNode->heightMode = SizeMode::Fixed;
+        m_captionGroupNode->fixedHeight = btnH;
+        m_captionGroupNode->align = Alignment::Center;
+        m_captionGroupNode->gap = cm.controlGap;
+        m_captionGroupNode->SetOuterScale(m_captionGroupNode->GetRelativeScale());
+    }
+
+    const Id btnId = m_ctx->MakeChildId(loc);
+    const bool effDisabled = opts.disabled || m_node->disabled;
+    const Rect prevRect = m_ctx->GetPrevFrameBounds(btnId);
+
+    m_ctx->RegisterFocusable(btnId, effDisabled);
+    const WinCtrlHit hit = EvalWinCtrlBtn(*m_ctx, btnId, prevRect, effDisabled);
+    Response res{};
+    res.id = btnId;
+    res.rect = prevRect;
+    res.hovered = hit.hovered;
+    res.pressed = hit.pressed;
+    res.clicked = hit.clicked;
+    res.ctx = m_ctx;
+
+    if (!effDisabled && m_ctx->IsFocused(btnId) &&
+        (m_ctx->ConsumeKey(Key::Space) || m_ctx->ConsumeKey(Key::Enter))) {
+        res.clicked = true;
+    }
+    if (hit.hovered && !opts.tooltip.empty()) {
+        m_ctx->SetTooltip(opts.tooltip, prevRect);
+    }
+
+    const Icon allocIcon = m_ctx->AllocIcon(opts.icon);
+
+    {
+        m_ctx->PushContainer(m_captionGroupNode);
+        const bool hadPrev = (m_captionGroupNode->childCount > 0u);
+        bool addedCloseGap = false;
+        if (opts.kind == WindowControlKind::Close && hadPrev && cm.closeExtraGap > 0.0f) {
+            constexpr keel::u64 kCaptionGapSeed = keel::hash_args("guikit::HeaderBar::CaptionCloseGap");
+            const Id gapId(keel::hash_args(btnId.value, kCaptionGapSeed));
+            Node* gapNode = m_ctx->CreateNode(NodeType::Spacer, gapId);
+            gapNode->widthMode = SizeMode::Fixed;
+            gapNode->heightMode = SizeMode::Fixed;
+            gapNode->fixedWidth = cm.closeExtraGap;
+            gapNode->fixedHeight = 1.0f;
+            gapNode->isSpacer = false;
+            gapNode->flexGrow = 0.0f;
+            gapNode->measureFn = [](const Node* n, keel::f32, ICanvas*, const UiTheme&) noexcept -> Vec2 {
+                return {n->fixedWidth, n->fixedHeight};
+            };
+            addedCloseGap = true;
+        }
+        m_captionGroupNode->fixedWidth +=
+            (hadPrev ? cm.controlGap : 0.0f) +
+            (addedCloseGap ? (cm.closeExtraGap + cm.controlGap) : 0.0f) +
+            btnW;
+        Node* btn = m_ctx->CreateNode(NodeType::Button, btnId, effDisabled);
+        btn->widthMode = SizeMode::Fixed;
+        btn->heightMode = SizeMode::Fixed;
+        btn->fixedWidth = btnW;
+        btn->fixedHeight = btnH;
+        btn->hovered = hit.hovered;
+        btn->pressed = hit.pressed;
+        btn->focused = !effDisabled && m_ctx->IsFocusVisible(btnId);
+
+        auto* payload = m_ctx->AllocPayload<WinCtrlButtonPayload>(WinCtrlButtonPayload{
+            .kind = opts.kind,
+            .maximized = opts.maximized,
+            .focused = m_focused,
+            .macStyle = false,
+            .hovered = hit.hovered,
+            .pressed = hit.pressed,
+            .disabled = effDisabled,
+            .icon = allocIcon,
+            .width = btnW,
+            .height = btnH
+        });
+        btn->SetPayload(payload);
+        btn->widthIndependentHeight = 1u;
+        btn->measureFn = &MeasureWinCtrlButton;
+        btn->renderFn = &RenderWinCtrlButton;
+        btn->visualHash = keel::hash_args(
+            keel::as<keel::u8>(opts.kind),
+            opts.maximized,
+            m_focused,
+            hit.hovered,
+            hit.pressed,
+            effDisabled,
+            keel::as<keel::u8>(allocIcon.GetType()),
+            keel::as<keel::u8>(allocIcon.GetId()),
+            btnW,
+            btnH
+        );
+        m_ctx->PopContainer(m_captionGroupNode);
+    }
+
+    return res;
+}
+
 void detail::HeaderBar::EmitTrailingControls(
     Context& ctx,
     const HeaderBarOptions& opts,
@@ -704,14 +841,30 @@ HeaderBarScope detail::HeaderBar::Open(
         }
     }
 
-    const keel::f32 barH = opts.height.value_or(ResolveHeaderBarHeight(theme, opts.size, focused));
+    const Color resolvedBorder = (opts.border.width > 0.0f || opts.border.color.HasAny())
+        ? theme.ResolveColor(opts.border.color, false, false, activeDisabled, theme.palette.borderSubtle)
+        : Color::Transparent();
+    const bool drawBottomBorder = (opts.border.width > 0.0f && resolvedBorder.a > 0u);
+
+    const bool insideCsdFrame = (ctx.GetActiveWindowFrameInsetDp() > 0.0f) ||
+        (node->parent != nullptr && node->parent->GetSurfaceRole() == SurfaceRole::Window && node->parent->borderWidth > 0.0f);
+    const keel::f32 rawTopOverlap = (opts.bindToWindow && !maximized && !insideCsdFrame && host.getTopFrameOverlapDp)
+        ? keel::max(0.0f, host.getTopFrameOverlapDp())
+        : 0.0f;
+    const keel::f32 rootZoom = (ctx.GetRootZoom() > 0.01f) ? ctx.GetRootZoom() : 1.0f;
+    const keel::f32 topOverlapDp = rawTopOverlap / rootZoom;
+    const keel::f32 contentBarH = opts.height.value_or(ResolveHeaderBarHeight(theme, opts.size, focused));
+    const keel::f32 bottomShelfDp = (drawBottomBorder && contentBarH > 12.0f) ? cm.bottomMargin : 0.0f;
+    const keel::f32 barH = contentBarH + topOverlapDp;
     const keel::f32 gap = opts.gap.value_or(6.0f);
-    const Padding pad = opts.padding.value_or(Padding(
-        8.0f,
+    Padding pad = opts.padding.value_or(Padding(
+        cm.leftEdgePadding,
         0.0f,
-        (placement == WindowControlsPlacement::Right ? cm.rightEdgePadding : 8.0f),
+        (placement == WindowControlsPlacement::Right ? cm.rightEdgePadding : cm.leftEdgePadding),
         0.0f
     ));
+    pad.top += topOverlapDp;
+    pad.bottom += bottomShelfDp;
 
     node->direction = FlexDirection::Row;
     node->widthMode = SizeMode::Stretch;
@@ -734,9 +887,6 @@ HeaderBarScope detail::HeaderBar::Open(
     const Color resolvedBg = opts.background.IsBackgroundEnabled(false)
         ? theme.ResolveColor(opts.background, false, false, activeDisabled, defaultBg)
         : defaultBg;
-    const Color resolvedBorder = (opts.border.width > 0.0f || opts.border.color.HasAny())
-        ? theme.ResolveColor(opts.border.color, false, false, activeDisabled, theme.palette.borderSubtle)
-        : Color::Transparent();
 
     // Resolve displayed title (fall back to host window title when empty and showWindowTitle is enabled)
     UiText resolvedTitle = opts.title;
@@ -767,16 +917,20 @@ HeaderBarScope detail::HeaderBar::Open(
         .focused = focused,
         .explicitBg = explicitBg,
         .bgColor = resolvedBg,
-        .drawBottomBorder = (opts.border.width > 0.0f && resolvedBorder.a > 0u),
+        .drawBottomBorder = drawBottomBorder,
         .borderColor = resolvedBorder,
         .borderWidth = opts.border.width,
         .topRadius = inheritedTopRadius,
+        .topOverlapDp = topOverlapDp,
+        .bottomShelfDp = bottomShelfDp,
         .size = opts.size
     });
     node->SetPayload(renderPayload);
     node->renderFn = &RenderHeaderBarBackground;
     node->visualHash = keel::hash_args(
         barH,
+        topOverlapDp,
+        bottomShelfDp,
         resolvedBg.ToUint32(),
         explicitBg,
         resolvedBorder.ToUint32(),
@@ -807,7 +961,7 @@ HeaderBarScope detail::HeaderBar::Open(
             minHit.hovered, minHit.pressed,
             maxHit.hovered, maxHit.pressed,
             clsHit.hovered, clsHit.pressed,
-            barH
+            contentBarH
         );
     }
 

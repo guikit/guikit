@@ -87,6 +87,8 @@ struct WindowHostService {
     keel::Function<bool()> isCustomTitleBar{};
     keel::Function<bool(bool)> setCustomTitleBar{};
     keel::Function<bool()> isResizable{};
+    keel::Function<bool()> hasOuterResizeFrame{};
+    keel::Function<keel::f32()> getTopFrameOverlapDp{};
     keel::Function<void()> startSystemMove{};
     keel::Function<void(WindowHitRegion)> startSystemResize{};
     keel::Function<bool()> supportsFileDialogs{};
@@ -797,6 +799,10 @@ public:
     void RegisterWindowControlRect(WindowHitRegion region, Rect rect);
     /// Registers a layout node whose laid-out bounds map to a semantic window control button at end of frame.
     void RegisterWindowControlNode(WindowHitRegion region, Id nodeId);
+    /// Registers the client-drawn outer CSD window frame thickness in logical dp (used for resize hit-testing & overlap suppression).
+    void RegisterWindowFrameInset(keel::f32 insetDp) noexcept { m_currWindowFrameInsetDp = keel::max(0.0f, insetDp); }
+    [[nodiscard]] keel::f32 GetActiveWindowFrameInsetDp() const noexcept { return m_currWindowFrameInsetDp; }
+    [[nodiscard]] keel::f32 GetPrevWindowFrameInsetDp() const noexcept { return m_prevWindowFrameInsetDp; }
 
     /// Resolves the OS CSD hit-test region at `logicalPos` (`clientPx / dpiScale`) using host resizable/maximized state.
     [[nodiscard]] WindowHitRegion ResolveWindowHitRegion(Vec2 logicalPos, keel::f32 resizeBorderDp = 6.0f) const noexcept;
@@ -805,7 +811,8 @@ public:
         Vec2 logicalPos,
         bool resizable,
         bool maximized,
-        keel::f32 resizeBorderDp = 6.0f
+        keel::f32 resizeBorderDp = 6.0f,
+        bool outerResizeFrame = false
     ) const noexcept;
 
     /// Clears held mouse button state after a blocking native OS modal dialog returns (prevents stuck button press).
@@ -1341,6 +1348,8 @@ private:
     keel::SmallArray<WindowControlRect, 6> m_currWindowControlRects;
     keel::SmallArray<WindowControlNodeRef, 6> m_currWindowControlNodes;
     keel::SmallArray<WindowControlRect, 6> m_prevWindowControlRegions;
+    keel::f32 m_currWindowFrameInsetDp{0.0f};
+    keel::f32 m_prevWindowFrameInsetDp{0.0f};
 
     // Active text editing buffer, diff undo/redo histories, IME & OS file drop state
     detail::TextBuffer m_editState;

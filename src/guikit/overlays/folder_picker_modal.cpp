@@ -6,10 +6,12 @@
 #include "guikit/display/tag.hpp"
 #include "guikit/display/text.hpp"
 #include "guikit/fields/input_field.hpp"
+#include "guikit/layout/column.hpp"
 #include "guikit/layout/row.hpp"
 #include "guikit/layout/scroll_area.hpp"
 #include "guikit/overlays/modal.hpp"
 #include "guikit/surfaces/card.hpp"
+#include "guikit/surfaces/header_bar.hpp"
 #include "keel/algo.h"
 #include "keel/fs.h"
 #include "keel/utf8.h"
@@ -80,12 +82,28 @@ void FolderPickerModal::Render(Context& ui, SelectCallback onSelected) {
 
     if (auto modal = Modal(ui, m_open)) {
         if (auto card = Card(ui, {
-            .gap = 10.0f,
-            .padding = Padding::All(16.0f),
+            .gap = 0.0f,
+            .padding = Padding::All(0.0f),
             .width = 480.0f,
-            .surface = SurfaceRole::Raised
+            .surface = SurfaceRole::Window,
+            .clipChildren = true
         })) {
-            Heading(ui, {.label = m_title.as_ref()});
+            if (auto hb = HeaderBar(ui, {
+                .title = m_title.as_ref(),
+                .icon = Icon::Folder(),
+                .showWindowTitle = false,
+                .showWindowControls = false,
+                .bindToWindow = false,
+                .allowDrag = false,
+                .allowDoubleClickMaximize = false,
+                .size = UiSize::Sm
+            })) {
+                hb.Spacer();
+                if (hb.CaptionButton({.kind = WindowControlKind::Close, .tooltip = "Close (Esc)"})) {
+                    m_open = false;
+                }
+            }
+            if (auto body = Column(ui, {.gap = 10.0f, .padding = Padding::All(14.0f), .width = SizeMode::Stretch})) {
 
             if (auto bar = Row(ui, {
                 .gap = 4.0f,
@@ -251,6 +269,7 @@ void FolderPickerModal::Render(Context& ui, SelectCallback onSelected) {
                     pendingSelect = keel::String::from(chosenPreview);
                     modal.Close();
                 }
+            }
             }
         }
     }

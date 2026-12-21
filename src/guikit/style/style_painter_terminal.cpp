@@ -149,7 +149,7 @@ void DrawSurfaceBg(ICanvas& canvas, const UiTheme& theme, const SurfacePaintPara
     Elevation elev = p.elevation;
     if (elev == Elevation::None) {
         if (p.role == SurfaceRole::Raised) elev = Elevation::Md;
-        else if (p.role == SurfaceRole::Popup) elev = Elevation::Lg;
+        else if (p.role == SurfaceRole::Popup || (p.role == SurfaceRole::Window && p.borderWidth > 0.0f)) elev = Elevation::Lg;
     }
     DrawHardShadow(canvas, theme, r, elev, p.shadowScale);
 
@@ -197,6 +197,11 @@ void DrawSurfaceFrame(ICanvas& canvas, const UiTheme& theme, const SurfacePaintP
         case SurfaceRole::DockEdge:
             DrawSingleBox(canvas, pg, r, 0, g, col);          // Wells (lists, trees, tables)
             return;
+        case SurfaceRole::Window:
+            if (p.borderWidth > 0.0f) {
+                DrawDoubleBox(canvas, pg, r, 0, g, col);       // Windows: flush ╔═╗ double frame
+            }
+            return;
         case SurfaceRole::None:
             return;
     }
@@ -212,6 +217,8 @@ keel::f32 FrameCaptionLineOffset(const ICanvas& canvas, const UiTheme& /*theme*/
             return pg.PxToDp(g.inset + g.step + g.gap / 2);
         case SurfaceRole::Popup:
             return pg.PxToDp(g.step * 2) + pg.PxToDp(g.step) * 0.5f;
+        case SurfaceRole::Window:
+            return pg.PxToDp(g.step + g.gap / 2);
         case SurfaceRole::None:
         case SurfaceRole::Sunken:
         case SurfaceRole::DockEdge:
@@ -240,6 +247,8 @@ keel::f32 GetSurfaceFrameInset(SurfaceRole role, keel::f32 borderWidth, DockSeam
         case SurfaceRole::Sunken:
         case SurfaceRole::DockEdge:
             return kStepDp;                               // 1 dp (`┌─┐` flush single box)
+        case SurfaceRole::Window:
+            return (borderWidth <= 0.0f) ? 0.0f : (kStepDp + kGapDp + kStepDp); // 4 dp (`╔═╗` flush double frame)
         case SurfaceRole::None:
             break;
     }
@@ -677,7 +686,9 @@ HeaderBarChromeMetrics GetHeaderBarMetrics(const UiTheme& theme, bool focused) n
         .controlBtnHeight = 0.0f,
         .controlGap = 0.0f,
         .closeExtraGap = 0.0f,
+        .leftEdgePadding = 4.0f,
         .rightEdgePadding = 2.0f,
+        .bottomMargin = 0.0f,
         .accentCaption = true
     };
 }
@@ -742,6 +753,37 @@ void DrawWindowControlButton(ICanvas& canvas, const UiTheme& theme, const Window
             canvas.DrawLine(Vec2(x1, y0), Vec2(x0, y1), ink, stroke);
             break;
         }
+        case WindowControlKind::PopOut: {
+            FillPx(canvas, pg, cx - half, cy - half + step * 2, cx - half + step, cy + half, ink);
+            FillPx(canvas, pg, cx - half, cy + half - step, cx + half - step * 2, cy + half, ink);
+            FillPx(canvas, pg, cx, cy - half, cx + half, cy - half + step, ink);
+            FillPx(canvas, pg, cx + half - step, cy - half, cx + half, cy, ink);
+            const keel::f32 stroke = keel::max(1.0f, pg.StrokeDp(1.25f));
+            canvas.DrawLine(
+                Vec2(pg.PxToLogicalX(cx - step), pg.PxToLogicalY(cy + step)),
+                Vec2(pg.PxToLogicalX(cx + half), pg.PxToLogicalY(cy - half)),
+                ink,
+                stroke
+            );
+            break;
+        }
+        case WindowControlKind::Redock: {
+            StrokeRectPx(canvas, pg, cx - half, cy, cx, cy + half, step, ink);
+            const keel::f32 stroke = keel::max(1.0f, pg.StrokeDp(1.25f));
+            canvas.DrawLine(
+                Vec2(pg.PxToLogicalX(cx + half), pg.PxToLogicalY(cy - half)),
+                Vec2(pg.PxToLogicalX(cx - step), pg.PxToLogicalY(cy + step)),
+                ink,
+                stroke
+            );
+            break;
+        }
+        case WindowControlKind::Custom:
+            if (p.icon.IsValid()) {
+                const keel::f32 icSz = pg.PxToDp(keel::max(step * 6, half * 2));
+                p.icon.Draw(canvas, Rect(pg.PxToLogicalX(cx) - icSz * 0.5f, pg.PxToLogicalY(cy) - icSz * 0.5f, icSz, icSz), ink);
+            }
+            break;
     }
 }
 

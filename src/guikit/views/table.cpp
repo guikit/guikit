@@ -547,6 +547,20 @@ void ResolveColumnWidths(TableData& data, keel::f32 viewportW, const UiTheme& th
     UpdateVisibleColRange(data);
 }
 
+[[nodiscard]] bool HasOuterSunkenTableFrame(const TableOptions& opts, const UiTheme& theme) noexcept {
+    if (opts.border.width > 0.0f) {
+        return true;
+    }
+    return !opts.border.color.IsNone() && theme.Painter().GetChromeMetrics(theme).recessedRegions;
+}
+
+[[nodiscard]] keel::f32 EffectiveTableBorderWidth(const TableOptions& opts, const UiTheme& theme) noexcept {
+    if (opts.border.width > 0.0f) {
+        return opts.border.width;
+    }
+    return HasOuterSunkenTableFrame(opts, theme) ? 1.0f : 0.0f;
+}
+
 void ComputeTableRegions(
     const Node* node,
     TableData& data,
@@ -555,8 +569,9 @@ void ComputeTableRegions(
 ) noexcept {
     data.frameRect = outerBounds;
     const bool roundedOverride = data.opts.border.radius.has_value() && (*data.opts.border.radius > 0.01f);
-    const keel::f32 inset = (data.opts.border.width > 0.0f)
-        ? theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Sunken, data.opts.border.width, roundedOverride)
+    const keel::f32 effBw = EffectiveTableBorderWidth(data.opts, theme);
+    const keel::f32 inset = (effBw > 0.0f)
+        ? theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Sunken, effBw, roundedOverride)
         : 0.0f;
     data.bevelInset = inset;
     data.innerFrameRect = (inset > 0.0f)
@@ -2279,7 +2294,7 @@ void detail::Table::RenderBody(
     const bool solidSelTheme = theme.Painter().GetChromeMetrics(theme).solidSelectionHighlight;
 
     // 1. Draw outer table surface background via active IStylePainter
-    const bool hasOuterFrame = (data->opts.border.width > 0.0f);
+    const bool hasOuterFrame = HasOuterSunkenTableFrame(data->opts, theme);
     const Color defaultBodyBg = pal.inputBackground;
     const Color tableBodyHostBg = data->opts.background.IsBackgroundEnabled(true)
         ? theme.ResolveColor(data->opts.background, false, false, node->disabled, defaultBodyBg)
@@ -2974,8 +2989,8 @@ void detail::Table::RenderChromeAndScrollbars(
     }
     if (showV && showH) {
         const Rect cornerRect(
-            keel::floor(data->bodyViewportRect.Right() - sm.trackWidth - sm.margin),
-            keel::floor(data->bodyViewportRect.Bottom() - sm.trackWidth - sm.margin),
+            data->bodyViewportRect.Right() - sm.trackWidth - sm.margin,
+            data->bodyViewportRect.Bottom() - sm.trackWidth - sm.margin,
             sm.trackWidth,
             sm.trackWidth
         );
@@ -2987,7 +3002,7 @@ void detail::Table::RenderChromeAndScrollbars(
     }
 
     // 4. Outer surface frame / 3D sunken bevel via active IStylePainter
-    const keel::f32 bw = (data->opts.border.width > 0.0f) ? data->opts.border.width : 0.0f;
+    const keel::f32 bw = EffectiveTableBorderWidth(data->opts, theme);
     if (bw > 0.0f) {
         const Color borderCol = (data->state->resizingCol >= 0)
             ? pal.accent

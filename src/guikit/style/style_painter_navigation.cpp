@@ -20,23 +20,59 @@ void DrawScrollbarArrowGlyph(
     keel::f32 shift
 ) {
     if (style == ScrollbarArrowStyle::None || color.a == 0u) return;
-    const keel::f32 cx = keel::floor(btnRect.x + btnRect.w * 0.5f) + 0.5f + shift;
-    const keel::f32 cy = keel::floor(btnRect.y + btnRect.h * 0.5f) + 0.5f + shift;
+    const PixelGrid pg = PixelGrid::From(canvas);
+    const PixelGrid::SnappedPxRect sp = pg.SnapRectPx(btnRect);
+    const keel::i32 wPx = sp.Width();
+    const keel::i32 hPx = sp.Height();
+    if (wPx < 3 || hPx < 3) return;
+
+    const keel::i32 shiftPx = (shift > 0.0f)
+        ? pg.StrokePx(shift)
+        : ((shift < 0.0f) ? -pg.StrokePx(-shift) : 0);
+    const keel::f32 shiftDp = pg.PxToDp(shiftPx);
+    const keel::f32 cx = pg.PxToLogicalX(sp.x0) + pg.PxToDp(wPx) * 0.5f + shiftDp;
+    const keel::f32 cy = pg.PxToLogicalY(sp.y0) + pg.PxToDp(hPx) * 0.5f + shiftDp;
     const keel::f32 dim = keel::min(btnRect.w, btnRect.h);
     const keel::f32 dir = isStart ? -1.0f : 1.0f;
 
     if (style == ScrollbarArrowStyle::Triangle) {
-        const keel::f32 halfBase = keel::clamp(keel::floor(dim * 0.25f), 2.5f, 5.0f);
-        const keel::f32 tipOff = keel::clamp(keel::floor(dim * 0.16f), 2.0f, 3.5f);
+        const keel::i32 minDimPx = keel::min(wPx, hPx);
+        const keel::i32 alongSpan = horizontal ? wPx : hPx;
+        const keel::i32 along0 = horizontal ? sp.x0 : sp.y0;
+        const keel::i32 crossSpan = horizontal ? hPx : wPx;
+        const keel::i32 cross0 = horizontal ? sp.y0 : sp.x0;
+
+        const keel::i32 triHPx = keel::clamp(
+            keel::round_i32(keel::as<keel::f32>(minDimPx) * 0.25f),
+            3,
+            keel::max(3, alongSpan - 4)
+        );
+        const keel::i32 padAlongPx = (alongSpan - triHPx) / 2;
+        const keel::i32 tipPx = isStart
+            ? (along0 + padAlongPx + shiftPx)
+            : (along0 + alongSpan - padAlongPx + shiftPx);
+        const keel::i32 basePx = isStart ? (tipPx + triHPx) : (tipPx - triHPx);
+
+        const keel::f32 midCrossPx =
+            keel::as<keel::f32>(cross0) + keel::as<keel::f32>(crossSpan) * 0.5f + keel::as<keel::f32>(shiftPx);
+        const keel::f32 maxHalfCrossPx = keel::max(1.5f, keel::as<keel::f32>(crossSpan) * 0.5f - 2.0f);
+        const keel::f32 rawLeftPx = keel::round(midCrossPx - keel::as<keel::f32>(triHPx) * 0.85f);
+        const keel::f32 halfBasePx = keel::clamp(midCrossPx - rawLeftPx, 1.5f, maxHalfCrossPx);
+        const keel::f32 halfBaseDp = halfBasePx * pg.invScale;
+
         VectorPath tri;
         if (horizontal) {
-            tri.MoveTo({cx + dir * tipOff, cy});
-            tri.LineTo({cx - dir * tipOff, cy - halfBase});
-            tri.LineTo({cx - dir * tipOff, cy + halfBase});
+            const keel::f32 tipX = pg.PxToLogicalX(tipPx);
+            const keel::f32 baseX = pg.PxToLogicalX(basePx);
+            tri.MoveTo({tipX, cy});
+            tri.LineTo({baseX, cy - halfBaseDp});
+            tri.LineTo({baseX, cy + halfBaseDp});
         } else {
-            tri.MoveTo({cx, cy + dir * tipOff});
-            tri.LineTo({cx - halfBase, cy - dir * tipOff});
-            tri.LineTo({cx + halfBase, cy - dir * tipOff});
+            const keel::f32 tipY = pg.PxToLogicalY(tipPx);
+            const keel::f32 baseY = pg.PxToLogicalY(basePx);
+            tri.MoveTo({cx, tipY});
+            tri.LineTo({cx - halfBaseDp, baseY});
+            tri.LineTo({cx + halfBaseDp, baseY});
         }
         tri.Close();
         PathPaint pp{};
@@ -94,6 +130,30 @@ using detail::painter::ResolveContrastInk;
 
 [[nodiscard]] keel::f32 ResolveFramedScrollbarLineWidth(const UiTheme& theme) noexcept {
     return keel::max(1.0f, 1.5f * keel::max(theme.borderScale, 0.5f));
+}
+
+[[nodiscard]] Rect SnapThumbRectConstantSpan(
+    const PixelGrid& pg,
+    Rect trackRect,
+    Rect thumbR,
+    bool horizontal
+) noexcept {
+    const PixelGrid::SnappedPxRect crossSp = pg.SnapRectPx(thumbR);
+    const PixelGrid::SnappedPxRect trackSp = pg.SnapRectPx(trackRect);
+    if (horizontal) {
+        const keel::i32 trackSpan = keel::max(1, trackSp.Width());
+        const keel::i32 spanPx = keel::clamp(pg.StrokePx(thumbR.w), 1, trackSpan);
+        const keel::i32 startPx = (trackSp.Width() > 0)
+            ? keel::clamp(pg.SnapXToPx(thumbR.x), trackSp.x0, trackSp.x1 - spanPx)
+            : pg.SnapXToPx(thumbR.x);
+        return pg.PxRectToLogical(startPx, crossSp.y0, startPx + spanPx, crossSp.y1);
+    }
+    const keel::i32 trackSpan = keel::max(1, trackSp.Height());
+    const keel::i32 spanPx = keel::clamp(pg.StrokePx(thumbR.h), 1, trackSpan);
+    const keel::i32 startPx = (trackSp.Height() > 0)
+        ? keel::clamp(pg.SnapYToPx(thumbR.y), trackSp.y0, trackSp.y1 - spanPx)
+        : pg.SnapYToPx(thumbR.y);
+    return pg.PxRectToLogical(crossSp.x0, startPx, crossSp.x1, startPx + spanPx);
 }
 
 } // namespace
@@ -451,12 +511,13 @@ void DefaultStylePainter::DrawScrollbar(
         } else if (sb.chrome == ScrollbarChromeStyle::Flat) {
             canvas.DrawRect(p.trackRect, trackBg);
         } else if (sb.chrome == ScrollbarChromeStyle::ClassicBevel) {
-            canvas.DrawRect(p.trackRect, trackBg);
+            const Rect snappedTrack = PixelGrid::From(canvas).SnapRect(p.trackRect);
+            canvas.DrawRect(snappedTrack, trackBg);
             const Color edgeTint = theme.bevel.shadowInner.WithAlphaF(0.20f);
             if (p.horizontal) {
-                canvas.DrawRect(Rect(p.trackRect.x, p.trackRect.y, p.trackRect.w, 1.0f), edgeTint);
+                canvas.DrawRect(Rect(snappedTrack.x, snappedTrack.y, snappedTrack.w, PixelGrid::From(canvas).UnitStepDp()), edgeTint);
             } else {
-                canvas.DrawRect(Rect(p.trackRect.x, p.trackRect.y, 1.0f, p.trackRect.h), edgeTint);
+                canvas.DrawRect(Rect(snappedTrack.x, snappedTrack.y, PixelGrid::From(canvas).UnitStepDp(), snappedTrack.h), edgeTint);
             }
         } else {
             // ScrollbarChromeStyle::Framed (Brutalist): solid rail + content-side bold divider
@@ -492,13 +553,15 @@ void DefaultStylePainter::DrawScrollbar(
             }
         }
 
+        const PixelGrid pgThumb = PixelGrid::From(canvas);
+        const Rect snappedThumb = SnapThumbRectConstantSpan(pgThumb, p.trackRect, thumbR, p.horizontal);
         const bool thumbHot = p.thumbHovered || (p.hovered && !p.startHovered && !p.endHovered);
         if (sb.chrome == ScrollbarChromeStyle::ClassicBevel) {
             const Color thumbCol = p.dragging
                 ? pal.surfaceActive.WithAlpha(255u)
                 : (thumbHot ? pal.surfaceHover.WithAlpha(255u) : pal.surface);
-            canvas.DrawRect(thumbR, thumbCol);
-            DrawBevelFrame(canvas, thumbR, theme.bevel, /*sunken=*/false, /*thin=*/false);
+            canvas.DrawRect(snappedThumb, thumbCol);
+            DrawBevelFrame(canvas, snappedThumb, theme.bevel, /*sunken=*/false, /*thin=*/false);
         } else {
             const Color rawThumb = p.dragging
                 ? accent
@@ -508,14 +571,14 @@ void DefaultStylePainter::DrawScrollbar(
                 ? theme.EnsureReadableAccent(rawThumb, thumbRefBg, thumbHot ? 3.0f : 2.2f)
                 : rawThumb;
             if (sb.chrome == ScrollbarChromeStyle::Modern) {
-                canvas.DrawRoundRect(thumbR, p.cornerRadius, thumbCol, Color::Transparent(), 0.0f);
+                canvas.DrawRoundRect(snappedThumb, p.cornerRadius, thumbCol, Color::Transparent(), 0.0f);
             } else if (sb.chrome == ScrollbarChromeStyle::Flat) {
-                canvas.DrawRect(thumbR, thumbCol);
+                canvas.DrawRect(snappedThumb, thumbCol);
             } else {
                 const Color thumbBorder = (Color::ContrastRatio(pal.borderHover, thumbCol) >= 1.35f)
                     ? pal.borderHover
                     : Color::BestTextColor(thumbCol, pal.textPrimary, pal.background);
-                canvas.DrawRoundRect(thumbR, 0.0f, thumbCol, thumbBorder, keel::min(framedLineW, 1.5f));
+                canvas.DrawRoundRect(snappedThumb, 0.0f, thumbCol, thumbBorder, keel::min(framedLineW, 1.5f));
             }
         }
     }
@@ -531,8 +594,10 @@ void DefaultStylePainter::DrawScrollbar(
 
             Rect glyphRect = r;
             if (sb.chrome == ScrollbarChromeStyle::ClassicBevel) {
-                canvas.DrawRect(r, btnBg);
-                DrawBevelFrame(canvas, r, theme.bevel, /*sunken=*/press, /*thin=*/false);
+                const Rect snappedBtn = PixelGrid::From(canvas).SnapRect(r);
+                glyphRect = snappedBtn;
+                canvas.DrawRect(snappedBtn, btnBg);
+                DrawBevelFrame(canvas, snappedBtn, theme.bevel, /*sunken=*/press, /*thin=*/false);
             } else if (isFramed) {
                 canvas.DrawRect(r, btnBg);
                 if (p.horizontal) {
@@ -582,7 +647,7 @@ void DefaultStylePainter::DrawScrollbarCorner(
     }
     const auto& pal = theme.palette;
     if (sb.chrome == ScrollbarChromeStyle::ClassicBevel) {
-        canvas.DrawRect(cornerRect, pal.surface);
+        canvas.DrawRect(PixelGrid::From(canvas).SnapRect(cornerRect), pal.surface);
         return;
     }
 

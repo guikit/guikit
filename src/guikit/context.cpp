@@ -206,6 +206,7 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
     m_currWindowDragNodes.clear();
     m_currWindowControlRects.clear();
     m_currWindowControlNodes.clear();
+    m_currWindowFrameInsetDp = 0.0f;
     m_registeredAccelerators.clear();
     m_latchedAcceleratorConsumed = false;
     m_acceleratorsDispatchedThisFrame = false;
@@ -2791,6 +2792,7 @@ void Context::EndFrame(ICanvas& canvas) {
             m_prevWindowControlRegions.push_back(WindowControlRect{.region = cn.region, .rect = r});
         }
     }
+    m_prevWindowFrameInsetDp = m_currWindowFrameInsetDp;
 
     if (const Id portalId = m_overlays.GetOpenPopupPortalId(); portalId.IsValid()) {
         const Rect portalRect = m_hitTree.GetPrevUnclippedBounds(portalId);
@@ -3144,7 +3146,7 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
         .borderWidth = node->borderWidth,
         .explicitBorder = node->explicitBorder != 0,
         .elevation = (resolvedSurfaceRole == SurfaceRole::Raised) ? Elevation::Md
-                   : (resolvedSurfaceRole == SurfaceRole::Popup ? Elevation::Lg : Elevation::None),
+                   : ((resolvedSurfaceRole == SurfaceRole::Popup || (resolvedSurfaceRole == SurfaceRole::Window && node->borderWidth > 0.0f)) ? Elevation::Lg : Elevation::None),
         .bgGradient = nodeGrads.bg,
         .borderGradient = nodeGrads.border,
         .title = (node->type == NodeType::Card) ? node->text : keel::StringRef{},
@@ -3359,14 +3361,16 @@ void Context::ResetMouseButtonsAfterModalDialog() noexcept {
 WindowHitRegion Context::ResolveWindowHitRegion(Vec2 logicalPos, keel::f32 resizeBorderDp) const noexcept {
     const bool resizable = m_windowHost.isResizable ? m_windowHost.isResizable() : true;
     const bool maximized = m_windowHost.isMaximized ? m_windowHost.isMaximized() : false;
-    return ResolveWindowHitRegion(logicalPos, resizable, maximized, resizeBorderDp);
+    const bool outerFrame = m_windowHost.hasOuterResizeFrame ? m_windowHost.hasOuterResizeFrame() : false;
+    return ResolveWindowHitRegion(logicalPos, resizable, maximized, resizeBorderDp, outerFrame);
 }
 
 WindowHitRegion Context::ResolveWindowHitRegion(
     Vec2 logicalPos,
     bool resizable,
     bool maximized,
-    keel::f32 resizeBorderDp
+    keel::f32 resizeBorderDp,
+    bool outerResizeFrame
 ) const noexcept {
     const Vec2 logicalSize = (m_pixelsPerDp > 0.001f) ? (m_viewportSize / m_pixelsPerDp) : m_viewportSize;
 
@@ -3377,10 +3381,11 @@ WindowHitRegion Context::ResolveWindowHitRegion(
         const bool insideX = logicalPos.x >= -1.0f && logicalPos.x <= (logicalSize.x + 1.0f);
         const bool insideY = logicalPos.y >= -1.0f && logicalPos.y <= (logicalSize.y + 1.0f);
         if (insideX && insideY) {
-            const bool onLeft   = logicalPos.x < b;
-            const bool onRight  = logicalPos.x >= (logicalSize.x - b);
+            const keel::f32 sideB = outerResizeFrame ? m_prevWindowFrameInsetDp : b;
+            const bool onLeft   = (sideB > 0.0f) && (logicalPos.x < sideB);
+            const bool onRight  = (sideB > 0.0f) && (logicalPos.x >= (logicalSize.x - sideB));
             const bool onTop    = logicalPos.y < b;
-            const bool onBottom = logicalPos.y >= (logicalSize.y - b);
+            const bool onBottom = (sideB > 0.0f) && (logicalPos.y >= (logicalSize.y - sideB));
 
             const bool nearLeft   = logicalPos.x < corner;
             const bool nearRight  = logicalPos.x >= (logicalSize.x - corner);
@@ -3418,6 +3423,12 @@ WindowHitRegion Context::ResolveWindowHitRegion(
 
     // 2. Registered semantic window control buttons (Minimize / Maximize / Close)
     for (const auto& ctrl : m_prevWindowControlRegions) {
+        const bool isResizeReg =
+            keel::as<keel::u8>(ctrl.region) >= keel::as<keel::u8>(WindowHitRegion::ResizeLeft) &&
+            keel::as<keel::u8>(ctrl.region) <= keel::as<keel::u8>(WindowHitRegion::ResizeBottomRight);
+        if (isResizeReg && (!resizable || maximized)) {
+            continue;
+        }
         if (ctrl.rect.Contains(logicalPos)) {
             return ctrl.region;
         }

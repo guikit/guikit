@@ -1264,8 +1264,8 @@ void detail::ta_impl::RenderTextArea(
 
     if (L.needVScroll && L.needHScroll) {
         const Rect cornerRect(
-            keel::floor(L.innerBounds.Right() - sm.trackWidth - sm.margin),
-            keel::floor(L.innerBounds.Bottom() - sm.trackWidth - sm.margin),
+            L.innerBounds.Right() - sm.trackWidth - sm.margin,
+            L.innerBounds.Bottom() - sm.trackWidth - sm.margin,
             sm.trackWidth,
             sm.trackWidth
         );

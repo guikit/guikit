@@ -17,6 +17,9 @@ namespace {
 
 struct StatusBarPayload {
     StatusBarOverflow overflow{StatusBarOverflow::Auto};
+    StatusBarStyle style{StatusBarStyle::Surface};
+    bool showResizeGrip{false};
+    Rect gripRect{};
 };
 
 struct StatusSegmentPayload {
@@ -70,7 +73,9 @@ Vec2 MeasureStatusSegment(
     const StatusItemOptions& o = payload->opts;
     const keel::f32 scale = 1.0f;
     const keel::f32 fontSize = theme.ResolveFontSize(o.text, TextRole::LabelSmall, node->uiSize);
-    const keel::f32 padX = (payload->interactive ? 6.0f : 4.0f) * scale;
+    const bool recessedCell = (payload->barStyle == StatusBarStyle::Surface) &&
+        theme.Painter().GetChromeMetrics(theme).recessedStatusCells;
+    const keel::f32 padX = (recessedCell ? 6.0f : (payload->interactive ? 6.0f : 4.0f)) * scale;
     const keel::f32 itemGap = 5.0f * scale;
 
     keel::f32 w = padX * 2.0f;
@@ -123,8 +128,20 @@ void RenderStatusSegment(
 
     canvas.PushClip(r);
 
-    // 1. Interactive hover / active background frame via active IStylePainter
-    if (payload->interactive || o.active) {
+    // 1. Interactive hover / active background frame or Classic 3D sunken status cell via active IStylePainter
+    const bool recessedCell = (payload->barStyle == StatusBarStyle::Surface) &&
+        theme.Painter().GetChromeMetrics(theme).recessedStatusCells;
+    if (recessedCell && !(payload->interactive && !node->disabled && (node->hovered || node->pressed || o.active))) {
+        theme.Painter().DrawFrame(canvas, theme, FrameKind::Badge, FramePaintParams{
+            .rect = r,
+            .radius = 0.0f,
+            .bg = Color::Transparent(),
+            .border = p.borderSubtle,
+            .borderWidth = 0.5f,
+            .disabled = node->disabled,
+            .accent = p.accent
+        });
+    } else if (payload->interactive || o.active) {
         Color bg = Color::Transparent();
         if (payload->barStyle == StatusBarStyle::Accent) {
             if (node->pressed || o.active) {
@@ -159,7 +176,7 @@ void RenderStatusSegment(
         ? theme.Painter().GetButtonContentOffset(theme, node->pressed, o.active, node->disabled)
         : 0.0f;
     const keel::f32 fontSize = theme.ResolveFontSize(o.text, TextRole::LabelSmall, node->uiSize);
-    const keel::f32 padX = (payload->interactive ? 6.0f : 4.0f) * scale;
+    const keel::f32 padX = (recessedCell ? 6.0f : (payload->interactive ? 6.0f : 4.0f)) * scale;
     const keel::f32 itemGap = 5.0f * scale;
     const keel::f32 centerY = r.Center().y + pressShift;
 
@@ -295,8 +312,22 @@ void StatusBarScope::Spacer(keel::f32 flex, keel::CallSite loc) {
     spacer->widthMode = SizeMode::Stretch;
     spacer->isSpacer = true;
     spacer->flexGrow = flex;
+    spacer->active = (m_opts.style == StatusBarStyle::Surface);
     spacer->measureFn = [](const Node*, keel::f32 /*availableWidth*/, ICanvas*, const UiTheme&) noexcept -> Vec2 {
         return {0.0f, 0.0f};
+    };
+    spacer->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& theme) noexcept {
+        if (!n || !n->active) return;
+        if (!theme.Painter().GetChromeMetrics(theme).recessedStatusCells) return;
+        if (n->computedRect.w < 6.0f || n->computedRect.h < 6.0f) return;
+        theme.Painter().DrawFrame(canvas, theme, FrameKind::Badge, FramePaintParams{
+            .rect = n->computedRect,
+            .radius = 0.0f,
+            .bg = Color::Transparent(),
+            .border = theme.palette.borderSubtle,
+            .borderWidth = 0.5f,
+            .accent = theme.palette.accent
+        });
     };
 }
 
@@ -325,15 +356,19 @@ StatusBarScope detail::StatusBar::Open(
     res.rect = ctx.GetPrevUnclippedBounds(id);
     res.ctx = &ctx;
 
+    const bool recessedCells = (opts.style == StatusBarStyle::Surface) &&
+        theme.Painter().GetChromeMetrics(theme).recessedStatusCells;
     node->direction = FlexDirection::Row;
     node->align = Alignment::Center;
     node->clipChildren = true;
     node->gap = opts.gap.has_value()
         ? theme.ResolveGap(opts.gap, activeSize, density)
-        : (6.0f * density);
+        : ((recessedCells ? 2.0f : 6.0f) * density);
 
     if (opts.padding.has_value()) {
         node->padding = theme.ResolvePadding(opts.padding, activeSize, density);
+    } else if (recessedCells) {
+        node->padding = Padding(0.0f, 2.0f * density, 0.0f, 0.0f);
     } else {
         node->padding = Padding::Symmetric(8.0f * density, 2.0f * density);
     }
@@ -367,7 +402,9 @@ StatusBarScope detail::StatusBar::Open(
     node->borderColor = theme.ResolveColor(opts.border.color, false, false, effectiveDisabled, pal.border);
     node->borderWidth = (opts.style == StatusBarStyle::Accent && !opts.border.color.HasAny())
         ? 0.0f
-        : ((opts.border.width == 1.0f) ? theme.shell.panelBorderWidth : opts.border.width);
+        : (recessedCells
+            ? (opts.border.HasExplicitStroke() ? opts.border.width : 0.0f)
+            : ((opts.border.width == 1.0f) ? theme.shell.panelBorderWidth : opts.border.width));
     ctx.ApplySurfaceGradients(
         node,
         theme,
@@ -383,17 +420,62 @@ StatusBarScope detail::StatusBar::Open(
         ? *opts.border.radius
         : theme.shell.panelRadius;
 
+    bool insideOverlay = false;
+    for (const Node* p = node->parent; p != nullptr; p = p->parent) {
+        if (p->type == NodeType::Modal || p->type == NodeType::Popover ||
+            p->type == NodeType::DockFloat || p->type == NodeType::AnchoredOverlay) {
+            insideOverlay = true;
+            break;
+        }
+    }
+    const WindowHostService& host = ctx.GetWindowHostService();
+    const bool hostResizable = (!host.isResizable || host.isResizable()) && !(host.isMaximized && host.isMaximized());
+    const Vec2 logicalVp = ctx.GetLogicalViewport();
+    const keel::f32 winInset = ctx.GetActiveWindowFrameInsetDp();
+    const bool atWindowBottomRight = (res.rect.w > 48.0f && res.rect.h > 10.0f) &&
+        (res.rect.Right() >= logicalVp.x - winInset - 2.0f) &&
+        (res.rect.Bottom() >= logicalVp.y - winInset - 2.0f);
+    const bool showGrip = !effectiveDisabled && (opts.showResizeGrip.has_value()
+        ? *opts.showResizeGrip
+        : (recessedCells && !insideOverlay && hostResizable && (host.startSystemResize != nullptr || winInset > 0.0f) && atWindowBottomRight));
+    if (showGrip && res.rect.w > 20.0f && res.rect.h > 10.0f) {
+        const keel::f32 gSz = keel::min(14.0f * density, res.rect.h);
+        const Rect prevGripRect(res.rect.Right() - gSz, res.rect.Bottom() - gSz, gSz, gSz);
+        if (!insideOverlay && hostResizable) {
+            ctx.RegisterWindowControlRect(WindowHitRegion::ResizeBottomRight, prevGripRect);
+            if (host.startSystemResize && (!host.hasOuterResizeFrame || !host.hasOuterResizeFrame()) &&
+                !ctx.IsPointInOpenPopup(ctx.GetMousePos()) &&
+                prevGripRect.Contains(ctx.GetMousePos()) &&
+                ctx.IsMouseClicked()) {
+                host.startSystemResize(WindowHitRegion::ResizeBottomRight);
+                ctx.ConsumeMouseClick();
+            }
+        }
+    }
+
     auto* barPayload = ctx.AllocPayload<StatusBarPayload>(StatusBarPayload{
-        .overflow = opts.overflow
+        .overflow = opts.overflow,
+        .style = opts.style,
+        .showResizeGrip = showGrip,
+        .gripRect = Rect{}
     });
     node->SetPayload(barPayload);
     node->arrangeFn = &detail::StatusBar::Arrange;
+    node->postRenderFn = [](const Node* n, ICanvas& canvas, const UiTheme& t) noexcept {
+        if (!n) return;
+        const auto* bp = n->As<StatusBarPayload>();
+        if (bp && bp->showResizeGrip && bp->gripRect.w > 2.0f) {
+            t.Painter().DrawResizeGrip(canvas, t, bp->gripRect);
+        }
+    };
 
     node->uiSize = activeSize;
     node->visualHash = keel::hash_args(
         keel::as<keel::u8>(theme.shellStyle),
         keel::as<keel::u8>(opts.style),
         keel::as<keel::u8>(opts.overflow),
+        recessedCells,
+        showGrip,
         node->fixedHeight,
         opts.background,
         opts.border
@@ -409,13 +491,26 @@ void detail::StatusBar::Arrange(Node* node, const Rect& availableRect, const UiT
     node->computedRect = availableRect;
 
     const Rect innerBorder = GetNodeInnerBorderRect(node, theme);
+    auto* mutPayload = node->As<StatusBarPayload>();
+    const bool showGrip = (mutPayload != nullptr && mutPayload->showResizeGrip);
+    const keel::f32 density = node->GetDensity();
+    const keel::f32 gripSz = showGrip ? keel::min(13.0f * density, innerBorder.h) : 0.0f;
+    const keel::f32 gripReserve = showGrip ? (gripSz + 2.0f * density) : 0.0f;
+    if (mutPayload != nullptr) {
+        mutPayload->gripRect = showGrip
+            ? Rect(innerBorder.Right() - gripSz, innerBorder.Bottom() - gripSz, gripSz, gripSz)
+            : Rect{};
+    }
     const keel::f32 sX = innerBorder.x + node->padding.left;
     const keel::f32 sY = innerBorder.y + node->padding.top;
-    const keel::f32 availW = keel::max(0.0f, innerBorder.w - node->padding.Horizontal());
+    const keel::f32 availW = keel::max(0.0f, innerBorder.w - node->padding.Horizontal() - gripReserve);
     const keel::f32 availH = keel::max(0.0f, innerBorder.h - node->padding.Vertical());
 
-    const auto* barPayload = node->As<StatusBarPayload>();
+    const StatusBarPayload* barPayload = mutPayload;
     const StatusBarOverflow overflow = barPayload ? barPayload->overflow : StatusBarOverflow::Auto;
+    const StatusBarStyle barStyle = barPayload ? barPayload->style : StatusBarStyle::Surface;
+    const bool recessedCells = (barStyle == StatusBarStyle::Surface) &&
+        theme.Painter().GetChromeMetrics(theme).recessedStatusCells;
 
     enum class SlotKind : keel::u8 { Content = 0, Separator, ElasticSpacer, FixedGap };
     struct Slot {
@@ -447,6 +542,9 @@ void detail::StatusBar::Arrange(Node* node, const Rect& availableRect, const UiT
         } else if (ch->type == NodeType::Separator) {
             slot.kind = SlotKind::Separator;
             slot.width = (ch->widthMode == SizeMode::Fixed) ? ch->fixedWidth : keel::max(1.0f, ch->intrinsicSize.x);
+            if (recessedCells && ch->parent && ch->parent->borderWidth <= 0.0f) {
+                slot.visible = false;
+            }
         } else {
             slot.kind = SlotKind::Content;
             slot.width = (ch->widthMode == SizeMode::Fixed) ? ch->fixedWidth : ch->intrinsicSize.x;
@@ -604,6 +702,7 @@ void detail::StatusBar::Arrange(Node* node, const Rect& availableRect, const UiT
     }
 
     // Compute final elastic distribution across visible items
+    const bool useRecessedCells = recessedCells;
     keel::f32 totalFlexGrow = 0.0f;
     for (const Slot& s : slots) {
         if (s.visible && s.kind == SlotKind::ElasticSpacer) {
@@ -614,6 +713,7 @@ void detail::StatusBar::Arrange(Node* node, const Rect& availableRect, const UiT
     const keel::f32 freeSpace = keel::max(0.0f, availW - minNeeded);
 
     // Count visible non-elastic items to place exact gaps without double-gapping around elastic spacers
+    const keel::f32 cellH = useRecessedCells ? keel::max(14.0f, availH) : 0.0f;
     keel::f32 curX = sX;
     bool placedAny = false;
     for (keel::usize i = 0u; i < slots.size(); ++i) {
@@ -625,11 +725,33 @@ void detail::StatusBar::Arrange(Node* node, const Rect& availableRect, const UiT
             continue;
         }
         if (s.kind == SlotKind::ElasticSpacer) {
-            const keel::f32 spW = (totalFlexGrow > 0.0f)
+            const keel::f32 rawSpW = (totalFlexGrow > 0.0f)
                 ? (freeSpace * (keel::max(0.01f, ch->flexGrow) / totalFlexGrow))
                 : 0.0f;
-            ch->computedRect = Rect(curX, sY, spW, availH);
-            curX += spW;
+            if (useRecessedCells && ch->active) {
+                bool hasNextVisible = false;
+                for (keel::usize j = i + 1u; j < slots.size(); ++j) {
+                    if (slots[j].visible && slots[j].kind != SlotKind::ElasticSpacer) {
+                        hasNextVisible = true;
+                        break;
+                    }
+                }
+                const keel::f32 leadGap = placedAny ? gap : 0.0f;
+                const keel::f32 trailGap = hasNextVisible ? gap : 0.0f;
+                if (rawSpW >= 6.0f + leadGap + trailGap) {
+                    const keel::f32 boxW = rawSpW - leadGap - trailGap;
+                    curX += leadGap;
+                    ch->computedRect = Rect(curX, sY + (availH - cellH) * 0.5f, boxW, cellH);
+                    curX += boxW + trailGap;
+                    placedAny = false;
+                } else {
+                    ch->computedRect = Rect(curX, sY, rawSpW, availH);
+                    curX += rawSpW;
+                }
+            } else {
+                ch->computedRect = Rect(curX, sY, rawSpW, availH);
+                curX += rawSpW;
+            }
             continue;
         }
 
@@ -640,9 +762,11 @@ void detail::StatusBar::Arrange(Node* node, const Rect& availableRect, const UiT
         if (overflow == StatusBarOverflow::Auto && childW > availW) {
             childW = availW;
         }
-        const keel::f32 childH = (ch->heightMode == SizeMode::Fixed)
-            ? ch->fixedHeight
-            : ((ch->heightMode == SizeMode::Stretch || ch->type == NodeType::Separator) ? availH : ch->intrinsicSize.y);
+        const keel::f32 childH = (useRecessedCells && s.kind == SlotKind::Content)
+            ? cellH
+            : ((ch->heightMode == SizeMode::Fixed)
+                ? ch->fixedHeight
+                : ((ch->heightMode == SizeMode::Stretch || ch->type == NodeType::Separator) ? availH : ch->intrinsicSize.y));
         keel::f32 childY = sY;
         if (node->align == Alignment::Center) {
             childY += (availH - childH) * 0.5f;

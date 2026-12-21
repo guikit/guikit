@@ -112,6 +112,8 @@ struct DataGridDrawSnapshot {
     keel::u64 resizeColIdx = 0u;
     bool twoLineColHeader = false;
     bool renderOuterBorder = true;
+    bool drawOuterFrame = true;
+    keel::f32 frameInset = 0.0f;
     bool zebraStripes = true;
     keel::StringRef cornerText{};
     keel::StringRef emptyText{};
@@ -556,12 +558,13 @@ DataGrid::ViewportLayout DataGrid::ResolveViewportLayout(
 bool DataGrid::ComputeCellScreenRect(
     const DataGridOptions& opts,
     keel::f32 gutterW,
+    keel::f32 frameInset,
     const ScrollbarMetrics& sm,
     keel::u64 row,
     keel::u64 col,
     Rect& outRect
 ) const noexcept {
-    const Rect b = m_lastGridBounds;
+    const Rect b = m_lastGridBounds.Inset(frameInset);
     const keel::f32 rowH = opts.rowHeight;
     const keel::f32 colHdrH = opts.colHeaderHeight;
     if (b.w <= gutterW + 4.0f || b.h <= colHdrH + 4.0f || opts.rowCount == 0u || opts.colCount == 0u) {
@@ -856,6 +859,12 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
     ClampSelection(totalRows, totalCols);
 
     const UiTheme& themePre = ui.GetTheme();
+    const ChromeMetrics chromePre = themePre.Painter().GetChromeMetrics(themePre);
+    const bool drawOuterFrame = opts.renderOuterBorder || chromePre.recessedRegions;
+    const keel::f32 frameInset = drawOuterFrame
+        ? themePre.Painter().GetSurfaceFrameInset(themePre, SurfaceRole::Sunken, 1.0f, false)
+        : 0.0f;
+    const Rect preInnerBounds = m_lastGridBounds.Inset(frameInset);
     const ScrollbarMetrics sbMetrics = themePre.GetScrollbar(UiSize::Sm);
     const ScrollbarStyleTokens sbStyle = themePre.scrollbarStyle;
     const keel::f32 sbGutter = keel::max(sbMetrics.gutter, sbMetrics.trackWidth + sbMetrics.margin * 2.0f);
@@ -867,9 +876,9 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
         SyncAutoFitColumns(ui.GetCanvas(), themePre, opts, false);
     }
 
-    if (totalRows > 0u && totalCols > 0u && m_lastGridBounds.w > gutterW + 4.0f && m_lastGridBounds.h > colHdrH + 4.0f) {
+    if (totalRows > 0u && totalCols > 0u && preInnerBounds.w > gutterW + 4.0f && preInnerBounds.h > colHdrH + 4.0f) {
         const ViewportLayout preVl = ResolveViewportLayout(
-            m_lastGridBounds, totalRows, totalCols, rowH, colHdrH, gutterW, opts.defaultColWidth, sbMetrics
+            preInnerBounds, totalRows, totalCols, rowH, colHdrH, gutterW, opts.defaultColWidth, sbMetrics
         );
         const keel::f64 baseRowF = keel::floor(keel::clamp(m_scrollRow, 0.0, keel::as<keel::f64>(totalRows - 1u)));
         const keel::u64 firstRow = keel::as<keel::u64>(baseRowF);
@@ -893,6 +902,8 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
         totalRows,
         totalCols,
         m_autoFitColumns,
+        drawOuterFrame,
+        frameInset,
         themePre.palette.inputBackground,
         themePre.palette.accent
     ));
@@ -915,6 +926,8 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
     snap->scrollCol = m_scrollCol;
     snap->twoLineColHeader = opts.twoLineColHeader;
     snap->renderOuterBorder = opts.renderOuterBorder;
+    snap->drawOuterFrame = drawOuterFrame;
+    snap->frameInset = frameInset;
     snap->zebraStripes = opts.zebraStripes;
     snap->cornerText = CopyStrToArena(frameArena, opts.cornerText);
     snap->emptyText = CopyStrToArena(frameArena, opts.emptyText);
@@ -1051,18 +1064,27 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
         ) {
             keel::unused(state);
             const ThemePalette& pal = theme.palette;
-            if (snap->renderOuterBorder) {
-                const keel::f32 cornerR = theme.GetRadius(UiSize::Sm);
-                canvas.DrawRoundRect(bounds, cornerR, pal.inputBackground, pal.borderSubtle, 1.0f);
-            } else {
-                canvas.DrawRect(bounds, pal.inputBackground);
-            }
+            const Rect innerBounds = bounds.Inset(snap->frameInset);
+            auto paintOuterFrame = [&]() {
+                if (snap->drawOuterFrame) {
+                    theme.Painter().DrawSurfaceFrame(canvas, theme, SurfacePaintParams{
+                        .rect = bounds,
+                        .role = SurfaceRole::Sunken,
+                        .radius = (snap->frameInset > 1.5f) ? 0.0f : theme.GetRadius(UiSize::Sm),
+                        .border = pal.borderSubtle,
+                        .borderWidth = 1.0f
+                    });
+                }
+            };
+            canvas.DrawRect(bounds, pal.inputBackground);
 
             if (snap->totalRows == 0u || snap->totalCols == 0u) {
-                detail::EmptyState::Paint(canvas, bounds, theme, UiText(snap->emptyText), false);
+                detail::EmptyState::Paint(canvas, innerBounds, theme, UiText(snap->emptyText), false);
+                paintOuterFrame();
                 return;
             }
             if (snap->rowCountSnap == 0u || snap->colCountSnap == 0u) {
+                paintOuterFrame();
                 return;
             }
 
@@ -1073,8 +1095,8 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
             const keel::f32 colHdrH = snap->colHdrH;
             const keel::f32 gutterW = snap->gutterW;
 
-            // Two-pass vertical/horizontal scrollbar resolution against actual `bounds`
-            const keel::f32 fullBodyH = keel::max(1.0f, bounds.h - colHdrH);
+            // Two-pass vertical/horizontal scrollbar resolution against actual `innerBounds`
+            const keel::f32 fullBodyH = keel::max(1.0f, innerBounds.h - colHdrH);
             auto checkNeedH = [&](keel::f32 availW) noexcept -> bool {
                 if (snap->totalCols == 0u || availW <= 1.0f) {
                     return false;
@@ -1090,19 +1112,19 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
             };
             bool needVNow = (snap->totalRows > 0u) &&
                 (keel::as<keel::f64>(snap->totalRows) * keel::as<keel::f64>(rowH) > keel::as<keel::f64>(fullBodyH) + 0.5);
-            keel::f32 availWNow = keel::max(1.0f, bounds.w - gutterW - (needVNow ? sbGutter : 0.0f));
+            keel::f32 availWNow = keel::max(1.0f, innerBounds.w - gutterW - (needVNow ? sbGutter : 0.0f));
             bool needHNow = checkNeedH(availWNow);
             if (needHNow && !needVNow && snap->totalRows > 0u) {
                 const keel::f32 reducedBodyH = keel::max(1.0f, fullBodyH - sbGutter);
                 if (keel::as<keel::f64>(snap->totalRows) * keel::as<keel::f64>(rowH) > keel::as<keel::f64>(reducedBodyH) + 0.5) {
                     needVNow = true;
-                    availWNow = keel::max(1.0f, bounds.w - gutterW - sbGutter);
+                    availWNow = keel::max(1.0f, innerBounds.w - gutterW - sbGutter);
                     needHNow = checkNeedH(availWNow);
                 }
             }
             const Rect bodyRect{
-                bounds.x + gutterW,
-                bounds.y + colHdrH,
+                innerBounds.x + gutterW,
+                innerBounds.y + colHdrH,
                 availWNow,
                 keel::max(1.0f, fullBodyH - (needHNow ? sbGutter : 0.0f))
             };
@@ -1232,8 +1254,8 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
 
             // Sticky Column Headers (+ seamless trailing filler / top-right cap above vertical scrollbar)
             const PixelGrid& pgHdr = pg;
-            const Rect fullColHdrRect{bodyRect.x, bounds.y, keel::max(0.0f, bounds.Right() - bodyRect.x), colHdrH};
-            const Rect colHdrRect{bodyRect.x, bounds.y, bodyRect.w, colHdrH};
+            const Rect fullColHdrRect{bodyRect.x, innerBounds.y, keel::max(0.0f, innerBounds.Right() - bodyRect.x), colHdrH};
+            const Rect colHdrRect{bodyRect.x, innerBounds.y, bodyRect.w, colHdrH};
             canvas.DrawRect(fullColHdrRect, headerBg);
             canvas.PushClip(colHdrRect);
             keel::f32 lastHdrEndX = bodyRect.x;
@@ -1242,7 +1264,7 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
                 for (keel::u64 ci = 0u; ci < snap->colCountSnap && x < bodyRect.Right(); ++ci) {
                     const keel::u64 c = snap->firstCol + ci;
                     const DataGridDrawColInfo& hdr = snap->cols[ci];
-                    const Rect hdrCell{x, bounds.y, hdr.width, colHdrH};
+                    const Rect hdrCell{x, innerBounds.y, hdr.width, colHdrH};
                     const bool colSel = snap->hasSelection && c >= selC0 && c <= selC1;
                     const bool divActive = snap->resizingCol && (c == snap->resizeColIdx);
                     theme.Painter().DrawTableHeaderCell(canvas, theme, TableHeaderCellPaintParams{
@@ -1315,7 +1337,7 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
             if (lastHdrEndX < bodyRect.Right() - 0.5f) {
                 const keel::f32 fillStartX = keel::max(bodyRect.x, lastHdrEndX);
                 theme.Painter().DrawTableHeaderCell(canvas, theme, TableHeaderCellPaintParams{
-                    .rect = Rect{fillStartX, bounds.y, keel::max(0.0f, bounds.Right() - fillStartX), colHdrH},
+                    .rect = Rect{fillStartX, innerBounds.y, keel::max(0.0f, innerBounds.Right() - fillStartX), colHdrH},
                     .hovered = false,
                     .pressed = false,
                     .sorted = false,
@@ -1324,9 +1346,9 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
                     .showRightDivider = false,
                     .isFrozenSeam = false
                 });
-            } else if (bounds.Right() > bodyRect.Right() + 0.5f) {
+            } else if (innerBounds.Right() > bodyRect.Right() + 0.5f) {
                 theme.Painter().DrawTableHeaderCell(canvas, theme, TableHeaderCellPaintParams{
-                    .rect = Rect{bodyRect.Right(), bounds.y, bounds.Right() - bodyRect.Right(), colHdrH},
+                    .rect = Rect{bodyRect.Right(), innerBounds.y, innerBounds.Right() - bodyRect.Right(), colHdrH},
                     .hovered = false,
                     .pressed = false,
                     .sorted = false,
@@ -1341,15 +1363,15 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
             const keel::f32 hdrBotY = colHdrRect.Bottom() - pgHdr.UnitStepDp() * 0.5f;
             pgHdr.DrawAlignedLine(
                 canvas,
-                Vec2(bounds.x, hdrBotY),
-                Vec2(bounds.Right(), hdrBotY),
+                Vec2(innerBounds.x, hdrBotY),
+                Vec2(innerBounds.Right(), hdrBotY),
                 pal.border,
                 1.0f
             );
 
             // Sticky Row Headers (+ bottom-left cap when horizontal scrollbar is active)
-            const Rect fullRowHdrRect{bounds.x, bodyRect.y, gutterW, keel::max(0.0f, bounds.Bottom() - bodyRect.y)};
-            const Rect rowHdrRect{bounds.x, bodyRect.y, gutterW, bodyRect.h};
+            const Rect fullRowHdrRect{innerBounds.x, bodyRect.y, gutterW, keel::max(0.0f, innerBounds.Bottom() - bodyRect.y)};
+            const Rect rowHdrRect{innerBounds.x, bodyRect.y, gutterW, bodyRect.h};
             canvas.DrawRect(fullRowHdrRect, headerBg);
             canvas.PushClip(rowHdrRect);
             keel::f32 lastRowHdrEndY = bodyRect.y;
@@ -1364,7 +1386,7 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
                     const DataGridDrawRowInfo& rh = snap->rows[ri];
                     const keel::f32 yTop = pg.SnapEdgeY(ry);
                     const keel::f32 yBot = pg.SnapEdgeY(ry + rowH);
-                    const Rect hdrCell{bounds.x, yTop, gutterW, keel::max(0.0f, yBot - yTop)};
+                    const Rect hdrCell{innerBounds.x, yTop, gutterW, keel::max(0.0f, yBot - yTop)};
                     lastDrawnBotY = yBot;
                     const bool rowSel = snap->hasSelection && r >= selR0 && r <= selR1;
                     if (isBevel3D) {
@@ -1398,13 +1420,13 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
                         }
                         const keel::f32 yBot = pg.SnapEdgeY(ry + rowH);
                         const keel::f32 lineY = yBot - halfStepDp;
-                        pg.DrawAlignedLine(canvas, Vec2(bounds.x, lineY), Vec2(rowHdrRect.Right(), lineY), gridLine, 1.0f);
+                        pg.DrawAlignedLine(canvas, Vec2(innerBounds.x, lineY), Vec2(rowHdrRect.Right(), lineY), gridLine, 1.0f);
                     }
                 }
                 lastRowHdrEndY = lastDrawnBotY;
                 if (isBevel3D && lastRowHdrEndY < bodyRect.Bottom() - 0.5f) {
                     const Rect fillR = pgHdr.SnapRect(Rect{
-                        bounds.x,
+                        innerBounds.x,
                         lastRowHdrEndY,
                         gutterW,
                         bodyRect.Bottom() - lastRowHdrEndY
@@ -1416,8 +1438,8 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
             canvas.PopClip();
 
             // Bottom-left cap below row headers when horizontal scrollbar is visible
-            if (bounds.Bottom() > bodyRect.Bottom() + 0.5f) {
-                const Rect botLeftCap{bounds.x, bodyRect.Bottom(), gutterW, bounds.Bottom() - bodyRect.Bottom()};
+            if (innerBounds.Bottom() > bodyRect.Bottom() + 0.5f) {
+                const Rect botLeftCap{innerBounds.x, bodyRect.Bottom(), gutterW, innerBounds.Bottom() - bodyRect.Bottom()};
                 if (isBevel3D) {
                     const Rect sr = pgHdr.SnapRect(botLeftCap);
                     canvas.DrawRect(sr, headerBg);
@@ -1438,14 +1460,14 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
             const keel::f32 gutterEdgeX = rowHdrRect.Right() - pgHdr.UnitStepDp() * 0.5f;
             pgHdr.DrawAlignedLine(
                 canvas,
-                Vec2(gutterEdgeX, bounds.y),
-                Vec2(gutterEdgeX, bounds.Bottom()),
+                Vec2(gutterEdgeX, innerBounds.y),
+                Vec2(gutterEdgeX, innerBounds.Bottom()),
                 pal.border,
                 1.0f
             );
 
             // Top-Left Corner
-            const Rect cornerBox{bounds.x, bounds.y, gutterW, colHdrH};
+            const Rect cornerBox{innerBounds.x, innerBounds.y, gutterW, colHdrH};
             theme.Painter().DrawTableHeaderCell(canvas, theme, TableHeaderCellPaintParams{
                 .rect = cornerBox,
                 .hovered = false,
@@ -1469,15 +1491,15 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
             }
             pgHdr.DrawAlignedLine(
                 canvas,
-                Vec2(bounds.x, hdrBotY),
-                Vec2(bounds.x + gutterW, hdrBotY),
+                Vec2(innerBounds.x, hdrBotY),
+                Vec2(innerBounds.x + gutterW, hdrBotY),
                 pal.border,
                 1.0f
             );
 
             // Scrollbars (`vVp` and `hVp` are already trimmed to `bodyRect`, so `cornerReserve = 0.0f`)
             if (needVNow) {
-                const Rect vVp{bounds.x, bodyRect.y, bounds.w, bodyRect.h};
+                const Rect vVp{innerBounds.x, bodyRect.y, innerBounds.w, bodyRect.h};
                 const ScrollbarGeometry vg = ComputeNormalizedScrollbar(
                     vVp,
                     keel::as<keel::f64>(snap->totalRows),
@@ -1494,7 +1516,7 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
                 );
             }
             if (needHNow) {
-                const Rect hVp{bodyRect.x, bounds.y, bodyRect.w, bounds.h};
+                const Rect hVp{bodyRect.x, innerBounds.y, bodyRect.w, innerBounds.h};
                 const ScrollbarGeometry hg = ComputeNormalizedScrollbar(
                     hVp,
                     keel::as<keel::f64>(snap->totalCols),
@@ -1512,23 +1534,26 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
             }
             if (needVNow && needHNow) {
                 const Rect sbCornerRect(
-                    keel::floor(bounds.Right() - sm.trackWidth - sm.margin),
-                    keel::floor(bounds.Bottom() - sm.trackWidth - sm.margin),
+                    innerBounds.Right() - sm.trackWidth - sm.margin,
+                    innerBounds.Bottom() - sm.trackWidth - sm.margin,
                     sm.trackWidth,
                     sm.trackWidth
                 );
                 theme.Painter().DrawScrollbarCorner(canvas, theme, sbCornerRect);
             }
+
+            paintOuterFrame();
         }
     );
 
     const Rect b = gridRes.rect;
     m_lastGridBounds = b;
     m_lastGridId = gridRes.id;
+    const Rect ib = b.Inset(frameInset);
 
-    if (b.w > gutterW + 4.0f && b.h > colHdrH + 4.0f && totalRows > 0u && totalCols > 0u) {
+    if (ib.w > gutterW + 4.0f && ib.h > colHdrH + 4.0f && totalRows > 0u && totalCols > 0u) {
         const ViewportLayout vl = ResolveViewportLayout(
-            b, totalRows, totalCols, rowH, colHdrH, gutterW, opts.defaultColWidth, sbMetrics
+            ib, totalRows, totalCols, rowH, colHdrH, gutterW, opts.defaultColWidth, sbMetrics
         );
         const bool needV = vl.needV;
         const bool needH = vl.needH;
@@ -1538,7 +1563,7 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
 
         if (needV) {
             UpdateAxisScrollbar(
-                ui, gridRes.id, {b.x, bodyRect.y, b.w, bodyRect.h},
+                ui, gridRes.id, {ib.x, bodyRect.y, ib.w, bodyRect.h},
                 keel::as<keel::f64>(totalRows), visRowsExact,
                 m_scrollRow, m_vscrollDragStart, m_vscroll, false, sbMetrics, sbStyle, 0.0f
             );
@@ -1547,7 +1572,7 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
         }
         if (needH) {
             UpdateAxisScrollbar(
-                ui, gridRes.id, {bodyRect.x, b.y, bodyRect.w, b.h},
+                ui, gridRes.id, {bodyRect.x, ib.y, bodyRect.w, ib.h},
                 keel::as<keel::f64>(totalCols), estVisCols,
                 m_scrollCol, m_hscrollDragStart, m_hscroll, true, sbMetrics, sbStyle, 0.0f
             );
@@ -1556,7 +1581,7 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
         }
 
         const Vec2 mouse = ui.GetMousePos();
-        const bool mouseInWidget = b.Contains(mouse) && !ui.IsMouseOccluded(gridRes.id, mouse);
+        const bool mouseInWidget = ib.Contains(mouse) && !ui.IsMouseOccluded(gridRes.id, mouse);
 
         if (mouseInWidget && !m_editingCell) {
             const Vec2 wheel = ui.GetMouseWheel();
@@ -1608,9 +1633,9 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
             }
         }
 
-        const Rect colHdrRect{bodyRect.x, b.y, bodyRect.w, colHdrH};
-        const Rect rowHdrRect{b.x, bodyRect.y, gutterW, bodyRect.h};
-        const Rect cornerRect{b.x, b.y, gutterW, colHdrH};
+        const Rect colHdrRect{bodyRect.x, ib.y, bodyRect.w, colHdrH};
+        const Rect rowHdrRect{ib.x, bodyRect.y, gutterW, bodyRect.h};
+        const Rect cornerRect{ib.x, ib.y, gutterW, colHdrH};
 
         if (!m_vscroll.dragging && !m_hscroll.dragging && !m_resizingCol && !m_editingCell && mouseInWidget) {
             if (colHdrRect.Contains(mouse)) {
@@ -1792,7 +1817,7 @@ DataGridResult DataGrid::Render(Context& ui, const DataGridOptions& opts) {
     Rect cellRect{};
     if (m_editingCell &&
         (opts.readOnly ||
-         !ComputeCellScreenRect(opts, gutterW, sbMetrics, m_editRow, m_editCol, cellRect))) {
+         !ComputeCellScreenRect(opts, gutterW, frameInset, sbMetrics, m_editRow, m_editCol, cellRect))) {
         CancelCellEdit();
     }
 

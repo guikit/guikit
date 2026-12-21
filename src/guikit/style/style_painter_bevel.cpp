@@ -138,6 +138,49 @@ void DefaultStylePainter::DrawBevelFrame(
     canvas.DrawRect(pg.PxRectToLogical(x1 - s2, y0 + step, x1 - step, y1 - step), brInner);
 }
 
+void DefaultStylePainter::DrawBevelWindowFrame(
+    ICanvas& canvas,
+    Rect r,
+    Color faceColor,
+    const BevelPalette& c
+) {
+    const PixelGrid pg = PixelGrid::From(canvas);
+    const PixelGrid::SnappedPxRect outerPx = pg.SnapRectPx(r);
+    const PixelGrid::SnappedPxRect innerPx = pg.SnapRectPx(r.Inset(4.0f));
+    const keel::i32 step = pg.UnitStepPx();
+    const keel::i32 s2 = step * 2;
+    if (outerPx.Width() < step * 5 || outerPx.Height() < step * 5) return;
+
+    const keel::i32 x0 = outerPx.x0;
+    const keel::i32 y0 = outerPx.y0;
+    const keel::i32 x1 = outerPx.x1;
+    const keel::i32 y1 = outerPx.y1;
+
+    // 1. Solid inner face rim between outer edge and inner client rect (all 4 sides)
+    if (faceColor.a > 0u) {
+        const keel::i32 ix0 = keel::clamp(innerPx.x0, x0, x1);
+        const keel::i32 iy0 = keel::clamp(innerPx.y0, y0, y1);
+        const keel::i32 ix1 = keel::clamp(innerPx.x1, ix0, x1);
+        const keel::i32 iy1 = keel::clamp(innerPx.y1, iy0, y1);
+        if (iy0 > y0) canvas.DrawRect(pg.PxRectToLogical(x0, y0, x1, iy0), faceColor);
+        if (y1 > iy1) canvas.DrawRect(pg.PxRectToLogical(x0, iy1, x1, y1), faceColor);
+        if (ix0 > x0 && iy1 > iy0) canvas.DrawRect(pg.PxRectToLogical(x0, iy0, ix0, iy1), faceColor);
+        if (x1 > ix1 && iy1 > iy0) canvas.DrawRect(pg.PxRectToLogical(ix1, iy0, x1, iy1), faceColor);
+    }
+
+    // 2. Step 0 (outermost): Win98 WS_THICKFRAME outer top-left #DFDFDF, outer bottom-right #000000
+    canvas.DrawRect(pg.PxRectToLogical(x0, y0, x1 - step, y0 + step), c.highlightInner);
+    canvas.DrawRect(pg.PxRectToLogical(x0, y0, x0 + step, y1 - step), c.highlightInner);
+    canvas.DrawRect(pg.PxRectToLogical(x0, y1 - step, x1, y1), c.shadowOuter);
+    canvas.DrawRect(pg.PxRectToLogical(x1 - step, y0, x1, y1), c.shadowOuter);
+
+    // 3. Step 1: Win98 WS_THICKFRAME inner top-left #FFFFFF, inner bottom-right #808080
+    canvas.DrawRect(pg.PxRectToLogical(x0 + step, y0 + step, x1 - s2, y0 + s2), c.highlightOuter);
+    canvas.DrawRect(pg.PxRectToLogical(x0 + step, y0 + step, x0 + s2, y1 - s2), c.highlightOuter);
+    canvas.DrawRect(pg.PxRectToLogical(x0 + step, y1 - s2, x1 - step, y1 - step), c.shadowInner);
+    canvas.DrawRect(pg.PxRectToLogical(x1 - s2, y0 + step, x1 - step, y1 - step), c.shadowInner);
+}
+
 void DefaultStylePainter::DrawBevelEtchedFrame(
     ICanvas& canvas,
     Rect r,
@@ -282,6 +325,42 @@ void DefaultStylePainter::DrawBevelSliderThumb(
             ? Rect(center.x + yTop + 2.5f, center.y - hw + 2.5f, bodyH - 3.5f, w - 5.0f)
             : Rect(center.x - hw + 2.5f, center.y + yTop + 2.5f, w - 5.0f, bodyH - 3.5f);
         canvas.DrawRoundRect(fRect, 0.0f, Color::Transparent(), focusRing, 1.0f);
+    }
+}
+
+void DefaultStylePainter::DrawBevelResizeGrip(
+    ICanvas& canvas,
+    Rect r,
+    const BevelPalette& c
+) {
+    const PixelGrid pg = PixelGrid::From(canvas);
+    const PixelGrid::SnappedPxRect sp = pg.SnapRectPx(r);
+    const keel::i32 step = pg.UnitStepPx();
+    if (sp.Width() < step * 5 || sp.Height() < step * 5) return;
+
+    const keel::i32 x1 = sp.x1 - step;
+    const keel::i32 y1 = sp.y1 - step;
+    const keel::f32 halfStepDp = pg.PxToDp(step) * 0.5f;
+    const keel::f32 stroke = pg.StrokeDp(1.0f);
+    const keel::i32 minSpanPx = keel::min(sp.Width(), sp.Height());
+
+    auto drawDiag = [&](keel::i32 px0, keel::i32 py0, keel::i32 px1, keel::i32 py1, Color col) noexcept {
+        canvas.DrawLine(
+            Vec2(pg.PxToLogicalX(px0) + halfStepDp, pg.PxToLogicalY(py0) + halfStepDp),
+            Vec2(pg.PxToLogicalX(px1) + halfStepDp, pg.PxToLogicalY(py1) + halfStepDp),
+            col,
+            stroke
+        );
+    };
+
+    for (keel::i32 k = 0; k < 3; ++k) {
+        const keel::i32 d = (3 + k * 4) * step;
+        if (d > minSpanPx) break;
+        drawDiag(x1 - d, y1, x1, y1 - d, c.highlightOuter);
+        drawDiag(x1 - d + step, y1, x1, y1 - d + step, c.shadowInner);
+        if (d > step * 2) {
+            drawDiag(x1 - d + step * 2, y1, x1, y1 - d + step * 2, c.shadowInner);
+        }
     }
 }
 

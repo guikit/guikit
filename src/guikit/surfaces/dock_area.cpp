@@ -1567,39 +1567,87 @@ void ArrangeDockFloat(Node* node, const Rect& availableRect, const UiTheme& them
     if (fp) {
         fp->titleRect = titleR;
         fp->contentRect = contentR;
-        const ComponentMetrics& m = theme.GetMetrics(fp->size);
-        const keel::f32 btnSz = keel::clamp(titleH - 8.0f, 18.0f, 24.0f);
-        keel::f32 rx = titleR.Right() - 6.0f;
-        if (fp->isExpanded) {
-            // Expanded modal header: [Fullscreen/Restore □/❐] [Return to dock ×]
-            rx -= btnSz;
-            fp->closeRect = Rect(rx, titleR.Center().y - btnSz * 0.5f, btnSz, btnSz);
-            rx -= 4.0f + btnSz;
-            fp->expandRect = Rect(rx, titleR.Center().y - btnSz * 0.5f, btnSz, btnSz);
-            fp->redockRect = Rect{};
+        const HeaderBarChromeMetrics hcm = theme.Painter().GetHeaderBarMetrics(theme, true);
+        if (hcm.accentCaption) {
+            const keel::f32 bottomShelf = fp->minimized ? 0.0f : hcm.bottomMargin;
+            const keel::f32 visH = keel::max(1.0f, titleR.h - bottomShelf);
+            const keel::f32 visMidY = titleR.y + visH * 0.5f;
+            const keel::f32 btnH = (hcm.controlBtnHeight > 0.0f)
+                ? hcm.controlBtnHeight
+                : keel::clamp(visH - 6.0f, 18.0f, 24.0f);
+            const keel::f32 btnW = (hcm.controlBtnHeight > 0.0f)
+                ? hcm.controlBtnWidth
+                : keel::min(hcm.controlBtnWidth, btnH + 4.0f);
+            keel::f32 rx = titleR.Right() - hcm.rightEdgePadding;
+            if (fp->isExpanded) {
+                rx -= btnW;
+                fp->closeRect = Rect(rx, visMidY - btnH * 0.5f, btnW, btnH);
+                rx -= (hcm.closeExtraGap + hcm.controlGap) + btnW;
+                fp->expandRect = Rect(rx, visMidY - btnH * 0.5f, btnW, btnH);
+                fp->redockRect = Rect{};
+            } else {
+                bool placedClose = false;
+                if (fp->closable) {
+                    rx -= btnW;
+                    fp->closeRect = Rect(rx, visMidY - btnH * 0.5f, btnW, btnH);
+                    placedClose = true;
+                } else {
+                    fp->closeRect = Rect{};
+                }
+                if (fp->canRedock) {
+                    if (placedClose) {
+                        rx -= (hcm.closeExtraGap + hcm.controlGap);
+                        placedClose = false;
+                    }
+                    rx -= btnW;
+                    fp->redockRect = Rect(rx, visMidY - btnH * 0.5f, btnW, btnH);
+                    rx -= hcm.controlGap;
+                } else {
+                    fp->redockRect = Rect{};
+                }
+                if (fp->expandable) {
+                    if (placedClose) {
+                        rx -= (hcm.closeExtraGap + hcm.controlGap);
+                    }
+                    rx -= btnW;
+                    fp->expandRect = Rect(rx, visMidY - btnH * 0.5f, btnW, btnH);
+                } else {
+                    fp->expandRect = Rect{};
+                }
+            }
         } else {
-            if (fp->closable) {
+            const keel::f32 btnSz = keel::clamp(titleH - 8.0f, 18.0f, 24.0f);
+            keel::f32 rx = titleR.Right() - 6.0f;
+            if (fp->isExpanded) {
+                // Expanded modal header: [Fullscreen/Restore □/❐] [Return to dock ×]
                 rx -= btnSz;
                 fp->closeRect = Rect(rx, titleR.Center().y - btnSz * 0.5f, btnSz, btnSz);
-                rx -= 3.0f;
-            } else {
-                fp->closeRect = Rect{};
-            }
-            if (fp->canRedock) {
-                rx -= btnSz;
-                fp->redockRect = Rect(rx, titleR.Center().y - btnSz * 0.5f, btnSz, btnSz);
-                rx -= 3.0f;
-            } else {
-                fp->redockRect = Rect{};
-            }
-            if (fp->expandable) {
-                rx -= btnSz;
+                rx -= 4.0f + btnSz;
                 fp->expandRect = Rect(rx, titleR.Center().y - btnSz * 0.5f, btnSz, btnSz);
+                fp->redockRect = Rect{};
             } else {
-                fp->expandRect = Rect{};
+                if (fp->closable) {
+                    rx -= btnSz;
+                    fp->closeRect = Rect(rx, titleR.Center().y - btnSz * 0.5f, btnSz, btnSz);
+                    rx -= 3.0f;
+                } else {
+                    fp->closeRect = Rect{};
+                }
+                if (fp->canRedock) {
+                    rx -= btnSz;
+                    fp->redockRect = Rect(rx, titleR.Center().y - btnSz * 0.5f, btnSz, btnSz);
+                    rx -= 3.0f;
+                } else {
+                    fp->redockRect = Rect{};
+                }
+                if (fp->expandable) {
+                    rx -= btnSz;
+                    fp->expandRect = Rect(rx, titleR.Center().y - btnSz * 0.5f, btnSz, btnSz);
+                } else {
+                    fp->expandRect = Rect{};
+                }
             }
         }
-        keel::unused(m);
     }
 
     if (fp && fp->minimized) {
@@ -1673,34 +1721,55 @@ void RenderDockFloat(const Node* node, ICanvas& canvas, const UiTheme& theme) no
         ? 0.0f
         : keel::max(1.0f, theme.Painter().GetSurfaceFrameInset(theme, node->GetSurfaceRole(), keel::max(1.0f, node->borderWidth), roundedOverride));
 
-    // Subtle title bar fill & bottom divider (clipped cleanly to card's rounded corners when present)
-    const bool clipTitleRound = (!fp->expandedFullscreen && node->cornerRadius > 0.5f && canvas.SupportsRoundedClip());
-    if (clipTitleRound) {
-        canvas.PushRoundedClip(
-            Rect(
-                node->computedRect.x + bw,
-                node->computedRect.y + bw,
-                keel::max(0.0f, node->computedRect.w - bw * 2.0f),
-                keel::max(0.0f, node->computedRect.h - bw * 2.0f)
-            ),
-            keel::max(0.0f, node->cornerRadius - bw)
-        );
-    }
-    canvas.DrawRect(tr, pal.surfaceElevated.WithAlphaF(fp->isExpanded ? 0.92f : 0.75f));
-    if (clipTitleRound) {
-        canvas.PopClip();
-    }
-    theme.Painter().DrawDivider(canvas, theme, Vec2(tr.x, tr.Bottom()), Vec2(tr.Right(), tr.Bottom()), pal.borderSubtle, 1.0f);
+    // Title bar fill & bottom divider (accent gradient caption via active IStylePainter in Classic3D/Terminal)
+    const HeaderBarChromeMetrics hcm = theme.Painter().GetHeaderBarMetrics(theme, true);
+    const bool useAccentCaption = hcm.accentCaption;
+    const Rect visTr = useAccentCaption
+        ? Rect(tr.x, tr.y, tr.w, keel::max(1.0f, tr.h - (fp->minimized ? 0.0f : hcm.bottomMargin)))
+        : tr;
+    const Color titleInk = useAccentCaption ? hcm.titleColor : pal.textPrimary;
 
-    keel::f32 cx = tr.x + (fp->isExpanded ? 12.0f : 8.0f);
-    keel::f32 rightLimit = tr.Right() - 8.0f;
+    if (useAccentCaption) {
+        theme.Painter().DrawHeaderBar(canvas, theme, HeaderBarPaintParams{
+            .rect = tr,
+            .bg = pal.surfaceElevated,
+            .borderColor = pal.borderSubtle,
+            .borderWidth = 1.0f,
+            .topRadius = keel::max(0.0f, node->cornerRadius - bw),
+            .drawBottomBorder = !fp->minimized,
+            .focused = !fp->disabled
+        });
+    } else {
+        const bool clipTitleRound = (!fp->expandedFullscreen && node->cornerRadius > 0.5f && canvas.SupportsRoundedClip());
+        if (clipTitleRound) {
+            canvas.PushRoundedClip(
+                Rect(
+                    node->computedRect.x + bw,
+                    node->computedRect.y + bw,
+                    keel::max(0.0f, node->computedRect.w - bw * 2.0f),
+                    keel::max(0.0f, node->computedRect.h - bw * 2.0f)
+                ),
+                keel::max(0.0f, node->cornerRadius - bw)
+            );
+        }
+        canvas.DrawRect(tr, pal.surfaceElevated.WithAlphaF(fp->isExpanded ? 0.92f : 0.75f));
+        if (clipTitleRound) {
+            canvas.PopClip();
+        }
+        theme.Painter().DrawDivider(canvas, theme, Vec2(tr.x, tr.Bottom()), Vec2(tr.Right(), tr.Bottom()), pal.borderSubtle, 1.0f);
+    }
+
+    keel::f32 cx = useAccentCaption
+        ? (visTr.x + hcm.leftEdgePadding + 1.0f)
+        : (visTr.x + (fp->isExpanded ? 12.0f : 8.0f));
+    keel::f32 rightLimit = visTr.Right() - 8.0f;
     if (fp->expandRect.w > 0.0f) rightLimit = keel::min(rightLimit, fp->expandRect.x - 6.0f);
     if (fp->redockRect.w > 0.0f) rightLimit = keel::min(rightLimit, fp->redockRect.x - 6.0f);
     if (fp->closeRect.w > 0.0f)  rightLimit = keel::min(rightLimit, fp->closeRect.x - 6.0f);
 
     if (fp->icon.IsValid() && cx + m.iconSize < rightLimit) {
-        const keel::f32 icSz = keel::min(m.iconSize, tr.h * 0.58f);
-        fp->icon.Draw(canvas, Rect(cx, tr.Center().y - icSz * 0.5f, icSz, icSz), pal.textPrimary);
+        const keel::f32 icSz = keel::min(m.iconSize, visTr.h * 0.68f);
+        fp->icon.Draw(canvas, Rect(cx, visTr.Center().y - icSz * 0.5f, icSz, icSz), titleInk);
         cx += icSz + 6.0f;
     }
 
@@ -1716,9 +1785,9 @@ void RenderDockFloat(const Node* node, ICanvas& canvas, const UiTheme& theme) no
             canvas,
             theme,
             trunc.as_ref(),
-            Rect(cx, tr.y, availW, tr.h),
+            Rect(cx, visTr.y, availW, visTr.h),
             fontSize,
-            pal.textPrimary,
+            titleInk,
             fp->disabled,
             0.0f,
             0.5f
@@ -1729,68 +1798,101 @@ void RenderDockFloat(const Node* node, ICanvas& canvas, const UiTheme& theme) no
     if (showBadge) {
         cx += 8.0f;
         const keel::f32 badgeH = badgeFont + 5.0f;
-        const Rect badgeR(cx, tr.Center().y - badgeH * 0.5f, badgeW, badgeH);
-        theme.Painter().DrawBadge(canvas, theme, badgeR, pal.accent.WithAlphaF(0.20f), Color::Transparent(), 0.0f, 4.0f);
-        canvas.DrawTextBox(fp->badge.text, badgeR, badgeFont, theme.EnsureReadableInk(pal.accent, pal.surfaceElevated), 0.5f, 0.5f);
+        const Rect badgeR(cx, visTr.Center().y - badgeH * 0.5f, badgeW, badgeH);
+        const Color bBg = useAccentCaption ? titleInk.WithAlphaF(0.22f) : pal.accent.WithAlphaF(0.20f);
+        const Color bFg = useAccentCaption ? titleInk : theme.EnsureReadableInk(pal.accent, pal.surfaceElevated);
+        theme.Painter().DrawBadge(canvas, theme, badgeR, bBg, Color::Transparent(), 0.0f, 4.0f);
+        canvas.DrawTextBox(fp->badge.text, badgeR, badgeFont, bFg, 0.5f, 0.5f);
     }
 
     // Expand / Fullscreen / Restore button
     if (fp->expandRect.w > 4.0f) {
-        if (fp->expandHovered && !fp->disabled) {
-            canvas.DrawRoundRect(fp->expandRect, keel::min(4.0f, m.cornerRadius), pal.surfaceHover);
-        }
-        const keel::f32 icSz = keel::max(9.0f, fp->expandRect.w * 0.54f);
-        const Rect ir(
-            fp->expandRect.Center().x - icSz * 0.5f,
-            fp->expandRect.Center().y - icSz * 0.5f,
-            icSz,
-            icSz
-        );
-        const Color icCol = fp->expandHovered ? pal.textPrimary : pal.textSecondary;
-        if (fp->isExpanded && fp->expandedFullscreen) {
-            DrawRestoreSquaresIcon(canvas, ir, icCol);
+        if (useAccentCaption) {
+            theme.Painter().DrawWindowControlButton(canvas, theme, WindowControlPaintParams{
+                .rect = fp->expandRect,
+                .kind = WindowControlKind::Maximize,
+                .maximized = (fp->isExpanded && fp->expandedFullscreen),
+                .focused = !fp->disabled,
+                .hovered = fp->expandHovered,
+                .disabled = fp->disabled
+            });
         } else {
-            DrawExpandSquareIcon(canvas, ir, icCol);
+            if (fp->expandHovered && !fp->disabled) {
+                canvas.DrawRoundRect(fp->expandRect, keel::min(4.0f, m.cornerRadius), pal.surfaceHover);
+            }
+            const keel::f32 icSz = keel::max(9.0f, fp->expandRect.w * 0.54f);
+            const Rect ir(
+                fp->expandRect.Center().x - icSz * 0.5f,
+                fp->expandRect.Center().y - icSz * 0.5f,
+                icSz,
+                icSz
+            );
+            const Color icCol = fp->expandHovered ? pal.textPrimary : pal.textSecondary;
+            if (fp->isExpanded && fp->expandedFullscreen) {
+                DrawRestoreSquaresIcon(canvas, ir, icCol);
+            } else {
+                DrawExpandSquareIcon(canvas, ir, icCol);
+            }
         }
     }
 
     // Redock button (normal floating cards)
     if (!fp->isExpanded && fp->canRedock && fp->redockRect.w > 4.0f) {
-        if (fp->redockHovered && !fp->disabled) {
-            canvas.DrawRoundRect(fp->redockRect, keel::min(4.0f, m.cornerRadius), pal.surfaceHover);
+        if (useAccentCaption) {
+            theme.Painter().DrawWindowControlButton(canvas, theme, WindowControlPaintParams{
+                .rect = fp->redockRect,
+                .kind = WindowControlKind::Redock,
+                .focused = !fp->disabled,
+                .hovered = fp->redockHovered,
+                .disabled = fp->disabled
+            });
+        } else {
+            if (fp->redockHovered && !fp->disabled) {
+                canvas.DrawRoundRect(fp->redockRect, keel::min(4.0f, m.cornerRadius), pal.surfaceHover);
+            }
+            const keel::f32 icSz = keel::max(9.0f, fp->redockRect.w * 0.58f);
+            const Rect ir(
+                fp->redockRect.Center().x - icSz * 0.5f,
+                fp->redockRect.Center().y - icSz * 0.5f,
+                icSz,
+                icSz
+            );
+            DrawDockBackIcon(canvas, ir, fp->redockHovered ? pal.accent : pal.textSecondary);
         }
-        const keel::f32 icSz = keel::max(9.0f, fp->redockRect.w * 0.58f);
-        const Rect ir(
-            fp->redockRect.Center().x - icSz * 0.5f,
-            fp->redockRect.Center().y - icSz * 0.5f,
-            icSz,
-            icSz
-        );
-        DrawDockBackIcon(canvas, ir, fp->redockHovered ? pal.accent : pal.textSecondary);
     }
 
     // Close button (or Return-to-dock × on expanded modal)
     if ((fp->isExpanded || fp->closable) && fp->closeRect.w > 4.0f) {
-        if (fp->closeHovered && !fp->disabled) {
-            canvas.DrawRoundRect(fp->closeRect, keel::min(4.0f, m.cornerRadius), pal.surfaceHover);
+        if (useAccentCaption) {
+            theme.Painter().DrawWindowControlButton(canvas, theme, WindowControlPaintParams{
+                .rect = fp->closeRect,
+                .kind = WindowControlKind::Close,
+                .focused = !fp->disabled,
+                .hovered = fp->closeHovered,
+                .disabled = fp->disabled
+            });
+        } else {
+            if (fp->closeHovered && !fp->disabled) {
+                canvas.DrawRoundRect(fp->closeRect, keel::min(4.0f, m.cornerRadius), pal.surfaceHover);
+            }
+            const keel::f32 icSz = keel::max(9.0f, fp->closeRect.w * 0.54f);
+            const Rect ir(
+                fp->closeRect.Center().x - icSz * 0.5f,
+                fp->closeRect.Center().y - icSz * 0.5f,
+                icSz,
+                icSz
+            );
+            Icon::Close().Draw(canvas, ir, fp->closeHovered ? pal.textPrimary : pal.textSecondary);
         }
-        const keel::f32 icSz = keel::max(9.0f, fp->closeRect.w * 0.54f);
-        const Rect ir(
-            fp->closeRect.Center().x - icSz * 0.5f,
-            fp->closeRect.Center().y - icSz * 0.5f,
-            icSz,
-            icSz
-        );
-        Icon::Close().Draw(canvas, ir, fp->closeHovered ? pal.textPrimary : pal.textSecondary);
     }
 
-    // Subtle bottom-right resize grip indicator (normal floating cards only)
+    // Bottom-right resize grip indicator (normal floating cards only)
     if (!fp->isExpanded && !fp->minimized && fp->contentRect.w > 24.0f && fp->contentRect.h > 24.0f) {
-        const Color gripCol = pal.textMuted.WithAlphaF(0.45f);
-        const keel::f32 rx = node->computedRect.Right() - bw - 3.0f;
-        const keel::f32 ry = node->computedRect.Bottom() - bw - 3.0f;
-        canvas.DrawLine(Vec2(rx - 7.0f, ry), Vec2(rx, ry - 7.0f), gripCol, 1.25f);
-        canvas.DrawLine(Vec2(rx - 3.5f, ry), Vec2(rx, ry - 3.5f), gripCol, 1.25f);
+        theme.Painter().DrawResizeGrip(
+            canvas,
+            theme,
+            Rect(node->computedRect.Right() - bw - 13.0f, node->computedRect.Bottom() - bw - 13.0f, 13.0f, 13.0f)
+        );
     }
 }
 
@@ -2854,8 +2956,9 @@ void ArrangeDockArea(
                 closeR = fp->closeRect;
             }
         } else {
-            titleR = Rect(cardRect.x + 1.0f, cardRect.y + 1.0f, keel::max(0.0f, cardRect.w - 2.0f), floatTitleH);
-            contentR = Rect(cardRect.x + 1.0f, titleR.Bottom(), keel::max(0.0f, cardRect.w - 2.0f), keel::max(0.0f, cardRect.Bottom() - 1.0f - titleR.Bottom()));
+            const keel::f32 fbBw = keel::max(1.0f, theme.Painter().GetSurfaceFrameInset(theme, SurfaceRole::Window, 1.0f, false));
+            titleR = Rect(cardRect.x + fbBw, cardRect.y + fbBw, keel::max(0.0f, cardRect.w - fbBw * 2.0f), floatTitleH);
+            contentR = Rect(cardRect.x + fbBw, titleR.Bottom(), keel::max(0.0f, cardRect.w - fbBw * 2.0f), keel::max(0.0f, cardRect.Bottom() - fbBw - titleR.Bottom()));
         }
         st.prevFloats.push_back(PrevFloatGeo{
             .panelId = fc.panelId,
@@ -4856,13 +4959,16 @@ DockPanelScope detail::DockArea::OpenPanel(
         cardNode->padding = opts.scrollable ? Padding::All(0.0f) : opts.padding.value_or(Padding::All(0.0f));
         cardNode->gap = opts.scrollable ? 0.0f : opts.gap.value_or(0.0f);
         cardNode->clipChildren = opts.clipChildren;
+        const keel::f32 winCornerR = theme.GetWindowCornerRadius();
+        const HeaderBarChromeMetrics hcm = theme.Painter().GetHeaderBarMetrics(theme, true);
         cardNode->backgroundColor = theme.palette.surface;
         cardNode->borderColor = isFs ? Color::Transparent() : theme.palette.border;
         cardNode->borderWidth = isFs ? 0.0f : 1.0f;
-        cardNode->cornerRadius = isFs ? 0.0f : (theme.GetMetrics(payload->opts.size).cornerRadius + 4.0f);
+        cardNode->cornerRadius = isFs ? 0.0f : winCornerR;
         cardNode->explicitBorder = 1;
-        cardNode->explicitRadius = 1;
-        cardNode->SetSurfaceRole(isFs ? SurfaceRole::Flat : SurfaceRole::Popup);
+        cardNode->explicitRadius = (isFs || winCornerR > 0.01f) ? 1 : 0;
+        cardNode->SetSurfaceRole(isFs ? SurfaceRole::Flat : SurfaceRole::Window);
+        cardNode->active = 1;
 
         auto* fp = ctx.AllocPayload<DockFloatPayload>();
         fp->panelId = entry->panelId;
@@ -4879,7 +4985,7 @@ DockPanelScope detail::DockArea::OpenPanel(
         fp->closeHovered = st.hoveredExpandedClose;
         fp->expandHovered = st.hoveredExpandedFullscreen;
         fp->size = payload->opts.size;
-        fp->titleBarHeight = keel::max(34.0f, theme.GetMetrics(payload->opts.size).defaultHeight + 4.0f);
+        fp->titleBarHeight = keel::max(24.0f, keel::max(34.0f, theme.GetMetrics(payload->opts.size).defaultHeight + 4.0f) + hcm.defaultHeightDelta);
 
         static constexpr PanelHooks kExpandedCardHooks{
             .contentClip = &DockFloatContentClip
@@ -4946,13 +5052,16 @@ DockPanelScope detail::DockArea::OpenPanel(
         panelNode->padding = opts.scrollable ? Padding::All(0.0f) : opts.padding.value_or(Padding::All(0.0f));
         panelNode->gap = opts.scrollable ? 0.0f : opts.gap.value_or(0.0f);
         panelNode->clipChildren = opts.clipChildren;
+        const keel::f32 winCornerR = theme.GetWindowCornerRadius();
+        const HeaderBarChromeMetrics hcm = theme.Painter().GetHeaderBarMetrics(theme, true);
         panelNode->backgroundColor = theme.palette.surface;
         panelNode->borderColor = theme.palette.border;
         panelNode->borderWidth = 1.0f;
-        panelNode->cornerRadius = theme.GetMetrics(payload->opts.size).cornerRadius + 2.0f;
+        panelNode->cornerRadius = (winCornerR > 0.01f) ? (theme.GetMetrics(payload->opts.size).cornerRadius + 2.0f) : 0.0f;
         panelNode->explicitBorder = 1;
-        panelNode->explicitRadius = 1;
-        panelNode->SetSurfaceRole(SurfaceRole::Popup);
+        panelNode->explicitRadius = (panelNode->cornerRadius > 0.01f) ? 1 : 0;
+        panelNode->SetSurfaceRole(SurfaceRole::Window);
+        panelNode->active = 1;
 
         auto* fp = ctx.AllocPayload<DockFloatPayload>();
         fp->panelId = entry->panelId;
@@ -4969,7 +5078,7 @@ DockPanelScope detail::DockArea::OpenPanel(
         fp->expandHovered = (st.hoveredFloatId.as_ref() == panelId && st.hoveredFloatExpand);
         fp->dragging = (st.activeFloatMoveId.as_ref() == panelId);
         fp->size = payload->opts.size;
-        fp->titleBarHeight = keel::max(28.0f, theme.GetMetrics(payload->opts.size).defaultHeight);
+        fp->titleBarHeight = keel::max(24.0f, keel::max(28.0f, theme.GetMetrics(payload->opts.size).defaultHeight) + hcm.defaultHeightDelta);
 
         static constexpr PanelHooks kDockFloatHooks{
             .contentClip = &DockFloatContentClip

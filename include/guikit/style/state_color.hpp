@@ -92,7 +92,8 @@ enum class SurfaceRole : keel::u8 {
     Sunken,         ///< Recessed well / input tray / list / table / tree container (sunken 3D in Classic3D)
     Raised,         ///< Elevated card / floating dialog / modal surface (shadow in Modern/Fluent, raised 3D in Classic3D, hard shadow in Brutalist)
     Popup,          ///< Floating dropdown / context menu / toast / command palette overlay
-    DockEdge        ///< Application shell dock panel (1-sided seam divider in Docked mode, full frame in Floating mode)
+    DockEdge,       ///< Application shell dock panel (1-sided seam divider in Docked mode, full frame in Floating mode)
+    Window          ///< Top-level CSD window / modal window outer frame (4dp raised 3D WS_THICKFRAME in Classic3D)
 };
 
 /// Edge orientation of a `SurfaceRole::DockEdge` seam (for Sidebar, Toolbar, MenuBar, BottomPanel, StatusBar).

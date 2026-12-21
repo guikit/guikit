@@ -80,7 +80,8 @@ void DamageTracker::ComputeFrameDamage(
                 paddedNodeRect = frameRect.Inset(-kOverlayShadowMarginDp);
             } else if (n->type == NodeType::Card ||
                        n->GetSurfaceRole() == SurfaceRole::Raised ||
-                       n->GetSurfaceRole() == SurfaceRole::Popup) {
+                       n->GetSurfaceRole() == SurfaceRole::Popup ||
+                       (n->GetSurfaceRole() == SurfaceRole::Window && n->borderWidth > 0.0f)) {
                 paddedNodeRect = frameRect.Inset(-kCardShadowMarginDp);
             } else if (n->type == NodeType::Modal) {
                 paddedNodeRect = frameRect.Inset(-kOverlayShadowMarginDp);

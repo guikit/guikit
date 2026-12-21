@@ -22,7 +22,8 @@ bool HasNodeContainerFrame(const Node* node) noexcept {
     return hasBorderStroke ||
            resolvedRole == SurfaceRole::Sunken ||
            resolvedRole == SurfaceRole::Raised ||
-           resolvedRole == SurfaceRole::Popup;
+           resolvedRole == SurfaceRole::Popup ||
+           (resolvedRole == SurfaceRole::Window && node->borderWidth > 0.0f);
 }
 
 keel::f32 GetNodeFrameInset(const Node* node, const UiTheme& theme) noexcept {
@@ -1745,8 +1746,9 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
             onlyChild = c;
         }
         if (flowChildren == 1u && onlyChild != nullptr &&
-            (onlyChild->type == NodeType::Column || onlyChild->type == NodeType::Row || onlyChild->type == NodeType::Box) &&
-            onlyChild->widthMode == SizeMode::Stretch && onlyChild->heightMode == SizeMode::Stretch) {
+            (((onlyChild->type == NodeType::Column || onlyChild->type == NodeType::Row || onlyChild->type == NodeType::Box) &&
+              onlyChild->widthMode == SizeMode::Stretch && onlyChild->heightMode == SizeMode::Stretch) ||
+             (onlyChild->type == NodeType::Card && onlyChild->GetSurfaceRole() == SurfaceRole::Window))) {
             shell = onlyChild;
         }
 

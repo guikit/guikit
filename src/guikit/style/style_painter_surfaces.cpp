@@ -68,6 +68,7 @@ void DrawDirectionalSheen(
             gp.saturation = 1.24f;
             break;
         case SurfaceRole::Raised:
+        case SurfaceRole::Window:
             targetAlpha   = isDark ? 0.46f : 0.58f;
             gp.blurRadius = 15.0f;
             gp.frost      = 0.72f;
@@ -124,7 +125,7 @@ void DrawDirectionalSheen(
             const keel::f32 dy = g.end.y - g.start.y;
             gp.tintAngleDeg = keel::rad_to_deg(keel::atan2(dx, -dy));
         }
-    } else if (theme.fillStyle == FillStyle::Gradient || p.role == SurfaceRole::Raised || p.role == SurfaceRole::Popup) {
+    } else if (theme.fillStyle == FillStyle::Gradient || p.role == SurfaceRole::Raised || p.role == SurfaceRole::Popup || p.role == SurfaceRole::Window) {
         const keel::f32 topLift = isDark ? 0.055f : 0.040f;
         const keel::f32 botDrop = isDark ? -0.035f : -0.025f;
         const Color cTop = p.bg.ShiftLightness(topLift);
@@ -157,7 +158,7 @@ void DrawDirectionalSheen(
             180.0f
         );
     }
-    if (role == SurfaceRole::Raised || role == SurfaceRole::Popup) {
+    if (role == SurfaceRole::Raised || role == SurfaceRole::Popup || role == SurfaceRole::Window) {
         const Color c0 = base.ShiftLightness(isDark ? 0.048f : 0.022f);
         const Color c1 = base.ShiftLightness(isDark ? -0.024f : -0.022f);
         return Gradient::Linear(c0, c1, 165.0f);
@@ -359,6 +360,101 @@ void DrawWinCtrlCloseGlyph(ICanvas& canvas, Rect r, Color col, bool classicBold)
     canvas.DrawLine(Vec2(x1, y0), Vec2(x0, y1), col, stroke);
 }
 
+void DrawWinCtrlPopOutGlyph(ICanvas& canvas, Rect r, Color col, bool classicBold) noexcept {
+    const PixelGrid pg = PixelGrid::From(canvas);
+    if (classicBold) {
+        const PixelGrid::SnappedPxRect s = pg.SnapRectPx(r);
+        const keel::i32 step = pg.UnitStepPx();
+        const keel::i32 x0 = s.x0;
+        const keel::i32 y0 = s.y0;
+        const keel::i32 x1 = keel::max(x0 + step * 7, s.x1);
+        const keel::i32 y1 = keel::max(y0 + step * 7, s.y1);
+        // Bottom-left open frame box
+        const keel::i32 bx1 = x0 + keel::max(step * 4, ((x1 - x0) * 6) / 10);
+        const keel::i32 by0 = y1 - keel::max(step * 4, ((y1 - y0) * 6) / 10);
+        canvas.DrawRect(pg.PxRectToLogical(x0, by0, x0 + step, y1), col);
+        canvas.DrawRect(pg.PxRectToLogical(x0, y1 - step, bx1, y1), col);
+        canvas.DrawRect(pg.PxRectToLogical(x0, by0, x0 + keel::max(step * 2, (bx1 - x0) / 2), by0 + step), col);
+        canvas.DrawRect(pg.PxRectToLogical(bx1 - step, y1 - keel::max(step * 2, (y1 - by0) / 2), bx1, y1), col);
+        // Top-right arrow corner
+        const keel::i32 arm = keel::max(step * 3, ((x1 - x0) * 45) / 100);
+        canvas.DrawRect(pg.PxRectToLogical(x1 - arm, y0, x1, y0 + step), col);
+        canvas.DrawRect(pg.PxRectToLogical(x1 - step, y0, x1, y0 + arm), col);
+        // Diagonal arrow shaft
+        const keel::f32 sx0 = pg.PxToLogicalX(x0 + step * 3);
+        const keel::f32 sy0 = pg.PxToLogicalY(y1 - step * 3);
+        const keel::f32 sx1 = pg.PxToLogicalX(x1 - step);
+        const keel::f32 sy1 = pg.PxToLogicalY(y0 + step);
+        canvas.DrawLine(Vec2(sx0, sy0), Vec2(sx1, sy1), col, pg.PxToDp(step));
+        return;
+    }
+    const keel::f32 stroke = pg.StrokeDp(1.25f);
+    const keel::f32 bx0 = r.x + 1.0f;
+    const keel::f32 by1 = r.Bottom() - 1.0f;
+    const keel::f32 boxSz = keel::max(4.0f, r.w * 0.58f);
+    const keel::f32 bx1 = bx0 + boxSz;
+    const keel::f32 by0 = by1 - boxSz;
+    canvas.DrawLine(Vec2(bx0, by0), Vec2(bx0, by1), col, stroke);
+    canvas.DrawLine(Vec2(bx0, by1), Vec2(bx1, by1), col, stroke);
+    canvas.DrawLine(Vec2(bx0, by0), Vec2(bx0 + boxSz * 0.45f, by0), col, stroke);
+    canvas.DrawLine(Vec2(bx1, by1), Vec2(bx1, by1 - boxSz * 0.45f), col, stroke);
+    const keel::f32 ax = r.Right() - 1.0f;
+    const keel::f32 ay = r.y + 1.0f;
+    const keel::f32 arm = keel::max(3.0f, r.w * 0.36f);
+    canvas.DrawLine(Vec2(ax - arm, ay), Vec2(ax, ay), col, stroke);
+    canvas.DrawLine(Vec2(ax, ay), Vec2(ax, ay + arm), col, stroke);
+    canvas.DrawLine(Vec2(r.Center().x - 1.0f, r.Center().y + 1.0f), Vec2(ax, ay), col, stroke);
+}
+
+void DrawWinCtrlRedockGlyph(ICanvas& canvas, Rect r, Color col, bool classicBold) noexcept {
+    const PixelGrid pg = PixelGrid::From(canvas);
+    if (classicBold) {
+        const PixelGrid::SnappedPxRect s = pg.SnapRectPx(r);
+        const keel::i32 step = pg.UnitStepPx();
+        const keel::i32 x0 = s.x0;
+        const keel::i32 y0 = s.y0;
+        const keel::i32 x1 = keel::max(x0 + step * 7, s.x1);
+        const keel::i32 y1 = keel::max(y0 + step * 7, s.y1);
+        // Bottom-left target box
+        const keel::i32 bx1 = x0 + keel::max(step * 4, ((x1 - x0) * 55) / 100);
+        const keel::i32 by0 = y1 - keel::max(step * 4, ((y1 - y0) * 55) / 100);
+        canvas.DrawRect(pg.PxRectToLogical(x0, by0, x0 + step, y1), col);
+        canvas.DrawRect(pg.PxRectToLogical(x0, y1 - step, bx1, y1), col);
+        canvas.DrawRect(pg.PxRectToLogical(x0, by0, bx1, by0 + step), col);
+        canvas.DrawRect(pg.PxRectToLogical(bx1 - step, by0, bx1, y1), col);
+        // Arrow head pointing down-left toward the target box
+        const keel::i32 tipX = x0 + step * 2;
+        const keel::i32 tipY = y1 - step * 2;
+        const keel::i32 arm = keel::max(step * 2, ((x1 - x0) * 3) / 10);
+        canvas.DrawRect(pg.PxRectToLogical(tipX, tipY - step, tipX + arm, tipY), col);
+        canvas.DrawRect(pg.PxRectToLogical(tipX, tipY - arm, tipX + step, tipY), col);
+        // Diagonal arrow shaft from top-right down-left into target box
+        canvas.DrawLine(
+            Vec2(pg.PxToLogicalX(x1 - step), pg.PxToLogicalY(y0 + step)),
+            Vec2(pg.PxToLogicalX(tipX + step), pg.PxToLogicalY(tipY - step)),
+            col,
+            pg.PxToDp(step)
+        );
+        return;
+    }
+    const keel::f32 stroke = pg.StrokeDp(1.25f);
+    const keel::f32 bx0 = r.x + 1.0f;
+    const keel::f32 by1 = r.Bottom() - 1.0f;
+    const keel::f32 boxSz = keel::max(4.0f, r.w * 0.50f);
+    const keel::f32 bx1 = bx0 + boxSz;
+    const keel::f32 by0 = by1 - boxSz;
+    canvas.DrawLine(Vec2(bx0, by0), Vec2(bx1, by0), col, stroke);
+    canvas.DrawLine(Vec2(bx0, by0), Vec2(bx0, by1), col, stroke);
+    canvas.DrawLine(Vec2(bx0, by1), Vec2(bx1, by1), col, stroke);
+    canvas.DrawLine(Vec2(bx1, by0), Vec2(bx1, by1), col, stroke);
+    const keel::f32 ax = bx0 + boxSz * 0.55f;
+    const keel::f32 ay = by1 - boxSz * 0.55f;
+    const keel::f32 arm = keel::max(2.5f, r.w * 0.28f);
+    canvas.DrawLine(Vec2(ax, ay), Vec2(ax + arm, ay), col, stroke);
+    canvas.DrawLine(Vec2(ax, ay), Vec2(ax, ay - arm), col, stroke);
+    canvas.DrawLine(Vec2(ax, ay), Vec2(r.Right() - 1.0f, r.y + 1.0f), col, stroke);
+}
+
 } // namespace
 
 keel::f32 DefaultStylePainter::GetSurfaceTitleTopInset(
@@ -382,6 +478,18 @@ keel::f32 DefaultStylePainter::GetSurfaceFrameInset(
     }
     if (theme.chrome.frame == FrameTreatment::BoxLine) {
         return detail::terminal::GetSurfaceFrameInset(role, borderWidth, dockSeam);
+    }
+    if (role == SurfaceRole::Window) {
+        if (borderWidth <= 0.0f) {
+            return 0.0f;
+        }
+        if (theme.chrome.frame == FrameTreatment::Bevel3D && !roundedOverride) {
+            return 4.0f;
+        }
+        if (theme.chrome.frame == FrameTreatment::HardShadow) {
+            return keel::max(borderWidth, 2.0f * keel::max(theme.borderScale, 0.5f));
+        }
+        return borderWidth;
     }
     if (theme.chrome.frame == FrameTreatment::Bevel3D && !roundedOverride) {
         if (borderWidth <= 0.0f && role != SurfaceRole::Popup && role != SurfaceRole::Raised && role != SurfaceRole::Sunken) {
@@ -619,6 +727,17 @@ void DefaultStylePainter::DrawSurfaceFrame(
                     DrawBevelFrame(canvas, r, theme.bevel, /*sunken=*/false, thinBevel);
                 }
                 return;
+            case SurfaceRole::Window: {
+                if (p.borderWidth <= 0.0f) {
+                    return;
+                }
+                const BevelPalette bev = hasCustomBevel
+                    ? DeriveBevelPalette(p.border, theme.bevel)
+                    : theme.bevel;
+                const Color face = (p.bg.a > 0u) ? p.bg : theme.palette.surface;
+                DrawBevelWindowFrame(canvas, r, face, bev);
+                return;
+            }
             case SurfaceRole::None:
                 return;
         }
@@ -636,7 +755,7 @@ void DefaultStylePainter::DrawSurfaceFrame(
             const Gradient lumBdr = BuildLuminousBorderGradient(
                 theme,
                 p.border,
-                p.role == SurfaceRole::Raised || p.role == SurfaceRole::Popup
+                p.role == SurfaceRole::Raised || p.role == SurfaceRole::Popup || p.role == SurfaceRole::Window
             );
             canvas.DrawGradientRoundRect(r, p.radius, Gradient{}, p.border, bw, &lumBdr);
         } else {
@@ -651,8 +770,8 @@ void DefaultStylePainter::DrawSurfaceFrame(
     }
 
     if (theme.chrome.frame == FrameTreatment::Directional1px &&
-        (p.role == SurfaceRole::Raised || p.role == SurfaceRole::Popup || p.role == SurfaceRole::Flat)) {
-        DrawDirectionalSheen(canvas, theme, r, p.radius, /*pressed=*/false, /*includeBottomShade=*/(p.role == SurfaceRole::Raised));
+        (p.role == SurfaceRole::Raised || p.role == SurfaceRole::Popup || p.role == SurfaceRole::Window || p.role == SurfaceRole::Flat)) {
+        DrawDirectionalSheen(canvas, theme, r, p.radius, /*pressed=*/false, /*includeBottomShade=*/(p.role == SurfaceRole::Raised || p.role == SurfaceRole::Window));
     }
 }
 
@@ -1016,8 +1135,11 @@ ChromeMetrics DefaultStylePainter::GetChromeMetrics(const UiTheme& theme) const 
         m.frameBevelInset = 2.0f;
         m.sliderTrackMinHeight = 6.0f;
         m.recessedRegions = true;
+        m.csdWindowFrame = true;
+        m.recessedStatusCells = true;
     } else if (theme.chrome.frame == FrameTreatment::BoxLine) {
         m.sliderTrackMinHeight = 6.0f;
+        m.csdWindowFrame = true;
     }
     if (theme.chrome.progressFill == ProgressFillStyle::Segmented) {
         m.progressBarMinHeight = 14.0f;
@@ -1051,7 +1173,9 @@ HeaderBarChromeMetrics DefaultStylePainter::GetHeaderBarMetrics(
             .controlBtnHeight = 18.0f,
             .controlGap = 0.0f,
             .closeExtraGap = 2.0f,
-            .rightEdgePadding = 5.0f,
+            .leftEdgePadding = 3.0f,
+            .rightEdgePadding = 2.0f,
+            .bottomMargin = 2.0f,
             .accentCaption = true
         };
     }
@@ -1064,7 +1188,9 @@ HeaderBarChromeMetrics DefaultStylePainter::GetHeaderBarMetrics(
         .controlBtnHeight = 0.0f,
         .controlGap = 6.0f,
         .closeExtraGap = 0.0f,
+        .leftEdgePadding = 8.0f,
         .rightEdgePadding = 4.0f,
+        .bottomMargin = 0.0f,
         .accentCaption = false
     };
 }
@@ -1086,15 +1212,23 @@ void DefaultStylePainter::DrawHeaderBar(
         const PixelGrid::SnappedPxRect sp = pg.SnapRectPx(p.rect);
         const Rect sr = pg.PxRectToLogical(sp);
         const keel::i32 step = pg.UnitStepPx();
-        // Classic 3D window title bar: outer 2-step 3D face rim + horizontal gradient caption strip inside
+        // Authentic Win98 caption bar: flush with the outer window frame's inner face rim on left/top/right,
+        // with a clean 2-step 3D-face gap underneath instead of an etched horizontal divider groove.
         canvas.DrawRect(sr, pal.surface);
 
-        const keel::i32 insetPx = (sp.Width() > step * 10 && sp.Height() > step * 8) ? (step * 2) : 0;
+        const keel::i32 overlapPx = (p.topFrameOverlap > 0.0f)
+            ? keel::max(0, pg.SnapYToPx(p.rect.y + p.topFrameOverlap) - sp.y0)
+            : 0;
+        const keel::i32 visY0 = sp.y0 + keel::min(overlapPx, keel::max(0, sp.Height() - step * 6));
+        const keel::i32 bottomGapPx =
+            (p.drawBottomBorder && p.borderWidth > 0.0f && p.borderColor.a > 0u && sp.Height() > step * 8)
+                ? (step * 2)
+                : 0;
         const Rect bar = pg.PxRectToLogical(
-            sp.x0 + insetPx,
-            sp.y0 + insetPx,
-            keel::max(sp.x0 + insetPx + step, sp.x1 - insetPx),
-            keel::max(sp.y0 + insetPx + step, sp.y1 - insetPx)
+            sp.x0,
+            visY0,
+            keel::max(sp.x0 + step, sp.x1),
+            keel::max(visY0 + step, sp.y1 - bottomGapPx)
         );
         if (p.explicitBg && p.bg.a > 0u) {
             canvas.DrawRect(bar, p.bg);
@@ -1110,10 +1244,6 @@ void DefaultStylePainter::DrawHeaderBar(
                 : pal.border.ShiftLightness(theme.mode == ThemeMode::Dark ? 0.14f : 0.22f);
             const Gradient grad = Gradient::LinearPoints(startCol, endCol, Vec2{0.0f, 0.5f}, Vec2{1.0f, 0.5f});
             canvas.DrawGradientRoundRect(bar, 0.0f, grad, Color::Transparent(), 0.0f);
-        }
-
-        if (p.drawBottomBorder && p.borderWidth > 0.0f && p.borderColor.a > 0u) {
-            DrawBevelDividerH(canvas, sr.x, sr.Right(), pg.PxToLogicalY(sp.y1 - step * 2), theme.bevel);
         }
         return;
     }
@@ -1192,21 +1322,41 @@ void DefaultStylePainter::DrawWindowControlButton(
         const keel::f32 gw = keel::min(9.0f, keel::max(6.0f, sr.w - 8.0f));
         const keel::f32 gh = keel::min(8.0f, keel::max(6.0f, sr.h - 8.0f));
         const Rect gr(sr.Center().x - gw * 0.5f + shift, sr.Center().y - gh * 0.5f + shift, gw, gh);
-        switch (p.kind) {
-            case WindowControlKind::Minimize:
-                DrawWinCtrlMinimizeGlyph(canvas, gr, fg, true);
-                break;
-            case WindowControlKind::Maximize:
-                if (p.maximized) {
-                    DrawWinCtrlRestoreGlyph(canvas, gr, fg, true);
-                } else {
-                    DrawWinCtrlMaximizeGlyph(canvas, gr, fg, true);
-                }
-                break;
-            case WindowControlKind::Close:
-                DrawWinCtrlCloseGlyph(canvas, gr, fg, true);
-                break;
+        auto drawGlyph = [&](Rect box, Color col) {
+            switch (p.kind) {
+                case WindowControlKind::Minimize:
+                    DrawWinCtrlMinimizeGlyph(canvas, box, col, true);
+                    break;
+                case WindowControlKind::Maximize:
+                    if (p.maximized) {
+                        DrawWinCtrlRestoreGlyph(canvas, box, col, true);
+                    } else {
+                        DrawWinCtrlMaximizeGlyph(canvas, box, col, true);
+                    }
+                    break;
+                case WindowControlKind::Close:
+                    DrawWinCtrlCloseGlyph(canvas, box, col, true);
+                    break;
+                case WindowControlKind::PopOut:
+                    DrawWinCtrlPopOutGlyph(canvas, box, col, true);
+                    break;
+                case WindowControlKind::Redock:
+                    DrawWinCtrlRedockGlyph(canvas, box, col, true);
+                    break;
+                case WindowControlKind::Custom:
+                    if (p.icon.IsValid()) {
+                        const keel::f32 icSz = keel::min(11.0f, keel::max(8.0f, keel::min(sr.w, sr.h) - 6.0f));
+                        const Rect icR(sr.Center().x - icSz * 0.5f + (box.x - gr.x), sr.Center().y - icSz * 0.5f + (box.y - gr.y), icSz, icSz);
+                        p.icon.Draw(canvas, icR, col);
+                    }
+                    break;
+            }
+        };
+        if (p.disabled) {
+            const keel::f32 stepDp = PixelGrid::From(canvas).UnitStepDp();
+            drawGlyph(Rect(gr.x + stepDp, gr.y + stepDp, gr.w, gr.h), theme.bevel.highlightOuter);
         }
+        drawGlyph(gr, fg);
         return;
     }
 
@@ -1262,7 +1412,39 @@ void DefaultStylePainter::DrawWindowControlButton(
         case WindowControlKind::Close:
             DrawWinCtrlCloseGlyph(canvas, gr, fg, false);
             break;
+        case WindowControlKind::PopOut:
+            DrawWinCtrlPopOutGlyph(canvas, gr, fg, false);
+            break;
+        case WindowControlKind::Redock:
+            DrawWinCtrlRedockGlyph(canvas, gr, fg, false);
+            break;
+        case WindowControlKind::Custom:
+            if (p.icon.IsValid()) {
+                const keel::f32 icSz = 12.0f;
+                p.icon.Draw(canvas, Rect(r.Center().x - icSz * 0.5f, r.Center().y - icSz * 0.5f, icSz, icSz), fg);
+            }
+            break;
     }
+}
+
+void DefaultStylePainter::DrawResizeGrip(
+    ICanvas& canvas,
+    const UiTheme& theme,
+    Rect rect
+) const {
+    if (rect.w <= 2.0f || rect.h <= 2.0f) return;
+    if (theme.chrome.frame == FrameTreatment::Bevel3D) {
+        DrawBevelResizeGrip(canvas, rect, theme.bevel);
+        return;
+    }
+    if (theme.chrome.frame == FrameTreatment::BoxLine) {
+        return;
+    }
+    const keel::f32 rx = rect.Right() - 2.0f;
+    const keel::f32 ry = rect.Bottom() - 2.0f;
+    const Color gripCol = theme.palette.textMuted.WithAlphaF(0.45f);
+    canvas.DrawLine(Vec2(rx - 7.0f, ry), Vec2(rx, ry - 7.0f), gripCol, 1.25f);
+    canvas.DrawLine(Vec2(rx - 3.5f, ry), Vec2(rx, ry - 3.5f), gripCol, 1.25f);
 }
 
 const IStylePainter& GetDefaultStylePainter() noexcept {

@@ -3,6 +3,8 @@
 #include "guikit/backend/null_canvas.hpp"
 #include "guikit/core/assets.hpp"
 #include "guikit/layout/column.hpp"
+#include "guikit/style/style_painter.hpp"
+#include "guikit/surfaces/card.hpp"
 #include "keel/core.h"
 #include "keel/format.h"
 #include "keel/fs.h"
@@ -203,6 +205,8 @@ bool MainWindow::Initialize() {
         .isCustomTitleBar = [this]() -> bool { return IsCustomTitleBar(); },
         .setCustomTitleBar = [this](bool enabled) -> bool { return SetCustomTitleBar(enabled); },
         .isResizable = [this]() -> bool { return m_config.resizable; },
+        .hasOuterResizeFrame = [this]() -> bool { return m_window && m_window->HasOuterResizeFrame(); },
+        .getTopFrameOverlapDp = [this]() -> keel::f32 { return m_window ? m_window->GetTopFrameOverlapDp() : 0.0f; },
         .startSystemMove = [this]() {
             if (m_window) {
                 m_window->StartSystemMove();
@@ -498,12 +502,42 @@ void MainWindow::RenderFrame() {
             m_ui.SetTheme(m_shellTheme);
         }
 
-        if (m_config.autoShellScope) {
-            if (auto mainCol = guikit::Column(m_ui, {})) {
+        const bool wantCsdWindowFrame =
+            m_window != nullptr &&
+            m_window->IsCustomTitleBar() &&
+            !m_window->IsMaximized() &&
+            !m_config.fullscreen &&
+            m_shellTheme.Painter().GetChromeMetrics(m_shellTheme).csdWindowFrame;
+
+        auto renderShellBody = [&]() {
+            if (m_config.autoShellScope) {
+                if (auto mainCol = guikit::Column(m_ui, {})) {
+                    OnRender(m_ui);
+                }
+            } else {
                 OnRender(m_ui);
             }
+        };
+
+        if (wantCsdWindowFrame) {
+            const keel::f32 csdInsetDp = m_shellTheme.Painter().GetSurfaceFrameInset(
+                m_shellTheme, SurfaceRole::Window, 1.0f, false
+            );
+            m_ui.RegisterWindowFrameInset(csdInsetDp);
+            if (auto winFrame = guikit::Card(m_ui, {
+                .gap = 0.0f,
+                .padding = Padding::All(0.0f),
+                .width = SizeMode::Stretch,
+                .height = SizeMode::Stretch,
+                .border = Border{.width = 1.0f, .radius = 0.0f},
+                .surface = SurfaceRole::Window,
+                .active = m_window->IsFocused(),
+                .clipChildren = true
+            })) {
+                renderShellBody();
+            }
         } else {
-            OnRender(m_ui);
+            renderShellBody();
         }
 
         // Resolve closed MenuBar / CommandPalette deferred accelerators before shell-level fallback shortcuts
@@ -776,7 +810,13 @@ void MainWindow::SyncWindowFrameAppearance() noexcept {
     }
     const WindowCornerStyle style = m_shellTheme.ResolveWindowCorners(m_windowCornerOverride);
     m_window->SetWindowCornerStyle(style);
-    m_window->SetWindowBorderColor(m_shellTheme.palette.border);
+    const bool csdOwnsFrame = m_window->IsCustomTitleBar() &&
+        m_shellTheme.Painter().GetChromeMetrics(m_shellTheme).csdWindowFrame;
+    m_window->SetWindowBorderColor(
+        csdOwnsFrame
+            ? keel::Optional<Color>(Color::Transparent())
+            : keel::Optional<Color>(m_shellTheme.palette.border)
+    );
 }
 
 void MainWindow::SetShellTheme(const UiTheme& theme) noexcept {

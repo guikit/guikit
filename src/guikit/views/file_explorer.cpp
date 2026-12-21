@@ -12,6 +12,7 @@
 #include "guikit/layout/row.hpp"
 #include "guikit/overlays/modal.hpp"
 #include "guikit/surfaces/card.hpp"
+#include "guikit/surfaces/header_bar.hpp"
 #include "guikit/surfaces/status_bar.hpp"
 #include "guikit/surfaces/toolbar.hpp"
 #include "guikit/views/tree_view.hpp"
@@ -1746,12 +1747,28 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
         if (m_newFileOpen) {
             if (auto modal = Modal(ui, m_newFileOpen)) {
                 if (auto card = Card(ui, {
-                    .gap = 10.0f,
-                    .padding = Padding::All(16.0f),
+                    .gap = 0.0f,
+                    .padding = Padding::All(0.0f),
                     .width = 340.0f,
-                    .surface = SurfaceRole::Raised
+                    .surface = SurfaceRole::Window,
+                    .clipChildren = true
                 })) {
-                    Heading(ui, {.label = "Create New File"});
+                    if (auto hb = HeaderBar(ui, {
+                        .title = "Create New File",
+                        .showWindowTitle = false,
+                        .showWindowControls = false,
+                        .bindToWindow = false,
+                        .allowDrag = false,
+                        .allowDoubleClickMaximize = false,
+                        .size = UiSize::Sm
+                    })) {
+                        hb.Spacer();
+                        if (hb.CaptionButton({.kind = WindowControlKind::Close, .tooltip = "Close (Esc)"})) {
+                            m_newFileOpen = false;
+                            restoreTreeFocus = true;
+                        }
+                    }
+                    if (auto body = Column(ui, {.gap = 10.0f, .padding = Padding::All(14.0f), .width = SizeMode::Stretch})) {
                     const Response r = InputField(ui, m_newFileName, {
                         .placeholder = opts.newFilePlaceholder,
                         .selectAllOnFocus = true,
@@ -1825,6 +1842,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -1832,12 +1850,28 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
         if (m_newFolderOpen) {
             if (auto modal = Modal(ui, m_newFolderOpen)) {
                 if (auto card = Card(ui, {
-                    .gap = 10.0f,
-                    .padding = Padding::All(16.0f),
+                    .gap = 0.0f,
+                    .padding = Padding::All(0.0f),
                     .width = 340.0f,
-                    .surface = SurfaceRole::Raised
+                    .surface = SurfaceRole::Window,
+                    .clipChildren = true
                 })) {
-                    Heading(ui, {.label = "Create New Folder"});
+                    if (auto hb = HeaderBar(ui, {
+                        .title = "Create New Folder",
+                        .showWindowTitle = false,
+                        .showWindowControls = false,
+                        .bindToWindow = false,
+                        .allowDrag = false,
+                        .allowDoubleClickMaximize = false,
+                        .size = UiSize::Sm
+                    })) {
+                        hb.Spacer();
+                        if (hb.CaptionButton({.kind = WindowControlKind::Close, .tooltip = "Close (Esc)"})) {
+                            m_newFolderOpen = false;
+                            restoreTreeFocus = true;
+                        }
+                    }
+                    if (auto body = Column(ui, {.gap = 10.0f, .padding = Padding::All(14.0f), .width = SizeMode::Stretch})) {
                     const Response r = InputField(ui, m_newFolderName, {
                         .placeholder = "new_folder",
                         .selectAllOnFocus = true,
@@ -1904,6 +1938,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -1911,12 +1946,28 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
         if (m_renameOpen) {
             if (auto modal = Modal(ui, m_renameOpen)) {
                 if (auto card = Card(ui, {
-                    .gap = 10.0f,
-                    .padding = Padding::All(16.0f),
+                    .gap = 0.0f,
+                    .padding = Padding::All(0.0f),
                     .width = 340.0f,
-                    .surface = SurfaceRole::Raised
+                    .surface = SurfaceRole::Window,
+                    .clipChildren = true
                 })) {
-                    Heading(ui, {.label = ui.Format("Rename '{}'", m_renameOldName)});
+                    if (auto hb = HeaderBar(ui, {
+                        .title = ui.Format("Rename '{}'", m_renameOldName),
+                        .showWindowTitle = false,
+                        .showWindowControls = false,
+                        .bindToWindow = false,
+                        .allowDrag = false,
+                        .allowDoubleClickMaximize = false,
+                        .size = UiSize::Sm
+                    })) {
+                        hb.Spacer();
+                        if (hb.CaptionButton({.kind = WindowControlKind::Close, .tooltip = "Close (Esc)"})) {
+                            m_renameOpen = false;
+                            restoreTreeFocus = true;
+                        }
+                    }
+                    if (auto body = Column(ui, {.gap = 10.0f, .padding = Padding::All(14.0f), .width = SizeMode::Stretch})) {
                     const Response r = InputField(ui, m_renameNewName, {
                         .placeholder = "New name...",
                         .selectAllOnFocus = true,
@@ -1997,6 +2048,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                         m_renameOpen = false;
                         restoreTreeFocus = true;
                     }
+                    }
                 }
             }
         }
@@ -2004,12 +2056,28 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
         if (m_deleteConfirmOpen) {
             if (auto modal = Modal(ui, m_deleteConfirmOpen)) {
                 if (auto card = Card(ui, {
-                    .gap = 10.0f,
-                    .padding = Padding::All(16.0f),
+                    .gap = 0.0f,
+                    .padding = Padding::All(0.0f),
                     .width = 360.0f,
-                    .surface = SurfaceRole::Raised
+                    .surface = SurfaceRole::Window,
+                    .clipChildren = true
                 })) {
-                    Heading(ui, {.label = m_deleteIsDir ? "Delete Folder" : "Delete File"});
+                    if (auto hb = HeaderBar(ui, {
+                        .title = m_deleteIsDir ? "Delete Folder" : "Delete File",
+                        .showWindowTitle = false,
+                        .showWindowControls = false,
+                        .bindToWindow = false,
+                        .allowDrag = false,
+                        .allowDoubleClickMaximize = false,
+                        .size = UiSize::Sm
+                    })) {
+                        hb.Spacer();
+                        if (hb.CaptionButton({.kind = WindowControlKind::Close, .tooltip = "Close (Esc)"})) {
+                            m_deleteConfirmOpen = false;
+                            restoreTreeFocus = true;
+                        }
+                    }
+                    if (auto body = Column(ui, {.gap = 10.0f, .padding = Padding::All(14.0f), .width = SizeMode::Stretch})) {
                     Text(
                         ui,
                         m_deleteIsDir
@@ -2070,6 +2138,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                         }
                         m_deleteConfirmOpen = false;
                         restoreTreeFocus = true;
+                    }
                     }
                 }
             }

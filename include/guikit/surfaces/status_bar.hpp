@@ -39,6 +39,7 @@ struct StatusBarOptions {
     keel::Optional<Padding> padding{keel::kNullOpt};       ///< Internal bar padding (nullopt = auto compact padding)
     StateColor background{};
     Border border{.width = 1.0f};
+    keel::Optional<bool> showResizeGrip{keel::kNullOpt};       ///< Optional bottom-right sizing grip (nullopt = auto in Bevel3D on root resizable windows)
     UiSize size{UiSize::Md};
     bool disabled{false};
 };
