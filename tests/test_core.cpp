@@ -2798,8 +2798,8 @@ void TestScrollbarCustomizationPresetsAndGeometry() {
                 const keel::f32 contentLen = vp.h * 3.7f;
                 const keel::f32 maxScroll = contentLen - vp.h;
 
-                CaptureThumbCanvas cap{};
-                cap.Begin(400, 313, sc);
+                CaptureThumbCanvas thumbCap{};
+                thumbCap.Begin(400, 313, sc);
 
                 keel::i32 expectedSpanPx = -1;
                 keel::i32 prevY0 = -1;
@@ -2815,12 +2815,12 @@ void TestScrollbarCustomizationPresetsAndGeometry() {
                     trackY0 = trSp.y0;
                     trackY1 = trSp.y1;
 
-                    cap.rects.clear();
-                    Scrollbar::DrawAxis(cap, g, false, false, false, ScrollbarPart::None, ScrollbarPart::None, m, th);
+                    thumbCap.rects.clear();
+                    Scrollbar::DrawAxis(thumbCap, g, false, false, false, ScrollbarPart::None, ScrollbarPart::None, m, th);
 
                     bool found = false;
                     Rect drawnThumb{};
-                    for (const Rect& cr : cap.rects) {
+                    for (const Rect& cr : thumbCap.rects) {
                         if (cr.y >= g.trackRect.y - 1.0f &&
                             cr.Bottom() <= g.trackRect.Bottom() + 1.0f &&
                             cr.h >= g.thumbRect.h - 2.0f &&
@@ -2851,7 +2851,7 @@ void TestScrollbarCustomizationPresetsAndGeometry() {
                         prevY0 = thSp.y0;
                     }
                 }
-                cap.End();
+                thumbCap.End();
             }
         }
     }
@@ -5082,8 +5082,8 @@ void TestPixelGridAndPhysicalBevelConsistency() {
                 const keel::f32 contentLen = vp.h * 3.7f;
                 const keel::f32 maxScroll = contentLen - vp.h;
 
-                CaptureThumbCanvas cap{};
-                cap.Begin(400, 313, sc);
+                CaptureThumbCanvas thumbCap{};
+                thumbCap.Begin(400, 313, sc);
 
                 keel::i32 expectedSpanPx = -1;
                 keel::i32 prevY0 = -1;
@@ -5099,12 +5099,12 @@ void TestPixelGridAndPhysicalBevelConsistency() {
                     trackY0 = trSp.y0;
                     trackY1 = trSp.y1;
 
-                    cap.rects.clear();
-                    Scrollbar::DrawAxis(cap, g, false, false, false, ScrollbarPart::None, ScrollbarPart::None, m, th);
+                    thumbCap.rects.clear();
+                    Scrollbar::DrawAxis(thumbCap, g, false, false, false, ScrollbarPart::None, ScrollbarPart::None, m, th);
 
                     bool found = false;
                     Rect drawnThumb{};
-                    for (const Rect& cr : cap.rects) {
+                    for (const Rect& cr : thumbCap.rects) {
                         if (cr.y >= g.trackRect.y - 1.0f &&
                             cr.Bottom() <= g.trackRect.Bottom() + 1.0f &&
                             cr.h >= g.thumbRect.h - 2.0f &&
@@ -5135,7 +5135,7 @@ void TestPixelGridAndPhysicalBevelConsistency() {
                         prevY0 = thSp.y0;
                     }
                 }
-                cap.End();
+                thumbCap.End();
             }
         }
     }
@@ -5438,8 +5438,8 @@ void TestTerminalChromeAndCommanderPreset() {
             CHECK(Color::ContrastRatio(op.textPrimary, op.inputBackground) >= 4.5f);
             CHECK(Color::ContrastRatio(op.accentText, op.accent) >= 4.5f);
         }
-        CHECK_NEAR(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::Window, 1.0f), 7.0f, 1e-3f);
-        CHECK_NEAR(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::Window, 0.0f), 0.0f, 1e-3f);
+        CHECK(keel::abs(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::Window, 1.0f) - 7.0f) < 1e-3f);
+        CHECK(keel::abs(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::Window, 0.0f) - 0.0f) < 1e-3f);
         CHECK(!nc.Painter().GetChromeMetrics(nc).fieldHoverSurfaceFill);
         CHECK(!UiTheme::Classic98().Painter().GetChromeMetrics(UiTheme::Classic98()).fieldHoverSurfaceFill);
         CHECK(UiTheme::Dark().Painter().GetChromeMetrics(UiTheme::Dark()).fieldHoverSurfaceFill);
