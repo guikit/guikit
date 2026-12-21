@@ -10,15 +10,55 @@ namespace guikit {
 namespace detail {
 struct AccordionState {
     bool open{true};
+    bool closePressOrigin{false};
 };
 
 struct AccordionHeaderData {
     AccordionOptions opts{};
     bool open{true};
+    bool closeHovered{false};
+    bool closePressed{false};
 };
 } // namespace detail
 using detail::AccordionState;
 using detail::AccordionHeaderData;
+
+Rect detail::Accordion::ComputeCloseButtonRect(
+    Rect bounds,
+    const AccordionOptions& opts,
+    UiSize size,
+    const UiTheme& theme
+) noexcept {
+    if (!opts.closable || bounds.w <= 0.0f || bounds.h <= 0.0f) {
+        return Rect{};
+    }
+    const ComponentMetrics& m = theme.GetMetrics(size);
+    const keel::f32 titleFont = theme.ResolveFontSize(opts.label, TextRole::LabelLarge, size);
+    const keel::f32 padX = keel::max(8.0f, m.paddingX * 0.70f);
+    const keel::f32 padY = keel::max(5.0f, m.paddingY * 0.75f);
+    const keel::f32 itemGap = keel::max(6.0f, m.itemGap);
+    const keel::f32 chevronSize = keel::max(11.0f, titleFont * 0.85f);
+    const keel::f32 iconSize = keel::max(13.0f, titleFont);
+    keel::f32 titleRowH = keel::max(titleFont * 1.30f, chevronSize);
+    if (opts.icon.IsValid()) {
+        titleRowH = keel::max(titleRowH, iconSize);
+    }
+    const keel::f32 titleRowY = opts.description.empty()
+        ? (bounds.y + (bounds.h - titleRowH) * 0.5f)
+        : (bounds.y + padY);
+    const keel::f32 titleCenterY = titleRowY + titleRowH * 0.5f;
+    const keel::f32 btnSz = keel::clamp(keel::round(titleRowH + 2.0f), 18.0f, 22.0f);
+    keel::f32 rightX = bounds.Right() - keel::max(4.0f, keel::round(padX * 0.6f));
+    if (opts.chevronPlacement == Placement::Trailing) {
+        rightX = bounds.Right() - padX - chevronSize - itemGap;
+    }
+    return Rect{
+        rightX - btnSz,
+        keel::round(titleCenterY - btnSz * 0.5f),
+        btnSz,
+        btnSz
+    };
+}
 
 AccordionScope detail::Accordion::Open(
     Context& ctx,
@@ -35,30 +75,66 @@ AccordionScope detail::Accordion::Open(
     const UiTheme& theme = outerNode->GetTheme(ctx.GetTheme());
     const bool activeDisabled = outerNode->disabled;
 
-    bool isOpen = opts.defaultOpen;
-    if (externalOpen != nullptr) {
-        isOpen = *externalOpen;
-    } else {
-        AccordionState& st = ctx.GetOrCreatePersistentState<AccordionState>(idOuter, AccordionState{opts.defaultOpen});
-        isOpen = st.open;
-    }
+    AccordionState& st = ctx.GetOrCreatePersistentState<AccordionState>(idOuter, AccordionState{opts.defaultOpen});
+    bool isOpen = (externalOpen != nullptr) ? *externalOpen : st.open;
 
     Response res = ctx.Interact(idHeader);
+    bool closeHovered = false;
+    bool closePressed = false;
+    bool closeClicked = false;
     if (activeDisabled) {
         res.clicked = false;
         res.hovered = false;
         res.pressed = false;
         res.doubleClicked = false;
         res.rightClicked = false;
-    } else if (res.clicked) {
-        isOpen = !isOpen;
-        res.changed = true;
-        if (externalOpen != nullptr) {
-            *externalOpen = isOpen;
+        st.closePressOrigin = false;
+    } else {
+        if (opts.closable && res.rect.w > 0.0f) {
+            const Rect closeRect = ComputeCloseButtonRect(res.rect, opts, headerSize, theme);
+            const bool overClose = res.hovered && closeRect.Contains(ctx.GetMousePos());
+            if (res.hovered && ctx.IsMouseClicked(MouseButton::Left)) {
+                st.closePressOrigin = overClose;
+            }
+            if (st.closePressOrigin) {
+                closeHovered = overClose;
+                closePressed = res.pressed && overClose;
+                if (res.clicked && overClose) {
+                    closeClicked = true;
+                    ctx.InvalidateAll();
+                }
+                if (!res.pressed) {
+                    st.closePressOrigin = false;
+                }
+                res.hovered = false;
+                res.pressed = false;
+                res.clicked = false;
+                res.doubleClicked = false;
+                res.rightClicked = false;
+            } else if (!res.pressed && overClose) {
+                closeHovered = true;
+                res.hovered = false;
+                res.rightClicked = false;
+                res.doubleClicked = false;
+            }
+            if (closeHovered) {
+                const UiText tip = !opts.closeTooltip.empty() ? opts.closeTooltip : UiText("Close");
+                ctx.SetTooltip(tip, closeRect);
+            }
         } else {
-            ctx.GetOrCreatePersistentState<AccordionState>(idOuter, AccordionState{opts.defaultOpen}).open = isOpen;
+            st.closePressOrigin = false;
         }
-        ctx.InvalidateAll();
+
+        if (res.clicked) {
+            isOpen = !isOpen;
+            res.changed = true;
+            if (externalOpen != nullptr) {
+                *externalOpen = isOpen;
+            } else {
+                st.open = isOpen;
+            }
+            ctx.InvalidateAll();
+        }
     }
 
     if (res.hovered && !opts.tooltip.empty()) {
@@ -80,10 +156,13 @@ AccordionScope detail::Accordion::Open(
     hData->opts.description = ctx.AllocText(opts.description);
     hData->opts.badge = ctx.AllocText(opts.badge);
     hData->opts.tooltip = ctx.AllocText(opts.tooltip);
+    hData->opts.closeTooltip = ctx.AllocText(opts.closeTooltip);
     if (!opts.icon.GetPath().empty()) {
         hData->opts.icon = opts.icon.WithPath(ctx.AllocString(opts.icon.GetPath()));
     }
     hData->open = isOpen;
+    hData->closeHovered = closeHovered;
+    hData->closePressed = closePressed;
 
     headerNode->text = hData->opts.label.text;
     headerNode->SetPayload(hData);
@@ -98,6 +177,9 @@ AccordionScope detail::Accordion::Open(
         hData->opts.label,
         hData->opts.description,
         hData->opts.badge,
+        opts.closable,
+        closeHovered,
+        closePressed,
         keel::as<keel::u8>(opts.chevronPlacement),
         opts.background,
         opts.border,
@@ -123,7 +205,9 @@ AccordionScope detail::Accordion::Open(
             n->hovered,
             n->pressed,
             n->disabled,
-            th
+            th,
+            d ? d->closeHovered : false,
+            d ? d->closePressed : false
         );
     };
 
@@ -143,11 +227,11 @@ AccordionScope detail::Accordion::Open(
         bodyNode->disabled = activeDisabled;
 
         ctx.PushContainer(bodyNode);
-        return AccordionScope(&ctx, bodyNode, res, true);
+        return AccordionScope(&ctx, bodyNode, res, true, closeClicked);
     }
 
     ctx.PopContainer(outerNode);
-    return AccordionScope(nullptr, nullptr, res, false);
+    return AccordionScope(nullptr, nullptr, res, false, closeClicked);
 }
 
 Vec2 detail::Accordion::MeasureHeader(
@@ -183,6 +267,10 @@ Vec2 detail::Accordion::MeasureHeader(
     if (opts.icon.IsValid()) {
         titleRowH = keel::max(titleRowH, iconSize);
     }
+    if (opts.closable) {
+        const keel::f32 btnSz = keel::clamp(keel::round(titleRowH + 2.0f), 18.0f, 22.0f);
+        rowW += itemGap + btnSz;
+    }
 
     keel::f32 totalH = padY * 2.0f + titleRowH;
     if (opts.description.HasContentOrReserve()) {
@@ -203,7 +291,9 @@ void detail::Accordion::RenderHeader(
     bool hovered,
     bool pressed,
     bool disabled,
-    const UiTheme& theme
+    const UiTheme& theme,
+    bool closeHovered,
+    bool closePressed
 ) noexcept {
     if (bounds.w <= 0.0f || bounds.h <= 0.0f) {
         return;
@@ -342,7 +432,42 @@ void detail::Accordion::RenderHeader(
         leftX += iconSize + itemGap;
     }
 
-    // 3. Optional trailing pill badge
+    // 3. Optional trailing close button ('x')
+    if (opts.closable) {
+        const Rect closeRect = ComputeCloseButtonRect(bounds, opts, size, theme);
+        if (closeRect.w > 4.0f && bounds.w > closeRect.w + padX * 2.0f) {
+            if ((closeHovered || closePressed) && !disabled) {
+                theme.Painter().DrawFrame(
+                    canvas,
+                    theme,
+                    FrameKind::ToolbarButton,
+                    FramePaintParams{
+                        .rect = closeRect,
+                        .radius = keel::min(radius, 4.0f),
+                        .explicitRadius = opts.border.radius.has_value(),
+                        .bg = closePressed ? pal.surfaceActive : pal.surfaceHover,
+                        .hovered = closeHovered,
+                        .pressed = closePressed,
+                        .disabled = disabled
+                    }
+                );
+            }
+            const keel::f32 icSz = keel::clamp(keel::round(closeRect.w * 0.54f), 9.0f, 12.0f);
+            const Rect icRect{
+                closeRect.x + (closeRect.w - icSz) * 0.5f,
+                closeRect.y + (closeRect.h - icSz) * 0.5f,
+                icSz,
+                icSz
+            };
+            const Color icColor = disabled
+                ? pal.textDisabled
+                : ((closeHovered || closePressed) ? pal.textPrimary : pal.textSecondary);
+            Icon::Close().Draw(canvas, icRect, icColor);
+            rightX = keel::min(rightX, closeRect.x - keel::max(4.0f, itemGap * 0.75f));
+        }
+    }
+
+    // 4. Optional trailing pill badge
     if (!opts.badge.empty() && rightX > leftX + 20.0f) {
         const keel::f32 badgePadX = keel::max(5.0f, badgeFont * 0.45f);
         const keel::f32 badgeTextW = TextUtil::MeasureWidth(opts.badge, badgeFont, &canvas);
@@ -375,17 +500,20 @@ void detail::Accordion::RenderHeader(
         rightX = badgeRect.x - itemGap;
     }
 
-    // 4. Title & optional subtitle
+    // 5. Title & optional subtitle
     const keel::f32 availTitleW = keel::max(0.0f, rightX - leftX);
-    if (!opts.label.empty() && availTitleW > 1.0f) {
-        canvas.DrawTextBox(
-            opts.label.text,
-            Rect{leftX, titleRowY, availTitleW, titleRowH},
-            titleFont,
-            titleColor,
-            0.0f,
-            0.5f
-        );
+    if (!opts.label.empty() && availTitleW > 4.0f) {
+        const auto truncated = TextUtil::TruncateWithEllipsis(opts.label.text, availTitleW, titleFont, &canvas);
+        if (!truncated.empty()) {
+            canvas.DrawTextBox(
+                truncated.as_ref(),
+                Rect{leftX, titleRowY, availTitleW, titleRowH},
+                titleFont,
+                titleColor,
+                0.0f,
+                0.5f
+            );
+        }
     }
 
     if (!opts.description.empty() && availTitleW > 1.0f) {

@@ -25,6 +25,8 @@ struct AccordionOptions {
     UiText badge{};                                 ///< Optional pill badge at the trailing side of the header
     UiText tooltip{};                               ///< Optional hover tooltip text for the header
     bool defaultOpen{true};                         ///< Initial open state when state is managed by Context
+    bool closable{false};                           ///< Show trailing close ('x') button; sets AccordionScope::closeClicked on click without toggling open state
+    UiText closeTooltip{};                          ///< Optional hover tooltip for the close button (defaults to "Close" when empty and closable is true)
     Placement chevronPlacement{Placement::Leading}; ///< Chevron position: Leading (left of label/icon) or Trailing (far right)
     keel::Optional<keel::f32> gap{keel::kNullOpt};         ///< Vertical gap between children inside expanded body (nullopt = from theme)
     keel::Optional<Padding> padding{keel::kNullOpt};   ///< Padding around expanded body children (nullopt = default top/bottom spacing)
@@ -40,13 +42,15 @@ struct AccordionOptions {
 class [[nodiscard]] AccordionScope : public ContainerScope {
 public:
     Response response{};
+    bool closeClicked{false}; ///< True on the frame the trailing close ('x') button was clicked
 
     AccordionScope() noexcept : ContainerScope(nullptr, nullptr), m_open(false) {}
-    AccordionScope(Context* ctx, detail::Node* bodyNode, Response res, bool isOpen) noexcept
-        : ContainerScope(ctx, bodyNode), response(res), m_open(isOpen) {}
+    AccordionScope(Context* ctx, detail::Node* bodyNode, Response res, bool isOpen, bool isCloseClicked = false) noexcept
+        : ContainerScope(ctx, bodyNode), response(res), closeClicked(isCloseClicked), m_open(isOpen) {}
 
     AccordionScope(AccordionScope&& other) noexcept
-        : ContainerScope(keel::move(other)), response(other.response), m_open(other.m_open) {
+        : ContainerScope(keel::move(other)), response(other.response), closeClicked(other.closeClicked), m_open(other.m_open) {
+        other.closeClicked = false;
         other.m_open = false;
     }
 
@@ -54,7 +58,9 @@ public:
         if (this != &other) {
             ContainerScope::operator=(keel::move(other));
             response = other.response;
+            closeClicked = other.closeClicked;
             m_open = other.m_open;
+            other.closeClicked = false;
             other.m_open = false;
         }
         return *this;
@@ -100,6 +106,13 @@ public:
         const UiTheme& theme
     ) noexcept;
 
+    [[nodiscard]] static Rect ComputeCloseButtonRect(
+        Rect bounds,
+        const AccordionOptions& opts,
+        UiSize size,
+        const UiTheme& theme
+    ) noexcept;
+
     static void RenderHeader(
         ICanvas& canvas,
         Rect bounds,
@@ -109,7 +122,9 @@ public:
         bool hovered,
         bool pressed,
         bool disabled,
-        const UiTheme& theme
+        const UiTheme& theme,
+        bool closeHovered = false,
+        bool closePressed = false
     ) noexcept;
 };
 

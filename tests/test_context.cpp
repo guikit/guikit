@@ -12370,6 +12370,7 @@ void TestFileClipboardAndPathNavigation();
 void TestFileExplorerWorkflow();
 void TestDataGridVirtualizedAutoFitWorkflow();
 void TestMarkdownTableEscapedPipes();
+void TestAccordionClosableButton();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15441,6 +15442,7 @@ int main() {
     TestFileExplorerWorkflow();
     TestDataGridVirtualizedAutoFitWorkflow();
     TestMarkdownTableEscapedPipes();
+    TestAccordionClosableButton();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -33187,6 +33189,66 @@ void TestMarkdownTableEscapedPipes() {
     }
 
     keel::println("  [PASS] TestMarkdownTableEscapedPipes completed");
+}
+
+void TestAccordionClosableButton() {
+    using namespace guikit;
+    keel::println("  -> TestAccordionClosableButton...");
+
+    bool open = true;
+    keel::i32 closeCount = 0;
+    Rect hdrRect{};
+    AccordionOptions aopts;
+    aopts.label = "Figure 1: Very Long Accordion Title That Should Truncate Cleanly Before Close";
+    aopts.badge = "gcf";
+    aopts.closable = true;
+    aopts.closeTooltip = "Close Figure";
+    aopts.size = UiSize::Sm;
+
+    TestDriver drv({260.0f, 200.0f});
+    drv.Mount([&](Context& ui) {
+        if (auto col = Column(ui, {.padding = Padding::All(8.0f), .width = SizeMode::Stretch})) {
+            auto acc = Accordion(ui, open, aopts);
+            hdrRect = acc.response.rect;
+            if (acc.closeClicked) {
+                ++closeCount;
+            }
+            if (acc) {
+                Text(ui, "AccordionBody");
+            }
+        }
+    });
+
+    CHECK(hdrRect.w > 100.0f && hdrRect.h > 10.0f);
+    const Rect closeRect = detail::Accordion::ComputeCloseButtonRect(hdrRect, aopts, aopts.size, drv.GetContext().GetTheme());
+    CHECK(closeRect.w >= 18.0f && closeRect.h >= 18.0f);
+    CHECK(closeRect.x > hdrRect.Center().x && closeRect.Right() <= hdrRect.Right());
+    CHECK(open == true && closeCount == 0);
+
+    // 1. Clicking close ('x') fires closeClicked WITHOUT toggling open state.
+    drv.Click(closeRect.Center());
+    drv.Settle(2u);
+    CHECK(closeCount == 1);
+    CHECK(open == true);
+
+    // 2. Pressing inside close ('x') and dragging outside before release cancels cleanly.
+    drv.Ui().OnMouseMove(closeRect.Center());
+    drv.Ui().OnMouseDown(MouseButton::Left);
+    drv.Settle(1u);
+    drv.Ui().OnMouseMove({hdrRect.x + 24.0f, hdrRect.Center().y});
+    drv.Settle(1u);
+    drv.Ui().OnMouseUp(MouseButton::Left);
+    drv.Settle(2u);
+    CHECK(closeCount == 1);
+    CHECK(open == true);
+
+    // 3. Clicking the header title area toggles open state without firing closeClicked.
+    drv.Click({hdrRect.x + 40.0f, hdrRect.Center().y});
+    drv.Settle(2u);
+    CHECK(closeCount == 1);
+    CHECK(open == false);
+
+    keel::println("  [PASS] TestAccordionClosableButton completed");
 }
 
 
