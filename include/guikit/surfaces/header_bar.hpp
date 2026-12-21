@@ -32,7 +32,7 @@ struct HeaderBarOptions {
     Icon icon{};                                          ///< Optional leading application icon
     bool showWindowTitle{true};                           ///< Display host window title if `title` is empty and `bindToWindow` is true
     bool centerTitle{false};                              ///< Center title across the full bar width regardless of left/right widget widths
-    bool showWindowControls{true};                        ///< Render Minimize / Maximize / Close buttons
+    keel::Optional<bool> showWindowControls{keel::kNullOpt}; ///< Render Minimize / Maximize / Close buttons (nullopt = follow `bindToWindow`)
     WindowControlsPlacement controlsPlacement{WindowControlsPlacement::Auto};
     bool bindToWindow{true};                              ///< Route actions to `Context`'s `WindowHostService` and register OS CSD drag regions
     bool allowDrag{true};                                 ///< Allow dragging the window by free space in the header bar
@@ -73,6 +73,7 @@ public:
         Id minBtnId,
         Id maxBtnId,
         Id clsBtnId,
+        Id titleNodeId,
         bool minHovered,
         bool minPressed,
         bool maxHovered,
@@ -92,6 +93,7 @@ public:
         , m_minBtnId(minBtnId)
         , m_maxBtnId(maxBtnId)
         , m_clsBtnId(clsBtnId)
+        , m_titleNodeId(titleNodeId)
         , m_minHovered(minHovered)
         , m_minPressed(minPressed)
         , m_maxHovered(maxHovered)
@@ -120,6 +122,7 @@ public:
         , m_minBtnId(other.m_minBtnId)
         , m_maxBtnId(other.m_maxBtnId)
         , m_clsBtnId(other.m_clsBtnId)
+        , m_titleNodeId(other.m_titleNodeId)
         , m_minHovered(other.m_minHovered)
         , m_minPressed(other.m_minPressed)
         , m_maxHovered(other.m_maxHovered)
@@ -145,6 +148,7 @@ public:
             m_minBtnId = other.m_minBtnId;
             m_maxBtnId = other.m_maxBtnId;
             m_clsBtnId = other.m_clsBtnId;
+            m_titleNodeId = other.m_titleNodeId;
             m_minHovered = other.m_minHovered;
             m_minPressed = other.m_minPressed;
             m_maxHovered = other.m_maxHovered;
@@ -210,6 +214,10 @@ public:
     /// Renders a subtle vertical hairline divider inside the header bar.
     void Separator(keel::f32 ratio = 0.55f, keel::CallSite loc = keel::CallSite::current());
 
+    /// Consumes a double-click on free caption/title space of a non-window-bound (modal/embedded) header bar.
+    /// Call after emitting all header bar children so child buttons/inputs are excluded from caption hit-testing.
+    [[nodiscard]] bool ConsumeCaptionDoubleClick() noexcept;
+
     [[nodiscard]] constexpr bool IsMaximized() const noexcept { return m_maximized; }
     [[nodiscard]] constexpr bool IsWindowFocused() const noexcept { return m_focused; }
     [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
@@ -218,6 +226,7 @@ public:
 private:
     void CloseHeaderBar() noexcept;
     void InvalidateContext() noexcept;
+    [[nodiscard]] bool IsOnFreeCaptionSpace() const noexcept;
 
     HeaderBarOptions m_opts{};
     WindowControlsPlacement m_placement{WindowControlsPlacement::Right};
@@ -226,6 +235,7 @@ private:
     Id m_minBtnId{};
     Id m_maxBtnId{};
     Id m_clsBtnId{};
+    Id m_titleNodeId{};
     bool m_minHovered{false};
     bool m_minPressed{false};
     bool m_maxHovered{false};

@@ -70,7 +70,8 @@ struct WinCtrlButtonPayload {
 [[nodiscard]] WindowControlsPlacement ResolveControlsPlacement(
     const HeaderBarOptions& opts
 ) noexcept {
-    if (!opts.showWindowControls || opts.controlsPlacement == WindowControlsPlacement::None) {
+    const bool showControls = opts.showWindowControls.value_or(opts.bindToWindow);
+    if (!showControls || opts.controlsPlacement == WindowControlsPlacement::None) {
         return WindowControlsPlacement::None;
     }
     if (opts.controlsPlacement != WindowControlsPlacement::Auto) {
@@ -443,6 +444,42 @@ void EmitControlsGroup(
 
 } // namespace
 
+bool HeaderBarScope::IsOnFreeCaptionSpace() const noexcept {
+    if (!m_ctx || !m_node || m_node->disabled || response.rect.w <= 1.0f || response.rect.h <= 1.0f) {
+        return false;
+    }
+    const Vec2 mouse = m_ctx->GetMousePos();
+    if (!response.rect.Contains(mouse) || m_ctx->IsPointInOpenPopup(mouse)) {
+        return false;
+    }
+    if (m_minHovered || m_minPressed || m_maxHovered || m_maxPressed || m_clsHovered || m_clsPressed) {
+        return false;
+    }
+    for (const Node* ch = m_node->firstChild; ch != nullptr; ch = ch->nextSibling) {
+        if (ch->IsOutOfFlow() || ch->isSpacer || ch->id == m_titleNodeId) {
+            continue;
+        }
+        if (ch->hovered || ch->pressed || m_ctx->GetPrevFrameBounds(ch->id).Contains(mouse)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool HeaderBarScope::ConsumeCaptionDoubleClick() noexcept {
+    if (!m_ctx || m_opts.bindToWindow || !m_opts.allowDoubleClickMaximize || !IsOnFreeCaptionSpace()) {
+        return false;
+    }
+    if (m_ctx->HasOpenTransientOverlay() || m_ctx->GetOpenPopupId().IsValid()) {
+        return false;
+    }
+    if (m_ctx->IsMouseDoubleClicked()) {
+        m_ctx->ConsumeMouseClick();
+        return true;
+    }
+    return false;
+}
+
 void HeaderBarScope::CloseHeaderBar() noexcept {
     if (!m_activeHeader || !m_ctx) {
         return;
@@ -477,6 +514,13 @@ void HeaderBarScope::CloseHeaderBar() noexcept {
             m_clsHovered,
             m_clsPressed
         );
+    }
+    if (!m_opts.bindToWindow &&
+        (m_ctx->HasOpenTransientOverlay() || m_ctx->GetOpenPopupId().IsValid()) &&
+        (m_ctx->IsMouseClicked() || m_ctx->IsMouseDoubleClicked()) &&
+        IsOnFreeCaptionSpace()) {
+        m_ctx->DismissTransientOverlays();
+        m_ctx->ConsumeMouseClick();
     }
     m_activeHeader = false;
     ContainerScope::Close();
@@ -813,6 +857,7 @@ HeaderBarScope detail::HeaderBar::Open(
         minBtnId,
         maxBtnId,
         clsBtnId,
+        titleNodeId,
         minHit.hovered,
         minHit.pressed,
         maxHit.hovered,
