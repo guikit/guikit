@@ -20461,6 +20461,389 @@ void TestTableProductionFeatures() {
         CHECK(canvas.nonTransparentFills == 0u);
     }
 
+    // 7. Regression: Borderless Table defaults to palette.inputBackground (not surface) under Classic98,
+    //    while explicit TableOptions::background still overrides it.
+    {
+        class SurfaceBgSpyPainter : public DefaultStylePainter {
+        public:
+            mutable Color lastBg{Color::Transparent()};
+            mutable bool sawBg{false};
+            void Reset() const noexcept {
+                lastBg = Color::Transparent();
+                sawBg = false;
+            }
+            void DrawSurfaceBg(
+                ICanvas& canvas,
+                const UiTheme& theme,
+                const SurfacePaintParams& p
+            ) const override {
+                if (p.bg.a > 0u) {
+                    lastBg = p.bg;
+                    sawBg = true;
+                }
+                DefaultStylePainter::DrawSurfaceBg(canvas, theme, p);
+            }
+        };
+
+        Context ui;
+        SurfaceBgSpyPainter spyPainter;
+        UiTheme win98 = UiTheme::Classic98();
+        win98.SetStylePainter(&spyPainter);
+        ui.SetTheme(win98);
+        NullCanvas canvas;
+
+        static const keel::StaticArray<TableColumn, 2> kCols = {{
+            {.title = "Name",  .width = 140.0f},
+            {.title = "Value", .flex = 1.0f}
+        }};
+
+        spyPainter.Reset();
+        ui.BeginFrame({480.0f, 240.0f});
+        if (auto tbl = guikit::Table(ui, kCols, {
+            .totalRows = 2,
+            .stickyHeader = true,
+            .height = 180.0f,
+            .border = {.width = 0.0f, .radius = 0.0f}
+        })) {
+            for (keel::usize r = tbl.FirstVisibleRow(); r < tbl.EndVisibleRow(); ++r) {
+                if (auto row = tbl.Row(r)) {
+                    guikit::Text(ui, "k");
+                    guikit::Text(ui, "v");
+                }
+            }
+        }
+        ui.EndFrame(canvas);
+        CHECK(spyPainter.sawBg);
+        CHECK(spyPainter.lastBg == win98.palette.inputBackground);
+        CHECK(spyPainter.lastBg != win98.palette.surface);
+
+        const Color customBg = Color::Hex(0x112233FF);
+        spyPainter.Reset();
+        ui.BeginFrame({480.0f, 240.0f});
+        if (auto tbl = guikit::Table(ui, kCols, {
+            .totalRows = 2,
+            .stickyHeader = true,
+            .height = 180.0f,
+            .background = StateColor{customBg},
+            .border = {.width = 0.0f, .radius = 0.0f}
+        })) {
+            for (keel::usize r = tbl.FirstVisibleRow(); r < tbl.EndVisibleRow(); ++r) {
+                if (auto row = tbl.Row(r)) {
+                    guikit::Text(ui, "k");
+                    guikit::Text(ui, "v");
+                }
+            }
+        }
+        ui.EndFrame(canvas);
+        CHECK(spyPainter.sawBg);
+        CHECK(spyPainter.lastBg == customBg);
+    }
+
+    // 8. Regression: DataGrid header spans to bounds.Right() via DrawTableHeaderCell,
+    //    both-scrollbar corner uses DrawScrollbarCorner without double cornerReserve truncation,
+    //    and two-pass needH -> needV activates the vertical scrollbar when horizontal bar clips rows.
+    {
+        class GridChromeSpyPainter : public DefaultStylePainter {
+        public:
+            mutable keel::usize headerCalls{0u};
+            mutable keel::f32 maxHeaderRight{0.0f};
+            mutable keel::usize cornerCalls{0u};
+            mutable keel::f32 lastVBarBottom{0.0f};
+            mutable keel::f32 lastHBarRight{0.0f};
+            mutable bool sawVBar{false};
+            mutable bool sawHBar{false};
+            void Reset() const noexcept {
+                headerCalls = 0u;
+                maxHeaderRight = 0.0f;
+                cornerCalls = 0u;
+                lastVBarBottom = 0.0f;
+                lastHBarRight = 0.0f;
+                sawVBar = false;
+                sawHBar = false;
+            }
+            void DrawTableHeaderCell(
+                ICanvas& canvas,
+                const UiTheme& theme,
+                const TableHeaderCellPaintParams& p
+            ) const override {
+                ++headerCalls;
+                maxHeaderRight = keel::max(maxHeaderRight, p.rect.Right());
+                DefaultStylePainter::DrawTableHeaderCell(canvas, theme, p);
+            }
+            void DrawScrollbar(
+                ICanvas& canvas,
+                const UiTheme& theme,
+                const ScrollbarPaintParams& p
+            ) const override {
+                if (p.horizontal) {
+                    sawHBar = true;
+                    lastHBarRight = p.barRect.Right();
+                } else {
+                    sawVBar = true;
+                    lastVBarBottom = p.barRect.Bottom();
+                }
+                DefaultStylePainter::DrawScrollbar(canvas, theme, p);
+            }
+            void DrawScrollbarCorner(
+                ICanvas& canvas,
+                const UiTheme& theme,
+                Rect cornerRect
+            ) const override {
+                ++cornerCalls;
+                DefaultStylePainter::DrawScrollbarCorner(canvas, theme, cornerRect);
+            }
+        };
+
+        auto runGridCase = [&](keel::u64 rows, keel::u64 cols, GridChromeSpyPainter& spy, Rect& outBounds, keel::f32& outSbGutter) {
+            Context ui;
+            UiTheme win98 = UiTheme::Classic98();
+            win98.SetStylePainter(&spy);
+            ui.SetTheme(win98);
+            const ScrollbarMetrics sm = win98.GetScrollbar(UiSize::Sm);
+            outSbGutter = keel::max(sm.gutter, sm.trackWidth + sm.margin * 2.0f);
+            NullCanvas canvas;
+            DataGrid grid;
+            DataGridOptions opts;
+            opts.rowCount = rows;
+            opts.colCount = cols;
+            opts.rowHeight = 24.0f;
+            opts.colHeaderHeight = 26.0f;
+            opts.defaultColWidth = 92.0f;
+            opts.renderOuterBorder = false;
+            opts.width = 400.0f;
+            opts.height = 200.0f;
+            for (keel::i32 f = 0; f < 2; ++f) {
+                spy.Reset();
+                ui.BeginFrame({400.0f, 200.0f});
+                outBounds = grid.Render(ui, opts).response.rect;
+                ui.EndFrame(canvas);
+            }
+        };
+
+        GridChromeSpyPainter spy;
+        Rect gridBounds{};
+        keel::f32 sbGutter = 0.0f;
+
+        // 8a. Vertical scrollbar only (100x2): header covers all the way to bounds.Right(), no corner box.
+        runGridCase(100u, 2u, spy, gridBounds, sbGutter);
+        CHECK(spy.headerCalls >= 3u); // corner + 2 cols (+ trailing filler over scrollbar cap)
+        CHECK(spy.maxHeaderRight >= gridBounds.Right() - 0.5f);
+        CHECK(spy.sawVBar && !spy.sawHBar);
+        CHECK(spy.cornerCalls == 0u);
+
+        // 8b. Both scrollbars (100x30): corner drawn once, bars meet the single gutter (no double subtraction).
+        runGridCase(100u, 30u, spy, gridBounds, sbGutter);
+        CHECK(spy.maxHeaderRight >= gridBounds.Right() - 0.5f);
+        CHECK(spy.sawVBar && spy.sawHBar);
+        CHECK(spy.cornerCalls == 1u);
+        CHECK_NEAR(spy.lastVBarBottom, gridBounds.Bottom() - sbGutter, 1.0f);
+        CHECK_NEAR(spy.lastHBarRight, gridBounds.Right() - sbGutter, 1.0f);
+
+        // 8c. Two-pass needH -> needV (7x30): 7*24 = 168 <= 200-26=174 initially,
+        //     but subtracting sbGutter (14) leaves 160 < 168 so vertical scrollbar must activate!
+        runGridCase(7u, 30u, spy, gridBounds, sbGutter);
+        CHECK(spy.sawHBar && spy.sawVBar);
+        CHECK(spy.cornerCalls == 1u);
+    }
+
+    // 9. Regression: Two-pass PixelGrid grid lines on DataGrid & Table (zero zebra overdraw,
+    //    crisp half-pixel centers at fractional DPI 1.25x & 1.5x), plus f64 scrollbar drag stability > 2^24 rows.
+    {
+        class OrderAndDpiSpyCanvas : public NullCanvas {
+        public:
+            Transform2D xform{1.25f, Vec2{0.0f, 0.0f}};
+            Rect bodyClip{};
+            Color expectedStripe{};
+            keel::usize seq{0u};
+            keel::usize maxStripeSeq{0u};
+            keel::usize stripeCount{0u};
+            keel::usize minHLineSeq{keel::kInvalidIndex};
+            keel::usize hLineCount{0u};
+            bool allHLinesHalfPx{true};
+
+            void Reset(keel::f32 scale, Vec2 off, Rect clip, Color stripeCol) {
+                xform = {scale, off};
+                bodyClip = clip;
+                expectedStripe = stripeCol;
+                seq = 0u;
+                maxStripeSeq = 0u;
+                stripeCount = 0u;
+                minHLineSeq = keel::kInvalidIndex;
+                hLineCount = 0u;
+                allHLinesHalfPx = true;
+            }
+            Transform2D GetPixelTransform() const noexcept override {
+                return xform;
+            }
+            void DrawRect(Rect r, Color fill) override {
+                const keel::usize s = seq++;
+                if (fill == expectedStripe &&
+                    r.w >= bodyClip.w - 4.0f &&
+                    r.h >= 12.0f && r.h <= 40.0f &&
+                    r.y >= bodyClip.y - 30.0f && r.y < bodyClip.Bottom()) {
+                    ++stripeCount;
+                    maxStripeSeq = keel::max(maxStripeSeq, s);
+                }
+            }
+            void DrawLine(Vec2 a, Vec2 b, Color color, keel::f32 /*thickness*/) override {
+                const keel::usize s = seq++;
+                if (color.a > 0u &&
+                    keel::abs(a.y - b.y) < 0.01f &&
+                    keel::abs(b.x - a.x) >= bodyClip.w - 4.0f &&
+                    a.y >= bodyClip.y && a.y <= bodyClip.Bottom()) {
+                    ++hLineCount;
+                    minHLineSeq = keel::min(minHLineSeq, s);
+                    const keel::f32 py = a.y * xform.scale + xform.offset.y;
+                    const keel::f32 frac = py - keel::floor(py);
+                    if (keel::abs(frac - 0.5f) > 1.0e-3f) {
+                        allHLinesHalfPx = false;
+                    }
+                }
+            }
+        };
+
+        // 9a. DataGrid at 1.25x and 1.5x fractional DPI with subpixel scroll on 100M rows.
+        for (const keel::f32 dpiScale : {1.25f, 1.5f}) {
+            Context ui;
+            UiTheme win98 = UiTheme::Classic98();
+            ui.SetTheme(win98);
+            OrderAndDpiSpyCanvas spy;
+            DataGrid grid;
+            DataGridOptions opts;
+            opts.rowCount = 100000000u;
+            opts.colCount = 2u;
+            opts.rowHeight = 24.0f;
+            opts.colHeaderHeight = 26.0f;
+            opts.defaultColWidth = 92.0f;
+            opts.zebraStripes = true;
+            opts.renderOuterBorder = false;
+            opts.width = 400.0f;
+            opts.height = 240.0f;
+            grid.SetScrollRow(7858191.37);
+
+            const ScrollbarMetrics sm = win98.GetScrollbar(UiSize::Sm);
+            const keel::f32 sbGutter = keel::max(sm.gutter, sm.trackWidth + sm.margin * 2.0f);
+            const keel::f32 gw = DataGrid::ComputeGutterWidth(&spy, opts.rowCount, opts.cornerText);
+            const Rect bodyClip{gw, 26.0f, 400.0f - gw - sbGutter, 240.0f - 26.0f};
+            const Color expectedStripe = win98.palette.inputBackground.WithAlpha(255u).Darken(0.024f);
+            for (keel::i32 f = 0; f < 2; ++f) {
+                spy.Reset(dpiScale, {0.0f, 0.0f}, bodyClip, expectedStripe);
+                ui.BeginFrame({400.0f, 240.0f}, dpiScale);
+                keel::discard(grid.Render(ui, opts));
+                ui.EndFrame(spy);
+            }
+            CHECK(spy.stripeCount >= 3u);
+            CHECK(spy.hLineCount >= 7u);
+            CHECK(spy.minHLineSeq > spy.maxStripeSeq);
+            CHECK(spy.allHLinesHalfPx);
+        }
+
+        // 9b. Table at 1.25x fractional DPI with fractional vertical scroll offset.
+        {
+            Context ui;
+            UiTheme win98 = UiTheme::Classic98();
+            ui.SetTheme(win98);
+            OrderAndDpiSpyCanvas spy;
+            TableViewState tblState{};
+            static const keel::StaticArray<TableColumn, 2> kCols = {{
+                {.title = "Name",  .width = 140.0f},
+                {.title = "Value", .flex = 1.0f}
+            }};
+            const ScrollbarMetrics sm = win98.GetScrollbar(UiSize::Sm);
+            const keel::f32 sbGutter = keel::max(sm.gutter, sm.trackWidth + sm.margin * 2.0f);
+            const Rect bodyClip{0.0f, 26.0f, 400.0f - sbGutter, 200.0f - 26.0f};
+
+            const Color expectedStripe = win98.palette.inputBackground.WithAlpha(255u).Darken(0.024f);
+            auto runTblFrame = [&]() {
+                spy.Reset(1.25f, {0.0f, 0.0f}, bodyClip, expectedStripe);
+                ui.BeginFrame({400.0f, 200.0f}, 1.25f);
+                if (auto tbl = guikit::Table(ui, tblState, kCols, {
+                    .totalRows = 50u,
+                    .rowHeight = 24.0f,
+                    .headerHeight = 26.0f,
+                    .stickyHeader = true,
+                    .striped = true,
+                    .gridLines = true,
+                    .size = UiSize::Sm,
+                    .width = 400.0f,
+                    .height = 200.0f,
+                    .border = {.width = 0.0f, .radius = 0.0f}
+                })) {
+                    for (keel::usize r = tbl.FirstVisibleRow(); r < tbl.EndVisibleRow(); ++r) {
+                        if (auto row = tbl.Row(r)) {
+                            tbl.TextCellAt(0u, "k", {});
+                            tbl.TextCellAt(1u, "v", {});
+                        }
+                    }
+                }
+                ui.EndFrame(spy);
+            };
+            runTblFrame();
+            ui.OnMouseMove({120.0f, 100.0f});
+            ui.OnMouseWheel(0.0f, -0.57f);
+            runTblFrame();
+            ui.InvalidateAll();
+            runTblFrame();
+            CHECK(spy.stripeCount >= 2u);
+            CHECK(spy.hLineCount >= 5u);
+            CHECK(spy.minHLineSeq > spy.maxStripeSeq);
+            CHECK(spy.allHLinesHalfPx);
+        }
+
+        // 9c. DataGrid f64 scrollbar drag stability beyond 2^24 rows (100M rows, exact click = 0 jump).
+        {
+            class ThumbSpyPainter : public DefaultStylePainter {
+            public:
+                mutable Rect lastVThumb{};
+                void DrawScrollbar(
+                    ICanvas& canvas,
+                    const UiTheme& theme,
+                    const ScrollbarPaintParams& p
+                ) const override {
+                    if (!p.horizontal) {
+                        lastVThumb = p.thumbRect;
+                    }
+                    DefaultStylePainter::DrawScrollbar(canvas, theme, p);
+                }
+            };
+
+            Context ui;
+            ThumbSpyPainter spyPainter;
+            UiTheme win98 = UiTheme::Classic98();
+            win98.SetStylePainter(&spyPainter);
+            ui.SetTheme(win98);
+            NullCanvas canvas;
+            DataGrid grid;
+            DataGridOptions opts;
+            opts.rowCount = 100000000u;
+            opts.colCount = 1u;
+            opts.rowHeight = 24.0f;
+            opts.colHeaderHeight = 26.0f;
+            opts.renderOuterBorder = false;
+            opts.width = 400.0f;
+            opts.height = 240.0f;
+            constexpr keel::f64 kTargetRow = 50000001.0; // f32 rounds this to 50000000.0f!
+            grid.SetScrollRow(kTargetRow);
+
+            auto pump = [&]() {
+                ui.BeginFrame({400.0f, 240.0f});
+                keel::discard(grid.Render(ui, opts));
+                ui.EndFrame(canvas);
+            };
+            pump();
+            pump();
+            CHECK(spyPainter.lastVThumb.w > 0.0f && spyPainter.lastVThumb.h > 0.0f);
+            const Vec2 thumbCenter = spyPainter.lastVThumb.Center();
+            ui.OnMouseMove(thumbCenter);
+            ui.OnMouseDown(guikit::MouseButton::Left);
+            pump();
+            pump();
+            ui.OnMouseUp(guikit::MouseButton::Left);
+            pump();
+            CHECK(keel::abs(grid.ScrollRow() - kTargetRow) < 1.0e-6);
+        }
+    }
+
     keel::println("  [PASS] TestTableProductionFeatures completed");
 }
 

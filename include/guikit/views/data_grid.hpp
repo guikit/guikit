@@ -155,6 +155,25 @@ public:
     ) noexcept;
 
 private:
+    struct ViewportLayout {
+        Rect bodyRect{};
+        keel::f32 sbGutter = 0.0f;
+        keel::f64 visRowsExact = 1.0;
+        keel::f64 estVisCols = 1.0;
+        bool needV = false;
+        bool needH = false;
+    };
+
+    [[nodiscard]] ViewportLayout ResolveViewportLayout(
+        const Rect& bounds,
+        keel::u64 totalRows,
+        keel::u64 totalCols,
+        keel::f32 rowH,
+        keel::f32 colHdrH,
+        keel::f32 gutterW,
+        keel::f32 defaultColWidth,
+        const ScrollbarMetrics& sm
+    ) const noexcept;
     [[nodiscard]] keel::f32 EffectiveDefaultColWidth(keel::f32 fallbackDefaultWidth) const noexcept;
     [[nodiscard]] keel::f32 GetColWidth(keel::u64 col, keel::f32 fallbackDefaultWidth) const noexcept;
     void ClearAutoFitCache() noexcept;
@@ -186,7 +205,7 @@ private:
     [[nodiscard]] bool ComputeCellScreenRect(
         const DataGridOptions& opts,
         keel::f32 gutterW,
-        keel::f32 sbReserve,
+        const ScrollbarMetrics& sm,
         keel::u64 row,
         keel::u64 col,
         Rect& outRect
@@ -240,6 +259,8 @@ private:
 
     ScrollbarState m_vscroll{};
     ScrollbarState m_hscroll{};
+    keel::f64 m_vscrollDragStart = 0.0;
+    keel::f64 m_hscrollDragStart = 0.0;
     Rect m_lastGridBounds{};
     Id m_lastGridId{Id::Null()};
     keel::Optional<keel::u64> m_contextHeaderCol{};

@@ -2279,8 +2279,8 @@ void detail::Table::RenderBody(
     const bool solidSelTheme = theme.Painter().GetChromeMetrics(theme).solidSelectionHighlight;
 
     // 1. Draw outer table surface background via active IStylePainter
-    const bool isSunkenBody = (data->opts.border.width > 0.0f);
-    const Color defaultBodyBg = isSunkenBody ? pal.inputBackground : pal.surface;
+    const bool hasOuterFrame = (data->opts.border.width > 0.0f);
+    const Color defaultBodyBg = pal.inputBackground;
     const Color tableBodyHostBg = data->opts.background.IsBackgroundEnabled(true)
         ? theme.ResolveColor(data->opts.background, false, false, node->disabled, defaultBodyBg)
         : defaultBodyBg;
@@ -2288,7 +2288,7 @@ void detail::Table::RenderBody(
         if (tableBodyHostBg.a > 0) {
             theme.Painter().DrawSurfaceBg(canvas, theme, SurfacePaintParams{
                 .rect = data->frameRect,
-                .role = isSunkenBody ? SurfaceRole::Sunken : SurfaceRole::None,
+                .role = hasOuterFrame ? SurfaceRole::Sunken : SurfaceRole::None,
                 .radius = radius,
                 .explicitRadius = data->opts.border.radius.has_value(),
                 .bg = tableBodyHostBg
@@ -2310,13 +2310,21 @@ void detail::Table::RenderBody(
             ? keel::clamp(data->frozenAreaW, 0.0f, keel::max(0.0f, data->bodyViewportRect.w))
             : 0.0f;
 
-        // Draw row backgrounds (selection/hover via IStylePainter, tint, zebra striping, horizontal grid lines)
+        // Draw row backgrounds (selection/hover via IStylePainter, tint, zebra striping)
+        const PixelGrid pg = PixelGrid::From(canvas);
+        const keel::f32 halfStepDp = pg.UnitStepDp() * 0.5f;
+        const Color baseSurf = tableBodyHostBg.WithAlpha(255u);
+        const Color stripeBg = baseSurf.IsDarkSurface()
+            ? ((baseSurf.RelativeLuminance() < 0.008f) ? baseSurf.Lighten(0.03f) : baseSurf.Lighten(0.02f))
+            : baseSurf.Darken(0.024f);
         const Vec2 scrollOff = node->GetScrollOffset();
         const keel::f32 rowNumScrollX = (data->frozenColCount > 0) ? 0.0f : scrollOff.x;
         for (const auto& rowRec : data->state->visibleRows) {
             const keel::usize rIdx = rowRec.rowIndex;
-            const keel::f32 rowY = data->bodyViewportRect.y + keel::as<keel::f32>(rIdx) * data->rowHeight - scrollOff.y;
-            const Rect rowRect(data->bodyViewportRect.x, rowY, data->bodyViewportRect.w, data->rowHeight);
+            const keel::f32 rawRowY = data->bodyViewportRect.y + keel::as<keel::f32>(rIdx) * data->rowHeight - scrollOff.y;
+            const keel::f32 yTop = pg.SnapEdgeY(rawRowY);
+            const keel::f32 yBot = pg.SnapEdgeY(rawRowY + data->rowHeight);
+            const Rect rowRect(data->bodyViewportRect.x, yTop, data->bodyViewportRect.w, keel::max(0.0f, yBot - yTop));
 
             if (!rowRect.Intersects(data->bodyViewportRect)) continue;
 
@@ -2356,7 +2364,7 @@ void detail::Table::RenderBody(
                 const Color tintCol = theme.GetSemanticAccent(*rowRec.opts.tint).WithAlpha(28);
                 canvas.DrawRect(rowRect, tintCol);
             } else if (data->opts.striped && (rIdx % 2 == 1)) {
-                canvas.DrawRect(rowRect, pal.surfaceHover.WithAlphaF(theme.mode == ThemeMode::Dark ? 0.28f : 0.35f));
+                canvas.DrawRect(rowRect, stripeBg);
             }
 
             // Optional automatic '#' row number cell (pinned when frozenColumns > 0)
@@ -2365,9 +2373,9 @@ void detail::Table::RenderBody(
                 const keel::StringRef numStr = keel::format_buf(numBuf, "%zu", rIdx + 1);
                 const Rect numRect(
                     data->bodyViewportRect.x - rowNumScrollX + cellPadX * 0.5f,
-                    rowY,
+                    yTop,
                     keel::max(0.0f, data->rowNumberColW - cellPadX),
-                    data->rowHeight
+                    rowRect.h
                 );
                 canvas.DrawDefaultTextBox(
                     numStr,
@@ -2378,32 +2386,37 @@ void detail::Table::RenderBody(
                     0.5f
                 );
             }
-
-            if (data->opts.gridLines) {
-                const keel::f32 lineY = keel::floor(rowRect.Bottom()) - 0.5f;
-                canvas.DrawLine(
-                    Vec2(rowRect.x, lineY),
-                    Vec2(rowRect.Right(), lineY),
-                    pal.borderSubtle.WithAlpha(95),
-                    1.0f
-                );
-            }
         }
 
         const keel::usize totalRows = (data->opts.totalRows > 0)
             ? data->opts.totalRows
             : data->emittedRowCount;
 
-        // Draw vertical column grid lines across the body viewport (frozen + visible scrollable columns)
+        // Pass 2: Draw pixel-aligned horizontal & vertical grid lines after all row fills/stripes
         if (data->opts.gridLines && totalRows > 0) {
-            const PixelGrid pg = PixelGrid::From(canvas);
+            for (const auto& rowRec : data->state->visibleRows) {
+                const keel::f32 rawRowY = data->bodyViewportRect.y + keel::as<keel::f32>(rowRec.rowIndex) * data->rowHeight - scrollOff.y;
+                const keel::f32 yBot = pg.SnapEdgeY(rawRowY + data->rowHeight);
+                if (yBot <= data->bodyViewportRect.y + 0.5f || yBot > data->bodyViewportRect.Bottom() + 0.5f) {
+                    continue;
+                }
+                const keel::f32 lineY = yBot - halfStepDp;
+                pg.DrawAlignedLine(
+                    canvas,
+                    Vec2(data->bodyViewportRect.x, lineY),
+                    Vec2(data->bodyViewportRect.Right(), lineY),
+                    pal.borderSubtle.WithAlpha(95),
+                    1.0f
+                );
+            }
             if (data->opts.showRowNumbers && data->rowNumberColW > 0.0f) {
                 const keel::f32 divX = data->bodyViewportRect.x + data->rowNumberColW - rowNumScrollX;
                 if (divX >= data->bodyViewportRect.x && divX <= data->bodyViewportRect.Right()) {
+                    const keel::f32 lineX = pg.SnapEdgeX(divX) - halfStepDp;
                     pg.DrawAlignedLine(
                         canvas,
-                        Vec2(divX, data->bodyViewportRect.y),
-                        Vec2(divX, data->bodyViewportRect.Bottom()),
+                        Vec2(lineX, data->bodyViewportRect.y),
+                        Vec2(lineX, data->bodyViewportRect.Bottom()),
                         pal.borderSubtle.WithAlpha(95),
                         1.0f
                     );
@@ -2412,10 +2425,11 @@ void detail::Table::RenderBody(
             for (keel::usize s = 0; s < data->frozenColCount; ++s) {
                 const keel::f32 divX = data->bodyViewportRect.x + data->slotColX[s] + data->slotColW[s];
                 if (divX >= data->bodyViewportRect.x && divX < data->bodyViewportRect.Right() - 0.5f) {
+                    const keel::f32 lineX = pg.SnapEdgeX(divX) - halfStepDp;
                     pg.DrawAlignedLine(
                         canvas,
-                        Vec2(divX, data->bodyViewportRect.y),
-                        Vec2(divX, data->bodyViewportRect.Bottom()),
+                        Vec2(lineX, data->bodyViewportRect.y),
+                        Vec2(lineX, data->bodyViewportRect.Bottom()),
                         pal.borderSubtle.WithAlpha(95),
                         1.0f
                     );
@@ -2425,10 +2439,11 @@ void detail::Table::RenderBody(
             for (keel::usize s = data->firstVisibleCol; s < data->endVisibleCol; ++s) {
                 const keel::f32 divX = data->bodyViewportRect.x + data->slotColX[s] + data->slotColW[s] - scrollOff.x;
                 if (divX > scrollLeftBound && divX < data->bodyViewportRect.Right() - 0.5f) {
+                    const keel::f32 lineX = pg.SnapEdgeX(divX) - halfStepDp;
                     pg.DrawAlignedLine(
                         canvas,
-                        Vec2(divX, data->bodyViewportRect.y),
-                        Vec2(divX, data->bodyViewportRect.Bottom()),
+                        Vec2(lineX, data->bodyViewportRect.y),
+                        Vec2(lineX, data->bodyViewportRect.Bottom()),
                         pal.borderSubtle.WithAlpha(85),
                         1.0f
                     );

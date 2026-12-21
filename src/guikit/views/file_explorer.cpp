@@ -1460,7 +1460,8 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                         ui.RequestFocus(treeId, FocusReason::Pointer);
                     }
                     if (auto menu = ContextMenuOnRightClick(ui, leaf.GetResponse(), {.size = UiSize::Sm})) {
-                        if (menu.Item(opts.openFileLabel, {.chord = enterChord, .icon = Icon::Edit()})) {
+                        if (isEditable(node.fullPath.as_ref(), ext) &&
+                            menu.Item(opts.openFileLabel, {.chord = enterChord, .icon = Icon::Edit()})) {
                             action.kind = PendingAction::Kind::OpenFile;
                             action.path = node.fullPath.clone();
                         }
