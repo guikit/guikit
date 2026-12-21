@@ -278,6 +278,7 @@ public:
 
     static void EmitTrailingControls(
         Context& ctx,
+        const UiTheme& theme,
         const HeaderBarOptions& opts,
         WindowControlsPlacement placement,
         bool maximized,

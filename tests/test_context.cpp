@@ -27332,6 +27332,147 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
         }
     }
 
+    // 11g2. Commander ModalRole::Dialog vs ModalRole::Window, HeaderBar caption button parity & FieldFrame hover stability
+    {
+        const UiTheme cmdTheme = UiTheme::Commander();
+        const ThemePalette& op = *cmdTheme.overlayPalette;
+
+        // Dialog uses overlayPalette (gray body, black HeaderBar caption, white title ink)
+        // Window preserves primary Commander palette (blue body, cyan HeaderBar caption, black Table body)
+        auto runModalCheck = [&](ModalRole role, Color& outHeaderTitleCol, bool& sawBgColor, Color expectedBg, bool& sawTableBody, Color expectedTableBody, keel::f32& outCaptionBtnW) {
+            struct DrawnRect { Rect rect{}; Color color{}; };
+            struct ModalSpy final : public NullCanvas {
+                keel::Array<DrawnRect> rects{};
+                Color captionCol{};
+                void DrawRect(Rect r, Color c) override {
+                    rects.push_back(DrawnRect{r, c});
+                    NullCanvas::DrawRect(r, c);
+                }
+                void DrawRoundRect(Rect r, keel::f32 rad, Color fill, Color stroke, keel::f32 sw) override {
+                    if (fill.a > 0u) rects.push_back(DrawnRect{r, fill});
+                    NullCanvas::DrawRoundRect(r, rad, fill, stroke, sw);
+                }
+                void DrawText(keel::StringRef text, Vec2 pos, keel::f32 fs, Color c) override {
+                    if (text == "CaptionTitle") captionCol = c;
+                    NullCanvas::DrawText(text, pos, fs, c);
+                }
+                void DrawTextStyled(keel::StringRef text, Vec2 pos, keel::f32 fs, Color c, FontStyle st, keel::f32 ang) override {
+                    if (text == "CaptionTitle") captionCol = c;
+                    NullCanvas::DrawTextStyled(text, pos, fs, c, st, ang);
+                }
+                void DrawTextBox(keel::StringRef text, Rect b, keel::f32 fs, Color c, keel::f32 ax, keel::f32 ay) override {
+                    if (text == "CaptionTitle") captionCol = c;
+                    NullCanvas::DrawTextBox(text, b, fs, c, ax, ay);
+                }
+                void DrawTextBoxStyled(keel::StringRef text, Rect b, keel::f32 fs, Color c, FontStyle st, keel::f32 ax, keel::f32 ay) override {
+                    if (text == "CaptionTitle") captionCol = c;
+                    NullCanvas::DrawTextBoxStyled(text, b, fs, c, st, ax, ay);
+                }
+            };
+
+            sawBgColor = false;
+            sawTableBody = false;
+            outHeaderTitleCol = Color::Transparent();
+            outCaptionBtnW = 0.0f;
+
+            Context ui;
+            ui.SetTheme(cmdTheme);
+            ModalSpy spy;
+            bool open = true;
+            const TableColumn cols[1] = {{.title = "Col", .width = 120.0f}};
+            for (keel::i32 frame = 0; frame < 3; ++frame) {
+                spy.rects.clear();
+                spy.captionCol = Color::Transparent();
+                ui.InvalidateAll();
+                ui.BeginFrame({640.0f, 400.0f}, 1.0f);
+                if (auto m = Modal(ui, open, {.role = role})) {
+                    if (auto card = Card(ui, {.gap = 0.0f, .padding = Padding::All(0.0f), .width = 360.0f, .height = 240.0f, .surface = SurfaceRole::Window})) {
+                        if (auto hb = HeaderBar(ui, {
+                            .title = "CaptionTitle",
+                            .showWindowTitle = false,
+                            .showWindowControls = false,
+                            .bindToWindow = false,
+                            .size = UiSize::Sm
+                        })) {
+                            hb.Spacer();
+                            const Response cr = hb.CaptionButton({.kind = WindowControlKind::Close});
+                            if (cr.rect.w > 0.0f) {
+                                outCaptionBtnW = cr.rect.w;
+                            }
+                        }
+                        if (auto tbl = Table(ui, cols, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                            if (auto row = tbl.Row(0u)) {
+                                tbl.TextCell("Val");
+                            }
+                        }
+                    }
+                }
+                ui.EndFrame(spy);
+            }
+
+            outHeaderTitleCol = spy.captionCol;
+            for (keel::usize i = 0u; i < spy.rects.size(); ++i) {
+                const DrawnRect& dr = spy.rects[i];
+                if (dr.color == expectedBg && dr.rect.w >= 300.0f && dr.rect.h >= 200.0f) {
+                    sawBgColor = true;
+                }
+                if (dr.color == expectedTableBody && dr.rect.w >= 200.0f && dr.rect.h >= 80.0f) {
+                    sawTableBody = true;
+                }
+            }
+        };
+
+        Color dlgTitle{}, winTitle{};
+        bool dlgBgOk = false, winBgOk = false, dlgTblOk = false, winTblOk = false;
+        keel::f32 dlgBtnW = 0.0f, winBtnW = 0.0f;
+        runModalCheck(ModalRole::Dialog, dlgTitle, dlgBgOk, op.surface, dlgTblOk, op.inputBackground, dlgBtnW);
+        runModalCheck(ModalRole::Window, winTitle, winBgOk, cmdTheme.palette.surface, winTblOk, cmdTheme.palette.inputBackground, winBtnW);
+
+        CHECK(dlgBgOk);
+        CHECK(dlgTitle == op.accentText);
+        CHECK(winBgOk);
+        CHECK(winTblOk);
+        CHECK(winTitle == cmdTheme.palette.accentText);
+        CHECK_NEAR(winBtnW, 30.0f, 0.5f);
+        CHECK_NEAR(dlgBtnW, 30.0f, 0.5f);
+
+        // Standalone HeaderBar window control button width matches modal CaptionButton width (30dp)
+        const HeaderBarChromeMetrics cmdHm = cmdTheme.Painter().GetHeaderBarMetrics(cmdTheme, true);
+        const Vec2 standSz = cmdHm.ResolveControlSize(30.0f, true, 24.0f);
+        const Vec2 modalSz = cmdHm.ResolveControlSize(30.0f, false, 24.0f);
+        CHECK_NEAR(standSz.x, 30.0f, 0.01f);
+        CHECK_NEAR(standSz.y, 24.0f, 0.01f);
+        CHECK_NEAR(modalSz.x, standSz.x, 0.01f);
+        CHECK_NEAR(modalSz.y, standSz.y, 0.01f);
+
+        // FieldFrame hover preserves inputBackground (no blue/gray flash) in Commander & Classic98
+        struct FillSpy final : public NullCanvas {
+            keel::Array<Color> rectColors;
+            void DrawRect(Rect r, Color c) override {
+                rectColors.push_back(c);
+                NullCanvas::DrawRect(r, c);
+            }
+        };
+        auto checkSteadyFieldHover = [&](const UiTheme& th) {
+            FillSpy fspy;
+            FieldFrame::Draw(fspy, th, FieldFrameParams{
+                .rect = Rect(10.0f, 10.0f, 160.0f, 28.0f),
+                .hovered = true,
+                .focused = false
+            });
+            bool sawInputBg = false;
+            bool sawSurfaceBg = false;
+            for (const Color& c : fspy.rectColors) {
+                if (c == th.palette.inputBackground) sawInputBg = true;
+                if (c == th.palette.surface) sawSurfaceBg = true;
+            }
+            CHECK(sawInputBg);
+            CHECK(!sawSurfaceBg);
+        };
+        checkSteadyFieldHover(cmdTheme);
+        checkSteadyFieldHover(UiTheme::Classic98());
+    }
+
     // 11h. User-space custom complex style (`DefaultStylePainter` subclass + `ZoneOptions::stylePainter` / `typeface` + `DamageTracker` invalidation)
     {
         struct UserLcarsStylePainter final : public DefaultStylePainter {

@@ -46,6 +46,7 @@ struct ChromeMetrics {
     bool       suppressFocusRing{false};       ///< True when focus uses color/bracket shift (`FocusStyle::ColorOnly`) instead of outer border rings
     bool       csdWindowFrame{false};          ///< True when theme draws its own outer CSD window frame (`SurfaceRole::Window`)
     bool       recessedStatusCells{false};     ///< True when StatusBar segments render as individual thin sunken 3D cells (Bevel3D)
+    bool       fieldHoverSurfaceFill{true};    ///< True when hovering a default input swaps `inputBackground` to `surface`
 };
 
 /// Tab bar chrome style passed to `IStylePainter::DrawTabChrome` without pulling action headers into style/.
@@ -355,6 +356,22 @@ struct HeaderBarChromeMetrics {
     keel::f32 rightEdgePadding{4.0f};
     keel::f32 bottomMargin{0.0f};       ///< Unpainted face shelf below active caption strip when bottom border is drawn (e.g. 2dp in Bevel3D)
     bool      accentCaption{false};     ///< True when header renders a solid/gradient accent title bar (e.g. Bevel3D)
+
+    /// Resolves `{width, height}` of a right/trailing caption button so standalone window controls,
+    /// modal `HeaderBarScope::CaptionButton`, and `DockArea` expanded/floating headers share identical geometry.
+    [[nodiscard]] Vec2 ResolveControlSize(
+        keel::f32 visibleBarHeight,
+        bool isWindowControlGroup = false,
+        keel::f32 minAutoHeight = 24.0f
+    ) const noexcept {
+        const keel::f32 h = (controlBtnHeight > 0.0f)
+            ? controlBtnHeight
+            : keel::min(visibleBarHeight, keel::max(minAutoHeight, visibleBarHeight - 6.0f));
+        const keel::f32 w = (isWindowControlGroup || controlBtnHeight > 0.0f || accentCaption)
+            ? controlBtnWidth
+            : keel::min(controlBtnWidth, h + 4.0f);
+        return {w, h};
+    }
 };
 
 /// Parameters describing a `HeaderBar` background & bottom border for `IStylePainter::DrawHeaderBar`.

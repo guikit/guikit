@@ -388,6 +388,7 @@ void EmitWindowControlButton(
 
 void EmitControlsGroup(
     Context& ctx,
+    const UiTheme& theme,
     const HeaderBarOptions& opts,
     WindowControlsPlacement placement,
     bool maximized,
@@ -406,13 +407,11 @@ void EmitControlsGroup(
     if (placement == WindowControlsPlacement::None) {
         return;
     }
-    const UiTheme& theme = ctx.GetTheme();
     const HeaderBarChromeMetrics cm = theme.Painter().GetHeaderBarMetrics(theme, focused);
     const bool macStyle = (placement == WindowControlsPlacement::Left);
-    const keel::f32 btnW = macStyle ? 20.0f : cm.controlBtnWidth;
-    const keel::f32 btnH = macStyle
-        ? 20.0f
-        : ((cm.controlBtnHeight > 0.0f) ? cm.controlBtnHeight : keel::max(24.0f, barHeight - 6.0f));
+    const Vec2 ctrlSz = cm.ResolveControlSize(barHeight, /*isWindowControlGroup=*/true, 24.0f);
+    const keel::f32 btnW = macStyle ? 20.0f : ctrlSz.x;
+    const keel::f32 btnH = macStyle ? 20.0f : ctrlSz.y;
 
     if (macStyle) {
         // macOS traffic-light order: Close, Minimize, Maximize
@@ -516,8 +515,10 @@ void HeaderBarScope::CloseHeaderBar() noexcept {
         if (!hasStretchChild) {
             Spacer();
         }
+        const UiTheme& activeTheme = m_node ? m_node->GetTheme(m_ctx->GetTheme()) : m_ctx->GetTheme();
         detail::HeaderBar::EmitTrailingControls(
             *m_ctx,
+            activeTheme,
             m_opts,
             m_placement,
             m_maximized,
@@ -620,12 +621,13 @@ Response HeaderBarScope::CaptionButton(const CaptionButtonOptions& opts, keel::C
     const UiTheme& theme = m_node->GetTheme(m_ctx->GetTheme());
     const HeaderBarChromeMetrics cm = theme.Painter().GetHeaderBarMetrics(theme, m_focused);
     const keel::f32 contentBarH = m_opts.height.value_or(ResolveHeaderBarHeight(theme, m_opts.size, m_focused));
-    const keel::f32 btnH = (cm.controlBtnHeight > 0.0f)
-        ? cm.controlBtnHeight
-        : keel::max(22.0f, contentBarH - 6.0f);
-    const keel::f32 btnW = (cm.controlBtnHeight > 0.0f)
-        ? cm.controlBtnWidth
-        : keel::min(cm.controlBtnWidth, btnH + 4.0f);
+    const keel::f32 visBarH = keel::max(
+        1.0f,
+        contentBarH - ((m_opts.border.width > 0.0f && contentBarH > 12.0f) ? cm.bottomMargin : 0.0f)
+    );
+    const Vec2 ctrlSz = cm.ResolveControlSize(visBarH, /*isWindowControlGroup=*/false, 24.0f);
+    const keel::f32 btnW = ctrlSz.x;
+    const keel::f32 btnH = ctrlSz.y;
 
     if (m_captionGroupNode == nullptr) {
         if (!m_opts.padding.has_value() && m_placement == WindowControlsPlacement::None) {
@@ -736,6 +738,7 @@ Response HeaderBarScope::CaptionButton(const CaptionButtonOptions& opts, keel::C
 
 void detail::HeaderBar::EmitTrailingControls(
     Context& ctx,
+    const UiTheme& theme,
     const HeaderBarOptions& opts,
     WindowControlsPlacement placement,
     bool maximized,
@@ -750,13 +753,17 @@ void detail::HeaderBar::EmitTrailingControls(
     bool clsHovered,
     bool clsPressed
 ) {
-    const UiTheme& theme = ctx.GetTheme();
+    const HeaderBarChromeMetrics cm = theme.Painter().GetHeaderBarMetrics(theme, focused);
     const keel::f32 barH = opts.height.value_or(ResolveHeaderBarHeight(theme, opts.size, focused));
+    const keel::f32 visBarH = keel::max(
+        1.0f,
+        barH - ((opts.border.width > 0.0f && barH > 12.0f) ? cm.bottomMargin : 0.0f)
+    );
     EmitControlsGroup(
-        ctx, opts, placement, maximized, focused,
+        ctx, theme, opts, placement, maximized, focused,
         minBtnId, maxBtnId, clsBtnId,
         minHovered, minPressed, maxHovered, maxPressed, clsHovered, clsPressed,
-        barH
+        visBarH
     );
 }
 
@@ -956,7 +963,7 @@ HeaderBarScope detail::HeaderBar::Open(
     // Emit left-edge window controls (macOS traffic-light placement) before title & user children
     if (placement == WindowControlsPlacement::Left) {
         EmitControlsGroup(
-            ctx, opts, placement, maximized, focused,
+            ctx, theme, opts, placement, maximized, focused,
             minBtnId, maxBtnId, clsBtnId,
             minHit.hovered, minHit.pressed,
             maxHit.hovered, maxHit.pressed,

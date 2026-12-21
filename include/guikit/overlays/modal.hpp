@@ -15,6 +15,12 @@ class Context;
 class ICanvas;
 struct UiTheme;
 
+/// Semantic skinning role of a `Modal` portal in themes that define a distinct dialog `overlayPalette` (e.g. `ThemePreset::Commander`).
+enum class ModalRole : keel::u8 {
+    Dialog = 0u, ///< Compact prompt / confirmation dialog; uses `UiTheme::MakeOverlayTheme()` when `overlayPalette` is set
+    Window = 1u  ///< Workbench surface / inspector / shell overlay; preserves the active window theme 1:1 with standalone windows
+};
+
 /// Configuration options for the out-of-flow `Modal` overlay portal (backdrop, input/focus isolation, placement).
 /// Modal does not render a surface card or style children; place a `guikit::Card(...)`, `guikit::Box(...)`, or widget inside it.
 struct ModalOptions {
@@ -26,6 +32,7 @@ struct ModalOptions {
     Padding padding{};                                   ///< Explicit inset between backdrop bounds and modal content
     Alignment align{Alignment::Center};                  ///< Horizontal placement of child content within padded backdrop bounds
     Alignment verticalAlign{Alignment::Center};          ///< Vertical placement of child content within padded backdrop bounds
+    ModalRole role{ModalRole::Dialog};                   ///< Semantic role controlling whether the theme's dialog `overlayPalette` applies
 };
 
 /// RAII scope guard returned by `guikit::Modal(...)`.

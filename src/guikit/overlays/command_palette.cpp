@@ -784,6 +784,7 @@ CommandPaletteResponse detail::CommandPalette::Run(
     modalOpts.padding = Padding(0.0f, keel::max(0.0f, layout.cardRect.y - backdropRect.y), 0.0f, 0.0f);
     modalOpts.align = Alignment::Center;
     modalOpts.verticalAlign = Alignment::Start;
+    modalOpts.role = ModalRole::Window;
 
     auto modal = detail::Modal::Open(ctx, isOpen, modalOpts, keel::CallSite::current());
     if (!modal) {

@@ -26,7 +26,8 @@ void DrawFieldFrameLayer(
         baseFill = (p.hovered && !p.disabled) ? pal.surfaceActive : pal.surfaceHover;
     } else if (p.style == FieldStyle::Borderless) {
         baseFill = (p.hovered && !p.disabled) ? pal.surfaceHover.WithAlphaF(0.45f) : Color::Transparent();
-    } else if (p.hovered && !p.disabled && p.defaultBgOverride.a == 0u) {
+    } else if (p.hovered && !p.disabled && p.defaultBgOverride.a == 0u &&
+               theme.Painter().GetChromeMetrics(theme).fieldHoverSurfaceFill) {
         baseFill = pal.surface;
     }
 

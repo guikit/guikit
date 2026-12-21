@@ -5429,9 +5429,20 @@ void TestTerminalChromeAndCommanderPreset() {
         CHECK(nc.overlayPalette.has_value());
         if (nc.overlayPalette.has_value()) {
             const ThemePalette& op = *nc.overlayPalette;
+            CHECK(op.surface == Color::Hex(0xAAAAAAFF));
+            CHECK(op.accent == Color::Hex(0x000000FF));
+            CHECK(op.accentText == Color::Hex(0xFFFFFFFF));
+            CHECK(op.surfaceActive == Color::Hex(0x555555FF));
+            CHECK(op.inputBackground == Color::Hex(0x00AAAAFF));
             CHECK(Color::ContrastRatio(op.textPrimary, op.surface) >= 4.5f);
             CHECK(Color::ContrastRatio(op.textPrimary, op.inputBackground) >= 4.5f);
+            CHECK(Color::ContrastRatio(op.accentText, op.accent) >= 4.5f);
         }
+        CHECK_NEAR(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::Window, 1.0f), 7.0f, 1e-3f);
+        CHECK_NEAR(nc.Painter().GetSurfaceFrameInset(nc, SurfaceRole::Window, 0.0f), 0.0f, 1e-3f);
+        CHECK(!nc.Painter().GetChromeMetrics(nc).fieldHoverSurfaceFill);
+        CHECK(!UiTheme::Classic98().Painter().GetChromeMetrics(UiTheme::Classic98()).fieldHoverSurfaceFill);
+        CHECK(UiTheme::Dark().Painter().GetChromeMetrics(UiTheme::Dark()).fieldHoverSurfaceFill);
 
         const UiTheme ov = nc.MakeOverlayTheme();
         CHECK(!ov.overlayPalette.has_value());

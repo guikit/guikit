@@ -199,7 +199,7 @@ void DrawSurfaceFrame(ICanvas& canvas, const UiTheme& theme, const SurfacePaintP
             return;
         case SurfaceRole::Window:
             if (p.borderWidth > 0.0f) {
-                DrawDoubleBox(canvas, pg, r, 0, g, col);       // Windows: flush ╔═╗ double frame
+                DrawDoubleBox(canvas, pg, r, g.inset, g, col); // Windows & dialogs: ╔═╗ double frame with 3dp outer apron
             }
             return;
         case SurfaceRole::None:
@@ -218,7 +218,7 @@ keel::f32 FrameCaptionLineOffset(const ICanvas& canvas, const UiTheme& /*theme*/
         case SurfaceRole::Popup:
             return pg.PxToDp(g.step * 2) + pg.PxToDp(g.step) * 0.5f;
         case SurfaceRole::Window:
-            return pg.PxToDp(g.step + g.gap / 2);
+            return pg.PxToDp(g.inset + g.step + g.gap / 2);
         case SurfaceRole::None:
         case SurfaceRole::Sunken:
         case SurfaceRole::DockEdge:
@@ -248,7 +248,7 @@ keel::f32 GetSurfaceFrameInset(SurfaceRole role, keel::f32 borderWidth, DockSeam
         case SurfaceRole::DockEdge:
             return kStepDp;                               // 1 dp (`┌─┐` flush single box)
         case SurfaceRole::Window:
-            return (borderWidth <= 0.0f) ? 0.0f : (kStepDp + kGapDp + kStepDp); // 4 dp (`╔═╗` flush double frame)
+            return (borderWidth <= 0.0f) ? 0.0f : (kInsetDp + kStepDp + kGapDp + kStepDp); // 7 dp (`╔═╗` double box with 3dp apron)
         case SurfaceRole::None:
             break;
     }
@@ -696,10 +696,18 @@ HeaderBarChromeMetrics GetHeaderBarMetrics(const UiTheme& theme, bool focused) n
 void DrawHeaderBar(ICanvas& canvas, const UiTheme& theme, const HeaderBarPaintParams& p) {
     if (p.rect.w <= 0.5f || p.rect.h <= 0.5f) return;
     const auto& pal = theme.palette;
-    const Rect sr = PixelGrid::From(canvas).SnapRect(p.rect);
-    // Top menu-line strip: cyan bar with black ink (inactive window: black bar)
+    const PixelGrid pg = PixelGrid::From(canvas);
+    const SnappedPxRect r = pg.SnapRectPx(p.rect);
+    // Top caption strip: accent bar (inactive window: surfaceActive bar)
     const Color bg = (p.explicitBg && p.bg.a > 0u) ? p.bg : (p.focused ? pal.accent : pal.surfaceActive);
-    canvas.DrawRect(sr, bg);
+    canvas.DrawRect(pg.PxRectToLogical(r), bg);
+    if (p.drawBottomBorder && p.borderWidth > 0.0f) {
+        const Color lineCol = (p.borderColor.a > 0u) ? p.borderColor : pal.borderSubtle;
+        const keel::i32 step = pg.UnitStepPx();
+        if (lineCol.a > 0u && lineCol != bg && r.Height() > step * 2) {
+            FillPx(canvas, pg, r.x0, r.y1 - step, r.x1, r.y1, lineCol);
+        }
+    }
 }
 
 void DrawWindowControlButton(ICanvas& canvas, const UiTheme& theme, const WindowControlPaintParams& p) {

@@ -957,7 +957,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
                 .background        = Color::Hex(0xAAAAAAFF),
                 .surface           = Color::Hex(0xAAAAAAFF),
                 .surfaceHover      = Color::Hex(0xBEBEBEFF),
-                .surfaceActive     = Color::Hex(0x00AAAAFF),
+                .surfaceActive     = Color::Hex(0x555555FF), // Dark gray inactive caption bar / pressed state
                 .surfaceElevated   = Color::Hex(0xAAAAAAFF),
                 .border            = Color::Hex(0xFFFFFFFF),
                 .borderHover       = Color::Hex(0xFFFFFFFF),
@@ -967,7 +967,7 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
                 .textSecondary     = Color::Hex(0x000000FF),
                 .textMuted         = Color::Hex(0x555555FF),
                 .textDisabled      = Color::Hex(0x555555C0),
-                .inputBackground   = Color::Hex(0x00AAAAFF),
+                .inputBackground   = Color::Hex(0x00AAAAFF), // Cyan edit field (distinct from black dialog caption)
                 .inputBorder       = Color::Hex(0x00AAAAFF),
                 .caret             = Color::Hex(0x000000FF),
                 .controlTrack      = Color::Hex(0x00AAAAFF),
@@ -975,9 +975,9 @@ void ApplyCuratedPresetColors(UiTheme& theme, ThemePreset p) noexcept {
                 .controlKnob       = Color::Hex(0x000000FF),
                 .controlKnobHover  = Color::Hex(0x000000FF),
                 .controlKnobActive = Color::Hex(0xFFFFFFFF),
-                .accent            = Color::Hex(0x00AAAAFF),
-                .accentHover       = Color::Hex(0x55FFFFFF),
-                .accentText        = Color::Hex(0x000000FF)
+                .accent            = Color::Hex(0x000000FF), // Black inverse dialog caption bar
+                .accentHover       = Color::Hex(0x555555FF),
+                .accentText        = Color::Hex(0xFFFFFFFF)  // White ink on black (21:1)
             };
             theme.syntax = SyntaxPalette{
                 .keyword       = Color::Hex(0xFFFFFFFF),

@@ -193,7 +193,8 @@ ModalScope detail::Modal::Open(
         effectivePadding.right,
         effectivePadding.bottom,
         keel::as<keel::u8>(opts.align),
-        keel::as<keel::u8>(opts.verticalAlign)
+        keel::as<keel::u8>(opts.verticalAlign),
+        keel::as<keel::u8>(opts.role)
     );
 
     ctx.BeginModalScope(id, backdropRect);
@@ -201,7 +202,7 @@ ModalScope detail::Modal::Open(
 
     // Optional dialog skin (e.g. gray Norton Commander dialogs over blue panels): children inherit the overlay theme.
     const UiTheme& activeTheme = node->GetTheme(ctx.GetTheme());
-    const bool pushOverlayZone = activeTheme.overlayPalette.has_value();
+    const bool pushOverlayZone = (opts.role == ModalRole::Dialog) && activeTheme.overlayPalette.has_value();
     if (pushOverlayZone) {
         const UiTheme overlayTheme = activeTheme.MakeOverlayTheme();
         ctx.PushZone(ZoneOptions{.theme = overlayTheme});

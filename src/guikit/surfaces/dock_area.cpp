@@ -1572,12 +1572,9 @@ void ArrangeDockFloat(Node* node, const Rect& availableRect, const UiTheme& them
             const keel::f32 bottomShelf = fp->minimized ? 0.0f : hcm.bottomMargin;
             const keel::f32 visH = keel::max(1.0f, titleR.h - bottomShelf);
             const keel::f32 visMidY = titleR.y + visH * 0.5f;
-            const keel::f32 btnH = (hcm.controlBtnHeight > 0.0f)
-                ? hcm.controlBtnHeight
-                : keel::clamp(visH - 6.0f, 18.0f, 24.0f);
-            const keel::f32 btnW = (hcm.controlBtnHeight > 0.0f)
-                ? hcm.controlBtnWidth
-                : keel::min(hcm.controlBtnWidth, btnH + 4.0f);
+            const Vec2 ctrlSz = hcm.ResolveControlSize(visH, /*isWindowControlGroup=*/false, 18.0f);
+            const keel::f32 btnW = ctrlSz.x;
+            const keel::f32 btnH = keel::min(ctrlSz.y, 24.0f);
             keel::f32 rx = titleR.Right() - hcm.rightEdgePadding;
             if (fp->isExpanded) {
                 rx -= btnW;

@@ -1137,9 +1137,11 @@ ChromeMetrics DefaultStylePainter::GetChromeMetrics(const UiTheme& theme) const 
         m.recessedRegions = true;
         m.csdWindowFrame = true;
         m.recessedStatusCells = true;
+        m.fieldHoverSurfaceFill = false;
     } else if (theme.chrome.frame == FrameTreatment::BoxLine) {
         m.sliderTrackMinHeight = 6.0f;
         m.csdWindowFrame = true;
+        m.fieldHoverSurfaceFill = false;
     }
     if (theme.chrome.progressFill == ProgressFillStyle::Segmented) {
         m.progressBarMinHeight = 14.0f;
