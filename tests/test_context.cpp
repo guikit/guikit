@@ -10726,6 +10726,53 @@ void TestTreeViewAndTreeItemWorkflow() {
             }
         }
 
+        // Double-clicking a TreeView leaf that focuses another widget must NOT lose focus on Click 2 MouseUp
+        {
+            TestDriver drv({640.0f, 320.0f});
+            keel::String edText = keel::String::from("hello");
+            Id edId{};
+            bool activated = false;
+            bool folderOpen = false;
+            keel::i32 folderToggles = 0;
+            Rect treeBounds{};
+            drv.Mount([&](Context& ui) {
+                if (auto row = Row(ui, {.gap = 12.0f, .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                    if (auto tree = TreeView(ui, {.width = 220.0f, .height = SizeMode::Stretch})) {
+                        treeBounds = tree.GetBounds();
+                        {
+                            auto leaf = tree.Leaf("OpenMe");
+                            if (leaf->doubleClicked) {
+                                activated = true;
+                                if (edId.IsValid()) {
+                                    ui.RequestFocus(edId, FocusReason::Pointer);
+                                }
+                            }
+                        }
+                        {
+                            auto branch = tree.Item(folderOpen, "Folder", {.forceBranch = true});
+                            if (branch.toggled) {
+                                ++folderToggles;
+                            }
+                        }
+                    }
+                    const Response edRes = InputField(ui, edText, {.width = SizeMode::Stretch});
+                    edId = edRes.id;
+                }
+            }, 3u);
+            const Rect openBounds = drv.GetBounds("OpenMe");
+            CHECK(openBounds.w > 1.0f && edId.IsValid());
+            drv.DoubleClick(openBounds.Center());
+            CHECK(activated);
+            CHECK(drv.GetContext().IsFocused(edId));
+
+            // Rapid double-click on a branch chevron must toggle twice (open -> closed), not swallow Click 2
+            const Rect folderBounds = drv.GetBounds("Folder");
+            CHECK(folderBounds.w > 1.0f && treeBounds.w > 1.0f);
+            drv.DoubleClick({treeBounds.x + 14.0f, folderBounds.Center().y});
+            CHECK(folderToggles == 2);
+            CHECK(!folderOpen);
+        }
+
         ui.SetTheme(UiTheme::Dark());
     }
 
@@ -22023,6 +22070,55 @@ void TestDockAreaInteractiveWorkflow() {
             frame7();
             CHECK(!l7.IsPanelCollapsed("c1"));
             CHECK(c1Runs7 == 1);
+        }
+
+        // Mid-frame DockLayout::SetActivePanel inside a sibling panel updates DockArea visualHash and repaints
+        {
+            Context ui8;
+            NullCanvas c8;
+            DockLayout l8;
+            l8.DockPanel("left", DockSide::Left, {}, 0.35f);
+            l8.DockPanelInGroup("doc_a", "docs", DockSide::Right, "left", 0.65f);
+            l8.DockPanelInGroup("doc_b", "docs", DockSide::Center, "doc_a", 0.5f);
+            l8.SetActivePanel("doc_a");
+
+            bool triggerSwitch = false;
+            bool docARendered = false;
+            bool docBRendered = false;
+            keel::u64 hashBefore = 0u;
+            keel::u64 hashAfter = 0u;
+            auto frame8 = [&](keel::u64& outHash) {
+                docARendered = false;
+                docBRendered = false;
+                ui8.BeginFrame({800.0f, 500.0f}, 1.0f);
+                detail::Node* dockNodePtr = nullptr;
+                if (auto dock = DockArea(ui8, l8, {.width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
+                    if (auto pLeft = dock.Panel("left", {.title = "Left"})) {
+                        if (triggerSwitch) {
+                            triggerSwitch = false;
+                            keel::discard(l8.SetActivePanel("doc_b"));
+                        }
+                    }
+                    if (auto pA = dock.Panel("doc_a", {.title = "Doc A", .group = "docs"})) {
+                        docARendered = true;
+                    }
+                    if (auto pB = dock.Panel("doc_b", {.title = "Doc B", .group = "docs"})) {
+                        docBRendered = true;
+                    }
+                    dockNodePtr = dock.GetNode();
+                }
+                outHash = dockNodePtr ? dockNodePtr->visualHash : 0u;
+                ui8.EndFrame(c8);
+            };
+
+            frame8(hashBefore);
+            CHECK(docARendered && !docBRendered);
+            triggerSwitch = true;
+            frame8(hashAfter);
+            CHECK(!docARendered && docBRendered);
+            CHECK(l8.ActivePanelInGroup("docs") == "doc_b");
+            CHECK(hashAfter != hashBefore);
+            CHECK(ui8.NeedsRepaint());
         }
     }
 

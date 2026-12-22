@@ -743,7 +743,8 @@ public:
         bool layoutChanged,
         keel::StringRef closedPanelId,
         keel::StringRef activePanelId,
-        keel::StringRef expandRequestedPanelId = {}
+        keel::StringRef expandRequestedPanelId = {},
+        keel::u64 openRevision = 0u
     ) noexcept
         : ContainerScope(ctx, node)
         , response(res)
@@ -751,7 +752,10 @@ public:
         , m_layoutChanged(layoutChanged)
         , m_closedPanelId(closedPanelId)
         , m_activePanelId(activePanelId)
-        , m_expandRequestedPanelId(expandRequestedPanelId) {}
+        , m_expandRequestedPanelId(expandRequestedPanelId)
+        , m_openRevision(openRevision) {}
+
+    ~DockAreaScope() noexcept;
 
     DockAreaScope(DockAreaScope&& other) noexcept
         : ContainerScope(keel::move(other))
@@ -760,13 +764,16 @@ public:
         , m_layoutChanged(other.m_layoutChanged)
         , m_closedPanelId(other.m_closedPanelId)
         , m_activePanelId(other.m_activePanelId)
-        , m_expandRequestedPanelId(other.m_expandRequestedPanelId) {
+        , m_expandRequestedPanelId(other.m_expandRequestedPanelId)
+        , m_openRevision(other.m_openRevision) {
         other.m_layout = nullptr;
         other.m_layoutChanged = false;
+        other.m_openRevision = 0u;
     }
 
     DockAreaScope& operator=(DockAreaScope&& other) noexcept {
         if (this != &other) {
+            Finalize();
             ContainerScope::operator=(keel::move(other));
             response = other.response;
             m_layout = other.m_layout;
@@ -774,8 +781,10 @@ public:
             m_closedPanelId = other.m_closedPanelId;
             m_activePanelId = other.m_activePanelId;
             m_expandRequestedPanelId = other.m_expandRequestedPanelId;
+            m_openRevision = other.m_openRevision;
             other.m_layout = nullptr;
             other.m_layoutChanged = false;
+            other.m_openRevision = 0u;
         }
         return *this;
     }
@@ -806,11 +815,14 @@ public:
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
 private:
+    void Finalize() noexcept;
+
     DockLayout* m_layout{nullptr};
     bool m_layoutChanged{false};
     keel::StringRef m_closedPanelId{};
     keel::StringRef m_activePanelId{};
     keel::StringRef m_expandRequestedPanelId{};
+    keel::u64 m_openRevision{0u};
 };
 
 namespace detail {

@@ -4681,7 +4681,7 @@ DockAreaScope OpenDockAreaImpl(
         ? keel::StringRef{}
         : ctx.AllocString(outcome.expandRequestedPanel.as_ref());
 
-    return DockAreaScope(&ctx, node, res, &layout, payload->layoutChanged, closedRef, activeRef, expandReqRef);
+    return DockAreaScope(&ctx, node, res, &layout, payload->layoutChanged, closedRef, activeRef, expandReqRef, layout.Revision());
 }
 
 } // namespace
@@ -4701,6 +4701,30 @@ DockAreaScope detail::DockArea::Open(
     keel::CallSite loc
 ) {
     return OpenDockAreaImpl(ctx, nullptr, opts, loc);
+}
+
+DockAreaScope::~DockAreaScope() noexcept {
+    Finalize();
+}
+
+void DockAreaScope::Finalize() noexcept {
+    if (m_ctx != nullptr && m_node != nullptr && m_layout != nullptr) {
+        auto* payload = m_node->As<DockAreaPayload>();
+        const keel::u64 endRev = m_layout->Revision();
+        const keel::StringRef endActive = m_layout->ActivePanelId();
+        const bool activeChanged = (payload != nullptr) && (payload->activePanelId.as_ref() != endActive);
+        if (endRev != m_openRevision || activeChanged) {
+            if (payload != nullptr) {
+                payload->activePanelId = DockPanelId(endActive);
+                payload->layoutChanged = true;
+            }
+            m_node->visualHash = keel::hash_args(m_node->visualHash, endRev, endActive);
+            m_ctx->RequestRepaint(2);
+        }
+    }
+    m_layout = nullptr;
+    m_layoutChanged = false;
+    m_openRevision = 0u;
 }
 
 DockPanelScope DockAreaScope::Panel(

@@ -38,6 +38,7 @@ struct TreeItemState {
     Rect chevronRect{};
     Rect checkboxRect{};
     Rect controlsRect{};
+    bool suppressClickAfterDoubleClick{false};
 };
 
 struct TreeSelectedNavRecord {
@@ -1699,9 +1700,21 @@ TreeItemScope detail::TreeView::OpenItem(
         res.pressed = false;
         res.doubleClicked = false;
         res.rightClicked = false;
+        st.suppressClickAfterDoubleClick = false;
     } else {
         const bool clickedChevron = isBranch && st.chevronRect.w > 0.0f && st.chevronRect.Contains(mousePos);
         const bool clickedCheckbox = (opts.checked != nullptr) && st.checkboxRect.w > 0.0f && st.checkboxRect.Contains(mousePos);
+
+        if (res.doubleClicked && !clickedChevron && !clickedCheckbox) {
+            st.suppressClickAfterDoubleClick = true;
+        } else if (st.suppressClickAfterDoubleClick) {
+            if (res.clicked) {
+                res.clicked = false;
+                st.suppressClickAfterDoubleClick = false;
+            } else if (!ctx.IsMouseDown()) {
+                st.suppressClickAfterDoubleClick = false;
+            }
+        }
 
         if (res.clicked) {
             if (treePayload && treePayload->outerNode) {
