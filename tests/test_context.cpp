@@ -32700,10 +32700,12 @@ void TestFileExplorerWorkflow() {
         CHECK(keel::fs_exists(fileACopy.as_ref()));
         CHECK(drv.Exists("alpha_copy.txt"));
 
-        // Copy Path (Ctrl+Shift+C)
+        // Copy Path (Ctrl+Shift+C) uses native OS separators
         drv.PressChord(Key::C, {.ctrl = true, .shift = true});
         drv.Settle(2u);
-        CHECK(keel::ascii_equals_ignore_case(drv.GetContext().GetClipboardText().as_ref(), fileACopy.as_ref()));
+        CHECK(keel::ascii_equals_ignore_case(
+            drv.GetContext().GetClipboardText().as_ref(),
+            FormatNativePath(fileACopy.as_ref()).as_ref()));
 
         // Rename via F2
         drv.PressKey(Key::F2);
@@ -32724,23 +32726,103 @@ void TestFileExplorerWorkflow() {
         drv.Settle(3u);
         CHECK(!keel::fs_exists(fileBeta.as_ref()));
 
-        // Cross-platform Reveal label in item context menu
+        // Cross-platform Reveal label + unified copy/delete labels in item context menu
         {
             const keel::String expectedReveal = keel::format("Reveal in {}", FileManagerDisplayName());
-            const keel::usize nAlpha2 = drv.CountText("alpha.txt");
-            bool rclicked = false;
-            for (keel::usize i = 0u; i < nAlpha2; ++i) {
-                const Rect r = drv.GetBounds("alpha.txt", i);
-                if (tb.Contains(r.Center())) {
-                    drv.RightClick(r.Center());
-                    rclicked = true;
-                    break;
+            auto rightClickTreeText = [&](keel::StringRef label) -> bool {
+                const keel::usize n = drv.CountText(label);
+                for (keel::usize i = 0u; i < n; ++i) {
+                    const Rect r = drv.GetBounds(label, i);
+                    if (tb.Contains(r.Center())) {
+                        drv.RightClick(r.Center());
+                        return true;
+                    }
                 }
-            }
-            CHECK(rclicked);
+                return false;
+            };
+
+            CHECK(rightClickTreeText("alpha.txt"));
             drv.Settle(2u);
             CHECK(drv.Exists(expectedReveal.as_ref()));
-            drv.PressKey(Key::Escape);
+            CHECK(drv.Exists("Copy Path"));
+            CHECK(drv.Exists("Copy Relative Path"));
+            CHECK(drv.Exists("Copy Name"));
+            CHECK(drv.Exists("Delete"));
+            CHECK(!drv.Exists("Delete File"));
+            drv.GetContext().SetClipboardText("");
+            CHECK(drv.Click("Copy Path"));
+            drv.Settle(2u);
+            CHECK(keel::ascii_equals_ignore_case(
+                drv.GetContext().GetClipboardText().as_ref(),
+                FormatNativePath(fileA.as_ref()).as_ref()));
+
+            CHECK(rightClickTreeText("alpha.txt"));
+            drv.Settle(2u);
+            drv.GetContext().SetClipboardText("");
+            CHECK(drv.Click("Copy Name"));
+            drv.Settle(2u);
+            CHECK(drv.GetContext().GetClipboardText() == "alpha.txt");
+
+            // Shared native/relative path helper contracts
+            {
+                constexpr char sep = keel::fs_native_sep();
+                CHECK(ComputeRelativeNativePath(rootDir.as_ref(), rootDir.as_ref()) == ".");
+                keel::String expectedUp = keel::String::from("..");
+                expectedUp.push_back(sep);
+                expectedUp.append("alpha.txt");
+                CHECK(ComputeRelativeNativePath(subDir.as_ref(), fileA.as_ref()) == expectedUp);
+                CHECK(ComputeRelativeNativePath("C:/work/proj", "D:/other/file.txt") ==
+                      FormatNativePath("D:/other/file.txt"));
+            }
+
+            CHECK(rightClickTreeText("alpha.txt"));
+            drv.Settle(2u);
+            drv.GetContext().SetClipboardText("");
+            CHECK(drv.Click("Copy Relative Path"));
+            drv.Settle(2u);
+            CHECK(drv.GetContext().GetClipboardText() == "alpha.txt");
+
+            // Folder context menu: unified copy/delete labels + Copy Name
+            CHECK(rightClickTreeText("sub"));
+            drv.Settle(2u);
+            CHECK(drv.Exists("Copy Path"));
+            CHECK(drv.Exists("Copy Relative Path"));
+            CHECK(drv.Exists("Copy Name"));
+            CHECK(drv.Exists("Delete"));
+            CHECK(!drv.Exists("Delete Folder"));
+            drv.GetContext().SetClipboardText("");
+            CHECK(drv.Click("Copy Name"));
+            drv.Settle(2u);
+            CHECK(drv.GetContext().GetClipboardText() == "sub");
+
+            // Nested file Copy Relative Path
+            auto clickTreeChevron = [&](keel::StringRef label) -> bool {
+                const keel::usize n = drv.CountText(label);
+                for (keel::usize i = 0u; i < n; ++i) {
+                    const Rect r = drv.GetBounds(label, i);
+                    if (tb.Contains(r.Center())) {
+                        drv.Click({tb.x + 14.0f, r.Center().y});
+                        return true;
+                    }
+                }
+                return false;
+            };
+            CHECK(clickTreeChevron("sub"));
+            drv.Settle(2u);
+            CHECK(drv.Exists("inner.txt"));
+            CHECK(rightClickTreeText("inner.txt"));
+            drv.Settle(2u);
+            drv.GetContext().SetClipboardText("");
+            CHECK(drv.Click("Copy Relative Path"));
+            drv.Settle(2u);
+            {
+                keel::String expectedRel = keel::String::from("sub");
+                expectedRel.push_back(keel::fs_native_sep());
+                expectedRel.append("inner.txt");
+                CHECK(drv.GetContext().GetClipboardText() == expectedRel);
+            }
+            // Collapse `sub` back so subsequent test blocks start from the original tree state
+            CHECK(clickTreeChevron("sub"));
             drv.Settle(2u);
         }
 

@@ -131,4 +131,11 @@ void ShowFileDialogAsync(
 /// when `selectItem` is true, or opens folder `path` directly when `selectItem` is false.
 bool RevealInFileManager(Context& ui, keel::StringRef path, bool selectItem = true);
 
+/// Normalizes `path` and converts path separators to the platform native separator (`\` on Windows, `/` elsewhere).
+[[nodiscard]] keel::String FormatNativePath(keel::StringRef path);
+
+/// Computes a platform-native relative path from `baseDir` to `targetPath` (using `..` as needed).
+/// Falls back to `FormatNativePath(targetPath)` when `baseDir` is empty or on a different Windows drive root.
+[[nodiscard]] keel::String ComputeRelativeNativePath(keel::StringRef baseDir, keel::StringRef targetPath);
+
 } // namespace guikit

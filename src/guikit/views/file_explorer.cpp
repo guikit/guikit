@@ -794,7 +794,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
             PasteInto,
             OpenExplorerDir,
             RevealExplorerItem,
-            CopyPath
+            CopyText
         };
         Kind kind = Kind::None;
         keel::String path{};
@@ -1317,6 +1317,21 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
             }
 
             keel::usize emittedItemCount = 0u;
+            auto emitCopyTextItems = [&](MenuScope& menu, const CachedDirNode& node) {
+                menu.Separator();
+                if (menu.Item("Copy Path", {.chord = copyPathChord, .icon = Icon::Copy()})) {
+                    action.kind = PendingAction::Kind::CopyText;
+                    action.path = FormatNativePath(node.fullPath.as_ref());
+                }
+                if (menu.Item("Copy Relative Path")) {
+                    action.kind = PendingAction::Kind::CopyText;
+                    action.path = ComputeRelativeNativePath(m_rootPath.as_ref(), node.fullPath.as_ref());
+                }
+                if (menu.Item("Copy Name", {.disabled = node.name.empty()})) {
+                    action.kind = PendingAction::Kind::CopyText;
+                    action.path = node.name.clone();
+                }
+            };
             auto emitNodeEntry = [&](auto& selfFn, CachedDirNode& node, bool ancestorMatched, keel::u32 depth) -> void {
                 if (depth >= kMaxExplorerTreeDepth) {
                     return;
@@ -1388,10 +1403,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                             action.kind = PendingAction::Kind::PasteInto;
                             action.path = node.fullPath.clone();
                         }
-                        if (menu.Item("Copy Path", {.chord = copyPathChord, .icon = Icon::Copy()})) {
-                            action.kind = PendingAction::Kind::CopyPath;
-                            action.path = node.fullPath.clone();
-                        }
+                        emitCopyTextItems(menu, node);
                         menu.Separator();
                         if (menu.Item("New File...", {.icon = Icon::Plus()})) {
                             action.kind = PendingAction::Kind::StartNewFile;
@@ -1408,7 +1420,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                             action.isDir = true;
                         }
                         menu.Separator();
-                        if (menu.Item("Delete Folder", {
+                        if (menu.Item("Delete", {
                             .chord = delChord,
                             .icon = Icon::Trash(),
                             .variant = UiVariant::Danger
@@ -1489,10 +1501,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                             action.kind = PendingAction::Kind::PasteInto;
                             action.path = keel::String::from(targetDir);
                         }
-                        if (menu.Item("Copy Path", {.chord = copyPathChord, .icon = Icon::Copy()})) {
-                            action.kind = PendingAction::Kind::CopyPath;
-                            action.path = node.fullPath.clone();
-                        }
+                        emitCopyTextItems(menu, node);
                         menu.Separator();
                         if (menu.Item("New File...", {.icon = Icon::Plus()})) {
                             action.kind = PendingAction::Kind::StartNewFile;
@@ -1509,7 +1518,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                             action.isDir = false;
                         }
                         menu.Separator();
-                        if (menu.Item("Delete File", {
+                        if (menu.Item("Delete", {
                             .chord = delChord,
                             .icon = Icon::Trash(),
                             .variant = UiVariant::Danger
@@ -1586,8 +1595,8 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                 if (copyPathChord.Matches(Key::C, ui.GetKeyModifiers()) && ui.ConsumeKey(Key::C)) {
                     const keel::StringRef cp = hasSelItem ? m_selectedNodePath.as_ref() : m_rootPath.as_ref();
                     if (!cp.empty()) {
-                        action.kind = PendingAction::Kind::CopyPath;
-                        action.path = keel::String::from(cp);
+                        action.kind = PendingAction::Kind::CopyText;
+                        action.path = FormatNativePath(cp);
                     }
                 } else if (hasSelItem && ui.ConsumeAction(KeyAction::Cut)) {
                     SetClipboardItem(ui, FileClipboardOp::Cut, m_selectedNodePath.as_ref());
@@ -1712,13 +1721,14 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                 action.kind = PendingAction::Kind::PasteInto;
                 action.path = m_rootPath.clone();
             }
+            bgMenu.Separator();
             if (bgMenu.Item("Copy Folder Path", {
                 .chord = copyPathChord,
                 .icon = Icon::Copy(),
                 .disabled = m_rootPath.empty()
             })) {
-                action.kind = PendingAction::Kind::CopyPath;
-                action.path = m_rootPath.clone();
+                action.kind = PendingAction::Kind::CopyText;
+                action.path = FormatNativePath(m_rootPath.as_ref());
             }
             bgMenu.Separator();
             if (bgMenu.Item("New File...", {
@@ -2315,7 +2325,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
         case PendingAction::Kind::RevealExplorerItem:
             keel::discard(RevealInFileManager(ui, action.path.as_ref(), true));
             break;
-        case PendingAction::Kind::CopyPath:
+        case PendingAction::Kind::CopyText:
             ui.SetClipboardText(action.path.as_ref());
             break;
         case PendingAction::Kind::None:

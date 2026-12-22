@@ -3536,4 +3536,102 @@ bool RevealInFileManager(Context& ui, keel::StringRef path, bool selectItem) {
     return host.revealInFileManager(path, selectItem);
 }
 
+namespace {
+
+[[nodiscard]] bool PathSegmentEquals(keel::StringRef a, keel::StringRef b) noexcept {
+#if defined(_WIN32)
+    return keel::ascii_equals_ignore_case(a, b);
+#else
+    return a == b;
+#endif
+}
+
+void SplitNormalizedPathSegments(keel::StringRef norm, keel::Array<keel::StringRef>& out) {
+    out.clear();
+    keel::usize pos = 0u;
+    while (pos < norm.size()) {
+        while (pos < norm.size() && norm[pos] == '/') {
+            ++pos;
+        }
+        if (pos >= norm.size()) {
+            break;
+        }
+        const keel::usize slash = norm.find('/', pos);
+        const keel::usize end = (slash == keel::StringRef::npos) ? norm.size() : slash;
+        out.push_back(norm.substr(pos, end - pos));
+        if (slash == keel::StringRef::npos) {
+            break;
+        }
+        pos = slash + 1u;
+    }
+}
+
+} // namespace
+
+keel::String FormatNativePath(keel::StringRef path) {
+    if (path.empty()) {
+        return {};
+    }
+    keel::String out = keel::path_normalize(path);
+    constexpr char sep = keel::fs_native_sep();
+    if constexpr (sep != '/') {
+        for (keel::usize i = 0u; i < out.size(); ++i) {
+            if (out[i] == '/') {
+                out[i] = sep;
+            }
+        }
+    }
+    return out;
+}
+
+keel::String ComputeRelativeNativePath(keel::StringRef baseDir, keel::StringRef targetPath) {
+    if (targetPath.empty()) {
+        return {};
+    }
+    const keel::String targetNorm = keel::path_normalize(targetPath);
+    if (baseDir.empty()) {
+        return FormatNativePath(targetNorm.as_ref());
+    }
+    const keel::String baseNorm = keel::path_normalize(baseDir);
+
+    keel::Array<keel::StringRef> baseSegs;
+    keel::Array<keel::StringRef> targetSegs;
+    SplitNormalizedPathSegments(baseNorm.as_ref(), baseSegs);
+    SplitNormalizedPathSegments(targetNorm.as_ref(), targetSegs);
+    if (baseSegs.empty() || targetSegs.empty()) {
+        return FormatNativePath(targetNorm.as_ref());
+    }
+    // Different Windows drive roots (e.g. C: vs D:) cannot form a relative path.
+    if (baseSegs[0u].find(':') != keel::StringRef::npos || targetSegs[0u].find(':') != keel::StringRef::npos) {
+        if (!keel::ascii_equals_ignore_case(baseSegs[0u], targetSegs[0u])) {
+            return FormatNativePath(targetNorm.as_ref());
+        }
+    }
+
+    keel::usize common = 0u;
+    const keel::usize minN = (baseSegs.size() < targetSegs.size()) ? baseSegs.size() : targetSegs.size();
+    while (common < minN && PathSegmentEquals(baseSegs[common], targetSegs[common])) {
+        ++common;
+    }
+
+    constexpr char sep = keel::fs_native_sep();
+    keel::String rel;
+    for (keel::usize i = common; i < baseSegs.size(); ++i) {
+        if (!rel.empty()) {
+            rel.push_back(sep);
+        }
+        rel.append("..");
+    }
+    for (keel::usize i = common; i < targetSegs.size(); ++i) {
+        if (!rel.empty()) {
+            rel.push_back(sep);
+        }
+        rel.append(targetSegs[i]);
+    }
+    if (rel.empty()) {
+        return keel::String::from(".");
+    }
+    return rel;
+}
+
 } // namespace guikit
