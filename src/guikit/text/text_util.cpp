@@ -731,4 +731,64 @@ void TextUtil::DrawHighlightedTextBox(
     canvas.DrawTextBoxStyled(truncText, bounds, fontSize, textColor, effStyle, 0.0f, alignY);
 }
 
+Vec2 TextUtil::ResolveRotatedPivot(
+    Vec2 anchor,
+    Vec2 unrotatedSize,
+    keel::f32 alignX,
+    keel::f32 alignY,
+    keel::f32 angleDeg
+) noexcept {
+    const keel::f32 rad = keel::deg_to_rad(angleDeg);
+    const keel::f32 c = keel::cos(rad);
+    const keel::f32 s = keel::sin(rad);
+    const keel::f32 lx = alignX * unrotatedSize.x;
+    const keel::f32 ly = alignY * unrotatedSize.y;
+    return Vec2(anchor.x - (lx * c - ly * s), anchor.y - (lx * s + ly * c));
+}
+
+Rect TextUtil::ComputeRotatedBounds(
+    Vec2 pivot,
+    Vec2 unrotatedSize,
+    keel::f32 angleDeg
+) noexcept {
+    const keel::f32 w = keel::max(0.0f, unrotatedSize.x);
+    const keel::f32 h = keel::max(0.0f, unrotatedSize.y);
+    const keel::f32 rad = keel::deg_to_rad(angleDeg);
+    const keel::f32 c = keel::cos(rad);
+    const keel::f32 s = keel::sin(rad);
+    const keel::f32 x1 = w * c;
+    const keel::f32 y1 = w * s;
+    const keel::f32 x2 = -h * s;
+    const keel::f32 y2 = h * c;
+    const keel::f32 x3 = x1 + x2;
+    const keel::f32 y3 = y1 + y2;
+    const keel::f32 minX = keel::min(keel::min(0.0f, x1), keel::min(x2, x3));
+    const keel::f32 maxX = keel::max(keel::max(0.0f, x1), keel::max(x2, x3));
+    const keel::f32 minY = keel::min(keel::min(0.0f, y1), keel::min(y2, y3));
+    const keel::f32 maxY = keel::max(keel::max(0.0f, y1), keel::max(y2, y3));
+    return Rect(pivot.x + minX, pivot.y + minY, maxX - minX, maxY - minY);
+}
+
+Rect TextUtil::DrawRotatedText(
+    ICanvas& canvas,
+    keel::StringRef text,
+    Vec2 anchor,
+    keel::f32 fontSize,
+    Color color,
+    FontStyle style,
+    keel::f32 angleDeg,
+    keel::f32 alignX,
+    keel::f32 alignY
+) {
+    if (text.empty() || fontSize <= 0.0f) {
+        return {};
+    }
+    const FontStyle effStyle = (style == FontStyle::Regular) ? canvas.GetDefaultFontStyle() : style;
+    Vec2 sz = canvas.MeasureTextStyled(text, fontSize, effStyle);
+    sz.y = keel::max(sz.y, canvas.GetLineHeight(fontSize));
+    const Vec2 pivot = ResolveRotatedPivot(anchor, sz, alignX, alignY, angleDeg);
+    canvas.DrawTextStyled(text, pivot, fontSize, color, effStyle, angleDeg);
+    return ComputeRotatedBounds(pivot, sz, angleDeg);
+}
+
 } // namespace guikit

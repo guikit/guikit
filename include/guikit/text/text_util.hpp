@@ -181,6 +181,38 @@ public:
         keel::f32 alignY = 0.5f,
         FontStyle style = FontStyle::Regular
     );
+    /// Computes the top-left `ICanvas::DrawTextStyled` pivot so that normalized box point
+    /// `(alignX * unrotatedSize.x, alignY * unrotatedSize.y)` lands at `anchor` after
+    /// rotating by `angleDeg` degrees clockwise in Y-down screen coordinates.
+    [[nodiscard]] static Vec2 ResolveRotatedPivot(
+        Vec2 anchor,
+        Vec2 unrotatedSize,
+        keel::f32 alignX,
+        keel::f32 alignY,
+        keel::f32 angleDeg
+    ) noexcept;
+
+    /// Computes the exact screen-space axis-aligned bounding `Rect` of a text block of
+    /// `unrotatedSize` drawn via `ICanvas::DrawTextStyled(..., pivot, ..., angleDeg)`.
+    [[nodiscard]] static Rect ComputeRotatedBounds(
+        Vec2 pivot,
+        Vec2 unrotatedSize,
+        keel::f32 angleDeg
+    ) noexcept;
+
+    /// Draws single-line styled text rotated by `angleDeg` around `anchor`, aligning normalized
+    /// box point `(alignX, alignY)` (`[0..1]`) to `anchor`, and returns its screen-space AABB `Rect`.
+    static Rect DrawRotatedText(
+        ICanvas& canvas,
+        keel::StringRef text,
+        Vec2 anchor,
+        keel::f32 fontSize,
+        Color color,
+        FontStyle style,
+        keel::f32 angleDeg,
+        keel::f32 alignX = 0.5f,
+        keel::f32 alignY = 0.5f
+    );
 };
 
 } // namespace guikit
