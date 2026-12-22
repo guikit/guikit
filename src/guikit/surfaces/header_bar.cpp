@@ -5,6 +5,7 @@
 #include "guikit/engine/internal_aliases.hpp"
 #include "guikit/text/text_util.hpp"
 #include "guikit/display/separator.hpp"
+#include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/layout/spacer.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "keel/math.h"
@@ -89,6 +90,23 @@ struct WinCtrlButtonPayload {
 #endif
 }
 
+[[nodiscard]] Rect SnapSquareIconRect(
+    const ICanvas& canvas,
+    keel::f32 x,
+    keel::f32 centerY,
+    keel::f32 sizeDp
+) noexcept {
+    const PixelGrid pg = PixelGrid::From(canvas);
+    const keel::i32 sidePx = keel::max(
+        keel::i32{1},
+        keel::as<keel::i32>(keel::floor(sizeDp * pg.toPx.scale + 0.5f))
+    );
+    const keel::i32 x0 = pg.SnapXToPx(x);
+    const keel::f32 centerPy = centerY * pg.toPx.scale + pg.toPx.offset.y;
+    const keel::i32 y0 = keel::as<keel::i32>(keel::floor(centerPy - keel::as<keel::f32>(sidePx) * 0.5f + 0.5f));
+    return pg.PxRectToLogical(x0, y0, x0 + sidePx, y0 + sidePx);
+}
+
 void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme& theme) noexcept {
     if (!node) return;
     const auto* payload = node->As<HeaderBarRenderPayload>();
@@ -168,7 +186,7 @@ void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme&
             const Rect clipR(keel::round(visR.Center().x - maxCenterW * 0.5f), visR.y, maxCenterW, visR.h);
             canvas.PushClip(clipR);
             if (icSz > 0.0f) {
-                payload->centeredIcon.Draw(canvas, Rect(cx, visR.Center().y - icSz * 0.5f, icSz, icSz), titleCol);
+                payload->centeredIcon.Draw(canvas, SnapSquareIconRect(canvas, cx, visR.Center().y, icSz), titleCol);
                 cx += icSz + effGap1;
             }
             if (!drawTitle.empty()) {
@@ -232,7 +250,7 @@ void RenderHeaderTitleBlock(const Node* node, ICanvas& canvas, const UiTheme& th
     keel::f32 cx = r.x + leadPad;
     if (payload->icon.IsValid()) {
         const keel::f32 icSz = keel::min(16.0f, r.h * 0.72f);
-        payload->icon.Draw(canvas, Rect(cx, r.Center().y - icSz * 0.5f, icSz, icSz), titleCol);
+        payload->icon.Draw(canvas, SnapSquareIconRect(canvas, cx, r.Center().y, icSz), titleCol);
         cx += icSz + 6.0f;
     }
     bool titleTruncated = false;

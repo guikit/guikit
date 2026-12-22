@@ -12507,6 +12507,60 @@ void TestZonePartialThemeOverrides() {
     CHECK(afterZoneFillStyle == FillStyle::Solid);
 }
 
+void TestHeaderBarIconPixelSnapping() {
+    using namespace guikit;
+    keel::println("  -> TestHeaderBarIconPixelSnapping...");
+
+    class ImageSpyCanvas : public NullCanvas {
+    public:
+        Transform2D xform{1.0f, Vec2{0.0f, 0.0f}};
+        keel::Array<Rect> drawnRects;
+
+        Transform2D GetPixelTransform() const noexcept override {
+            return xform;
+        }
+        bool DrawImage(keel::StringRef /*source*/, Rect destRect, keel::f32 /*cornerRadius*/, keel::u8 /*opacity*/) override {
+            drawnRects.push_back(destRect);
+            return true;
+        }
+    };
+
+    const keel::f32 scales[] = {1.0f, 1.25f, 1.5f};
+    const bool centerModes[] = {false, true};
+    for (keel::f32 s : scales) {
+        for (bool centered : centerModes) {
+            Context ui;
+            ImageSpyCanvas spy;
+            spy.xform = Transform2D{s, Vec2{0.0f, 0.0f}};
+            ui.BeginFrame({480.0f, 200.0f}, s);
+            if (auto hb = HeaderBar(ui, {
+                .title = "NumKit IDE",
+                .icon = Icon::File("assets/test-icon.png"),
+                .centerTitle = centered,
+                .height = 31.0f
+            })) {
+                keel::unused(hb);
+            }
+            ui.EndFrame(spy);
+
+            CHECK(spy.drawnRects.size() == 1u);
+            if (spy.drawnRects.size() == 1u) {
+                const Rect dr = spy.drawnRects[0];
+                const keel::f32 xPx = dr.x * s;
+                const keel::f32 yPx = dr.y * s;
+                const keel::f32 wPx = dr.w * s;
+                const keel::f32 hPx = dr.h * s;
+                CHECK_NEAR(xPx, keel::round(xPx), 1e-3f);
+                CHECK_NEAR(yPx, keel::round(yPx), 1e-3f);
+                CHECK_NEAR(wPx, keel::round(wPx), 1e-3f);
+                CHECK_NEAR(hPx, keel::round(hPx), 1e-3f);
+                CHECK(keel::round_i32(wPx) == keel::round_i32(hPx));
+                CHECK(keel::round_i32(wPx) >= 14);
+            }
+        }
+    }
+}
+
 int main() {
     keel::println("[RUN] Testing GuiKit Context & Immediate Mode API...");
 
@@ -15490,6 +15544,7 @@ int main() {
     TestDataGridVirtualizedAutoFitWorkflow();
     TestMarkdownTableEscapedPipes();
     TestAccordionClosableButton();
+    TestHeaderBarIconPixelSnapping();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
