@@ -51,6 +51,7 @@ struct DrawScene3DPayload {
 struct DrawCachedLayerPayload {
     keel::u64 layerKey{0u};
     keel::u64 stateHash{0u};
+    keel::f32 maxScaleRatio{1.0f};
 };
 
 /// Arena-allocated payload for `DrawCommandType::DrawPath`.
@@ -132,7 +133,7 @@ public:
     void PushTriangle(Vec2 p1, Vec2 p2, Vec2 p3, Color fill, Color stroke = Color(0, 0, 0, 0), keel::f32 strokeWidth = 0.0f);
     void PushTriangles(keel::ArrayRef<ColoredVertex2D> vertices);
     void PushScene3D(const Scene3DPassDesc& scene);
-    void PushCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect);
+    void PushCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect, keel::f32 maxScaleRatio = 1.0f);
     void PushPath(const VectorPath& path, const PathPaint& paint);
     void PushImage(keel::StringRef source, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255);
     void PushImageMask(keel::StringRef source, Rect destRect, Color tint, keel::f32 cornerRadius = 0.0f);
@@ -181,7 +182,9 @@ public:
 
     // IRetainedLayerCanvas
     [[nodiscard]] bool IsCachedLayerValid(keel::u64 layerKey, keel::u64 stateHash, Vec2 logicalSize, keel::f32 scale) const noexcept override;
+    [[nodiscard]] bool IsCachedLayerValidScaled(keel::u64 layerKey, keel::u64 stateHash, keel::u32* outBakedPxW = nullptr, keel::u32* outBakedPxH = nullptr) const noexcept override;
     [[nodiscard]] bool DrawCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect) override;
+    [[nodiscard]] bool DrawCachedLayerScaled(keel::u64 layerKey, keel::u64 stateHash, Rect destRect, keel::f32 maxScaleRatio = 1.75f) override;
     bool BakeCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Vec2 logicalSize, const DrawList& localCommands) override;
     void InvalidateCachedLayer(keel::u64 layerKey) noexcept override;
 

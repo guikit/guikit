@@ -221,8 +221,30 @@ public:
         keel::f32 scale
     ) const noexcept = 0;
 
+    /// Returns true if a valid cached offscreen layer matching `(layerKey, stateHash)` exists at any baked size,
+    /// optionally reporting its baked physical pixel dimensions.
+    [[nodiscard]] virtual bool IsCachedLayerValidScaled(
+        keel::u64 /*layerKey*/,
+        keel::u64 /*stateHash*/,
+        keel::u32* /*outBakedPxW*/ = nullptr,
+        keel::u32* /*outBakedPxH*/ = nullptr
+    ) const noexcept {
+        return false;
+    }
+
     /// Queues drawing a cached offscreen layer into `destRect` if it matches `(layerKey, stateHash, destRect.w, destRect.h)` at current pixel scale.
     [[nodiscard]] virtual bool DrawCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect) = 0;
+
+    /// Queues drawing a cached offscreen layer stretched into `destRect` if `(layerKey, stateHash)` matches
+    /// and each axis stretch factor stays within `[1.0f / maxScaleRatio, maxScaleRatio]`.
+    [[nodiscard]] virtual bool DrawCachedLayerScaled(
+        keel::u64 /*layerKey*/,
+        keel::u64 /*stateHash*/,
+        Rect /*destRect*/,
+        keel::f32 /*maxScaleRatio*/ = 1.75f
+    ) {
+        return false;
+    }
 
     /// Rasterizes `localCommands` (recorded in local `[0, 0, logicalSize.x, logicalSize.y]` coordinates) into the offscreen layer texture for `(layerKey, stateHash)` at current pixel scale.
     virtual bool BakeCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Vec2 logicalSize, const DrawList& localCommands) = 0;

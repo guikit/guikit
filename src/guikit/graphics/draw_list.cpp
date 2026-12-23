@@ -366,12 +366,13 @@ void DrawList::PushScene3D(const Scene3DPassDesc& scene) {
     m_commands.push_back(cmd);
 }
 
-void DrawList::PushCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect) {
+void DrawList::PushCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect, keel::f32 maxScaleRatio) {
     if (destRect.w <= 0.0f || destRect.h <= 0.0f) return;
     auto* payload = ActiveArena().alloc_array<DrawCachedLayerPayload>(1u);
     if (!payload) return;
     payload->layerKey = layerKey;
     payload->stateHash = stateHash;
+    payload->maxScaleRatio = maxScaleRatio;
 
     DrawCommand cmd{};
     cmd.type = DrawCommandType::DrawCachedLayer;
@@ -571,7 +572,11 @@ void DrawList::Replay(ICanvas& target) const {
             case DrawCommandType::DrawCachedLayer:
                 if (const auto* payload = static_cast<const DrawCachedLayerPayload*>(cmd.payload)) {
                     if (auto* lc = target.QueryRetainedLayerCanvas()) {
-                        keel::discard(lc->DrawCachedLayer(payload->layerKey, payload->stateHash, cmd.rect));
+                        if (payload->maxScaleRatio > 1.0f) {
+                            keel::discard(lc->DrawCachedLayerScaled(payload->layerKey, payload->stateHash, cmd.rect, payload->maxScaleRatio));
+                        } else {
+                            keel::discard(lc->DrawCachedLayer(payload->layerKey, payload->stateHash, cmd.rect));
+                        }
                     }
                 }
                 break;
@@ -819,12 +824,40 @@ bool DrawListRecorder::IsCachedLayerValid(keel::u64 layerKey, keel::u64 stateHas
     return lc && lc->IsCachedLayerValid(layerKey, stateHash, logicalSize, scale);
 }
 
+bool DrawListRecorder::IsCachedLayerValidScaled(keel::u64 layerKey, keel::u64 stateHash, keel::u32* outBakedPxW, keel::u32* outBakedPxH) const noexcept {
+    const auto* lc = m_target ? m_target->QueryRetainedLayerCanvas() : nullptr;
+    return lc && lc->IsCachedLayerValidScaled(layerKey, stateHash, outBakedPxW, outBakedPxH);
+}
+
 bool DrawListRecorder::DrawCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect) {
     const auto* lc = m_target ? m_target->QueryRetainedLayerCanvas() : nullptr;
     if (!lc || !lc->IsCachedLayerValid(layerKey, stateHash, Vec2{destRect.w, destRect.h}, GetScale())) {
         return false;
     }
     m_list.PushCachedLayer(layerKey, stateHash, destRect);
+    return true;
+}
+
+bool DrawListRecorder::DrawCachedLayerScaled(keel::u64 layerKey, keel::u64 stateHash, Rect destRect, keel::f32 maxScaleRatio) {
+    const auto* lc = m_target ? m_target->QueryRetainedLayerCanvas() : nullptr;
+    if (!lc || destRect.w <= 0.5f || destRect.h <= 0.5f) {
+        return false;
+    }
+    keel::u32 bakedW = 0u, bakedH = 0u;
+    if (!lc->IsCachedLayerValidScaled(layerKey, stateHash, &bakedW, &bakedH) || bakedW == 0u || bakedH == 0u) {
+        return false;
+    }
+    if (maxScaleRatio > 1.0f) {
+        const keel::u32 pw = keel::as<keel::u32>(keel::max(1, keel::round_i32(destRect.w * GetScale())));
+        const keel::u32 ph = keel::as<keel::u32>(keel::max(1, keel::round_i32(destRect.h * GetScale())));
+        const keel::f32 rx = keel::as<keel::f32>(pw) / keel::as<keel::f32>(bakedW);
+        const keel::f32 ry = keel::as<keel::f32>(ph) / keel::as<keel::f32>(bakedH);
+        const keel::f32 invMax = 1.0f / maxScaleRatio;
+        if (rx > maxScaleRatio || rx < invMax || ry > maxScaleRatio || ry < invMax) {
+            return false;
+        }
+    }
+    m_list.PushCachedLayer(layerKey, stateHash, destRect, maxScaleRatio);
     return true;
 }
 
