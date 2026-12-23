@@ -68,6 +68,62 @@ const SrgbLuts& GetSrgbLuts() noexcept {
     return kLuts;
 }
 
+struct CachedCoverageLutEntry {
+    keel::u32 packedKey{0xFFFFFFFFu};
+    keel::StaticArray<keel::u8, 256> lut{};
+};
+
+struct CoverageLutCache {
+    CachedCoverageLutEntry entries[8]{};
+    keel::u32 nextSlot{0u};
+};
+
+thread_local CoverageLutCache t_coverageLutCache{};
+
+[[nodiscard]] const keel::StaticArray<keel::u8, 256>& GetIdentityCoverageLut() noexcept {
+    static const keel::StaticArray<keel::u8, 256> kIdentity = []() noexcept {
+        keel::StaticArray<keel::u8, 256> lut{};
+        for (keel::u32 i = 0u; i < 256u; ++i) {
+            lut[i] = keel::as<keel::u8>(i);
+        }
+        return lut;
+    }();
+    return kIdentity;
+}
+
+[[nodiscard]] const keel::StaticArray<keel::u8, 256>& GetCachedCoverageLut(
+    keel::f32 contrast,
+    keel::f32 stemDarkening,
+    keel::f32 scaledFontSizePx
+) noexcept {
+    const keel::f32 clampedContrast = keel::clamp(contrast, 0.5f, 2.0f);
+    const keel::f32 clampedDarken = keel::clamp(stemDarkening, 0.0f, 0.5f);
+    const keel::f32 sizeFactor = (scaledFontSizePx > 0.0f)
+        ? keel::clamp((28.0f - scaledFontSizePx) / 16.0f, 0.0f, 1.0f)
+        : 1.0f;
+    const keel::f32 effDarken = clampedDarken * sizeFactor;
+    if (keel::abs(clampedContrast - 1.0f) < 0.002f && effDarken < 0.002f) {
+        return GetIdentityCoverageLut();
+    }
+
+    const keel::u16 contrastKey = keel::as<keel::u16>(keel::round_i32(clampedContrast * 1024.0f));
+    const keel::u16 darkenKey = keel::as<keel::u16>(keel::round_i32(effDarken * 2048.0f));
+    const keel::u32 key = (keel::as<keel::u32>(contrastKey) << 16u) | keel::as<keel::u32>(darkenKey);
+
+    for (keel::u32 i = 0u; i < 8u; ++i) {
+        if (t_coverageLutCache.entries[i].packedKey == key) {
+            return t_coverageLutCache.entries[i].lut;
+        }
+    }
+
+    const keel::u32 slot = t_coverageLutCache.nextSlot;
+    t_coverageLutCache.nextSlot = (slot + 1u) & 7u;
+    CachedCoverageLutEntry& entry = t_coverageLutCache.entries[slot];
+    TextCompositor::BuildCoverageLut(entry.lut, contrast, stemDarkening, scaledFontSizePx);
+    entry.packedKey = key;
+    return entry.lut;
+}
+
 [[nodiscard]] constexpr keel::u32 ApproxLuma8(keel::u32 r, keel::u32 g, keel::u32 b) noexcept {
     return (54u * r + 183u * g + 19u * b) >> 8u;
 }
@@ -237,20 +293,16 @@ void TextCompositor::BlitGrayscaleMask(
     }
 
     const bool useGamma = settings.gammaCorrectBlending;
-    keel::StaticArray<keel::u8, 256> covLutDarkOnLight{};
-    keel::StaticArray<keel::u8, 256> covLutLightOnDark{};
-    if (useGamma) {
-        // Polarity-aware stem darkening (DirectWrite / CoreText / Skia style):
-        // dark-on-light needs stronger ink weight to resist bright-pixel halation;
-        // light-on-dark already receives lift from 1.8 gamma blending.
-        const keel::f32 darkBoost = keel::clamp(settings.stemDarkening * 1.85f + 0.14f, 0.0f, 0.50f);
-        const keel::f32 lightBoost = keel::clamp(settings.stemDarkening * 0.25f, 0.0f, 0.20f);
-        BuildCoverageLut(covLutDarkOnLight, settings.contrast, darkBoost, scaledFontSizePx);
-        BuildCoverageLut(covLutLightOnDark, settings.contrast, lightBoost, scaledFontSizePx);
-    } else {
-        BuildCoverageLut(covLutDarkOnLight, settings.contrast, settings.stemDarkening, scaledFontSizePx);
-        covLutLightOnDark = covLutDarkOnLight;
-    }
+    const keel::f32 darkBoost = useGamma
+        ? keel::clamp(settings.stemDarkening * 1.85f + 0.14f, 0.0f, 0.50f)
+        : settings.stemDarkening;
+    const keel::f32 lightBoost = useGamma
+        ? keel::clamp(settings.stemDarkening * 0.25f, 0.0f, 0.20f)
+        : settings.stemDarkening;
+    const auto& covLutDarkOnLight = GetCachedCoverageLut(settings.contrast, darkBoost, scaledFontSizePx);
+    const auto& covLutLightOnDark = useGamma
+        ? GetCachedCoverageLut(settings.contrast, lightBoost, scaledFontSizePx)
+        : covLutDarkOnLight;
 
     const TextGammaLuts& luts = GetTextGammaLuts();
     const keel::u32 srcLinR = luts.toLinear12[color.r];
@@ -338,17 +390,16 @@ void TextCompositor::BlitSubpixelMask(
     }
 
     const bool useGamma = settings.gammaCorrectBlending;
-    keel::StaticArray<keel::u8, 256> covLutDarkOnLight{};
-    keel::StaticArray<keel::u8, 256> covLutLightOnDark{};
-    if (useGamma) {
-        const keel::f32 darkBoost = keel::clamp(settings.stemDarkening * 1.85f + 0.14f, 0.0f, 0.50f);
-        const keel::f32 lightBoost = keel::clamp(settings.stemDarkening * 0.25f, 0.0f, 0.20f);
-        BuildCoverageLut(covLutDarkOnLight, settings.contrast, darkBoost, scaledFontSizePx);
-        BuildCoverageLut(covLutLightOnDark, settings.contrast, lightBoost, scaledFontSizePx);
-    } else {
-        BuildCoverageLut(covLutDarkOnLight, settings.contrast, settings.stemDarkening, scaledFontSizePx);
-        covLutLightOnDark = covLutDarkOnLight;
-    }
+    const keel::f32 darkBoost = useGamma
+        ? keel::clamp(settings.stemDarkening * 1.85f + 0.14f, 0.0f, 0.50f)
+        : settings.stemDarkening;
+    const keel::f32 lightBoost = useGamma
+        ? keel::clamp(settings.stemDarkening * 0.25f, 0.0f, 0.20f)
+        : settings.stemDarkening;
+    const auto& covLutDarkOnLight = GetCachedCoverageLut(settings.contrast, darkBoost, scaledFontSizePx);
+    const auto& covLutLightOnDark = useGamma
+        ? GetCachedCoverageLut(settings.contrast, lightBoost, scaledFontSizePx)
+        : covLutDarkOnLight;
 
     const TextGammaLuts& luts = GetTextGammaLuts();
     const keel::u32 srcLinR = luts.toLinear12[color.r];

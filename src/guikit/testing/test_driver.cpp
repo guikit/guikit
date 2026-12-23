@@ -91,6 +91,7 @@ void TestDriverCanvas::Clear(Color color, keel::Optional<Rect> rect) {
         clearRegion.Right() >= m_rootViewportDp.w - 0.5f &&
         clearRegion.Bottom() >= m_rootViewportDp.h - 0.5f) {
         m_texts.clear();
+        m_imageMasks.clear();
         return;
     }
     keel::usize writeIdx = 0;
@@ -104,6 +105,18 @@ void TestDriverCanvas::Clear(Color color, keel::Optional<Rect> rect) {
     }
     while (m_texts.size() > writeIdx) {
         m_texts.pop_back();
+    }
+    keel::usize maskWriteIdx = 0;
+    for (keel::usize i = 0; i < m_imageMasks.size(); ++i) {
+        if (!clearRegion.Contains(m_imageMasks[i].bounds.Center())) {
+            if (maskWriteIdx != i) {
+                m_imageMasks[maskWriteIdx] = keel::move(m_imageMasks[i]);
+            }
+            ++maskWriteIdx;
+        }
+    }
+    while (m_imageMasks.size() > maskWriteIdx) {
+        m_imageMasks.pop_back();
     }
 }
 
@@ -166,6 +179,26 @@ void TestDriverCanvas::DrawTextBoxStyled(
 ) {
     NullCanvas::DrawTextBoxStyled(text, bounds, fontSize, color, style, alignX, alignY);
     RecordTextDp(text, ToFrameDp(bounds), fontSize, color, style);
+}
+
+bool TestDriverCanvas::DrawImageMask(
+    keel::StringRef source,
+    Rect destRect,
+    Color tint,
+    keel::f32 cornerRadius
+) {
+    if (!NullCanvas::DrawImageMask(source, destRect, tint, cornerRadius)) {
+        return false;
+    }
+    const Rect frameBounds = ToFrameDp(destRect);
+    if (CurrentClipDp().Contains(frameBounds.Center())) {
+        m_imageMasks.push_back(FoundImageMask{
+            .source = keel::String::from(source),
+            .bounds = frameBounds,
+            .tint = tint
+        });
+    }
+    return true;
 }
 
 // ============================================================================

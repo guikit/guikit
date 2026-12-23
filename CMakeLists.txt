@@ -37,7 +37,7 @@ if (EMSCRIPTEN AND PROJECT_IS_TOP_LEVEL)
 endif()
 
 # --- Threads (Cross-Platform) ---
-if (NOT EMSCRIPTEN)
+if (NOT EMSCRIPTEN AND NOT KEEL_FREESTANDING AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     find_package(Threads REQUIRED)
 endif()
 
@@ -274,9 +274,14 @@ if (TARGET keel::imagefile)
     set(GUIKIT_HAS_KEEL_IMAGEFILE ON)
 endif()
 
+set(_GUIKIT_STANDALONE_HEADERS ${GUIKIT_BUILD_TESTS})
+if (KEEL_FREESTANDING OR CMAKE_SYSTEM_NAME STREQUAL "Generic")
+    set(_GUIKIT_STANDALONE_HEADERS OFF)
+endif()
+
 guikit_enforce_guidelines(guikit_core
     HEADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    STANDALONE_HEADERS ${GUIKIT_BUILD_TESTS}
+    STANDALONE_HEADERS ${_GUIKIT_STANDALONE_HEADERS}
     TEST_NAME guikit_header_purity_scan
 )
 
@@ -288,7 +293,7 @@ add_library(guikit::guikit ALIAS guikit)
 target_link_libraries(guikit INTERFACE guikit::core)
 
 # --- Examples ---
-if (GUIKIT_BUILD_EXAMPLES AND NOT EMSCRIPTEN AND NOT ANDROID)
+if (GUIKIT_BUILD_EXAMPLES AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT KEEL_FREESTANDING AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     add_executable(guikit_headless
         examples/headless/main.cpp
     )

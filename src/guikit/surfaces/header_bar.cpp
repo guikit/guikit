@@ -18,6 +18,9 @@ struct HeaderBarRenderPayload {
     UiText centeredTitle{};
     UiText centeredSubtitle{};
     Icon centeredIcon{};
+    Icon centeredLogo{};
+    keel::Optional<keel::f32> logoHeight{keel::kNullOpt};
+    keel::f32 logoAspect{0.0f};
     bool centerTitle{false};
     bool focused{true};
     bool explicitBg{false};
@@ -35,6 +38,9 @@ struct HeaderTitleBlockPayload {
     UiText title{};
     UiText subtitle{};
     Icon icon{};
+    Icon logo{};
+    keel::Optional<keel::f32> logoHeight{keel::kNullOpt};
+    keel::f32 logoAspect{0.0f};
     bool focused{true};
     UiSize size{UiSize::Md};
 };
@@ -107,6 +113,52 @@ struct WinCtrlButtonPayload {
     return pg.PxRectToLogical(x0, y0, x0 + sidePx, y0 + sidePx);
 }
 
+[[nodiscard]] Rect SnapRectCenteredY(
+    const ICanvas& canvas,
+    keel::f32 x,
+    keel::f32 centerY,
+    Vec2 sizeDp
+) noexcept {
+    const PixelGrid pg = PixelGrid::From(canvas);
+    const keel::i32 wPx = keel::max(
+        keel::i32{1},
+        keel::as<keel::i32>(keel::floor(sizeDp.x * pg.toPx.scale + 0.5f))
+    );
+    const keel::i32 hPx = keel::max(
+        keel::i32{1},
+        keel::as<keel::i32>(keel::floor(sizeDp.y * pg.toPx.scale + 0.5f))
+    );
+    const keel::i32 x0 = pg.SnapXToPx(x);
+    const keel::f32 centerPy = centerY * pg.toPx.scale + pg.toPx.offset.y;
+    const keel::i32 y0 = keel::as<keel::i32>(keel::floor(centerPy - keel::as<keel::f32>(hPx) * 0.5f + 0.5f));
+    return pg.PxRectToLogical(x0, y0, x0 + wPx, y0 + hPx);
+}
+
+[[nodiscard]] Vec2 ResolveHeaderLogoSize(
+    const Icon& logo,
+    keel::Optional<keel::f32> optH,
+    keel::f32 optAspect,
+    keel::f32 maxBarH,
+    bool accentCaption,
+    ICanvas* canvas
+) noexcept {
+    if (!logo.IsValid()) {
+        return {0.0f, 0.0f};
+    }
+    const keel::f32 defH = accentCaption ? 12.0f : 14.0f;
+    const keel::f32 h = keel::clamp(optH.value_or(defH), 8.0f, keel::max(10.0f, maxBarH * 0.62f));
+    keel::f32 aspect = (optAspect > 0.1f) ? optAspect : 4.0f;
+    if (canvas != nullptr &&
+        (logo.GetType() == Icon::SourceType::Asset || logo.GetType() == Icon::SourceType::AssetMask) &&
+        !logo.GetPath().empty()) {
+        const Vec2 nat = canvas->GetImageSize(logo.GetPath());
+        if (nat.x > 0.5f && nat.y > 0.5f) {
+            aspect = nat.x / nat.y;
+        }
+    }
+    return {keel::max(8.0f, keel::round(h * aspect)), h};
+}
+
 void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme& theme) noexcept {
     if (!node) return;
     const auto* payload = node->As<HeaderBarRenderPayload>();
@@ -126,16 +178,18 @@ void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme&
         .topFrameOverlap = payload->topOverlapDp
     });
 
-    if (payload->centerTitle && (!payload->centeredTitle.empty() || !payload->centeredSubtitle.empty())) {
+    if (payload->centerTitle && (payload->centeredLogo.IsValid() || !payload->centeredTitle.empty() || !payload->centeredSubtitle.empty())) {
         const HeaderBarChromeMetrics cm = theme.Painter().GetHeaderBarMetrics(theme, payload->focused);
         const Color titleCol = cm.titleColor;
         const Color subCol = cm.subtitleColor;
         const keel::f32 titleFont = theme.ResolveFontSize(payload->centeredTitle, TextRole::LabelLarge, payload->size);
         const keel::f32 subFont = theme.ResolveFontSize(payload->centeredSubtitle, TextRole::LabelSmall, payload->size);
 
+        const Vec2 logoSz = ResolveHeaderLogoSize(payload->centeredLogo, payload->logoHeight, payload->logoAspect, r.h, cm.accentCaption, &canvas);
         const keel::f32 icSz = payload->centeredIcon.IsValid() ? keel::min(16.0f, r.h * 0.50f) : 0.0f;
         const keel::f32 titleW = payload->centeredTitle.empty() ? 0.0f : canvas.MeasureText(payload->centeredTitle.text, titleFont).x;
         const keel::f32 subW = payload->centeredSubtitle.empty() ? 0.0f : canvas.MeasureText(payload->centeredSubtitle.text, subFont).x;
+        const keel::f32 logoGap = (logoSz.x > 0.0f && (icSz > 0.0f || titleW > 0.0f)) ? 6.0f : 0.0f;
         const keel::f32 gap1 = (icSz > 0.0f && titleW > 0.0f) ? 6.0f : 0.0f;
         const keel::f32 gap2 = (titleW > 0.0f && subW > 0.0f) ? 8.0f : 0.0f;
 
@@ -150,7 +204,7 @@ void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme&
         const keel::f32 sideReserve = keel::max(controlsReserve, leadingUsedW + 16.0f);
         const keel::f32 maxCenterW = keel::max(0.0f, r.w - sideReserve * 2.0f);
         if (maxCenterW > 24.0f) {
-            const keel::f32 titleBudget = keel::max(0.0f, maxCenterW - icSz - gap1);
+            const keel::f32 titleBudget = keel::max(0.0f, maxCenterW - logoSz.x - logoGap - icSz - gap1);
             keel::FixedString<256> titleBuf;
             keel::StringRef drawTitle = payload->centeredTitle.text;
             keel::f32 effTitleW = titleW;
@@ -178,13 +232,18 @@ void RenderHeaderBarBackground(const Node* node, ICanvas& canvas, const UiTheme&
                 }
             }
 
+            const keel::f32 effLogoGap = (logoSz.x > 0.0f && (icSz > 0.0f || effTitleW > 0.0f || effSubW > 0.0f)) ? 6.0f : 0.0f;
             const keel::f32 effGap1 = (icSz > 0.0f && effTitleW > 0.0f) ? 6.0f : 0.0f;
             const keel::f32 effGap2 = (effTitleW > 0.0f && effSubW > 0.0f) ? 8.0f : 0.0f;
-            const keel::f32 drawW = keel::min(icSz + effGap1 + effTitleW + effGap2 + effSubW, maxCenterW);
+            const keel::f32 drawW = keel::min(logoSz.x + effLogoGap + icSz + effGap1 + effTitleW + effGap2 + effSubW, maxCenterW);
             const Rect visR(r.x, r.y + payload->topOverlapDp, r.w, keel::max(1.0f, r.h - payload->topOverlapDp - payload->bottomShelfDp));
             keel::f32 cx = keel::round(visR.Center().x - drawW * 0.5f);
             const Rect clipR(keel::round(visR.Center().x - maxCenterW * 0.5f), visR.y, maxCenterW, visR.h);
             canvas.PushClip(clipR);
+            if (logoSz.x > 0.0f) {
+                payload->centeredLogo.Draw(canvas, SnapRectCenteredY(canvas, cx, visR.Center().y, logoSz), titleCol);
+                cx += logoSz.x + effLogoGap;
+            }
             if (icSz > 0.0f) {
                 payload->centeredIcon.Draw(canvas, SnapSquareIconRect(canvas, cx, visR.Center().y, icSz), titleCol);
                 cx += icSz + effGap1;
@@ -219,16 +278,19 @@ Vec2 MeasureHeaderTitleBlock(
     const keel::f32 leadPad = cm.accentCaption ? 1.0f : 4.0f;
     const keel::f32 titleFont = theme.ResolveFontSize(payload->title, TextRole::LabelLarge, payload->size);
     const keel::f32 subFont = theme.ResolveFontSize(payload->subtitle, TextRole::LabelSmall, payload->size);
+    const keel::f32 estBarH = ResolveHeaderBarHeight(theme, payload->size, payload->focused);
+    const Vec2 logoSz = ResolveHeaderLogoSize(payload->logo, payload->logoHeight, payload->logoAspect, estBarH, cm.accentCaption, canvas);
     const keel::f32 icSz = payload->icon.IsValid() ? 16.0f : 0.0f;
     const keel::f32 titleW = payload->title.empty() ? 0.0f : TextUtil::MeasureWidth(payload->title, titleFont, canvas);
     const keel::f32 subW = payload->subtitle.empty() ? 0.0f : TextUtil::MeasureWidth(payload->subtitle, subFont, canvas);
 
     keel::f32 w = leadPad;
-    if (icSz > 0.0f) w += icSz;
-    if (titleW > 0.0f) w += (icSz > 0.0f ? 6.0f : 0.0f) + titleW;
-    if (subW > 0.0f) w += ((icSz > 0.0f || titleW > 0.0f) ? 8.0f : 0.0f) + subW;
+    if (logoSz.x > 0.0f) w += logoSz.x;
+    if (icSz > 0.0f) w += (logoSz.x > 0.0f ? 6.0f : 0.0f) + icSz;
+    if (titleW > 0.0f) w += ((logoSz.x > 0.0f || icSz > 0.0f) ? 6.0f : 0.0f) + titleW;
+    if (subW > 0.0f) w += ((logoSz.x > 0.0f || icSz > 0.0f || titleW > 0.0f) ? 8.0f : 0.0f) + subW;
     w += 4.0f;
-    const keel::f32 h = keel::max(18.0f, titleFont + 6.0f);
+    const keel::f32 h = keel::max(18.0f, keel::max(titleFont + 6.0f, logoSz.y + 4.0f));
     return {keel::ceil(w), h};
 }
 
@@ -248,6 +310,16 @@ void RenderHeaderTitleBlock(const Node* node, ICanvas& canvas, const UiTheme& th
     const keel::f32 leadPad = cm.accentCaption ? 1.0f : 4.0f;
     canvas.PushClip(r);
     keel::f32 cx = r.x + leadPad;
+    if (payload->logo.IsValid()) {
+        const keel::f32 barH = (node->parent != nullptr && node->parent->computedRect.h > 8.0f)
+            ? node->parent->computedRect.h
+            : r.h;
+        const Vec2 logoSz = ResolveHeaderLogoSize(payload->logo, payload->logoHeight, payload->logoAspect, barH, cm.accentCaption, &canvas);
+        if (logoSz.x > 0.0f && logoSz.y > 0.0f) {
+            payload->logo.Draw(canvas, SnapRectCenteredY(canvas, cx, r.Center().y, logoSz), titleCol);
+            cx += logoSz.x + 6.0f;
+        }
+    }
     if (payload->icon.IsValid()) {
         const keel::f32 icSz = keel::min(16.0f, r.h * 0.72f);
         payload->icon.Draw(canvas, SnapSquareIconRect(canvas, cx, r.Center().y, icSz), titleCol);
@@ -925,6 +997,7 @@ HeaderBarScope detail::HeaderBar::Open(
     const UiText allocSub = ctx.AllocText(opts.subtitle);
     const UiText allocCenter = ctx.AllocText(opts.centerText);
     const Icon allocIcon = ctx.AllocIcon(opts.icon);
+    const Icon allocLogo = ctx.AllocIcon(opts.logo);
 
     const bool hasExtraCenter = !opts.centerTitle && !allocCenter.empty();
 
@@ -938,6 +1011,9 @@ HeaderBarScope detail::HeaderBar::Open(
         .centeredTitle = hasExtraCenter ? allocCenter : allocTitle,
         .centeredSubtitle = hasExtraCenter ? UiText{} : allocSub,
         .centeredIcon = hasExtraCenter ? Icon{} : allocIcon,
+        .centeredLogo = hasExtraCenter ? Icon{} : allocLogo,
+        .logoHeight = opts.logoHeight,
+        .logoAspect = opts.logoAspect,
         .centerTitle = opts.centerTitle || hasExtraCenter,
         .focused = focused,
         .explicitBg = explicitBg,
@@ -990,8 +1066,8 @@ HeaderBarScope detail::HeaderBar::Open(
         );
     }
 
-    // Emit inline leading [Icon] [Title] [Subtitle] block when not center-aligned
-    if (!opts.centerTitle && (allocIcon.IsValid() || !allocTitle.empty() || !allocSub.empty())) {
+    // Emit inline leading [Logo] [Icon] [Title] [Subtitle] block when not center-aligned
+    if (!opts.centerTitle && (allocLogo.IsValid() || allocIcon.IsValid() || !allocTitle.empty() || !allocSub.empty())) {
         Node* titleNode = ctx.CreateNode(NodeType::Text, titleNodeId, activeDisabled);
         titleNode->widthMode = SizeMode::Fit;
         titleNode->heightMode = SizeMode::Fit;
@@ -1000,6 +1076,9 @@ HeaderBarScope detail::HeaderBar::Open(
             .title = allocTitle,
             .subtitle = allocSub,
             .icon = allocIcon,
+            .logo = allocLogo,
+            .logoHeight = opts.logoHeight,
+            .logoAspect = opts.logoAspect,
             .focused = focused,
             .size = opts.size
         });
@@ -1012,7 +1091,12 @@ HeaderBarScope detail::HeaderBar::Open(
             allocSub.text,
             focused,
             cm.titleColor.ToUint32(),
-            allocIcon.IsValid()
+            allocIcon.IsValid(),
+            allocLogo.IsValid(),
+            keel::as<keel::u8>(allocLogo.GetType()),
+            allocLogo.GetPath(),
+            opts.logoHeight.value_or(0.0f),
+            opts.logoAspect
         );
     }
 

@@ -75,6 +75,7 @@ struct EndFrameHook {
 /// Summary of overlay damage changes for `DamageTracker`.
 struct OverlayDamageSummary {
     keel::SmallArray<Rect, 16> popupDamageRects;
+    Rect tooltipDamageRect{0.0f, 0.0f, 0.0f, 0.0f};
     bool anyOverlayStateChanged{false};
     bool hasActiveFullRepaintOverlay{false};
     bool hasTooltip{false};
@@ -177,7 +178,10 @@ public:
     /// Evaluates popup/tooltip/modal/hook state transitions for `DamageTracker` and commits prev-frame state.
     [[nodiscard]] OverlayDamageSummary FinalizeFrameState(
         const Context& ctx,
-        Vec2 mousePos
+        ICanvas& canvas,
+        Vec2 logicalSize,
+        Vec2 mousePos,
+        const UiTheme& fallbackTheme
     );
 
     [[nodiscard]] static bool DoesOverlayRegionOcclude(
@@ -189,6 +193,23 @@ public:
     ) noexcept;
 
 private:
+    struct TooltipLayoutMetrics {
+        Rect boxRect{};
+        Rect viewport{};
+        keel::f32 fontSize{0.0f};
+        keel::f32 lineH{0.0f};
+        keel::f32 contentW{0.0f};
+        keel::f32 contentH{0.0f};
+    };
+
+    [[nodiscard]] TooltipLayoutMetrics ComputeTooltipLayout(
+        ICanvas& canvas,
+        Vec2 logicalSize,
+        Vec2 mousePos,
+        const UiTheme& fallbackTheme
+    ) const;
+    [[nodiscard]] static Rect ExpandTooltipDamageRect(Rect boxRect, const UiTheme& theme) noexcept;
+
     keel::Array<OverlayHitRegion> m_prevOverlayHitRegions;
     keel::Array<OverlayHitRegion> m_currOverlayHitRegions;
     keel::SmallArray<OverlayHitBuilder, 8> m_overlayHitBuilders;
@@ -224,6 +245,7 @@ private:
     Rect m_activeTooltipAnchor{0.0f, 0.0f, 0.0f, 0.0f};
     Rect m_activeTooltipViewport{0.0f, 0.0f, 0.0f, 0.0f};
     const UiTheme* m_activeTooltipTheme{nullptr};
+    Rect m_prevTooltipDamageRect{0.0f, 0.0f, 0.0f, 0.0f};
     keel::u64 m_prevTooltipHash{0};
     bool m_hadTooltipLastFrame{false};
 

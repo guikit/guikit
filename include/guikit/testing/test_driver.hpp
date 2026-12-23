@@ -22,6 +22,13 @@ struct FoundText {
     [[nodiscard]] keel::StringRef Text() const noexcept { return text.as_ref(); }
 };
 
+/// Recorded visible monochrome image-mask draw captured in logical frame coordinates (`dp`) by `TestDriver`.
+struct FoundImageMask {
+    keel::String source{};
+    Rect bounds{};
+    Color tint{};
+};
+
 /// Headless virtual-framebuffer spy canvas used by `TestDriver`.
 /// Maintains an exact frame-space (`dp`) text buffer across full repaints, partial dirty-rect
 /// updates, and 0%-CPU idle frames without disabling `Context` dirty-rectangle tracking.
@@ -65,9 +72,19 @@ public:
         keel::f32 alignX = 0.0f,
         keel::f32 alignY = 0.5f
     ) override;
+    bool DrawImageMask(
+        keel::StringRef source,
+        Rect destRect,
+        Color tint,
+        keel::f32 cornerRadius = 0.0f
+    ) override;
 
     [[nodiscard]] keel::ArrayRef<FoundText> GetRenderedTexts() const noexcept { return m_texts; }
-    void ResetRenderedTexts() noexcept { m_texts.clear(); }
+    [[nodiscard]] keel::ArrayRef<FoundImageMask> GetRenderedImageMasks() const noexcept { return m_imageMasks; }
+    void ResetRenderedTexts() noexcept {
+        m_texts.clear();
+        m_imageMasks.clear();
+    }
 
 private:
     struct DriverTransform {
@@ -86,6 +103,7 @@ private:
     keel::SmallArray<DriverTransform, 8> m_xfStack{};
     keel::SmallArray<Rect, 16> m_clipStackDp{};
     keel::Array<FoundText> m_texts{};
+    keel::Array<FoundImageMask> m_imageMasks{};
 };
 
 /// Deterministic headless UI automation and integration-test driver over `Context` + `TestDriverCanvas`.
@@ -171,6 +189,9 @@ public:
 
     /// Returns all currently visible rendered text fragments in logical frame `dp`.
     [[nodiscard]] keel::ArrayRef<FoundText> RenderedTexts() const noexcept { return m_canvas.GetRenderedTexts(); }
+
+    /// Returns all currently visible rendered monochrome image masks in logical frame `dp`.
+    [[nodiscard]] keel::ArrayRef<FoundImageMask> RenderedImageMasks() const noexcept { return m_canvas.GetRenderedImageMasks(); }
 
     // --- High-Level Pointer & Keyboard Simulation ---
     /// Moves the pointer to `posDp` (in logical frame `dp`) and steps 1 frame if mounted.

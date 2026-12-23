@@ -2860,7 +2860,7 @@ void Context::EndFrame(ICanvas& canvas) {
     DispatchDeferredAccelerators();
 
     // Evaluate overlay state transitions and compute minimal disjoint dirty damage rectangles
-    const OverlayDamageSummary ovSummary = m_overlays.FinalizeFrameState(*this, m_mousePos);
+    const OverlayDamageSummary ovSummary = m_overlays.FinalizeFrameState(*this, canvas, logicalSize, m_mousePos, m_theme);
     m_framePhase = FramePhase::Rendering;
     const EditSnapshotInfo editInfo{
         .id = m_editState.id,
@@ -2965,6 +2965,9 @@ void Context::EndFrame(ICanvas& canvas) {
             runOverlayPasses(sink, OverlayLayer::Portal, dr, true);
             runOverlayPasses(sink, OverlayLayer::Popup, dr, true);
             runOverlayPasses(sink, OverlayLayer::Notification, dr, true);
+            if (ovSummary.hasTooltip && ovSummary.tooltipDamageRect.Intersects(dr)) {
+                m_overlays.RenderTooltipOverlay(sink, logicalSize, m_mousePos, m_theme);
+            }
             sink.PopClip();
         };
 
@@ -3511,7 +3514,7 @@ MessageBoxChoice ShowMessageBox(Context& ui, const MessageBoxOptions& opts) {
 }
 
 keel::StringRef FileManagerDisplayName() noexcept {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(KEEL_FREESTANDING)
     return "File Explorer";
 #elif defined(__APPLE__)
     return "Finder";
@@ -3539,7 +3542,7 @@ bool RevealInFileManager(Context& ui, keel::StringRef path, bool selectItem) {
 namespace {
 
 [[nodiscard]] bool PathSegmentEquals(keel::StringRef a, keel::StringRef b) noexcept {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(KEEL_FREESTANDING)
     return keel::ascii_equals_ignore_case(a, b);
 #else
     return a == b;

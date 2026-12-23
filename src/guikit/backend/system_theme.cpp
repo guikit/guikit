@@ -3,7 +3,8 @@
 #include "keel/core.h"
 #include "keel/utf8.h"
 
-#if defined(__EMSCRIPTEN__)
+#if defined(KEEL_FREESTANDING)
+#elif defined(__EMSCRIPTEN__)
 #include <emscripten/emscripten.h>
 #elif defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -34,7 +35,7 @@ EM_JS(keel::i32, guikit_js_query_os_system_theme, (), {
     return 0;
 });
 
-#elif !defined(_WIN32) && !defined(__APPLE__)
+#elif !defined(_WIN32) && !defined(__APPLE__) && !defined(KEEL_FREESTANDING)
 
 [[nodiscard]] bool ContainsCaseInsensitive(keel::StringRef haystack, keel::StringRef needle) noexcept {
     if (needle.empty() || haystack.size() < needle.size()) {
@@ -132,7 +133,10 @@ EM_JS(keel::i32, guikit_js_query_os_system_theme, (), {
 } // namespace
 
 keel::Optional<ThemeMode> QueryOsSystemTheme() noexcept {
-#if defined(__EMSCRIPTEN__)
+#if defined(KEEL_FREESTANDING)
+    return ThemeMode::Dark;
+
+#elif defined(__EMSCRIPTEN__)
     const keel::i32 r = guikit_js_query_os_system_theme();
     if (r == 1) return ThemeMode::Dark;
     if (r == 2) return ThemeMode::Light;

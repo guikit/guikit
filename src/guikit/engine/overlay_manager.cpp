@@ -428,6 +428,68 @@ void OverlayManager::SetTooltip(UiText tooltip, Rect frameAnchor, Rect frameView
     }
 }
 
+OverlayManager::TooltipLayoutMetrics OverlayManager::ComputeTooltipLayout(
+    ICanvas& canvas,
+    Vec2 logicalSize,
+    Vec2 mousePos,
+    const UiTheme& fallbackTheme
+) const {
+    TooltipLayoutMetrics out{};
+    if (m_activeTooltip.empty()) return out;
+    const UiTheme& theme = (m_activeTooltipTheme != nullptr) ? *m_activeTooltipTheme : fallbackTheme;
+    const ICanvas::ScopedDefaultFont fontScope(&canvas, theme.DefaultFontStyle());
+
+    out.fontSize = theme.ResolveFontSize(m_activeTooltip, TextRole::LabelSmall, UiSize::Sm);
+    out.lineH = canvas.GetLineHeight(out.fontSize);
+
+    const keel::f32 maxTextW = 280.0f;
+    const keel::f32 natW = TextUtil::MeasureUiTextWidth(m_activeTooltip, out.fontSize, &canvas);
+    out.contentW = keel::min(natW, maxTextW);
+    out.contentH = TextUtil::MeasureUiTextHeight(
+        m_activeTooltip, keel::max(1.0f, out.contentW), out.fontSize, out.lineH, &canvas);
+
+    const keel::f32 padX = 10.0f;
+    const keel::f32 padY = 6.0f;
+    const keel::f32 boxW = keel::max(28.0f, out.contentW + padX * 2.0f);
+    const keel::f32 boxH = keel::max(24.0f, out.contentH + padY * 2.0f);
+
+    out.viewport = (m_activeTooltipViewport.w > 1.0f && m_activeTooltipViewport.h > 1.0f)
+        ? m_activeTooltipViewport
+        : Rect(0.0f, 0.0f, logicalSize.x, logicalSize.y);
+
+    keel::f32 bx = mousePos.x + 12.0f;
+    keel::f32 by = mousePos.y + 18.0f;
+    if (m_activeTooltipAnchor.w > 0.0f && m_activeTooltipAnchor.h > 0.0f) {
+        bx = m_activeTooltipAnchor.x + (m_activeTooltipAnchor.w - boxW) * 0.5f;
+        by = m_activeTooltipAnchor.y - boxH - 6.0f;
+        if (by < out.viewport.y + 6.0f) {
+            by = m_activeTooltipAnchor.y + m_activeTooltipAnchor.h + 6.0f;
+        }
+    }
+
+    bx = keel::clamp(bx, out.viewport.x + 6.0f, keel::max(out.viewport.x + 6.0f, out.viewport.Right() - boxW - 6.0f));
+    by = keel::clamp(by, out.viewport.y + 6.0f, keel::max(out.viewport.y + 6.0f, out.viewport.Bottom() - boxH - 6.0f));
+    out.boxRect = Rect(bx, by, boxW, boxH);
+    return out;
+}
+
+Rect OverlayManager::ExpandTooltipDamageRect(Rect boxRect, const UiTheme& theme) noexcept {
+    if (boxRect.w <= 0.0f || boxRect.h <= 0.0f) {
+        return Rect(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    const ShadowStyle sh = theme.GetShadow(Elevation::Sm);
+    const keel::f32 padL = keel::max(12.0f, sh.blur * 1.5f - sh.offset.x + 2.0f);
+    const keel::f32 padR = keel::max(12.0f, sh.blur * 1.5f + sh.offset.x + 2.0f);
+    const keel::f32 padT = keel::max(12.0f, sh.blur * 1.5f - sh.offset.y + 2.0f);
+    const keel::f32 padB = keel::max(20.0f, sh.blur * 1.5f + sh.offset.y + 2.0f);
+    return Rect(
+        boxRect.x - padL,
+        boxRect.y - padT,
+        boxRect.w + padL + padR,
+        boxRect.h + padT + padB
+    );
+}
+
 void OverlayManager::RenderTooltipOverlay(
     ICanvas& canvas,
     Vec2 logicalSize,
@@ -438,42 +500,14 @@ void OverlayManager::RenderTooltipOverlay(
     const UiTheme& theme = (m_activeTooltipTheme != nullptr) ? *m_activeTooltipTheme : fallbackTheme;
     const ICanvas::ScopedDefaultFont fontScope(&canvas, theme.DefaultFontStyle());
 
-    const keel::f32 fontSize = theme.ResolveFontSize(m_activeTooltip, TextRole::LabelSmall, UiSize::Sm);
-    const keel::f32 lineH = canvas.GetLineHeight(fontSize);
-
-    const keel::f32 maxTextW = 280.0f;
-    const keel::f32 natW = TextUtil::MeasureUiTextWidth(m_activeTooltip, fontSize, &canvas);
-    const keel::f32 contentW = keel::min(natW, maxTextW);
-    const keel::f32 contentH = TextUtil::MeasureUiTextHeight(
-        m_activeTooltip, keel::max(1.0f, contentW), fontSize, lineH, &canvas);
-
+    const TooltipLayoutMetrics layout = ComputeTooltipLayout(canvas, logicalSize, mousePos, fallbackTheme);
     const keel::f32 padX = 10.0f;
     const keel::f32 padY = 6.0f;
-    const keel::f32 boxW = keel::max(28.0f, contentW + padX * 2.0f);
-    const keel::f32 boxH = keel::max(24.0f, contentH + padY * 2.0f);
 
-    const Rect vp = (m_activeTooltipViewport.w > 1.0f && m_activeTooltipViewport.h > 1.0f)
-        ? m_activeTooltipViewport
-        : Rect(0.0f, 0.0f, logicalSize.x, logicalSize.y);
-
-    keel::f32 bx = mousePos.x + 12.0f;
-    keel::f32 by = mousePos.y + 18.0f;
-    if (m_activeTooltipAnchor.w > 0.0f && m_activeTooltipAnchor.h > 0.0f) {
-        bx = m_activeTooltipAnchor.x + (m_activeTooltipAnchor.w - boxW) * 0.5f;
-        by = m_activeTooltipAnchor.y - boxH - 6.0f;
-        if (by < vp.y + 6.0f) {
-            by = m_activeTooltipAnchor.y + m_activeTooltipAnchor.h + 6.0f;
-        }
-    }
-
-    bx = keel::clamp(bx, vp.x + 6.0f, keel::max(vp.x + 6.0f, vp.Right() - boxW - 6.0f));
-    by = keel::clamp(by, vp.y + 6.0f, keel::max(vp.y + 6.0f, vp.Bottom() - boxH - 6.0f));
-
-    canvas.PushClip(vp);
-    const Rect boxRect(bx, by, boxW, boxH);
+    canvas.PushClip(layout.viewport);
     const keel::f32 tipRadius = theme.GetRadius(UiSize::Md);
     theme.Painter().DrawSurface(canvas, theme, SurfacePaintParams{
-        .rect = boxRect,
+        .rect = layout.boxRect,
         .role = SurfaceRole::Popup,
         .radius = tipRadius,
         .bg = theme.palette.surfaceElevated.WithAlpha(248u),
@@ -486,12 +520,18 @@ void OverlayManager::RenderTooltipOverlay(
 
     TextUtil::DrawUiText(
         canvas, m_activeTooltip,
-        Rect(bx + padX, by + padY, contentW + 2.0f, contentH),
-        fontSize, lineH, textColor, 0.0f, 0.5f);
+        Rect(layout.boxRect.x + padX, layout.boxRect.y + padY, layout.contentW + 2.0f, layout.contentH),
+        layout.fontSize, layout.lineH, textColor, 0.0f, 0.5f);
     canvas.PopClip();
 }
 
-OverlayDamageSummary OverlayManager::FinalizeFrameState(const Context& ctx, Vec2 mousePos) {
+OverlayDamageSummary OverlayManager::FinalizeFrameState(
+    const Context& ctx,
+    ICanvas& canvas,
+    Vec2 logicalSize,
+    Vec2 mousePos,
+    const UiTheme& fallbackTheme
+) {
     OverlayDamageSummary summary{};
 
     bool popupExtraChanged = (m_openPopupExtraRects.size() != m_prevOpenPopupExtraRects.size());
@@ -533,17 +573,39 @@ OverlayDamageSummary OverlayManager::FinalizeFrameState(const Context& ctx, Vec2
     m_prevOpenPopupVisualHash = m_openPopupVisualHash;
 
     const bool hasTooltip = !m_activeTooltip.empty();
+    const UiTheme& tipTheme = (m_activeTooltipTheme != nullptr) ? *m_activeTooltipTheme : fallbackTheme;
     const keel::u64 tooltipHash = hasTooltip
         ? keel::hash_args(
               m_activeTooltip,
               m_activeTooltipAnchor,
               m_activeTooltipViewport,
+              logicalSize,
+              tipTheme.Fingerprint(),
               m_activeTooltipAnchor.w <= 0.0f ? mousePos.x : 0.0f,
               m_activeTooltipAnchor.w <= 0.0f ? mousePos.y : 0.0f
           )
-        : 0;
+        : 0u;
     const bool tooltipChanged = (hasTooltip != m_hadTooltipLastFrame) ||
                                 (hasTooltip && tooltipHash != m_prevTooltipHash);
+
+    if (tooltipChanged) {
+        if (m_hadTooltipLastFrame && m_prevTooltipDamageRect.w > 0.0f && m_prevTooltipDamageRect.h > 0.0f) {
+            summary.popupDamageRects.push_back(m_prevTooltipDamageRect);
+        }
+        if (hasTooltip) {
+            const TooltipLayoutMetrics layout = ComputeTooltipLayout(canvas, logicalSize, mousePos, fallbackTheme);
+            const Rect currDamage = ExpandTooltipDamageRect(layout.boxRect, tipTheme);
+            if (currDamage.w > 0.0f && currDamage.h > 0.0f) {
+                summary.popupDamageRects.push_back(currDamage);
+            }
+            m_prevTooltipDamageRect = currDamage;
+            summary.tooltipDamageRect = currDamage;
+        } else {
+            m_prevTooltipDamageRect = Rect{0.0f, 0.0f, 0.0f, 0.0f};
+        }
+    } else if (hasTooltip) {
+        summary.tooltipDamageRect = m_prevTooltipDamageRect;
+    }
 
     const bool hasModal = !m_currFrameModals.empty();
     const bool modalChanged = (hasModal != m_hadModalLastFrame) || m_modalClosedThisFrame;
@@ -555,9 +617,9 @@ OverlayDamageSummary OverlayManager::FinalizeFrameState(const Context& ctx, Vec2
 
     summary.hasTooltip = hasTooltip;
     summary.anyOverlayStateChanged =
-        modalChanged || m_popoverClosedThisFrame || hookContentChanged || modalOverlayChanged || tooltipChanged;
+        modalChanged || m_popoverClosedThisFrame || hookContentChanged || modalOverlayChanged;
     summary.hasActiveFullRepaintOverlay =
-        hasModal || hookContentChanged || hasHookContent || m_currFrameModalOverlay || hasTooltip;
+        hasModal || hookContentChanged || hasHookContent || m_currFrameModalOverlay;
 
     m_hadTooltipLastFrame = hasTooltip;
     m_prevTooltipHash = tooltipHash;

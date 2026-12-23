@@ -571,6 +571,32 @@ void Icon::Draw(ICanvas& canvas, Rect bounds, Color tint) const {
                 break;
             }
 
+            case IconId::CollapseAll: {
+                // Converging vertical chevrons (fold accordion sections inward: top v, bottom ^)
+                const keel::f32 w = s * 0.26f;
+                const keel::f32 outerY = s * 0.36f;
+                const keel::f32 innerY = s * 0.11f;
+                const keel::f32 st = keel::max(1.35f, s * 0.11f);
+                canvas.DrawLine(Vec2(cx - w, cy - outerY), Vec2(cx, cy - innerY), tint, st);
+                canvas.DrawLine(Vec2(cx, cy - innerY), Vec2(cx + w, cy - outerY), tint, st);
+                canvas.DrawLine(Vec2(cx - w, cy + outerY), Vec2(cx, cy + innerY), tint, st);
+                canvas.DrawLine(Vec2(cx, cy + innerY), Vec2(cx + w, cy + outerY), tint, st);
+                break;
+            }
+
+            case IconId::ExpandAll: {
+                // Diverging vertical chevrons (unfold accordion sections outward: top ^, bottom v)
+                const keel::f32 w = s * 0.26f;
+                const keel::f32 outerY = s * 0.36f;
+                const keel::f32 innerY = s * 0.11f;
+                const keel::f32 st = keel::max(1.35f, s * 0.11f);
+                canvas.DrawLine(Vec2(cx - w, cy - innerY), Vec2(cx, cy - outerY), tint, st);
+                canvas.DrawLine(Vec2(cx, cy - outerY), Vec2(cx + w, cy - innerY), tint, st);
+                canvas.DrawLine(Vec2(cx - w, cy + innerY), Vec2(cx, cy + outerY), tint, st);
+                canvas.DrawLine(Vec2(cx, cy + outerY), Vec2(cx + w, cy + innerY), tint, st);
+                break;
+            }
+
             default:
                 break;
         }

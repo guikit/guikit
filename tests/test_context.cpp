@@ -15157,14 +15157,21 @@ int main() {
                         runShellFrame();
                         CHECK(!idleUi.HasDirtyDamage());
 
-                        // Frame 6: move mouse over toolbar button with tooltip -> full repaint on tooltip appearance
+                        // Frame 6: move mouse over toolbar button with tooltip -> localized dirty-rect repaint (NOT full repaint!)
                         idleUi.OnMouseMove(tipBtn.rect.Center());
                         runShellFrame();
                         CHECK(idleUi.HasDirtyDamage());
+                        CHECK(!idleUi.IsFullRepaint());
 
                         // Frame 7: mouse remains stationary over button with active tooltip -> MUST settle to zero dirty damage!
                         runShellFrame();
                         CHECK(!idleUi.HasDirtyDamage());
+                        CHECK(!idleUi.IsFullRepaint());
+
+                        // Frame 8: move mouse off toolbar button -> localized dirty-rect repaint on tooltip dismissal (NOT full repaint!)
+                        idleUi.OnMouseMove({400.0f, 300.0f});
+                        runShellFrame();
+                        CHECK(idleUi.HasDirtyDamage());
                         CHECK(!idleUi.IsFullRepaint());
                     }
 

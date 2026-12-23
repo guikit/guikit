@@ -67,7 +67,9 @@ enum class IconId : keel::u16 {
     PanelLeft,
     PanelBottom,
     PanelRight,
-    Table
+    Table,
+    CollapseAll,
+    ExpandAll
 };
 
 /// First-class Value Object representing an icon (procedural vector, asset file, or texture).
@@ -165,6 +167,8 @@ public:
     [[nodiscard]] static constexpr Icon PanelBottom()   noexcept { return Icon(IconId::PanelBottom); }
     [[nodiscard]] static constexpr Icon PanelRight()    noexcept { return Icon(IconId::PanelRight); }
     [[nodiscard]] static constexpr Icon Table()         noexcept { return Icon(IconId::Table); }
+    [[nodiscard]] static constexpr Icon CollapseAll()   noexcept { return Icon(IconId::CollapseAll); }
+    [[nodiscard]] static constexpr Icon ExpandAll()     noexcept { return Icon(IconId::ExpandAll); }
 
     // State queries
     [[nodiscard]] constexpr bool IsEmpty() const noexcept { return m_type == SourceType::None; }

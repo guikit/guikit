@@ -48,6 +48,9 @@ struct HeaderBarOptions {
     UiSize size{UiSize::Md};
     bool disabled{false};
     UiText centerText{};                                  ///< Optional centered context/document label rendered alongside leading `[icon] [title]`
+    Icon logo{};                                          ///< Optional wide brand wordmark/logo in the leading title block (tinted with header titleColor when `Icon::Mask`)
+    keel::Optional<keel::f32> logoHeight{keel::kNullOpt}; ///< Optional explicit logical height in dp for `logo` (nullopt = auto-sized to ~12–14 dp)
+    keel::f32 logoAspect{0.0f};                           ///< Fallback width/height aspect ratio for `logo` when backend canvas does not probe image size
 };
 
 /// Configuration options for a chrome caption button inside a `HeaderBar` (e.g. modal `[Pop-out][Expand][Close]`).
@@ -240,6 +243,7 @@ public:
 
     [[nodiscard]] constexpr bool IsMaximized() const noexcept { return m_maximized; }
     [[nodiscard]] constexpr bool IsWindowFocused() const noexcept { return m_focused; }
+    [[nodiscard]] Id TitleNodeId() const noexcept { return m_titleNodeId; }
     [[nodiscard]] const Response& GetResponse() const noexcept { return response; }
     [[nodiscard]] const Response* operator->() const noexcept { return &response; }
 
