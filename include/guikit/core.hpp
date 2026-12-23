@@ -89,6 +89,7 @@
 #include "guikit/overlays/modal.hpp"
 #include "guikit/overlays/popover.hpp"
 #include "guikit/overlays/context_menu.hpp"
+#include "guikit/overlays/file_picker_modal.hpp"
 #include "guikit/overlays/folder_picker_modal.hpp"
 #include "guikit/overlays/command_palette.hpp"
 #include "guikit/overlays/toast.hpp"

@@ -178,6 +178,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/display/tag.cpp
     src/guikit/fields/tag_input.cpp
     src/guikit/overlays/context_menu.cpp
+    src/guikit/overlays/file_picker_modal.cpp
     src/guikit/overlays/folder_picker_modal.cpp
     src/guikit/surfaces/menu_bar.cpp
     src/guikit/overlays/modal.cpp

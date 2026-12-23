@@ -49,6 +49,7 @@ struct FileDialogOptions {
     keel::StringRef defaultPath{};  ///< Optional initial directory or file path (UTF-8)
     keel::StringRef defaultName{};  ///< Optional default filename for `SaveFile` (UTF-8)
     keel::ArrayRef<FileDialogFilter> filters{};
+    bool suggestHostDownload{false}; ///< Pre-checks "Download copy to computer" in virtual SaveFile modal when host transfer is supported
 };
 
 /// Result returned from a native OS file or folder dialog.
@@ -56,6 +57,7 @@ struct FileDialogResult {
     bool accepted{false};             ///< True when the user confirmed a selection
     bool supported{true};             ///< False on headless or unsupported platforms
     keel::Array<keel::String> paths;  ///< Selected UTF-8 paths (1+ for OpenFiles, 1 for OpenFile/SaveFile/SelectFolder)
+    bool downloadToHost{false};       ///< True when the user requested downloading the saved VFS file to the host computer
 };
 
 /// Standard button combinations for native OS message boxes.
@@ -137,5 +139,23 @@ bool RevealInFileManager(Context& ui, keel::StringRef path, bool selectItem = tr
 /// Computes a platform-native relative path from `baseDir` to `targetPath` (using `..` as needed).
 /// Falls back to `FormatNativePath(targetPath)` when `baseDir` is empty or on a different Windows drive root.
 [[nodiscard]] keel::String ComputeRelativeNativePath(keel::StringRef baseDir, keel::StringRef targetPath);
+
+/// Returns true when the active host bridges a sandboxed virtual filesystem (e.g. WebAssembly) with host OS import/download.
+[[nodiscard]] bool SupportsVirtualFileTransfer(const Context& ui) noexcept;
+
+/// Opens the host OS file chooser (e.g. browser `<input type="file">`), writes selected files into `destDir` in VFS, and invokes `onDone`.
+void ImportVirtualFilesAsync(
+    Context& ui,
+    keel::StringRef destDir,
+    keel::ArrayRef<FileDialogFilter> filters,
+    bool allowMultiple,
+    keel::Function<void(FileDialogResult)> onDone
+);
+
+/// Triggers a host download (e.g. browser file download) for `vfsPath` using `suggestedName` (or `path_basename(vfsPath)` when empty).
+bool DownloadVirtualFileToHost(const Context& ui, keel::StringRef vfsPath, keel::StringRef suggestedName = {});
+
+/// Schedules an asynchronous flush of the virtual filesystem to persistent storage (e.g. IndexedDB / IDBFS); no-op on native OS disks.
+void SyncVirtualFilesystem(const Context& ui) noexcept;
 
 } // namespace guikit

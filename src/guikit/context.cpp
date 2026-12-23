@@ -3539,6 +3539,46 @@ bool RevealInFileManager(Context& ui, keel::StringRef path, bool selectItem) {
     return host.revealInFileManager(path, selectItem);
 }
 
+bool SupportsVirtualFileTransfer(const Context& ui) noexcept {
+    const WindowHostService& host = ui.GetWindowHostService();
+    return host.supportsVirtualFileTransfer ? host.supportsVirtualFileTransfer() : false;
+}
+
+void ImportVirtualFilesAsync(
+    Context& ui,
+    keel::StringRef destDir,
+    keel::ArrayRef<FileDialogFilter> filters,
+    bool allowMultiple,
+    keel::Function<void(FileDialogResult)> onDone
+) {
+    const WindowHostService& host = ui.GetWindowHostService();
+    if (!host.importVirtualFilesAsync) {
+        if (onDone) {
+            onDone(FileDialogResult{.accepted = false, .supported = false, .paths = {}});
+        }
+        return;
+    }
+    host.importVirtualFilesAsync(destDir, filters, allowMultiple, keel::move(onDone));
+}
+
+bool DownloadVirtualFileToHost(const Context& ui, keel::StringRef vfsPath, keel::StringRef suggestedName) {
+    if (vfsPath.empty()) {
+        return false;
+    }
+    const WindowHostService& host = ui.GetWindowHostService();
+    if (!host.downloadVirtualFileToHost) {
+        return false;
+    }
+    return host.downloadVirtualFileToHost(vfsPath, suggestedName);
+}
+
+void SyncVirtualFilesystem(const Context& ui) noexcept {
+    const WindowHostService& host = ui.GetWindowHostService();
+    if (host.syncVirtualFilesystem) {
+        host.syncVirtualFilesystem();
+    }
+}
+
 namespace {
 
 [[nodiscard]] bool PathSegmentEquals(keel::StringRef a, keel::StringRef b) noexcept {

@@ -236,6 +236,26 @@ public:
         return false;
     }
 
+    // --- Virtual Filesystem Host Transfer (WebAssembly / Sandboxed Hosts) ---
+    [[nodiscard]] virtual bool SupportsVirtualFileTransfer() const noexcept { return false; }
+    virtual void ImportVirtualFilesAsync(
+        keel::StringRef /*destDir*/,
+        keel::ArrayRef<FileDialogFilter> /*filters*/,
+        bool /*allowMultiple*/,
+        keel::Function<void(FileDialogResult)> onDone
+    ) {
+        if (onDone) {
+            onDone(FileDialogResult{.accepted = false, .supported = false, .paths = {}});
+        }
+    }
+    virtual bool DownloadVirtualFileToHost(
+        keel::StringRef /*vfsPath*/,
+        keel::StringRef /*suggestedName*/ = {}
+    ) const {
+        return false;
+    }
+    virtual void SyncVirtualFilesystem() const noexcept {}
+
     /// Queries the OS/browser preferred color scheme (`ThemeMode::Dark` or `ThemeMode::Light`),
     /// or `keel::kNullOpt` if unavailable or unknown.
     [[nodiscard]] virtual keel::Optional<ThemeMode> QuerySystemTheme() const noexcept { return QueryOsSystemTheme(); }

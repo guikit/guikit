@@ -5,6 +5,7 @@
 #include "guikit/context.hpp"
 #include "guikit/core/frame_metrics.hpp"
 #include "guikit/core/i18n.hpp"
+#include "guikit/overlays/file_picker_modal.hpp"
 #include "keel/array.h"
 #include "keel/core.h"
 
@@ -134,6 +135,15 @@ public:
     [[nodiscard]] MessageBoxChoice ShowMessageBox(const MessageBoxOptions& opts);
     [[nodiscard]] bool SupportsFileManagerReveal() const noexcept;
     bool RevealInFileManager(keel::StringRef path, bool selectItem = true) const noexcept;
+    [[nodiscard]] bool SupportsVirtualFileTransfer() const noexcept;
+    void ImportVirtualFilesAsync(
+        keel::StringRef destDir,
+        keel::ArrayRef<FileDialogFilter> filters,
+        bool allowMultiple,
+        keel::Function<void(FileDialogResult)> onDone
+    );
+    bool DownloadVirtualFileToHost(keel::StringRef vfsPath, keel::StringRef suggestedName = {}) const;
+    void SyncVirtualFilesystem() const noexcept;
 
     // =========================================================================
     // Subsystems & State Accessors
@@ -311,6 +321,8 @@ private:
     bool m_gpuShadersEnabled = true;
     bool m_hasExplicitLocale = false;
     bool m_inRenderFrame = false;
+    FilePickerModal m_filePickerModal{};
+    keel::Function<void(FileDialogResult)> m_filePickerCallback{};
 };
 
 /// Cooperative multi-window event & render loop: initializes all provided `MainWindow` instances

@@ -97,6 +97,10 @@ struct WindowHostService {
     keel::Function<MessageBoxChoice(const MessageBoxOptions&)> showMessageBox{};
     keel::Function<bool()> supportsFileManagerReveal{};
     keel::Function<bool(keel::StringRef, bool)> revealInFileManager{};
+    keel::Function<bool()> supportsVirtualFileTransfer{};
+    keel::Function<void(keel::StringRef, keel::ArrayRef<FileDialogFilter>, bool, keel::Function<void(FileDialogResult)>)> importVirtualFilesAsync{};
+    keel::Function<bool(keel::StringRef, keel::StringRef)> downloadVirtualFileToHost{};
+    keel::Function<void()> syncVirtualFilesystem{};
 };
 
 /// Primary immediate mode context coordinating input, layout, and rendering.

@@ -232,6 +232,23 @@ bool MainWindow::Initialize() {
         },
         .revealInFileManager = [this](keel::StringRef path, bool selectItem) -> bool {
             return RevealInFileManager(path, selectItem);
+        },
+        .supportsVirtualFileTransfer = [this]() -> bool {
+            return SupportsVirtualFileTransfer();
+        },
+        .importVirtualFilesAsync = [this](
+            keel::StringRef destDir,
+            keel::ArrayRef<FileDialogFilter> filters,
+            bool allowMultiple,
+            keel::Function<void(FileDialogResult)> onDone
+        ) {
+            ImportVirtualFilesAsync(destDir, filters, allowMultiple, keel::move(onDone));
+        },
+        .downloadVirtualFileToHost = [this](keel::StringRef vfsPath, keel::StringRef suggestedName) -> bool {
+            return DownloadVirtualFileToHost(vfsPath, suggestedName);
+        },
+        .syncVirtualFilesystem = [this]() {
+            SyncVirtualFilesystem();
         }
     });
 
@@ -516,6 +533,16 @@ void MainWindow::RenderFrame() {
                 }
             } else {
                 OnRender(m_ui);
+            }
+            if (m_filePickerModal.IsOpen()) {
+                m_filePickerModal.Render(m_ui, [this](FileDialogResult res) {
+                    auto cb = keel::move(m_filePickerCallback);
+                    m_filePickerCallback = {};
+                    if (cb) {
+                        cb(keel::move(res));
+                    }
+                    m_ui.RequestRepaint(2);
+                });
             }
         };
 
@@ -1035,13 +1062,18 @@ void MainWindow::ShowFileDialogAsync(
     const FileDialogOptions& opts,
     keel::Function<void(FileDialogResult)> onDone
 ) {
-    if (!m_window) {
-        if (onDone) {
-            onDone(FileDialogResult{.accepted = false, .supported = false, .paths = {}});
-        }
+    if (m_window && m_window->SupportsFileDialogs()) {
+        m_window->ShowFileDialogAsync(opts, keel::move(onDone));
         return;
     }
-    m_window->ShowFileDialogAsync(opts, keel::move(onDone));
+    if (m_filePickerCallback) {
+        auto prev = keel::move(m_filePickerCallback);
+        m_filePickerCallback = {};
+        prev(FileDialogResult{.accepted = false, .supported = true, .paths = {}});
+    }
+    m_filePickerCallback = keel::move(onDone);
+    m_filePickerModal.Open(opts);
+    m_ui.RequestRepaint(2);
 }
 
 MessageBoxChoice MainWindow::ShowMessageBox(const MessageBoxOptions& opts) {
@@ -1062,6 +1094,38 @@ bool MainWindow::RevealInFileManager(keel::StringRef path, bool selectItem) cons
         return false;
     }
     return m_window->RevealInFileManager(path, selectItem);
+}
+
+bool MainWindow::SupportsVirtualFileTransfer() const noexcept {
+    return m_window && m_window->SupportsVirtualFileTransfer();
+}
+
+void MainWindow::ImportVirtualFilesAsync(
+    keel::StringRef destDir,
+    keel::ArrayRef<FileDialogFilter> filters,
+    bool allowMultiple,
+    keel::Function<void(FileDialogResult)> onDone
+) {
+    if (!m_window) {
+        if (onDone) {
+            onDone(FileDialogResult{.accepted = false, .supported = false, .paths = {}});
+        }
+        return;
+    }
+    m_window->ImportVirtualFilesAsync(destDir, filters, allowMultiple, keel::move(onDone));
+}
+
+bool MainWindow::DownloadVirtualFileToHost(keel::StringRef vfsPath, keel::StringRef suggestedName) const {
+    if (!m_window || vfsPath.empty()) {
+        return false;
+    }
+    return m_window->DownloadVirtualFileToHost(vfsPath, suggestedName);
+}
+
+void MainWindow::SyncVirtualFilesystem() const noexcept {
+    if (m_window) {
+        m_window->SyncVirtualFilesystem();
+    }
 }
 
 keel::i32 RunWindows(keel::ArrayRef<MainWindow*> windows) {
