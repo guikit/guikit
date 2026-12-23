@@ -175,6 +175,62 @@ struct GpuShaderPassDesc {
     keel::StaticArray<GpuFloat4, 8> params{};
 };
 
+/// POD 2D vertex with per-vertex RGBA color for batched Gouraud/flat triangle meshes.
+struct ColoredVertex2D {
+    Vec2 pos{};
+    Color color{0, 0, 0, 0};
+};
+
+/// POD 3D projected vertex for hardware depth-buffered 3D scene passes (`ICanvas::DrawScene3D`).
+struct Vertex3D {
+    Vec2 pos{};               ///< Logical canvas coordinates (dp)
+    keel::f32 depth{0.0f};    ///< Normalized depth in [-1, 1]; larger = closer to observer
+    Color color{0, 0, 0, 0};  ///< Per-vertex lit RGBA color
+};
+
+/// POD 3D depth-tested anti-aliased line segment for `ICanvas::DrawScene3D`.
+struct Line3D {
+    Vec2 p0{};
+    Vec2 p1{};
+    keel::f32 depth0{0.0f};
+    keel::f32 depth1{0.0f};
+    keel::f32 width{1.0f};    ///< Logical stroke width (dp)
+    Color color{0, 0, 0, 0};
+};
+
+/// Descriptor for a hardware depth-buffered 3D scene pass (with software painter fallback on CPU canvases).
+struct Scene3DPassDesc {
+    Rect viewportRect{};                        ///< Logical 3D viewport bounds on canvas
+    keel::ArrayRef<Vertex3D> opaqueVertices{};  ///< Vertex pool for opaque 3D triangles
+    keel::ArrayRef<keel::u32> opaqueIndices{};  ///< Optional triangle indices (3*K); empty = non-indexed triples
+    keel::ArrayRef<Line3D> lines{};             ///< Depth-tested anti-aliased 3D line segments
+    keel::ArrayRef<Vertex3D> translucentTris{}; ///< Back-to-front pre-sorted non-indexed triples (3*M)
+};
+
+/// Optional capability interface for canvases supporting retained GPU offscreen layer caching (e.g. `GlEs3Canvas`).
+/// Retrieved via `ICanvas::QueryRetainedLayerCanvas()`.
+class IRetainedLayerCanvas {
+public:
+    virtual ~IRetainedLayerCanvas() = default;
+
+    /// Returns true if a valid cached offscreen layer matching `(layerKey, stateHash, logicalSize, scale)` already exists.
+    [[nodiscard]] virtual bool IsCachedLayerValid(
+        keel::u64 layerKey,
+        keel::u64 stateHash,
+        Vec2 logicalSize,
+        keel::f32 scale
+    ) const noexcept = 0;
+
+    /// Queues drawing a cached offscreen layer into `destRect` if it matches `(layerKey, stateHash, destRect.w, destRect.h)` at current pixel scale.
+    [[nodiscard]] virtual bool DrawCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect) = 0;
+
+    /// Rasterizes `localCommands` (recorded in local `[0, 0, logicalSize.x, logicalSize.y]` coordinates) into the offscreen layer texture for `(layerKey, stateHash)` at current pixel scale.
+    virtual bool BakeCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Vec2 logicalSize, const DrawList& localCommands) = 0;
+
+    /// Evicts a specific cached layer if present.
+    virtual void InvalidateCachedLayer(keel::u64 layerKey) noexcept = 0;
+};
+
 /// Optional capability interface for canvases backed by a CPU 32-bit pixel surface (e.g. `ThorCanvas`).
 /// Retrieved via `ICanvas::QueryCpuSurface()`.
 class ICpuSurfaceCanvas {
@@ -236,6 +292,10 @@ public:
     /// Queries optional GPU shader pass capability (`ThorCanvas`, `GlEs3Canvas`, `NullCanvas`).
     [[nodiscard]] virtual IGpuPassRenderer* QueryGpuPassRenderer() noexcept { return nullptr; }
     [[nodiscard]] virtual const IGpuPassRenderer* QueryGpuPassRenderer() const noexcept { return nullptr; }
+
+    /// Queries optional retained offscreen layer cache capability (non-null for GPU canvases like `GlEs3Canvas`).
+    [[nodiscard]] virtual IRetainedLayerCanvas* QueryRetainedLayerCanvas() noexcept { return nullptr; }
+    [[nodiscard]] virtual const IRetainedLayerCanvas* QueryRetainedLayerCanvas() const noexcept { return nullptr; }
 
     // Non-virtual capability forwarding helpers (zero vtable bloat)
     [[nodiscard]] bool UsesCpuFramebuffer() const noexcept { return QueryCpuSurface() != nullptr; }
@@ -559,6 +619,26 @@ public:
             DrawLine(p3, p1, stroke, strokeWidth);
         }
     }
+
+    /// Draws a batch of non-indexed 2D triangles (`vertices.size()` multiple of 3) with per-vertex RGBA colors.
+    virtual void DrawTriangles(keel::ArrayRef<ColoredVertex2D> vertices) {
+        const keel::usize n = vertices.size();
+        for (keel::usize i = 0u; i + 2u < n; i += 3u) {
+            const Color& c0 = vertices[i].color;
+            const Color& c1 = vertices[i + 1u].color;
+            const Color& c2 = vertices[i + 2u].color;
+            const Color avg(
+                keel::as<keel::u8>((keel::u32(c0.r) + keel::u32(c1.r) + keel::u32(c2.r)) / 3u),
+                keel::as<keel::u8>((keel::u32(c0.g) + keel::u32(c1.g) + keel::u32(c2.g)) / 3u),
+                keel::as<keel::u8>((keel::u32(c0.b) + keel::u32(c1.b) + keel::u32(c2.b)) / 3u),
+                keel::as<keel::u8>((keel::u32(c0.a) + keel::u32(c1.a) + keel::u32(c2.a)) / 3u)
+            );
+            DrawTriangle(vertices[i].pos, vertices[i + 1u].pos, vertices[i + 2u].pos, avg);
+        }
+    }
+
+    /// Draws a 3D scene pass using a hardware depth buffer on GPU canvases or a software painter's-algorithm fallback on CPU canvases.
+    virtual void DrawScene3D(const Scene3DPassDesc& scene);
 
     /// Draws an arbitrary 2D vector path (polygons with interior holes, compound polylines, Bezier curves).
     virtual void DrawPath(const VectorPath& path, const PathPaint& paint) {

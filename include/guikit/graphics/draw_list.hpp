@@ -26,12 +26,31 @@ enum class DrawCommandType : keel::u8 {
     DrawLine,
     DrawArc,
     DrawTriangle,
+    DrawTriangles,
+    DrawScene3D,
+    DrawCachedLayer,
     DrawPath,
     DrawImage,
     DrawImageMask,
     DrawPixels,
     DrawTexture,
     DrawGpuShaderPass
+};
+
+/// Arena-allocated payload for `DrawCommandType::DrawTriangles`.
+struct DrawTrianglesPayload {
+    keel::ArrayRef<ColoredVertex2D> vertices;
+};
+
+/// Arena-allocated payload for `DrawCommandType::DrawScene3D`.
+struct DrawScene3DPayload {
+    Scene3DPassDesc desc{};
+};
+
+/// Arena-allocated payload for `DrawCommandType::DrawCachedLayer`.
+struct DrawCachedLayerPayload {
+    keel::u64 layerKey{0u};
+    keel::u64 stateHash{0u};
 };
 
 /// Arena-allocated payload for `DrawCommandType::DrawPath`.
@@ -111,6 +130,9 @@ public:
     void PushLine(Vec2 p1, Vec2 p2, Color color, keel::f32 strokeWidth = 1.0f);
     void PushArc(Vec2 center, keel::f32 radius, keel::f32 startAngleRad, keel::f32 endAngleRad, Color color, keel::f32 strokeWidth = 1.5f, bool roundCaps = true);
     void PushTriangle(Vec2 p1, Vec2 p2, Vec2 p3, Color fill, Color stroke = Color(0, 0, 0, 0), keel::f32 strokeWidth = 0.0f);
+    void PushTriangles(keel::ArrayRef<ColoredVertex2D> vertices);
+    void PushScene3D(const Scene3DPassDesc& scene);
+    void PushCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect);
     void PushPath(const VectorPath& path, const PathPaint& paint);
     void PushImage(keel::StringRef source, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255);
     void PushImageMask(keel::StringRef source, Rect destRect, Color tint, keel::f32 cornerRadius = 0.0f);
@@ -134,7 +156,7 @@ private:
 
 /// `ICanvas` adapter that records draw commands into a `DrawList` while forwarding metrics/font queries
 /// (and flushing transparently on CPU surface readback/restore) to an optional target `ICanvas`.
-class DrawListRecorder final : public ICanvas, public ICpuSurfaceCanvas, public IGpuPassRenderer {
+class DrawListRecorder final : public ICanvas, public ICpuSurfaceCanvas, public IGpuPassRenderer, public IRetainedLayerCanvas {
 public:
     explicit DrawListRecorder(DrawList& list, ICanvas* target = nullptr) noexcept;
 
@@ -150,6 +172,18 @@ public:
     [[nodiscard]] const IGpuPassRenderer* QueryGpuPassRenderer() const noexcept override {
         return (m_target && m_target->QueryGpuPassRenderer()) ? static_cast<const IGpuPassRenderer*>(this) : nullptr;
     }
+    [[nodiscard]] IRetainedLayerCanvas* QueryRetainedLayerCanvas() noexcept override {
+        return (m_target && m_target->QueryRetainedLayerCanvas()) ? static_cast<IRetainedLayerCanvas*>(this) : nullptr;
+    }
+    [[nodiscard]] const IRetainedLayerCanvas* QueryRetainedLayerCanvas() const noexcept override {
+        return (m_target && m_target->QueryRetainedLayerCanvas()) ? static_cast<const IRetainedLayerCanvas*>(this) : nullptr;
+    }
+
+    // IRetainedLayerCanvas
+    [[nodiscard]] bool IsCachedLayerValid(keel::u64 layerKey, keel::u64 stateHash, Vec2 logicalSize, keel::f32 scale) const noexcept override;
+    [[nodiscard]] bool DrawCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect) override;
+    bool BakeCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Vec2 logicalSize, const DrawList& localCommands) override;
+    void InvalidateCachedLayer(keel::u64 layerKey) noexcept override;
 
     // ICpuSurfaceCanvas (flushes pending DrawList to target before pixel capture/restore)
     [[nodiscard]] SurfacePixelFormat GetPixelFormat() const noexcept override;
@@ -216,6 +250,8 @@ public:
     void DrawLine(Vec2 p1, Vec2 p2, Color color, keel::f32 strokeWidth = 1.0f) override;
     void DrawArc(Vec2 center, keel::f32 radius, keel::f32 startAngleRad, keel::f32 endAngleRad, Color color, keel::f32 strokeWidth = 1.5f, bool roundCaps = true) override;
     void DrawTriangle(Vec2 p1, Vec2 p2, Vec2 p3, Color fill, Color stroke = Color(0, 0, 0, 0), keel::f32 strokeWidth = 0.0f) override;
+    void DrawTriangles(keel::ArrayRef<ColoredVertex2D> vertices) override;
+    void DrawScene3D(const Scene3DPassDesc& scene) override;
     void DrawPath(const VectorPath& path, const PathPaint& paint) override;
 
     Vec2 GetImageSize(keel::StringRef source) override;

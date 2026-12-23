@@ -1,6 +1,7 @@
 #include "guikit/graphics/draw_list.hpp"
 
 #include "guikit/style/metrics.hpp"
+#include "keel/algo.h"
 #include "keel/memory.h"
 #include "keel/utf8.h"
 
@@ -8,6 +9,82 @@ namespace guikit {
 
 void ICanvas::Submit(const DrawList& list) {
     list.Replay(*this);
+}
+
+void ICanvas::DrawScene3D(const Scene3DPassDesc& scene) {
+    if (scene.viewportRect.w <= 0.0f || scene.viewportRect.h <= 0.0f) return;
+    if (scene.opaqueVertices.empty() && scene.lines.empty() && scene.translucentTris.empty()) return;
+
+    struct FallbackPrim {
+        keel::f32 depth{0.0f};
+        bool isLine{false};
+        keel::usize index{0u};
+    };
+
+    const keel::usize opaqueTriCount = scene.opaqueIndices.empty()
+        ? (scene.opaqueVertices.size() / 3u)
+        : (scene.opaqueIndices.size() / 3u);
+    const keel::usize transTriCount = scene.translucentTris.size() / 3u;
+    const keel::usize lineCount = scene.lines.size();
+
+    keel::Array<FallbackPrim> order;
+    order.reserve(opaqueTriCount + transTriCount + lineCount);
+
+    for (keel::usize t = 0u; t < opaqueTriCount; ++t) {
+        const keel::u32 i0 = scene.opaqueIndices.empty() ? keel::as<keel::u32>(t * 3u + 0u) : scene.opaqueIndices[t * 3u + 0u];
+        const keel::u32 i1 = scene.opaqueIndices.empty() ? keel::as<keel::u32>(t * 3u + 1u) : scene.opaqueIndices[t * 3u + 1u];
+        const keel::u32 i2 = scene.opaqueIndices.empty() ? keel::as<keel::u32>(t * 3u + 2u) : scene.opaqueIndices[t * 3u + 2u];
+        if (i0 >= scene.opaqueVertices.size() || i1 >= scene.opaqueVertices.size() || i2 >= scene.opaqueVertices.size()) continue;
+        const keel::f32 d = (scene.opaqueVertices[i0].depth + scene.opaqueVertices[i1].depth + scene.opaqueVertices[i2].depth) * (1.0f / 3.0f);
+        order.push_back(FallbackPrim{d, false, t});
+    }
+    for (keel::usize l = 0u; l < lineCount; ++l) {
+        const keel::f32 d = 0.5f * (scene.lines[l].depth0 + scene.lines[l].depth1);
+        order.push_back(FallbackPrim{d, true, l});
+    }
+
+    keel::sort(order.begin(), order.end(), [](const FallbackPrim& a, const FallbackPrim& b) noexcept {
+        return a.depth < b.depth;
+    });
+
+    PushClip(scene.viewportRect);
+    keel::Array<ColoredVertex2D> triBatch;
+    triBatch.reserve(3u * 64u);
+    auto flushTriBatch = [&]() {
+        if (!triBatch.empty()) {
+            DrawTriangles(triBatch.as_ref());
+            triBatch.clear();
+        }
+    };
+
+    for (const FallbackPrim& fp : order) {
+        if (!fp.isLine) {
+            const keel::usize t = fp.index;
+            const keel::u32 i0 = scene.opaqueIndices.empty() ? keel::as<keel::u32>(t * 3u + 0u) : scene.opaqueIndices[t * 3u + 0u];
+            const keel::u32 i1 = scene.opaqueIndices.empty() ? keel::as<keel::u32>(t * 3u + 1u) : scene.opaqueIndices[t * 3u + 1u];
+            const keel::u32 i2 = scene.opaqueIndices.empty() ? keel::as<keel::u32>(t * 3u + 2u) : scene.opaqueIndices[t * 3u + 2u];
+            const Vertex3D& v0 = scene.opaqueVertices[i0];
+            const Vertex3D& v1 = scene.opaqueVertices[i1];
+            const Vertex3D& v2 = scene.opaqueVertices[i2];
+            triBatch.push_back(ColoredVertex2D{v0.pos, v0.color});
+            triBatch.push_back(ColoredVertex2D{v1.pos, v1.color});
+            triBatch.push_back(ColoredVertex2D{v2.pos, v2.color});
+        } else {
+            flushTriBatch();
+            const Line3D& ln = scene.lines[fp.index];
+            DrawLine(ln.p0, ln.p1, ln.color, ln.width);
+        }
+    }
+    for (keel::usize t = 0u; t < transTriCount; ++t) {
+        const Vertex3D& v0 = scene.translucentTris[t * 3u + 0u];
+        const Vertex3D& v1 = scene.translucentTris[t * 3u + 1u];
+        const Vertex3D& v2 = scene.translucentTris[t * 3u + 2u];
+        triBatch.push_back(ColoredVertex2D{v0.pos, v0.color});
+        triBatch.push_back(ColoredVertex2D{v1.pos, v1.color});
+        triBatch.push_back(ColoredVertex2D{v2.pos, v2.color});
+    }
+    flushTriBatch();
+    PopClip();
 }
 
 void DrawList::Reset(keel::Arena* externalArena) noexcept {
@@ -233,6 +310,76 @@ void DrawList::PushTriangle(Vec2 p1, Vec2 p2, Vec2 p3, Color fill, Color stroke,
     m_commands.push_back(cmd);
 }
 
+void DrawList::PushTriangles(keel::ArrayRef<ColoredVertex2D> vertices) {
+    const keel::usize triVerts = (vertices.size() / 3u) * 3u;
+    if (triVerts == 0u) return;
+    keel::Arena& arena = ActiveArena();
+    auto* payload = arena.alloc_array<DrawTrianglesPayload>(1u);
+    ColoredVertex2D* buf = arena.alloc_array<ColoredVertex2D>(triVerts);
+    if (!payload || !buf) return;
+    keel::mem_copy(buf, vertices.data(), triVerts * sizeof(ColoredVertex2D));
+    payload->vertices = keel::ArrayRef<ColoredVertex2D>(buf, triVerts);
+
+    DrawCommand cmd{};
+    cmd.type = DrawCommandType::DrawTriangles;
+    cmd.payload = payload;
+    m_commands.push_back(cmd);
+}
+
+void DrawList::PushScene3D(const Scene3DPassDesc& scene) {
+    if (scene.viewportRect.w <= 0.0f || scene.viewportRect.h <= 0.0f) return;
+    if (scene.opaqueVertices.empty() && scene.lines.empty() && scene.translucentTris.empty()) return;
+    keel::Arena& arena = ActiveArena();
+    auto* payload = arena.alloc_array<DrawScene3DPayload>(1u);
+    if (!payload) return;
+    Scene3DPassDesc copy{};
+    copy.viewportRect = scene.viewportRect;
+    if (!scene.opaqueVertices.empty()) {
+        Vertex3D* buf = arena.alloc_array<Vertex3D>(scene.opaqueVertices.size());
+        if (!buf) return;
+        keel::mem_copy(buf, scene.opaqueVertices.data(), scene.opaqueVertices.size() * sizeof(Vertex3D));
+        copy.opaqueVertices = keel::ArrayRef<Vertex3D>(buf, scene.opaqueVertices.size());
+    }
+    if (!scene.opaqueIndices.empty()) {
+        keel::u32* buf = arena.alloc_array<keel::u32>(scene.opaqueIndices.size());
+        if (!buf) return;
+        keel::mem_copy(buf, scene.opaqueIndices.data(), scene.opaqueIndices.size() * sizeof(keel::u32));
+        copy.opaqueIndices = keel::ArrayRef<keel::u32>(buf, scene.opaqueIndices.size());
+    }
+    if (!scene.lines.empty()) {
+        Line3D* buf = arena.alloc_array<Line3D>(scene.lines.size());
+        if (!buf) return;
+        keel::mem_copy(buf, scene.lines.data(), scene.lines.size() * sizeof(Line3D));
+        copy.lines = keel::ArrayRef<Line3D>(buf, scene.lines.size());
+    }
+    if (!scene.translucentTris.empty()) {
+        Vertex3D* buf = arena.alloc_array<Vertex3D>(scene.translucentTris.size());
+        if (!buf) return;
+        keel::mem_copy(buf, scene.translucentTris.data(), scene.translucentTris.size() * sizeof(Vertex3D));
+        copy.translucentTris = keel::ArrayRef<Vertex3D>(buf, scene.translucentTris.size());
+    }
+    payload->desc = copy;
+
+    DrawCommand cmd{};
+    cmd.type = DrawCommandType::DrawScene3D;
+    cmd.payload = payload;
+    m_commands.push_back(cmd);
+}
+
+void DrawList::PushCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect) {
+    if (destRect.w <= 0.0f || destRect.h <= 0.0f) return;
+    auto* payload = ActiveArena().alloc_array<DrawCachedLayerPayload>(1u);
+    if (!payload) return;
+    payload->layerKey = layerKey;
+    payload->stateHash = stateHash;
+
+    DrawCommand cmd{};
+    cmd.type = DrawCommandType::DrawCachedLayer;
+    cmd.rect = destRect;
+    cmd.payload = payload;
+    m_commands.push_back(cmd);
+}
+
 void DrawList::PushPath(const VectorPath& path, const PathPaint& paint) {
     if (path.Empty()) return;
     keel::Arena& arena = ActiveArena();
@@ -411,6 +558,23 @@ void DrawList::Replay(ICanvas& target) const {
                     cmd.p0
                 );
                 break;
+            case DrawCommandType::DrawTriangles:
+                if (const auto* payload = static_cast<const DrawTrianglesPayload*>(cmd.payload)) {
+                    target.DrawTriangles(payload->vertices);
+                }
+                break;
+            case DrawCommandType::DrawScene3D:
+                if (const auto* payload = static_cast<const DrawScene3DPayload*>(cmd.payload)) {
+                    target.DrawScene3D(payload->desc);
+                }
+                break;
+            case DrawCommandType::DrawCachedLayer:
+                if (const auto* payload = static_cast<const DrawCachedLayerPayload*>(cmd.payload)) {
+                    if (auto* lc = target.QueryRetainedLayerCanvas()) {
+                        keel::discard(lc->DrawCachedLayer(payload->layerKey, payload->stateHash, cmd.rect));
+                    }
+                }
+                break;
             case DrawCommandType::DrawPath:
                 if (const auto* payload = static_cast<const DrawPathPayload*>(cmd.payload)) {
                     scratchPath.Clear();
@@ -544,6 +708,23 @@ void DrawListRecorder::FlushToTarget() {
                     cmd.p0
                 );
                 break;
+            case DrawCommandType::DrawTriangles:
+                if (const auto* payload = static_cast<const DrawTrianglesPayload*>(cmd.payload)) {
+                    m_target->DrawTriangles(payload->vertices);
+                }
+                break;
+            case DrawCommandType::DrawScene3D:
+                if (const auto* payload = static_cast<const DrawScene3DPayload*>(cmd.payload)) {
+                    m_target->DrawScene3D(payload->desc);
+                }
+                break;
+            case DrawCommandType::DrawCachedLayer:
+                if (const auto* payload = static_cast<const DrawCachedLayerPayload*>(cmd.payload)) {
+                    if (auto* lc = m_target->QueryRetainedLayerCanvas()) {
+                        keel::discard(lc->DrawCachedLayer(payload->layerKey, payload->stateHash, cmd.rect));
+                    }
+                }
+                break;
             case DrawCommandType::DrawPath:
                 if (const auto* payload = static_cast<const DrawPathPayload*>(cmd.payload)) {
                     scratchPath.Clear();
@@ -631,6 +812,31 @@ bool DrawListRecorder::DrawGpuShaderPass(const GpuShaderPassDesc& pass, bool pun
     m_hadGpuPass = true;
     m_list.PushGpuShaderPass(pass, punchHole);
     return true;
+}
+
+bool DrawListRecorder::IsCachedLayerValid(keel::u64 layerKey, keel::u64 stateHash, Vec2 logicalSize, keel::f32 scale) const noexcept {
+    const auto* lc = m_target ? m_target->QueryRetainedLayerCanvas() : nullptr;
+    return lc && lc->IsCachedLayerValid(layerKey, stateHash, logicalSize, scale);
+}
+
+bool DrawListRecorder::DrawCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect) {
+    const auto* lc = m_target ? m_target->QueryRetainedLayerCanvas() : nullptr;
+    if (!lc || !lc->IsCachedLayerValid(layerKey, stateHash, Vec2{destRect.w, destRect.h}, GetScale())) {
+        return false;
+    }
+    m_list.PushCachedLayer(layerKey, stateHash, destRect);
+    return true;
+}
+
+bool DrawListRecorder::BakeCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Vec2 logicalSize, const DrawList& localCommands) {
+    auto* lc = m_target ? m_target->QueryRetainedLayerCanvas() : nullptr;
+    return lc && lc->BakeCachedLayer(layerKey, stateHash, logicalSize, localCommands);
+}
+
+void DrawListRecorder::InvalidateCachedLayer(keel::u64 layerKey) noexcept {
+    if (auto* lc = m_target ? m_target->QueryRetainedLayerCanvas() : nullptr) {
+        lc->InvalidateCachedLayer(layerKey);
+    }
 }
 
 void DrawListRecorder::Begin(keel::u32 /*width*/, keel::u32 /*height*/, keel::f32 scale) {
@@ -774,6 +980,14 @@ void DrawListRecorder::DrawArc(Vec2 center, keel::f32 radius, keel::f32 startAng
 
 void DrawListRecorder::DrawTriangle(Vec2 p1, Vec2 p2, Vec2 p3, Color fill, Color stroke, keel::f32 strokeWidth) {
     m_list.PushTriangle(p1, p2, p3, fill, stroke, strokeWidth);
+}
+
+void DrawListRecorder::DrawTriangles(keel::ArrayRef<ColoredVertex2D> vertices) {
+    m_list.PushTriangles(vertices);
+}
+
+void DrawListRecorder::DrawScene3D(const Scene3DPassDesc& scene) {
+    m_list.PushScene3D(scene);
 }
 
 void DrawListRecorder::DrawPath(const VectorPath& path, const PathPaint& paint) {
