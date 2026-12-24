@@ -309,7 +309,10 @@ struct Node {
     }
 
     [[nodiscard]] constexpr const UiTheme& GetTheme(const UiTheme& fallback) const noexcept {
-        return (zone->theme != nullptr) ? *zone->theme : fallback;
+        if (zone->theme != nullptr) {
+            return *zone->theme;
+        }
+        return fallback;
     }
 
     [[nodiscard]] constexpr const UiTheme* GetThemePtr() const noexcept {
