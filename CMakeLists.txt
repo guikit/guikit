@@ -21,12 +21,61 @@ endif()
 option(GUIKIT_BUILD_EXAMPLES "Build GuiKit headless example application" ${PROJECT_IS_TOP_LEVEL})
 option(GUIKIT_BUILD_TESTS "Build GuiKit unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(GUIKIT_INSTALL "Enable CMake install targets for GuiKit" ${PROJECT_IS_TOP_LEVEL})
-option(GUIKIT_WITH_HIGHWAY "Enable optional Google Highway SIMD acceleration in bundled keel_compress and keel_imagefile" OFF)
+option(GUIKIT_WITH_HIGHWAY "Enable Google Highway SIMD acceleration in guikit_core and bundled keel modules" ON)
 
 set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 
 if (GUIKIT_BUILD_TESTS)
     enable_testing()
+endif()
+
+# Resolve Google Highway target early so guikit_core, keel_compress, keel_imagefile, sw, and signal share it.
+if (GUIKIT_WITH_HIGHWAY AND NOT TARGET hwy AND NOT KEEL_FREESTANDING AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
+    find_package(hwy QUIET CONFIG)
+    set(_hwy_imported_usable ON)
+    if (MSVC AND TARGET hwy::hwy)
+        get_target_property(_hwy_cfgs hwy::hwy IMPORTED_CONFIGURATIONS)
+        if ((CMAKE_CONFIGURATION_TYPES OR CMAKE_BUILD_TYPE STREQUAL "Debug") AND NOT "DEBUG" IN_LIST _hwy_cfgs)
+            set(_hwy_imported_usable OFF)
+        endif()
+    endif()
+    if (TARGET hwy::hwy AND _hwy_imported_usable AND NOT TARGET hwy)
+        add_library(hwy ALIAS hwy::hwy)
+    endif()
+    if (NOT TARGET hwy)
+        include(FetchContent)
+        if (NOT DEFINED FETCHCONTENT_SOURCE_DIR_HIGHWAY)
+            foreach(_hwy_cand
+                "${CMAKE_CURRENT_SOURCE_DIR}/../build/_deps/highway-src"
+                "${CMAKE_CURRENT_BINARY_DIR}/../_deps/highway-src"
+                "${CMAKE_CURRENT_SOURCE_DIR}/../../keelcpp/fft/build/_deps/highway-src"
+                "${CMAKE_CURRENT_SOURCE_DIR}/../../keelcpp/image/build/_deps/highway-src"
+                "${CMAKE_CURRENT_SOURCE_DIR}/../../keelcpp/vmath/build/_deps/highway-src"
+            )
+                if (EXISTS "${_hwy_cand}/hwy/highway.h")
+                    get_filename_component(_hwy_abs "${_hwy_cand}" ABSOLUTE)
+                    set(FETCHCONTENT_SOURCE_DIR_HIGHWAY "${_hwy_abs}" CACHE PATH "Local Highway checkout")
+                    break()
+                endif()
+            endforeach()
+        endif()
+        set(HWY_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+        set(HWY_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
+        set(HWY_ENABLE_INSTALL ON CACHE BOOL "" FORCE)
+        set(HWY_ENABLE_CONTRIB OFF CACHE BOOL "" FORCE)
+        set(_gk_saved_warn_dep "${CMAKE_WARN_DEPRECATED}")
+        set(CMAKE_WARN_DEPRECATED OFF CACHE BOOL "" FORCE)
+        FetchContent_Declare(
+            highway
+            GIT_REPOSITORY https://github.com/google/highway.git
+            GIT_TAG        1.2.0
+            GIT_SHALLOW    TRUE
+        )
+        FetchContent_MakeAvailable(highway)
+        if (DEFINED _gk_saved_warn_dep AND NOT "${_gk_saved_warn_dep}" STREQUAL "")
+            set(CMAKE_WARN_DEPRECATED "${_gk_saved_warn_dep}" CACHE BOOL "" FORCE)
+        endif()
+    endif()
 endif()
 
 # Optimize standalone WebAssembly builds for compact binary size (-Oz + Link-Time Optimization)
@@ -249,6 +298,12 @@ add_custom_command(
     VERBATIM
 )
 
+set(_GUIKIT_CORE_USE_HWY OFF)
+if (GUIKIT_WITH_HIGHWAY AND TARGET hwy)
+    set(_GUIKIT_CORE_USE_HWY ON)
+    list(APPEND GUIKIT_CORE_SOURCES src/guikit/graphics/graphics_highway.cpp)
+endif()
+
 add_library(guikit_core STATIC
     ${GUIKIT_CORE_SOURCES}
     "${GUIKIT_GENERATED_ASSETS_CPP}"
@@ -269,6 +324,13 @@ target_include_directories(guikit_core
 )
 target_link_libraries(guikit_core PUBLIC keel::keel keel::json)
 set(GUIKIT_HAS_KEEL_IMAGEFILE OFF)
+if (_GUIKIT_CORE_USE_HWY)
+    target_link_libraries(guikit_core PRIVATE hwy)
+    target_compile_definitions(guikit_core PRIVATE GUIKIT_WITH_HIGHWAY=1)
+    if (MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        set_source_files_properties(src/guikit/graphics/graphics_highway.cpp PROPERTIES COMPILE_OPTIONS "/wd4127;/bigobj")
+    endif()
+endif()
 if (TARGET keel::imagefile)
     target_link_libraries(guikit_core PRIVATE keel::imagefile)
     target_compile_definitions(guikit_core PRIVATE GUIKIT_HAS_KEEL_IMAGEFILE=1)
@@ -282,6 +344,7 @@ endif()
 
 guikit_enforce_guidelines(guikit_core
     HEADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    ALLOWED_ANGLE_PREFIXES "hwy/"
     STANDALONE_HEADERS ${_GUIKIT_STANDALONE_HEADERS}
     TEST_NAME guikit_header_purity_scan
 )

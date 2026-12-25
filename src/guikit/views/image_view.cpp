@@ -8,6 +8,7 @@
 #include "guikit/context.hpp"
 #include "guikit/engine/control.hpp"
 #include "guikit/engine/internal_aliases.hpp"
+#include "guikit/graphics/graphics_simd.hpp"
 #include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/input/viewport_input.hpp"
 #include "guikit/layout/column.hpp"
@@ -562,9 +563,21 @@ struct ImageViewInternalState {
         };
 
         switch (data.format) {
+#if defined(GUIKIT_WITH_HIGHWAY) && GUIKIT_WITH_HIGHWAY
+            case ImageSampleFormat::Float32:
+                detail::ComputeImageMinMaxSumF32Hwy(static_cast<const keel::f32*>(data.rawPixels), numPixels, chCount, mn, mx, sum);
+                break;
+            case ImageSampleFormat::UInt16:
+                detail::ComputeImageMinMaxSumU16Hwy(static_cast<const keel::u16*>(data.rawPixels), numPixels, chCount, mn, mx, sum);
+                break;
+            case ImageSampleFormat::UInt8:
+                detail::ComputeImageMinMaxSumU8Hwy(static_cast<const keel::u8*>(data.rawPixels), numPixels, chCount, mn, mx, sum);
+                break;
+#else
             case ImageSampleFormat::Float32: computeMinMax(keel::f32{}); break;
             case ImageSampleFormat::UInt16:  computeMinMax(keel::u16{}); break;
             case ImageSampleFormat::UInt8:   computeMinMax(keel::u8{});  break;
+#endif
         }
 
         if (mn > mx) {
@@ -789,6 +802,51 @@ struct ImageViewInternalState {
                 using T = decltype(typeTag);
                 const T* src = static_cast<const T*>(data.rawPixels);
                 const ImageDisplayChannel dispCh = params.displayChannel;
+#if defined(GUIKIT_WITH_HIGHWAY) && GUIKIT_WITH_HIGHWAY
+                // Fast contiguous SIMD row path for unrotated images (supports both normal and flipV)
+                if (od.rotation == ImageRotation::Deg0 && !od.flipH) {
+                    const keel::u32 mode = (chCount <= 2u) ? 1u
+                        : (dispCh == ImageDisplayChannel::RedOnly) ? 1u
+                        : (dispCh == ImageDisplayChannel::GreenOnly) ? 2u
+                        : (dispCh == ImageDisplayChannel::BlueOnly) ? 3u
+                        : 0u;
+                    for (keel::u32 dy = 0u; dy < displayH; ++dy) {
+                        const keel::u32 sy = od.flipV ? (displayH - 1u - dy) : dy;
+                        const T* rowIn = src + keel::as<keel::usize>(sy) * srcW * chCount;
+                        keel::u32* rowOut = displayAbgr.data() + keel::as<keel::usize>(dy) * displayW;
+                        if (chCount == 1u) {
+                            if constexpr (sizeof(T) == sizeof(keel::f32)) {
+                                detail::ToneMapScalarF32RowHwy(
+                                    reinterpret_cast<const keel::f32*>(rowIn), rowOut, displayW, minV, invSpanLut, maxIdxF, toneAbgrLut.data()
+                                );
+                            } else if constexpr (sizeof(T) == sizeof(keel::u16)) {
+                                detail::ToneMapScalarU16RowHwy(
+                                    reinterpret_cast<const keel::u16*>(rowIn), rowOut, displayW, minV, invSpanLut, maxIdxF, toneAbgrLut.data()
+                                );
+                            } else {
+                                detail::ToneMapScalarU8RowHwy(
+                                    reinterpret_cast<const keel::u8*>(rowIn), rowOut, displayW, minV, invSpanLut, maxIdxF, toneAbgrLut.data()
+                                );
+                            }
+                        } else {
+                            if constexpr (sizeof(T) == sizeof(keel::f32)) {
+                                detail::ToneMapMultiChScalarF32RowHwy(
+                                    reinterpret_cast<const keel::f32*>(rowIn), chCount, mode, rowOut, displayW, minV, invSpanLut, maxIdxF, toneAbgrLut.data()
+                                );
+                            } else if constexpr (sizeof(T) == sizeof(keel::u16)) {
+                                detail::ToneMapMultiChScalarU16RowHwy(
+                                    reinterpret_cast<const keel::u16*>(rowIn), chCount, mode, rowOut, displayW, minV, invSpanLut, maxIdxF, toneAbgrLut.data()
+                                );
+                            } else {
+                                detail::ToneMapMultiChScalarU8RowHwy(
+                                    reinterpret_cast<const keel::u8*>(rowIn), chCount, mode, rowOut, displayW, minV, invSpanLut, maxIdxF, toneAbgrLut.data()
+                                );
+                            }
+                        }
+                    }
+                    return;
+                }
+#endif
                 for (keel::u32 dy = 0; dy < displayH; ++dy) {
                     keel::u32* rowOut = displayAbgr.data() + keel::as<keel::usize>(dy) * displayW;
                     for (keel::u32 dx = 0; dx < displayW; ++dx) {
@@ -839,6 +897,40 @@ struct ImageViewInternalState {
             auto fillRgbTyped = [&](auto typeTag) noexcept {
                 using T = decltype(typeTag);
                 const T* src = static_cast<const T*>(data.rawPixels);
+#if defined(GUIKIT_WITH_HIGHWAY) && GUIKIT_WITH_HIGHWAY
+                if (chCount >= 3u && od.rotation == ImageRotation::Deg0 && !od.flipH) {
+                    keel::StaticArray<keel::u32, kToneLutSize> lutRAlpha{};
+                    keel::StaticArray<keel::u32, kToneLutSize> lutGShift8{};
+                    keel::StaticArray<keel::u32, kToneLutSize> lutBShift16{};
+                    for (keel::usize i = 0; i < kToneLutSize; ++i) {
+                        lutRAlpha[i] = 0xFF000000u | keel::as<keel::u32>(lutR[i]);
+                        lutGShift8[i] = keel::as<keel::u32>(lutG[i]) << 8u;
+                        lutBShift16[i] = keel::as<keel::u32>(lutB[i]) << 16u;
+                    }
+                    for (keel::u32 dy = 0u; dy < displayH; ++dy) {
+                        const keel::u32 sy = od.flipV ? (displayH - 1u - dy) : dy;
+                        const T* rowIn = src + keel::as<keel::usize>(sy) * srcW * chCount;
+                        keel::u32* rowOut = displayAbgr.data() + keel::as<keel::usize>(dy) * displayW;
+                        if constexpr (sizeof(T) == sizeof(keel::f32)) {
+                            detail::ToneMapRgbF32RowHwy(
+                                reinterpret_cast<const keel::f32*>(rowIn), chCount, rowOut, displayW,
+                                minV, invSpanLut, maxIdxF, lutRAlpha.data(), lutGShift8.data(), lutBShift16.data()
+                            );
+                        } else if constexpr (sizeof(T) == sizeof(keel::u16)) {
+                            detail::ToneMapRgbU16RowHwy(
+                                reinterpret_cast<const keel::u16*>(rowIn), chCount, rowOut, displayW,
+                                minV, invSpanLut, maxIdxF, lutRAlpha.data(), lutGShift8.data(), lutBShift16.data()
+                            );
+                        } else {
+                            detail::ToneMapRgbU8RowHwy(
+                                reinterpret_cast<const keel::u8*>(rowIn), chCount, rowOut, displayW,
+                                minV, invSpanLut, maxIdxF, lutRAlpha.data(), lutGShift8.data(), lutBShift16.data()
+                            );
+                        }
+                    }
+                    return;
+                }
+#endif
                 for (keel::u32 dy = 0; dy < displayH; ++dy) {
                     keel::u32* rowOut = displayAbgr.data() + keel::as<keel::usize>(dy) * displayW;
                     for (keel::u32 dx = 0; dx < displayW; ++dx) {

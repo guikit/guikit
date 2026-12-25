@@ -1,4 +1,5 @@
 #include "guikit/backend/text_compositor.hpp"
+#include "guikit/graphics/graphics_simd.hpp"
 #include "keel/math.h"
 
 namespace guikit {
@@ -250,6 +251,10 @@ void TextCompositor::FilterSubpixel3xRow(
     if (!srcSubpixels || !dstRgb || pixelWidth == 0u) {
         return;
     }
+#if defined(GUIKIT_WITH_HIGHWAY) && GUIKIT_WITH_HIGHWAY
+    detail::FilterSubpixel3xRowHwy(srcSubpixels, dstRgb, pixelWidth);
+    return;
+#else
     const keel::i32 totalSub = keel::as<keel::i32>(pixelWidth * 3u);
     auto sample = [&](keel::i32 idx) noexcept -> keel::u32 {
         return (idx >= 0 && idx < totalSub) ? keel::as<keel::u32>(srcSubpixels[idx]) : 0u;
@@ -265,6 +270,7 @@ void TextCompositor::FilterSubpixel3xRow(
             8u * sample(i + 2);
         dstRgb[i] = keel::as<keel::u8>((acc + 128u) >> 8);
     }
+#endif
 }
 
 void TextCompositor::BlitGrayscaleMask(
