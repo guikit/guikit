@@ -3,6 +3,7 @@
 #include "guikit/engine/control.hpp"
 #include "guikit/engine/internal_aliases.hpp"
 #include "guikit/engine/scrollbar.hpp"
+#include "guikit/graphics/draw_list.hpp"
 #include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/input/viewport_input.hpp"
 #include "guikit/style/style_painter.hpp"
@@ -28,12 +29,18 @@ struct SceneDrawCmd {
         Triangle,
         Text,
         TextBox,
-        Path
+        Path,
+        CachedLayer,
+        Triangles
     };
     Type type{Type::Rect};
     keel::i32 itemIndex{-1};
     keel::StringRef textOrSource{};
     PixelRef pixels{};
+    keel::u64 cacheKey{0u};
+    keel::u64 contentVersion{0u};
+    const DrawList* bakedDrawList{nullptr};
+    keel::ArrayRef<ColoredVertex2D> triVertices{};
     keel::ArrayRef<PathVerb> pathVerbs{};
     keel::ArrayRef<Vec2> pathPoints{};
     PathPaint pathPaint{};
@@ -449,6 +456,8 @@ void SceneScope::PushCmd(const SceneDrawCmd& cmd) noexcept {
         m_payload->contentHash,
         cmd.type,
         cmd.itemIndex,
+        cmd.cacheKey,
+        cmd.contentVersion,
         cmd.rect,
         cmd.p1,
         cmd.p2,
@@ -507,6 +516,8 @@ void SceneScope::FinalizeItem(keel::i32 itemIndex, keel::i32 prevItemIndex) noex
         switch (cmd.type) {
             case SceneDrawCmd::Type::Image:
             case SceneDrawCmd::Type::Pixels:
+            case SceneDrawCmd::Type::CachedLayer:
+            case SceneDrawCmd::Type::Triangles:
             case SceneDrawCmd::Type::Rect:
             case SceneDrawCmd::Type::Arc:
             case SceneDrawCmd::Type::Path:
@@ -758,9 +769,137 @@ void SceneScope::DrawPixels(
     cmd.type = SceneDrawCmd::Type::Pixels;
     cmd.itemIndex = m_payload->activeItemIndex;
     cmd.pixels = pixels;
+    cmd.contentVersion = contentVersion;
     cmd.rect = worldRect;
     cmd.radius = radius;
     cmd.opacity = opacity;
+    PushCmd(cmd);
+}
+
+void SceneScope::DrawCachedPixels(
+    keel::u64 cacheKey,
+    keel::u64 generation,
+    PixelRef pixels,
+    Rect worldRect,
+    keel::f32 radius,
+    keel::u8 opacity
+) {
+    if (!m_payload || pixels.Empty() || opacity == 0u) return;
+    if (cacheKey == 0u) {
+        DrawPixels(pixels, worldRect, radius, opacity, generation);
+        return;
+    }
+    SceneDrawCmd cmd{};
+    cmd.type = SceneDrawCmd::Type::Pixels;
+    cmd.itemIndex = m_payload->activeItemIndex;
+    cmd.pixels = pixels;
+    cmd.cacheKey = cacheKey;
+    cmd.contentVersion = generation;
+    cmd.rect = worldRect;
+    cmd.radius = radius;
+    cmd.opacity = opacity;
+    PushCmd(cmd);
+}
+
+ICanvas* SceneScope::GetCanvas() const noexcept {
+    return m_ctx ? m_ctx->GetCanvas() : nullptr;
+}
+
+DrawList* SceneScope::AllocLayerDrawList() {
+    if (!m_ctx) return nullptr;
+    DrawList* list = m_ctx->AllocPayload<DrawList>();
+    if (list != nullptr) {
+        list->Reset(&m_ctx->GetArena());
+    }
+    return list;
+}
+
+bool SceneScope::IsCachedLayerValidScaled(keel::u64 layerKey, keel::u64 stateHash) const noexcept {
+    if (!m_ctx) return false;
+    ICanvas* c = m_ctx->GetCanvas();
+    if (!c || c->UsesCpuFramebuffer()) return false;
+    const auto* rl = c->QueryRetainedLayerCanvas();
+    return rl != nullptr && rl->IsCachedLayerValidScaled(layerKey, stateHash);
+}
+
+void SceneScope::DrawCachedLayer(
+    keel::u64 layerKey,
+    keel::u64 stateHash,
+    Rect worldRect,
+    keel::f32 maxScaleRatio
+) {
+    if (!m_payload || worldRect.w <= 0.0f || worldRect.h <= 0.0f) return;
+    SceneDrawCmd cmd{};
+    cmd.type = SceneDrawCmd::Type::CachedLayer;
+    cmd.itemIndex = m_payload->activeItemIndex;
+    cmd.cacheKey = layerKey;
+    cmd.contentVersion = stateHash;
+    cmd.rect = worldRect;
+    cmd.strokeWidth = maxScaleRatio;
+    PushCmd(cmd);
+}
+
+void SceneScope::BakeAndDrawCachedLayer(
+    keel::u64 layerKey,
+    keel::u64 stateHash,
+    Vec2 logicalSize,
+    const DrawList* localCommands,
+    Rect worldRect,
+    keel::f32 maxScaleRatio
+) {
+    if (!m_payload || worldRect.w <= 0.0f || worldRect.h <= 0.0f ||
+        logicalSize.x <= 0.5f || logicalSize.y <= 0.5f) {
+        return;
+    }
+    SceneDrawCmd cmd{};
+    cmd.type = SceneDrawCmd::Type::CachedLayer;
+    cmd.itemIndex = m_payload->activeItemIndex;
+    cmd.cacheKey = layerKey;
+    cmd.contentVersion = stateHash;
+    cmd.bakedDrawList = localCommands;
+    cmd.p1 = logicalSize;
+    cmd.rect = worldRect;
+    cmd.strokeWidth = maxScaleRatio;
+    PushCmd(cmd);
+}
+
+void SceneScope::DrawTriangles(keel::ArrayRef<ColoredVertex2D> worldVertices) {
+    if (!m_ctx || !m_payload || worldVertices.size() < 3u) return;
+    const keel::usize n = (worldVertices.size() / 3u) * 3u;
+    if (n < 3u) return;
+
+    ColoredVertex2D* buf = m_ctx->GetArena().alloc_array<ColoredVertex2D>(n);
+    if (!buf) return;
+    keel::mem_copy(buf, worldVertices.data(), n * sizeof(ColoredVertex2D));
+
+    keel::f32 minX = buf[0].pos.x;
+    keel::f32 minY = buf[0].pos.y;
+    keel::f32 maxX = buf[0].pos.x;
+    keel::f32 maxY = buf[0].pos.y;
+    for (keel::usize i = 1u; i < n; ++i) {
+        const Vec2& p = buf[i].pos;
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+    }
+
+    const ColoredVertex2D& vFirst = buf[0];
+    const ColoredVertex2D& vMid = buf[n / 2u];
+    const ColoredVertex2D& vLast = buf[n - 1u];
+    keel::hash_append(
+        m_payload->contentHash,
+        n,
+        vFirst.pos, vFirst.color,
+        vMid.pos, vMid.color,
+        vLast.pos, vLast.color
+    );
+
+    SceneDrawCmd cmd{};
+    cmd.type = SceneDrawCmd::Type::Triangles;
+    cmd.itemIndex = m_payload->activeItemIndex;
+    cmd.triVertices = keel::ArrayRef<ColoredVertex2D>(buf, n);
+    cmd.rect = Rect(minX, minY, keel::max(0.0f, maxX - minX), keel::max(0.0f, maxY - minY));
     PushCmd(cmd);
 }
 
@@ -1925,6 +2064,7 @@ void detail::Scene::RenderBackgroundAndWorld(
     const bool scaleStroke = opts.scaleStrokeWithZoom.value_or(!opts.worldBounds.has_value());
     const keel::f32 strokeScale = scaleStroke ? worldScale : s;
     const keel::i32 itemCount = keel::as<keel::i32>(payload->items.size());
+    keel::Array<ColoredVertex2D> screenTriScratch;
     for (const SceneDrawCmd& cmd : payload->drawCmds) {
         const SceneItemInfo* owner = (cmd.itemIndex >= 0 && cmd.itemIndex < itemCount)
             ? &payload->items[keel::as<keel::usize>(cmd.itemIndex)]
@@ -1945,7 +2085,51 @@ void detail::Scene::RenderBackgroundAndWorld(
             case SceneDrawCmd::Type::Pixels: {
                 const Rect dst = (cmd.radius <= 0.0f) ? worldRectToSnappedScreen(cmd.rect) : worldRectToScreen(cmd.rect);
                 if (dst.Intersects(vp) && !cmd.pixels.Empty()) {
-                    canvas.DrawPixels(cmd.pixels, dst, cmd.radius * state.zoom, cmd.opacity);
+                    if (cmd.cacheKey != 0u) {
+                        canvas.DrawCachedPixels(cmd.cacheKey, cmd.contentVersion, cmd.pixels, dst, cmd.radius * state.zoom, cmd.opacity);
+                    } else {
+                        canvas.DrawPixels(cmd.pixels, dst, cmd.radius * state.zoom, cmd.opacity);
+                    }
+                }
+                break;
+            }
+            case SceneDrawCmd::Type::CachedLayer: {
+                const Rect dst = worldRectToSnappedScreen(cmd.rect);
+                if (auto* rl = canvas.QueryRetainedLayerCanvas()) {
+                    if (cmd.bakedDrawList != nullptr) {
+                        keel::discard(rl->BakeCachedLayer(cmd.cacheKey, cmd.contentVersion, cmd.p1, *cmd.bakedDrawList));
+                    }
+                    if (dst.Intersects(vp) && dst.w > 0.0f && dst.h > 0.0f) {
+                        if (cmd.strokeWidth > 1.0f) {
+                            keel::discard(rl->DrawCachedLayerScaled(cmd.cacheKey, cmd.contentVersion, dst, cmd.strokeWidth));
+                        } else {
+                            keel::discard(rl->DrawCachedLayer(cmd.cacheKey, cmd.contentVersion, dst));
+                        }
+                    }
+                } else if (cmd.bakedDrawList != nullptr && dst.Intersects(vp) && cmd.p1.x > 0.0f && cmd.p1.y > 0.0f) {
+                    canvas.PushClip(dst);
+                    canvas.PushTransform(Transform2D{dst.w / cmd.p1.x, dst.Pos()});
+                    cmd.bakedDrawList->Replay(canvas);
+                    canvas.PopTransform();
+                    canvas.PopClip();
+                }
+                break;
+            }
+            case SceneDrawCmd::Type::Triangles: {
+                if (!cmd.triVertices.empty() && worldRectToScreen(cmd.rect).Intersects(vp)) {
+                    const keel::usize n = cmd.triVertices.size();
+                    screenTriScratch.resize(n);
+                    for (keel::usize i = 0u; i < n; ++i) {
+                        const ColoredVertex2D& v = cmd.triVertices[i];
+                        screenTriScratch[i] = ColoredVertex2D{
+                            Vec2{
+                                vp.x + state.pan.x + v.pos.x * worldScale,
+                                vp.y + state.pan.y + v.pos.y * worldScale
+                            },
+                            (tintFactor > 0.0f) ? blendColor(v.color, accentCol, tintFactor * 0.5f) : v.color
+                        };
+                    }
+                    canvas.DrawTriangles(screenTriScratch.as_ref());
                 }
                 break;
             }

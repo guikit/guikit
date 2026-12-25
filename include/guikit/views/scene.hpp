@@ -328,6 +328,47 @@ public:
         keel::u64 contentVersion = 0
     );
 
+    /// Queues a retained GPU-cached raster view identified by `(cacheKey, generation)` in World Coordinates.
+    /// Never hashes pixel memory on the CPU; GPU backends skip re-uploading when `(cacheKey, generation)` matches.
+    void DrawCachedPixels(
+        keel::u64 cacheKey,
+        keel::u64 generation,
+        PixelRef pixels,
+        Rect worldRect,
+        keel::f32 radius = 0.0f,
+        keel::u8 opacity = 255
+    );
+
+    /// Returns the currently bound `ICanvas` (or `nullptr` if unavailable).
+    [[nodiscard]] ICanvas* GetCanvas() const noexcept;
+
+    /// Allocates an arena-backed `DrawList` valid for the current frame (for `BakeAndDrawCachedLayer`).
+    [[nodiscard]] DrawList* AllocLayerDrawList();
+
+    /// Returns true if the active `IRetainedLayerCanvas` holds a valid cached layer matching `(layerKey, stateHash)`.
+    [[nodiscard]] bool IsCachedLayerValidScaled(keel::u64 layerKey, keel::u64 stateHash) const noexcept;
+
+    /// Queues drawing a previously baked retained GPU layer into `worldRect`.
+    void DrawCachedLayer(
+        keel::u64 layerKey,
+        keel::u64 stateHash,
+        Rect worldRect,
+        keel::f32 maxScaleRatio = 8.0f
+    );
+
+    /// Bakes `localCommands` into a retained GPU layer (when supported) and draws it into `worldRect`.
+    void BakeAndDrawCachedLayer(
+        keel::u64 layerKey,
+        keel::u64 stateHash,
+        Vec2 logicalSize,
+        const DrawList* localCommands,
+        Rect worldRect,
+        keel::f32 maxScaleRatio = 8.0f
+    );
+
+    /// Queues a batch of non-indexed 2D triangles (`worldVertices.size()` multiple of 3) in World Coordinates.
+    void DrawTriangles(keel::ArrayRef<ColoredVertex2D> worldVertices);
+
     /// Queues a filled/stroked rectangle in World Coordinates.
     void DrawRect(
         Rect worldRect,

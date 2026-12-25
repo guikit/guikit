@@ -6276,6 +6276,199 @@ void TestAddressBarBreadcrumbsEditHistoryAndChildren() {
     CHECK(!compSubmitted);
 }
 
+static void TestSceneRetainedGpuPrimitives() {
+    using namespace guikit;
+
+    class MockRetainedCanvas final : public NullCanvas, public IRetainedLayerCanvas {
+    public:
+        keel::u64 lastCachedKey{0u};
+        keel::u64 lastCachedGen{0u};
+        keel::u32 drawCachedPixelsCount{0u};
+        keel::u32 drawPixelsCount{0u};
+        keel::u32 drawTrianglesCount{0u};
+        keel::usize lastTrianglesVertCount{0u};
+        keel::u32 bakeCount{0u};
+        keel::u32 drawCachedLayerCount{0u};
+        struct MockLayer {
+            keel::u64 hash{0u};
+            keel::u32 w{0u};
+            keel::u32 h{0u};
+        };
+        struct MockPixelTex {
+            keel::u64 gen{0u};
+            keel::u32 w{0u};
+            keel::u32 h{0u};
+        };
+        keel::HashMap<keel::u64, MockLayer> layers;
+        keel::HashMap<keel::u64, MockPixelTex> pixelTex;
+        keel::u32 isCachedPixelsValidHits{0u};
+        mutable keel::u32 isCachedPixelsValidQueries{0u};
+        bool lastDrawCachedPixelsHadEmptyRef{false};
+
+        [[nodiscard]] bool IsCachedPixelsValid(keel::u64 k, keel::u64 gen, keel::u32 w = 0u, keel::u32 h = 0u) const noexcept override {
+            ++isCachedPixelsValidQueries;
+            const auto* found = pixelTex.get(k);
+            if (!found || found->gen != gen) return false;
+            if ((w != 0u && found->w != w) || (h != 0u && found->h != h)) return false;
+            return true;
+        }
+
+        [[nodiscard]] IRetainedLayerCanvas* QueryRetainedLayerCanvas() noexcept override { return this; }
+        [[nodiscard]] const IRetainedLayerCanvas* QueryRetainedLayerCanvas() const noexcept override { return this; }
+
+        [[nodiscard]] bool IsCachedLayerValid(keel::u64 k, keel::u64 h, Vec2 sz, keel::f32 scale) const noexcept override {
+            const auto* found = layers.get(k);
+            if (!found || found->hash != h) return false;
+            const keel::u32 pw = keel::max(1u, keel::round_u32(sz.x * scale));
+            const keel::u32 ph = keel::max(1u, keel::round_u32(sz.y * scale));
+            return found->w == pw && found->h == ph;
+        }
+        [[nodiscard]] bool IsCachedLayerValidScaled(keel::u64 k, keel::u64 h, keel::u32* outW, keel::u32* outH) const noexcept override {
+            const auto* found = layers.get(k);
+            if (!found || found->hash != h) return false;
+            if (outW) *outW = found->w;
+            if (outH) *outH = found->h;
+            return true;
+        }
+        [[nodiscard]] bool DrawCachedLayer(keel::u64 k, keel::u64 h, Rect) override {
+            if (!IsCachedLayerValidScaled(k, h, nullptr, nullptr)) return false;
+            ++drawCachedLayerCount;
+            return true;
+        }
+        [[nodiscard]] bool DrawCachedLayerScaled(keel::u64 k, keel::u64 h, Rect, keel::f32) override {
+            return DrawCachedLayer(k, h, Rect{});
+        }
+        bool BakeCachedLayer(keel::u64 k, keel::u64 h, Vec2 sz, const DrawList&) override {
+            ++bakeCount;
+            const keel::f32 s = GetScale() > 0.0f ? GetScale() : 1.0f;
+            layers.put(k, MockLayer{h, keel::max(1u, keel::round_u32(sz.x * s)), keel::max(1u, keel::round_u32(sz.y * s))});
+            return true;
+        }
+        void InvalidateCachedLayer(keel::u64 k) noexcept override {
+            layers.remove(k);
+        }
+
+        bool DrawPixels(PixelRef, Rect, keel::f32 = 0.0f, keel::u8 = 255) override {
+            ++drawPixelsCount;
+            return true;
+        }
+        bool DrawCachedPixels(keel::u64 key, keel::u64 gen, PixelRef pixels, Rect, keel::f32 = 0.0f, keel::u8 = 255) override {
+            ++drawCachedPixelsCount;
+            lastCachedKey = key;
+            lastCachedGen = gen;
+            lastDrawCachedPixelsHadEmptyRef = pixels.Empty();
+            if (!pixels.Empty()) {
+                pixelTex.put(key, MockPixelTex{gen, pixels.Width(), pixels.Height()});
+            } else {
+                const auto* found = pixelTex.get(key);
+                if (!found || found->gen != gen) return false;
+                ++isCachedPixelsValidHits;
+            }
+            return true;
+        }
+        void DrawTriangles(keel::ArrayRef<ColoredVertex2D> verts) override {
+            ++drawTrianglesCount;
+            lastTrianglesVertCount = verts.size();
+        }
+    };
+
+    MockRetainedCanvas canvas;
+    Context ui;
+    ui.BindCanvas(&canvas);
+    keel::Array<keel::u32> px(4u * 4u, 0xFF112233u);
+    const PixelRef pref(px.as_ref(), 4u, 4u);
+
+    auto runFrame = [&](bool bakeLayer, keel::u64 gen) {
+        ui.BeginFrame({400.0f, 300.0f}, 1.0f);
+        if (auto sc = Scene(ui, {.worldSize = Vec2{400.0f, 300.0f}, .showScrollbars = false, .showControls = false})) {
+            sc.DrawCachedPixels(0xABCDu, gen, pref, Rect(0.0f, 0.0f, 64.0f, 64.0f));
+            ColoredVertex2D tris[3] = {
+                {{10.0f, 10.0f}, Color(255, 0, 0, 255)},
+                {{80.0f, 10.0f}, Color(0, 255, 0, 255)},
+                {{45.0f, 70.0f}, Color(0, 0, 255, 255)}
+            };
+            sc.DrawTriangles(keel::ArrayRef<ColoredVertex2D>(tris, 3u));
+            if (bakeLayer && !sc.IsCachedLayerValidScaled(0x777u, 11u)) {
+                auto* dl = sc.AllocLayerDrawList();
+                dl->PushRect(Rect(0.0f, 0.0f, 64.0f, 64.0f), Color(12, 34, 56, 255));
+                sc.BakeAndDrawCachedLayer(0x777u, 11u, {64.0f, 64.0f}, dl, Rect(20.0f, 20.0f, 64.0f, 64.0f));
+            } else {
+                sc.DrawCachedLayer(0x777u, 11u, Rect(20.0f, 20.0f, 64.0f, 64.0f));
+            }
+        }
+        ui.EndFrame(canvas);
+    };
+
+    runFrame(true, 1u);
+    CHECK(canvas.drawCachedPixelsCount == 1u);
+    CHECK(canvas.drawPixelsCount == 0u);
+    CHECK(canvas.lastCachedKey == 0xABCDu && canvas.lastCachedGen == 1u);
+    CHECK(canvas.drawTrianglesCount == 1u && canvas.lastTrianglesVertCount == 3u);
+    CHECK(canvas.bakeCount == 1u && canvas.drawCachedLayerCount == 1u);
+
+    // Frame 2: same layer hash -> cache hit, no re-bake; unchanged pixel gen -> no damage repaint needed
+    px[0] = 0xDEADBEEFu; // Mutate without bumping gen to prove SceneScope::DrawCachedPixels never hashes pixel data
+    ui.InvalidateAll();
+    runFrame(true, 1u);
+    CHECK(canvas.bakeCount == 1u);
+    CHECK(canvas.drawCachedLayerCount == 2u);
+    CHECK(canvas.drawCachedPixelsCount == 2u);
+
+    // Frame 3: bump gen -> SceneScope picks up new generation
+    ui.InvalidateAll();
+    runFrame(false, 2u);
+    CHECK(canvas.lastCachedGen == 2u);
+    CHECK(canvas.bakeCount == 1u);
+
+    // DrawListRecorder: scale synchronization under PushTransform + zero-copy DrawCachedPixels hit path
+    {
+        DrawList recList;
+        recList.Reset();
+        DrawListRecorder rec(recList, &canvas);
+        canvas.Begin(600u, 450u, 1.0f);
+        rec.Begin(600u, 450u, 1.0f);
+        rec.PushTransform(Transform2D{1.5f, Vec2{10.0f, 20.0f}});
+
+        DrawList localLayer;
+        localLayer.Reset();
+        localLayer.PushRect(Rect(0.0f, 0.0f, 100.0f, 80.0f), Color(20, 40, 60, 255));
+        CHECK(rec.BakeCachedLayer(0x999u, 42u, Vec2{100.0f, 80.0f}, localLayer));
+        const auto* baked = canvas.layers.get(0x999u);
+        CHECK(baked != nullptr && baked->w == 150u && baked->h == 120u);
+        CHECK(rec.DrawCachedLayer(0x999u, 42u, Rect(0.0f, 0.0f, 100.0f, 80.0f)));
+        rec.PopTransform();
+        rec.End();
+        const keel::u32 beforeReplay = canvas.drawCachedLayerCount;
+        recList.Replay(canvas);
+        CHECK(canvas.drawCachedLayerCount == beforeReplay + 1u);
+        canvas.End();
+
+        // First DrawCachedPixels with new key copies pixels into DrawList arena
+        DrawList pxList1;
+        pxList1.Reset();
+        DrawListRecorder pxRec1(pxList1, &canvas);
+        pxRec1.Begin(400u, 300u, 1.0f);
+        CHECK(pxRec1.DrawCachedPixels(0xCAFEu, 7u, pref, Rect(0.0f, 0.0f, 32.0f, 32.0f)));
+        CHECK(pxList1.Commands().size() == 1u && !pxList1.Commands()[0].pixels.Empty());
+        pxList1.Replay(canvas);
+        CHECK(!canvas.lastDrawCachedPixelsHadEmptyRef);
+
+        // Second DrawCachedPixels with same key/gen hits IsCachedPixelsValid -> zero pixel copy
+        DrawList pxList2;
+        pxList2.Reset();
+        DrawListRecorder pxRec2(pxList2, &canvas);
+        pxRec2.Begin(400u, 300u, 1.0f);
+        CHECK(pxRec2.DrawCachedPixels(0xCAFEu, 7u, pref, Rect(0.0f, 0.0f, 32.0f, 32.0f)));
+        CHECK(pxList2.Commands().size() == 1u && pxList2.Commands()[0].pixels.Empty());
+        const keel::u32 hitsBefore = canvas.isCachedPixelsValidHits;
+        pxList2.Replay(canvas);
+        CHECK(canvas.lastDrawCachedPixelsHadEmptyRef);
+        CHECK(canvas.isCachedPixelsValidHits == hitsBefore + 1u);
+    }
+
+    keel::println("  [PASS] TestSceneRetainedGpuPrimitives completed");
+}
+
 int main() {
     keel::println("[RUN] Testing GuiKit Core Foundation...");
 
@@ -6317,6 +6510,7 @@ int main() {
     TestTerminalChromeAndCommanderPreset();
     TestPopoverOverlayPlacementAndConditionalReopen();
     TestAddressBarBreadcrumbsEditHistoryAndChildren();
+    TestSceneRetainedGpuPrimitives();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Core tests passed successfully!");

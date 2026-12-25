@@ -33,6 +33,7 @@ enum class DrawCommandType : keel::u8 {
     DrawImage,
     DrawImageMask,
     DrawPixels,
+    DrawCachedPixels,
     DrawTexture,
     DrawGpuShaderPass
 };
@@ -52,6 +53,12 @@ struct DrawCachedLayerPayload {
     keel::u64 layerKey{0u};
     keel::u64 stateHash{0u};
     keel::f32 maxScaleRatio{1.0f};
+};
+
+/// Arena-allocated payload for `DrawCommandType::DrawCachedPixels`.
+struct DrawCachedPixelsPayload {
+    keel::u64 cacheKey{0u};
+    keel::u64 generation{0u};
 };
 
 /// Arena-allocated payload for `DrawCommandType::DrawPath`.
@@ -138,6 +145,7 @@ public:
     void PushImage(keel::StringRef source, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255);
     void PushImageMask(keel::StringRef source, Rect destRect, Color tint, keel::f32 cornerRadius = 0.0f);
     void PushPixels(PixelRef pixels, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255, bool copyPixels = false);
+    void PushCachedPixels(keel::u64 cacheKey, keel::u64 generation, PixelRef pixels, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255, bool copyPixels = false);
     void PushTexture(keel::u64 textureId, Rect destRect, keel::Optional<Rect> srcRect = keel::kNullOpt, Color tint = Color(255, 255, 255, 255));
     void PushGpuShaderPass(const GpuShaderPassDesc& pass, bool punchHole = true);
 
@@ -261,6 +269,8 @@ public:
     bool DrawImage(keel::StringRef source, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255) override;
     bool DrawImageMask(keel::StringRef source, Rect destRect, Color tint, keel::f32 cornerRadius = 0.0f) override;
     bool DrawPixels(PixelRef pixels, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255) override;
+    [[nodiscard]] bool IsCachedPixelsValid(keel::u64 cacheKey, keel::u64 generation, keel::u32 width = 0u, keel::u32 height = 0u) const noexcept override;
+    bool DrawCachedPixels(keel::u64 cacheKey, keel::u64 generation, PixelRef pixels, Rect destRect, keel::f32 cornerRadius = 0.0f, keel::u8 opacity = 255) override;
     void DrawTexture(keel::u64 textureId, Rect destRect, keel::Optional<Rect> srcRect = keel::kNullOpt, Color tint = Color(255, 255, 255, 255)) override;
 
     [[nodiscard]] keel::StringRef GetTextEngineName() const noexcept override;

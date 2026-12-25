@@ -416,6 +416,7 @@ void MainWindow::PrepareFrameTarget() {
     if (!m_window || !m_canvas) {
         return;
     }
+    m_ui.BindCanvas(m_canvas.get());
     keel::discard(m_window->MakeContextCurrent());
     m_window->BeginFrameTarget(*m_canvas, m_ui);
 

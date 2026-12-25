@@ -763,6 +763,7 @@ public:
         }
         return m_lastCanvas;
     }
+    void BindCanvas(ICanvas* canvas) noexcept { m_lastCanvas = canvas; }
     void ClearCanvas() noexcept { m_lastCanvas = nullptr; }
 
     // --- Clipboard & Host Services ---

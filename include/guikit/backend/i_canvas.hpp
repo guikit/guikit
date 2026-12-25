@@ -770,6 +770,33 @@ public:
         return true;
     }
 
+    /// Returns true if `(cacheKey, generation)` is already resident in the backend's hardware texture
+    /// cache with matching `(width, height)` (or any non-zero dimensions when `width == 0 && height == 0`),
+    /// pinning it as used in the current frame so `DrawListRecorder` can skip copying pixel payloads.
+    [[nodiscard]] virtual bool IsCachedPixelsValid(
+        keel::u64 /*cacheKey*/,
+        keel::u64 /*generation*/,
+        keel::u32 /*width*/ = 0u,
+        keel::u32 /*height*/ = 0u
+    ) const noexcept {
+        return false;
+    }
+
+    /// Draws an in-memory 32-bit ABGR8888 2D raster view identified by `(cacheKey, generation)`.
+    /// GPU backends retain a hardware texture for `cacheKey` and skip re-uploading when `generation`
+    /// and dimensions match; CPU backends fall back directly to `DrawPixels`.
+    virtual bool DrawCachedPixels(
+        keel::u64 cacheKey,
+        keel::u64 generation,
+        PixelRef pixels,
+        Rect destRect,
+        keel::f32 cornerRadius = 0.0f,
+        keel::u8 opacity = 255
+    ) {
+        keel::unused(cacheKey, generation);
+        return DrawPixels(pixels, destRect, cornerRadius, opacity);
+    }
+
     /// Draws a hardware or memory texture (e.g. SDL_Texture* handle or image id).
     virtual void DrawTexture(
         keel::u64 /*textureId*/,

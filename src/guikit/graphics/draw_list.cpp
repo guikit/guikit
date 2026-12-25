@@ -453,6 +453,52 @@ void DrawList::PushPixels(PixelRef pixels, Rect destRect, keel::f32 cornerRadius
     m_commands.push_back(cmd);
 }
 
+void DrawList::PushCachedPixels(
+    keel::u64 cacheKey,
+    keel::u64 generation,
+    PixelRef pixels,
+    Rect destRect,
+    keel::f32 cornerRadius,
+    keel::u8 opacity,
+    bool copyPixels
+) {
+    if (cacheKey == 0u) {
+        PushPixels(pixels, destRect, cornerRadius, opacity, copyPixels);
+        return;
+    }
+    if (opacity == 0u || destRect.w <= 0.0f || destRect.h <= 0.0f) return;
+    keel::Arena& arena = ActiveArena();
+    auto* payload = arena.alloc_array<DrawCachedPixelsPayload>(1u);
+    if (!payload) return;
+    payload->cacheKey = cacheKey;
+    payload->generation = generation;
+
+    PixelRef stored = pixels;
+    if (copyPixels && !pixels.Empty()) {
+        const keel::usize count = keel::as<keel::usize>(pixels.Width()) * pixels.Height();
+        keel::u32* buf = arena.alloc_array<keel::u32>(count);
+        if (!buf) return;
+        if (pixels.RowStride() == pixels.Width()) {
+            keel::mem_copy(buf, pixels.Data(), count * sizeof(keel::u32));
+        } else {
+            for (keel::u32 y = 0u; y < pixels.Height(); ++y) {
+                const auto row = pixels.Row(y);
+                keel::mem_copy(buf + keel::as<keel::usize>(y) * pixels.Width(), row.data(), pixels.Width() * sizeof(keel::u32));
+            }
+        }
+        stored = PixelRef(keel::ArrayRef<keel::u32>(buf, count), pixels.Width(), pixels.Height());
+    }
+
+    DrawCommand cmd{};
+    cmd.type = DrawCommandType::DrawCachedPixels;
+    cmd.pixels = stored;
+    cmd.rect = destRect;
+    cmd.p0 = cornerRadius;
+    cmd.opacity = opacity;
+    cmd.payload = payload;
+    m_commands.push_back(cmd);
+}
+
 void DrawList::PushTexture(keel::u64 textureId, Rect destRect, keel::Optional<Rect> srcRect, Color tint) {
     if (textureId == 0u || tint.a == 0u || destRect.w <= 0.0f || destRect.h <= 0.0f) return;
     DrawCommand cmd{};
@@ -603,6 +649,11 @@ void DrawList::Replay(ICanvas& target) const {
             case DrawCommandType::DrawPixels:
                 keel::discard(target.DrawPixels(cmd.pixels, cmd.rect, cmd.p0, cmd.opacity));
                 break;
+            case DrawCommandType::DrawCachedPixels:
+                if (const auto* payload = static_cast<const DrawCachedPixelsPayload*>(cmd.payload)) {
+                    keel::discard(target.DrawCachedPixels(payload->cacheKey, payload->generation, cmd.pixels, cmd.rect, cmd.p0, cmd.opacity));
+                }
+                break;
             case DrawCommandType::DrawTexture:
                 target.DrawTexture(cmd.handle, cmd.rect, cmd.flag ? keel::Optional<Rect>(cmd.auxRect) : keel::kNullOpt, cmd.color);
                 break;
@@ -726,7 +777,11 @@ void DrawListRecorder::FlushToTarget() {
             case DrawCommandType::DrawCachedLayer:
                 if (const auto* payload = static_cast<const DrawCachedLayerPayload*>(cmd.payload)) {
                     if (auto* lc = m_target->QueryRetainedLayerCanvas()) {
-                        keel::discard(lc->DrawCachedLayer(payload->layerKey, payload->stateHash, cmd.rect));
+                        if (payload->maxScaleRatio > 1.0f) {
+                            keel::discard(lc->DrawCachedLayerScaled(payload->layerKey, payload->stateHash, cmd.rect, payload->maxScaleRatio));
+                        } else {
+                            keel::discard(lc->DrawCachedLayer(payload->layerKey, payload->stateHash, cmd.rect));
+                        }
                     }
                 }
                 break;
@@ -752,6 +807,11 @@ void DrawListRecorder::FlushToTarget() {
                 break;
             case DrawCommandType::DrawPixels:
                 keel::discard(m_target->DrawPixels(cmd.pixels, cmd.rect, cmd.p0, cmd.opacity));
+                break;
+            case DrawCommandType::DrawCachedPixels:
+                if (const auto* payload = static_cast<const DrawCachedPixelsPayload*>(cmd.payload)) {
+                    keel::discard(m_target->DrawCachedPixels(payload->cacheKey, payload->generation, cmd.pixels, cmd.rect, cmd.p0, cmd.opacity));
+                }
                 break;
             case DrawCommandType::DrawTexture:
                 m_target->DrawTexture(cmd.handle, cmd.rect, cmd.flag ? keel::Optional<Rect>(cmd.auxRect) : keel::kNullOpt, cmd.color);
@@ -863,7 +923,18 @@ bool DrawListRecorder::DrawCachedLayerScaled(keel::u64 layerKey, keel::u64 state
 
 bool DrawListRecorder::BakeCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Vec2 logicalSize, const DrawList& localCommands) {
     auto* lc = m_target ? m_target->QueryRetainedLayerCanvas() : nullptr;
-    return lc && lc->BakeCachedLayer(layerKey, stateHash, logicalSize, localCommands);
+    if (!lc) {
+        return false;
+    }
+    const keel::f32 wantScale = GetScale();
+    const keel::f32 targetScale = m_target->GetScale();
+    if (wantScale > 0.0f && targetScale > 0.0f && keel::abs(wantScale - targetScale) > 1e-5f) {
+        m_target->PushTransform(Transform2D{wantScale / targetScale, Vec2{0.0f, 0.0f}});
+        const bool ok = lc->BakeCachedLayer(layerKey, stateHash, logicalSize, localCommands);
+        m_target->PopTransform();
+        return ok;
+    }
+    return lc->BakeCachedLayer(layerKey, stateHash, logicalSize, localCommands);
 }
 
 void DrawListRecorder::InvalidateCachedLayer(keel::u64 layerKey) noexcept {
@@ -1064,6 +1135,41 @@ bool DrawListRecorder::DrawPixels(PixelRef pixels, Rect destRect, keel::f32 corn
         return false;
     }
     m_list.PushPixels(pixels, destRect, cornerRadius, opacity, true);
+    return true;
+}
+
+bool DrawListRecorder::IsCachedPixelsValid(
+    keel::u64 cacheKey,
+    keel::u64 generation,
+    keel::u32 width,
+    keel::u32 height
+) const noexcept {
+    return m_target && m_target->IsCachedPixelsValid(cacheKey, generation, width, height);
+}
+
+bool DrawListRecorder::DrawCachedPixels(
+    keel::u64 cacheKey,
+    keel::u64 generation,
+    PixelRef pixels,
+    Rect destRect,
+    keel::f32 cornerRadius,
+    keel::u8 opacity
+) {
+    if (opacity == 0u || destRect.w <= 0.0f || destRect.h <= 0.0f) {
+        return false;
+    }
+    if (cacheKey != 0u && m_target != nullptr) {
+        const keel::u32 w = pixels.Empty() ? 0u : pixels.Width();
+        const keel::u32 h = pixels.Empty() ? 0u : pixels.Height();
+        if (m_target->IsCachedPixelsValid(cacheKey, generation, w, h)) {
+            m_list.PushCachedPixels(cacheKey, generation, PixelRef{}, destRect, cornerRadius, opacity, false);
+            return true;
+        }
+    }
+    if (pixels.Empty()) {
+        return false;
+    }
+    m_list.PushCachedPixels(cacheKey, generation, pixels, destRect, cornerRadius, opacity, true);
     return true;
 }
 
