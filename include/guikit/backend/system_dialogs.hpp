@@ -126,6 +126,15 @@ void ShowFileDialogAsync(
 /// ("File Explorer" on Windows, "Finder" on macOS, "File Manager" on Linux/other).
 [[nodiscard]] keel::StringRef FileManagerDisplayName() noexcept;
 
+/// Returns true when the active window host provides native OS file/folder picker dialogs.
+[[nodiscard]] bool SupportsFileDialogs(const Context& ui) noexcept;
+
+/// Returns true when the active window host supports multiple independent OS windows.
+[[nodiscard]] bool SupportsMultiWindow(const Context& ui) noexcept;
+
+/// Returns true when the active window host allows programmatic closing of the main window.
+[[nodiscard]] bool SupportsWindowClose(const Context& ui) noexcept;
+
 /// Returns true when the active window host supports revealing files/folders in the native desktop file manager.
 [[nodiscard]] bool SupportsFileManagerReveal(const Context& ui) noexcept;
 

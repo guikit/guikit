@@ -92,6 +92,8 @@ struct WindowHostService {
     keel::Function<void()> startSystemMove{};
     keel::Function<void(WindowHitRegion)> startSystemResize{};
     keel::Function<bool()> supportsFileDialogs{};
+    keel::Function<bool()> supportsMultiWindow{};
+    keel::Function<bool()> supportsWindowClose{};
     keel::Function<FileDialogResult(const FileDialogOptions&)> showFileDialog{};
     keel::Function<void(const FileDialogOptions&, keel::Function<void(FileDialogResult)>)> showFileDialogAsync{};
     keel::Function<MessageBoxChoice(const MessageBoxOptions&)> showMessageBox{};

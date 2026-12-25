@@ -126,6 +126,8 @@ public:
     [[nodiscard]] bool IsFocused() const noexcept;
     [[nodiscard]] bool SupportsCustomTitleBar() const noexcept;
     [[nodiscard]] bool SupportsServerTitleBar() const noexcept;
+    [[nodiscard]] bool SupportsMultiWindow() const noexcept;
+    [[nodiscard]] bool SupportsWindowClose() const noexcept;
     [[nodiscard]] bool IsCustomTitleBar() const noexcept;
     bool SetCustomTitleBar(bool enabled) noexcept;
     void SetWindowCornerStyle(WindowCornerStyle style) noexcept;

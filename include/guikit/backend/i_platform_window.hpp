@@ -203,6 +203,12 @@ public:
     virtual void StartSystemMove() noexcept {}
     virtual void StartSystemResize(WindowHitRegion /*edge*/) noexcept {}
 
+    /// Returns `true` when the windowing host supports spawning/managing multiple independent OS windows.
+    [[nodiscard]] virtual bool SupportsMultiWindow() const noexcept { return false; }
+
+    /// Returns `true` when the application can programmatically close its top-level OS window.
+    [[nodiscard]] virtual bool SupportsWindowClose() const noexcept { return false; }
+
     /// Returns `true` when the OS/compositor provides external resize borders outside the client area
     /// on Left, Right, and Bottom (e.g. Win32 `WS_THICKFRAME` CSD windows), so `Context::ResolveWindowHitRegion`
     /// only reserves the top interior resize edge (`y < resizeBorderDp`).

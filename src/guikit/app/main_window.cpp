@@ -218,6 +218,8 @@ bool MainWindow::Initialize() {
             }
         },
         .supportsFileDialogs = [this]() -> bool { return m_window && m_window->SupportsFileDialogs(); },
+        .supportsMultiWindow = [this]() -> bool { return SupportsMultiWindow(); },
+        .supportsWindowClose = [this]() -> bool { return SupportsWindowClose(); },
         .showFileDialog = [this](const FileDialogOptions& opts) -> FileDialogResult {
             return ShowFileDialog(opts);
         },
@@ -1084,6 +1086,14 @@ MessageBoxChoice MainWindow::ShowMessageBox(const MessageBoxOptions& opts) {
     const MessageBoxChoice choice = m_window->ShowMessageBox(opts);
     m_ui.ResetMouseButtonsAfterModalDialog();
     return choice;
+}
+
+bool MainWindow::SupportsMultiWindow() const noexcept {
+    return m_window && m_window->SupportsMultiWindow();
+}
+
+bool MainWindow::SupportsWindowClose() const noexcept {
+    return m_window && m_window->SupportsWindowClose();
 }
 
 bool MainWindow::SupportsFileManagerReveal() const noexcept {

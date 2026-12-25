@@ -3523,6 +3523,21 @@ keel::StringRef FileManagerDisplayName() noexcept {
 #endif
 }
 
+bool SupportsFileDialogs(const Context& ui) noexcept {
+    const WindowHostService& host = ui.GetWindowHostService();
+    return host.supportsFileDialogs ? host.supportsFileDialogs() : false;
+}
+
+bool SupportsMultiWindow(const Context& ui) noexcept {
+    const WindowHostService& host = ui.GetWindowHostService();
+    return host.supportsMultiWindow ? host.supportsMultiWindow() : false;
+}
+
+bool SupportsWindowClose(const Context& ui) noexcept {
+    const WindowHostService& host = ui.GetWindowHostService();
+    return host.supportsWindowClose ? host.supportsWindowClose() : false;
+}
+
 bool SupportsFileManagerReveal(const Context& ui) noexcept {
     const WindowHostService& host = ui.GetWindowHostService();
     return host.supportsFileManagerReveal ? host.supportsFileManagerReveal() : false;
