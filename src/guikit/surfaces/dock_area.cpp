@@ -3408,7 +3408,8 @@ void UpdateOverflowPopup(
     Id idOverflowPopup,
     DockInteractOutcome& out
 ) {
-    const DockNode& ovNode = layout.Nodes()[st.openOverflowNode];
+    const auto nodes = layout.Nodes();
+    const DockNode& ovNode = nodes[st.openOverflowNode];
     const ComponentMetrics& m = theme.GetMetrics(opts.size);
     const keel::f32 rowH = keel::max(26.0f, m.defaultHeight);
     const keel::f32 pad = 4.0f;
@@ -4193,8 +4194,10 @@ void DrawOverflowMenuOverlay(
     bool hovClose,
     UiSize szCopy
 ) {
-    if (!plPtr || !plPtr->layout || ovIdx >= plPtr->layout->Nodes().size()) return;
-    const DockNode& dn = plPtr->layout->Nodes()[ovIdx];
+    if (!plPtr || !plPtr->layout) return;
+    const auto nodes = plPtr->layout->Nodes();
+    if (ovIdx >= nodes.size()) return;
+    const DockNode& dn = nodes[ovIdx];
     if (dn.kind != DockNodeKind::Tabs) return;
     const auto& pal = themeCopy.palette;
     const ComponentMetrics& m = themeCopy.GetMetrics(szCopy);

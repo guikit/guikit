@@ -4187,7 +4187,8 @@ TextAreaResponse RunTextAreaCore(
             s.compHoveredIdx = -1;
             s.compScrollY = 0.0f;
             if (!data->effectiveDisabled && !data->opts.readOnly && data->opts.enableCompletions && cPtr->Completions().size() == 1u) {
-                const CodeCompletionItem& single = cPtr->Completions()[0u];
+                const auto comps = cPtr->Completions();
+                const CodeCompletionItem& single = comps[0u];
                 const keel::String insOwned = keel::String::from(single.insertText.empty() ? single.label : single.insertText);
                 const keel::StringRef ins = insOwned.as_ref();
                 const keel::usize maxOff = postSrc.ByteLength();

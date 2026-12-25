@@ -52,15 +52,6 @@ namespace {
     return keel::as<keel::f32>(keel::utf8_codepoint_count(text)) * (fontSize * adv);
 }
 
-[[nodiscard]] keel::f32 MeasureStyledWidth(
-    keel::StringRef text,
-    keel::f32 fontSize,
-    ICanvas* canvas,
-    FontStyle style
-) noexcept {
-    return MeasureStyledWidthImpl(text, fontSize, canvas, style);
-}
-
 } // namespace
 
 keel::f32 TextUtil::MeasureStyledWidth(
