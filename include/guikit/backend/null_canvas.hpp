@@ -3,6 +3,8 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "keel/array.h"
 #include "keel/small_array.h"
+#include "keel/smart_ptr.h"
+#include "keel/string.h"
 
 namespace guikit {
 
@@ -203,6 +205,16 @@ private:
         );
     }
 
+    struct OwnedGpuShaderStrings {
+        keel::String shaderId;
+        keel::String glslEs2;
+        keel::String wgsl;
+        keel::String hlsl;
+        keel::String msl;
+    };
+
+    GpuShaderSource InternShaderSource(const GpuShaderSource& src);
+
     keel::u32 m_width{0};
     keel::u32 m_height{0};
     keel::f32 m_scale{1.0f};
@@ -212,6 +224,7 @@ private:
     keel::SmallArray<Rect, 16> m_clipStack;
     bool m_gpuShadersEnabled{false};
     keel::Array<GpuShaderPassDesc> m_gpuPasses;
+    keel::Array<keel::UniquePtr<OwnedGpuShaderStrings>> m_ownedGpuShaders;
     TextRenderSettings m_textSettings{};
     Stats m_stats{};
 };

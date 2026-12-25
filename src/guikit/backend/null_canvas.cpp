@@ -300,6 +300,39 @@ void NullCanvas::DrawTexture(
     ++m_stats.drawTextureCount;
 }
 
+ICanvas::GpuShaderSource NullCanvas::InternShaderSource(const GpuShaderSource& src) {
+    for (const auto& entry : m_ownedGpuShaders) {
+        if (entry->shaderId.as_ref() == src.shaderId &&
+            entry->glslEs2.as_ref() == src.glslEs2 &&
+            entry->wgsl.as_ref() == src.wgsl &&
+            entry->hlsl.as_ref() == src.hlsl &&
+            entry->msl.as_ref() == src.msl) {
+            return GpuShaderSource{
+                .shaderId = entry->shaderId.as_ref(),
+                .glslEs2 = entry->glslEs2.as_ref(),
+                .wgsl = entry->wgsl.as_ref(),
+                .hlsl = entry->hlsl.as_ref(),
+                .msl = entry->msl.as_ref()
+            };
+        }
+    }
+    auto owned = keel::make_unique<OwnedGpuShaderStrings>();
+    owned->shaderId = keel::String::from(src.shaderId);
+    owned->glslEs2 = keel::String::from(src.glslEs2);
+    owned->wgsl = keel::String::from(src.wgsl);
+    owned->hlsl = keel::String::from(src.hlsl);
+    owned->msl = keel::String::from(src.msl);
+    const GpuShaderSource stable{
+        .shaderId = owned->shaderId.as_ref(),
+        .glslEs2 = owned->glslEs2.as_ref(),
+        .wgsl = owned->wgsl.as_ref(),
+        .hlsl = owned->hlsl.as_ref(),
+        .msl = owned->msl.as_ref()
+    };
+    m_ownedGpuShaders.push_back(keel::move(owned));
+    return stable;
+}
+
 bool NullCanvas::DrawGpuShaderPass(const GpuShaderPassDesc& pass, bool /*punchHole*/) {
     if (!m_gpuShadersEnabled || pass.shader.shaderId.empty() || pass.shader.glslEs2.empty() ||
         pass.dataField.empty() || pass.plotRect.w <= 0.0f || pass.plotRect.h <= 0.0f) {
@@ -324,6 +357,7 @@ bool NullCanvas::DrawGpuShaderPass(const GpuShaderPassDesc& pass, bool /*punchHo
         return true;
     }
 
+    scaled.shader = InternShaderSource(pass.shader);
     for (auto& existing : m_gpuPasses) {
         if (existing.widgetId == scaled.widgetId) {
             existing = scaled;
