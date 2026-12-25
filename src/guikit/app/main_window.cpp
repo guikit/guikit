@@ -2,6 +2,7 @@
 
 #include "guikit/backend/null_canvas.hpp"
 #include "guikit/core/assets.hpp"
+#include "guikit/graphics/graphics_simd.hpp"
 #include "guikit/layout/column.hpp"
 #include "guikit/style/style_painter.hpp"
 #include "guikit/surfaces/card.hpp"
@@ -10,6 +11,9 @@
 #include "keel/fs.h"
 #include "keel/math.h"
 #include "keel/time.h"
+#if !defined(KEEL_FREESTANDING)
+#include "keel/thread_pool.h"
+#endif
 
 namespace guikit {
 
@@ -21,6 +25,10 @@ PlatformRegistration g_defaultPlatform{};
 
 void RegisterDefaultPlatform(PlatformRegistration reg) noexcept {
     g_defaultPlatform = reg;
+}
+
+keel::StringRef GetActiveSimdTargetName() noexcept {
+    return detail::GetActiveHighwayTargetName();
 }
 
 PlatformRegistration GetDefaultPlatform() noexcept {
@@ -587,13 +595,180 @@ void MainWindow::RenderFrame() {
                 m_ui.SetInspectMode(!m_ui.IsInspectMode());
             } else if (m_ui.ConsumeAction(KeyAction::ToggleDebugBounds)) {
                 m_ui.SetDebugBounds(!m_ui.IsDebugBounds());
+            } else if (m_ui.ConsumeAction(KeyAction::ToggleTelemetryHud)) {
+                SetTelemetryHudVisible(!m_telemetryHudVisible);
             }
         }
+    }
+    bool hudInvalidatedThisFrame = false;
+    if (m_telemetryHudVisible) {
+        const Vec2 logicalSize = m_ui.GetViewportSize() / keel::max(0.1f, m_ui.GetPixelsPerDp());
+        const keel::f32 hudW = 288.0f;
+        const keel::f32 hudH = 174.0f;
+        const Rect hudRect(keel::max(8.0f, logicalSize.x - hudW - 12.0f), 42.0f, hudW, hudH);
+        const Rect prevHudRect = m_lastHudRect;
+        const bool hudMoved = (prevHudRect.w > 0.0f && prevHudRect.h > 0.0f) &&
+                              (keel::abs(prevHudRect.x - hudRect.x) > 0.5f ||
+                               keel::abs(prevHudRect.y - hudRect.y) > 0.5f ||
+                               keel::abs(prevHudRect.w - hudRect.w) > 0.5f ||
+                               keel::abs(prevHudRect.h - hudRect.h) > 0.5f);
+        m_lastHudRect = hudRect;
+
+        PlatformDiagnostics diag{};
+        m_window->QueryPlatformDiagnostics(diag);
+#if !defined(KEEL_FREESTANDING)
+        if (diag.cpuOnlineCount <= 1u) {
+            diag.cpuOnlineCount = keel::max<keel::u32>(1u, keel::hardware_concurrency());
+        }
+#endif
+        if (diag.simdTargetName.empty()) {
+            diag.simdTargetName.assign(detail::GetActiveHighwayTargetName());
+        }
+        if (diag.rendererName.empty()) {
+            const keel::StringRef backendName = m_canvas->GetBackendName();
+            if (!backendName.empty()) {
+                diag.rendererName.assign(backendName);
+            } else {
+                diag.rendererName.assign(m_canvas->UsesCpuFramebuffer() ? "SwCanvas (CPU)" : "GlEs3Canvas (GPU)");
+            }
+        }
+        if (diag.gpuBackendName.empty()) {
+            diag.gpuBackendName.assign(m_canvas->UsesCpuFramebuffer() ? "Software" : "OpenGL/ES3");
+        }
+        if (!m_canvas->UsesCpuFramebuffer()) {
+            diag.gpu3dActive = true;
+        }
+
+        const keel::i32 fbW = m_window->GetFramebufferWidth();
+        const keel::i32 fbH = m_window->GetFramebufferHeight();
+        const keel::f32 dpi = GetDpiScale();
+        const keel::f32 fps = m_metrics.GetFps();
+        const keel::f32 cpuMs = m_metrics.GetCpuTimeMs();
+        const keel::f32 gpuMs = m_metrics.GetGpuTimeMs();
+        const keel::f32 ramMb = m_metrics.GetRamUsageMb();
+        const keel::u32 lastDirtyCount = m_lastSceneDirtyCount;
+        const bool lastFull = m_lastSceneFullRepaint;
+        const keel::StaticArray<keel::f32, 60> hist = m_hudCpuMsHistory;
+        const keel::usize histHead = m_hudHistoryHead;
+        const keel::usize histCount = m_hudHistoryCount;
+
+        // Separate immediate structural changes from 4 Hz (250 ms) throttled metric refreshes
+        // to eliminate period-2 dirty-rect / early-startup metric oscillation.
+        const keel::u64 structuralHash = keel::hash_args(
+            keel::round_i32(hudRect.x),
+            keel::round_i32(hudRect.y),
+            fbW, fbH, keel::round_i32(dpi * 100.0f),
+            diag.hwCursorActive, diag.vsyncActive, diag.dataVfsMounted,
+            diag.storageDeviceName.as_ref(),
+            diag.gpuBackendName.as_ref(), diag.simdTargetName.as_ref()
+        );
+        const keel::u64 metricHash = keel::hash_args(
+            keel::round_i32(fps * 10.0f),
+            keel::round_i32(cpuMs * 100.0f),
+            keel::round_i32(gpuMs * 100.0f),
+            keel::round_i32(ramMb * 10.0f)
+        );
+        const bool structuralChanged = hudMoved || (structuralHash != m_lastHudVisualHash);
+        const bool metricRefreshDue = (metricHash != m_lastHudMetricHash) &&
+                                      (m_lastHudRefreshNs == 0u ||
+                                       (frameWorkStartNs > m_lastHudRefreshNs &&
+                                        (frameWorkStartNs - m_lastHudRefreshNs) >= 250000000ULL));
+        if (structuralChanged || metricRefreshDue) {
+            m_lastHudVisualHash = structuralHash;
+            m_lastHudMetricHash = metricHash;
+            m_lastHudRefreshNs = frameWorkStartNs;
+            if (hudMoved) {
+                m_ui.InvalidateDamageRectQuiet(prevHudRect);
+            }
+            m_ui.InvalidateDamageRectQuiet(hudRect);
+            hudInvalidatedThisFrame = true;
+        }
+
+        m_ui.RegisterBoundedOverlay(hudRect, [hudRect, diag, fbW, fbH, logicalSize, dpi, fps, cpuMs, gpuMs, ramMb, lastDirtyCount, lastFull, hist, histHead, histCount](ICanvas& c) {
+            const Color bg(10, 15, 24, 232);
+            const Color border(56, 189, 248, 170);
+            const Color labelCol(148, 163, 184, 255);
+            const Color valCol(241, 245, 249, 255);
+            const Color accentCol(56, 189, 248, 255);
+            const Color okCol(74, 222, 128, 255);
+            const Color warnCol(251, 191, 36, 255);
+
+            c.DrawRoundRect(hudRect, 6.0f, bg, border, 1.2f);
+            const keel::f32 x = hudRect.x + 10.0f;
+            const keel::f32 w = hudRect.w - 20.0f;
+            keel::f32 y = hudRect.y + 8.0f;
+
+            c.DrawText("TELEMETRY HUD  [F12]", {x, y}, 10.5f, accentCol);
+            char fpsBuf[48];
+            const keel::StringRef fpsRef = keel::format_buf(fpsBuf, "%.1f FPS  |  RAM %.1f MB", fps, ramMb);
+            const keel::f32 fpsW = c.MeasureText(fpsRef, 10.0f).x;
+            c.DrawText(fpsRef, {hudRect.Right() - 10.0f - fpsW, y}, 10.0f, (fps >= 50.0f || fps <= 0.1f) ? okCol : warnCol);
+            y += 16.0f;
+
+            char timingBuf[96];
+            c.DrawText(keel::format_buf(timingBuf, "CPU: %.2f ms   GPU: %.2f ms", cpuMs, gpuMs), {x, y}, 10.0f, valCol);
+            y += 15.0f;
+
+            // 60-sample CPU frame-time sparkline with 16.6 ms reference line
+            const Rect chartR(x, y, w, 30.0f);
+            c.DrawRoundRect(chartR, 3.0f, Color(15, 23, 42, 220), Color(51, 65, 85, 160), 1.0f);
+            const keel::f32 maxMs = 25.0f;
+            const keel::f32 refY = chartR.Bottom() - (16.6f / maxMs) * (chartR.h - 4.0f) - 2.0f;
+            c.DrawLine({chartR.x + 2.0f, refY}, {chartR.Right() - 2.0f, refY}, warnCol.WithAlpha(110), 1.0f);
+            const keel::f32 barW = (chartR.w - 4.0f) / 60.0f;
+            const keel::usize startSlot = (histHead + 60u - histCount) % 60u;
+            for (keel::usize i = 0u; i < histCount; ++i) {
+                const keel::f32 ms = hist[(startSlot + i) % 60u];
+                const keel::f32 bh = keel::clamp(ms / maxMs, 0.04f, 1.0f) * (chartR.h - 4.0f);
+                const Color bc = (ms > 16.6f) ? Color(244, 63, 94, 230) : accentCol.WithAlpha(210);
+                c.DrawRect(Rect(chartR.x + 2.0f + keel::as<keel::f32>(i) * barW, chartR.Bottom() - 2.0f - bh, keel::max(1.0f, barW - 1.0f), bh), bc);
+            }
+            y += 37.0f;
+
+            char lineBuf[128];
+            c.DrawText(keel::format_buf(lineBuf, "Platform: %s", diag.platformName.as_ref()), {x, y}, 9.5f, labelCol); y += 14.0f;
+            c.DrawText(keel::format_buf(lineBuf, "GPU: %s  (%s)", diag.gpuBackendName.as_ref(), diag.gpu3dActive ? "3D" : "2D/CPU"), {x, y}, 9.5f, valCol); y += 14.0f;
+            c.DrawText(keel::format_buf(lineBuf, "Render: %s  |  SIMD: %s", diag.rendererName.as_ref(), diag.simdTargetName.as_ref()), {x, y}, 9.5f, okCol); y += 14.0f;
+            c.DrawText(keel::format_buf(lineBuf, "SMP: %u cpu / %u workers  |  VSync: %s", diag.cpuOnlineCount, diag.renderWorkerCount, diag.vsyncActive ? "ON" : "OFF"), {x, y}, 9.5f, labelCol); y += 14.0f;
+            c.DrawText(keel::format_buf(lineBuf, "FB: %dx%d px  (%.0fx%.0f dp @ %.0f%%)", fbW, fbH, logicalSize.x, logicalSize.y, dpi * 100.0f), {x, y}, 9.5f, labelCol); y += 14.0f;
+            char vfsBuf[64];
+            const keel::StringRef vfsRef = diag.dataVfsMounted
+                ? (diag.storageDeviceName.empty()
+                    ? keel::StringRef("/data")
+                    : keel::format_buf(vfsBuf, "/data (%s)", diag.storageDeviceName.as_ref()))
+                : keel::StringRef("none");
+            if (lastFull) {
+                c.DrawText(keel::format_buf(lineBuf, "Damage: FULL  |  HWCur: %s  |  VFS: %s", diag.hwCursorActive ? "ON" : "SW", vfsRef), {x, y}, 9.5f, valCol);
+            } else {
+                c.DrawText(keel::format_buf(lineBuf, "Damage: %u rects  |  HWCur: %s  |  VFS: %s", lastDirtyCount, diag.hwCursorActive ? "ON" : "SW", vfsRef), {x, y}, 9.5f, valCol);
+            }
+            y += 14.0f;
+            const keel::f64 flushedMpx = keel::as<keel::f64>(diag.pixelsFlushed) / 1000000.0;
+            c.DrawText(keel::format_buf(lineBuf, "Presents: %llu  |  WC: %.1f MPx  |  Swaps: %llu",
+                                        diag.presentCount,
+                                        flushedMpx,
+                                        diag.gpuSwapCount),
+                       {x, y}, 9.5f, labelCol);
+        });
     }
     if (!IsDirtyRectAvailable() && m_ui.IsDirtyRectEnabled()) {
         m_ui.SetDirtyRectEnabled(false);
     }
     m_ui.EndFrame(*m_canvas);
+    if (m_ui.HasDirtyDamage()) {
+        const bool full = m_ui.IsFullRepaint();
+        const keel::u32 rawRects = keel::as<keel::u32>(m_ui.GetDirtyRects().size());
+        if (full) {
+            m_lastSceneFullRepaint = true;
+            m_lastSceneDirtyCount = rawRects;
+        } else if (!hudInvalidatedThisFrame) {
+            m_lastSceneFullRepaint = false;
+            m_lastSceneDirtyCount = rawRects;
+        } else if (rawRects > 1u) {
+            m_lastSceneFullRepaint = false;
+            m_lastSceneDirtyCount = rawRects - 1u;
+        }
+    }
     m_window->SetCursor(m_ui.GetCursor());
     {
         const keel::f32 pxPerDp = m_ui.GetPixelsPerDp();
@@ -625,6 +800,13 @@ void MainWindow::RenderFrame() {
     }
 
     m_metrics.EndFrame(keel::max(1.0f, m_config.targetFps));
+    if (shouldPresent) {
+        m_hudCpuMsHistory[m_hudHistoryHead] = m_metrics.GetCpuTimeMs();
+        m_hudHistoryHead = (m_hudHistoryHead + 1u) % 60u;
+        if (m_hudHistoryCount < 60u) {
+            ++m_hudHistoryCount;
+        }
+    }
 
     if (!shouldPresent && m_ui.NeedsRepaint()) {
         const keel::u64 frameEndNs = keel::monotonic_ns();
@@ -639,6 +821,21 @@ void MainWindow::WakeUp() noexcept {
     if (m_window) {
         m_window->WakeUp();
     }
+}
+
+void MainWindow::SetTelemetryHudVisible(bool visible) noexcept {
+    if (m_telemetryHudVisible == visible) return;
+    m_telemetryHudVisible = visible;
+    m_lastHudVisualHash = 0u;
+    m_lastHudMetricHash = 0u;
+    m_lastHudRefreshNs = 0u;
+    if (m_lastHudRect.w > 0.0f && m_lastHudRect.h > 0.0f) {
+        m_ui.InvalidateRect(m_lastHudRect);
+    } else {
+        m_ui.InvalidateAll();
+    }
+    m_ui.RequestRepaint(2);
+    WakeUp();
 }
 
 void MainWindow::OpenUrl(keel::StringRef url) const noexcept {

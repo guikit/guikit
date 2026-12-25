@@ -61,6 +61,26 @@ struct PlatformWindowDesc {
 /// Function pointer signature for resolving OpenGL / OpenGL ES entry points from a live context.
 using GlProcAddressFn = void*(*)(const char* procName);
 
+/// Platform-neutral runtime diagnostics snapshot displayed by the optional `F12` Telemetry HUD.
+struct PlatformDiagnostics {
+    keel::FixedString<64> platformName{};
+    keel::FixedString<64> gpuBackendName{};
+    keel::FixedString<64> rendererName{};
+    keel::FixedString<32> simdTargetName{};
+    keel::FixedString<32> storageDeviceName{};
+    keel::u32 cpuOnlineCount{1u};
+    keel::u32 renderWorkerCount{0u};
+    keel::u64 presentCount{0u};
+    keel::u64 cursorFlushCount{0u};
+    keel::u64 pixelsFlushed{0u};
+    keel::u64 gpuSwapCount{0u};
+    bool gpu3dActive{false};
+    bool hwCursorActive{false};
+    bool edidActive{false};
+    bool vsyncActive{false};
+    bool dataVfsMounted{false};
+};
+
 /// Abstract OS window + native graphics surface contract (SDL3, Win32, X11, Wayland, Emscripten, Headless).
 ///
 /// Single unified platform windowing abstraction across the entire GuiKit ecosystem:
@@ -266,8 +286,14 @@ public:
     /// or `keel::kNullOpt` if unavailable or unknown.
     [[nodiscard]] virtual keel::Optional<ThemeMode> QuerySystemTheme() const noexcept { return QueryOsSystemTheme(); }
 
-    /// Human-readable platform identifier (e.g. "SDL3", "Win32 + WGL", "X11 + EGL", "Headless").
+        /// Human-readable platform identifier (e.g. "SDL3", "Win32 + WGL", "X11 + EGL", "Headless").
     [[nodiscard]] virtual keel::StringRef GetPlatformName() const noexcept = 0;
+
+    /// Populates optional runtime/hardware diagnostics for the `F12` telemetry overlay.
+    virtual void QueryPlatformDiagnostics(PlatformDiagnostics& out) const noexcept {
+        out.platformName.assign(GetPlatformName());
+        out.vsyncActive = IsVsyncEnabled();
+    }
 };
 
 /// Factory callback that instantiates an `ICanvas` bound to an already-created `IPlatformWindow`
@@ -280,6 +306,9 @@ struct PlatformRegistration {
     keel::UniquePtr<ICanvas> (*createCanvas)(IPlatformWindow& window) = nullptr;
     GraphicsApi graphicsApi{GraphicsApi::None};
 };
+
+/// Returns the active runtime SIMD target name (e.g. "AVX2", "SSE4", "NEON", "RVV", "LSX", "Scalar").
+[[nodiscard]] keel::StringRef GetActiveSimdTargetName() noexcept;
 
 /// Registers the default platform window & canvas factory used by `MainWindow` when no explicit window is injected.
 void RegisterDefaultPlatform(PlatformRegistration reg) noexcept;

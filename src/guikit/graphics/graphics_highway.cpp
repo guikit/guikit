@@ -1402,6 +1402,10 @@ void BlitSubpixelGlyphRowImpl(
     }
 }
 
+keel::i64 GetDispatchedTargetCodeImpl() {
+    return keel::as<keel::i64>(HWY_TARGET);
+}
+
 } // namespace guikit::detail::HWY_NAMESPACE
 HWY_AFTER_NAMESPACE();
 
@@ -1423,6 +1427,7 @@ HWY_EXPORT(ToneMapRgbU16RowImpl);
 HWY_EXPORT(ToneMapRgbU8RowImpl);
 HWY_EXPORT(BlitGrayscaleGlyphRowImpl);
 HWY_EXPORT(BlitSubpixelGlyphRowImpl);
+HWY_EXPORT(GetDispatchedTargetCodeImpl);
 } // namespace
 
 void FilterSubpixel3xRowHwy(
@@ -1582,6 +1587,11 @@ void BlitSubpixelGlyphRowHwy(
         dstRow, srcRowRgb, spanW, idxR, idxG, idxB, srcR, srcG, srcB, srcA, srcLuma, srcOpaquePx,
         keepLightQ8, keepDarkQ8, useGamma, covLutDarkOnLight, covLutLightOnDark, toLinear12, toSrgb8
     );
+}
+
+keel::StringRef GetActiveHighwayTargetName() noexcept {
+    const char* name = hwy::TargetName(HWY_DYNAMIC_DISPATCH(GetDispatchedTargetCodeImpl)());
+    return (name != nullptr && name[0] != '\0') ? keel::StringRef(name) : keel::StringRef("Scalar");
 }
 
 } // namespace guikit::detail

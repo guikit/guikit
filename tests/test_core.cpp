@@ -6685,6 +6685,85 @@ static void TestTextCompositorHighwayParity() {
     }
 }
 
+static void TestTelemetryHudAndHighwayTarget() {
+    using namespace guikit;
+
+    const keel::StringRef targetName = GetActiveSimdTargetName();
+    CHECK(!targetName.empty() && targetName != "Unknown");
+
+    struct HeadlessHudWindow final : public IPlatformWindow {
+        keel::i32 width{800};
+        keel::i32 height{600};
+        mutable keel::u64 presents{0u};
+        bool Create(const PlatformWindowDesc&, Context&, WindowHostCallbacks) override { return true; }
+        void Destroy() noexcept override {}
+        bool PumpEvents(Context&, bool, keel::i32) override { return true; }
+        keel::i32 GetFramebufferWidth() const noexcept override { return width; }
+        keel::i32 GetFramebufferHeight() const noexcept override { return height; }
+        keel::StringRef GetPlatformName() const noexcept override { return "HeadlessHudTest"; }
+        void QueryPlatformDiagnostics(PlatformDiagnostics& out) const noexcept override {
+            out.platformName.assign("HeadlessHudTest");
+            out.presentCount = ++presents; // Monotonic counter must NOT cause self-invalidation loop
+        }
+    };
+
+    struct NullCpuCanvas final : public NullCanvas, public ICpuSurfaceCanvas {
+        ICpuSurfaceCanvas* QueryCpuSurface() noexcept override { return this; }
+        const ICpuSurfaceCanvas* QueryCpuSurface() const noexcept override { return this; }
+        SurfacePixelFormat GetPixelFormat() const noexcept override { return SurfacePixelFormat::ABGR8888_Premul; }
+        void SetTarget(keel::u32*, keel::u32, keel::u32, keel::u32) override {}
+        bool CaptureRegion(Rect, keel::Array<keel::u32>&, keel::u32&, keel::u32&) override { return false; }
+        bool RestoreRegion(Rect, PixelRef) override { return false; }
+    };
+
+    auto winPtr = keel::make_unique<HeadlessHudWindow>();
+    HeadlessHudWindow* rawWin = winPtr.get();
+    MainWindowConfig cfg{};
+    cfg.width = 800;
+    cfg.height = 600;
+    cfg.autoShellScope = true;
+    cfg.reactiveMode = true;
+    MainWindow win(cfg, keel::move(winPtr), keel::make_unique<NullCpuCanvas>());
+    CHECK(win.Initialize());
+    CHECK(!win.IsTelemetryHudVisible());
+
+    // Toggle ON via F12
+    win.GetUi().OnKeyDown(Key::F12);
+    CHECK(win.StepFrame());
+    CHECK(win.IsTelemetryHudVisible());
+
+    // Settle metrics history and verify consecutive idle frames produce 0 dirty damage
+    // despite monotonic presentCount incrementing every QueryPlatformDiagnostics call.
+    for (keel::i32 i = 0; i < 6; ++i) {
+        keel::discard(win.StepFrame());
+    }
+    CHECK(!win.GetUi().NeedsRepaint());
+    keel::discard(win.StepFrame());
+    CHECK(!win.GetUi().HasDirtyDamage());
+
+    // Resizing viewport width must invalidate both the old and new HUD rects
+    const keel::f32 oldHudX = 800.0f - 288.0f - 12.0f;
+    rawWin->width = 1024;
+    CHECK(win.StepFrame());
+    CHECK(win.GetUi().HasDirtyDamage());
+    bool coversOld = false;
+    bool coversNew = false;
+    const keel::f32 newHudX = 1024.0f - 288.0f - 12.0f;
+    for (const Rect& dr : win.GetUi().GetDirtyRects()) {
+        if (dr.Intersects(Rect(oldHudX, 42.0f, 288.0f, 174.0f))) coversOld = true;
+        if (dr.Intersects(Rect(newHudX, 42.0f, 288.0f, 174.0f))) coversNew = true;
+    }
+    CHECK(coversOld || win.GetUi().IsFullRepaint());
+    CHECK(coversNew || win.GetUi().IsFullRepaint());
+
+    // Toggle OFF via F12
+    win.GetUi().OnKeyDown(Key::F12);
+    CHECK(win.StepFrame());
+    CHECK(!win.IsTelemetryHudVisible());
+
+    win.Shutdown();
+}
+
 int main() {
     keel::println("[RUN] Testing GuiKit Core Foundation...");
 
@@ -6728,6 +6807,7 @@ int main() {
     TestAddressBarBreadcrumbsEditHistoryAndChildren();
     TestSceneRetainedGpuPrimitives();
     TestTextCompositorHighwayParity();
+    TestTelemetryHudAndHighwayTarget();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Core tests passed successfully!");

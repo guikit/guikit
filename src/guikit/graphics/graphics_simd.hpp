@@ -1,6 +1,7 @@
 #pragma once
 
 #include "keel/core.h"
+#include "keel/string.h"
 
 namespace guikit::detail {
 
@@ -185,5 +186,11 @@ void BlitSubpixelGlyphRowHwy(
 ) noexcept;
 
 #endif // GUIKIT_WITH_HIGHWAY
+
+#if defined(GUIKIT_WITH_HIGHWAY) && GUIKIT_WITH_HIGHWAY
+[[nodiscard]] keel::StringRef GetActiveHighwayTargetName() noexcept;
+#else
+[[nodiscard]] inline keel::StringRef GetActiveHighwayTargetName() noexcept { return "Scalar"; }
+#endif
 
 } // namespace guikit::detail

@@ -956,6 +956,27 @@ public:
             .defaultFontStyle = GetTheme().DefaultFontStyle()
         });
     }
+    template <typename F>
+        requires requires(keel::Decay<F>& f, ICanvas& c) { f(c); }
+    void RegisterBoundedOverlay(Rect frameClipRect, F&& drawFn, OverlayLayer layer = OverlayLayer::Notification) {
+        using Decayed = keel::Decay<F>;
+        if constexpr (keel::IsPointer<Decayed>) {
+            if (!drawFn) return;
+        } else if constexpr (requires(const Decayed& f) { f.operator bool(); }) {
+            if (!static_cast<bool>(drawFn)) return;
+        }
+        Decayed* stored = m_arena.create<Decayed>(keel::forward<F>(drawFn));
+        m_overlays.AddOverlayPass(detail::OverlayPass{
+            .ctx = stored,
+            .invoke = +[](void* p, ICanvas& c) { (*static_cast<Decayed*>(p))(c); },
+            .destroy = nullptr,
+            .clipRect = frameClipRect,
+            .space = Transform2D{},
+            .layer = layer,
+            .defaultFontStyle = GetTheme().DefaultFontStyle()
+        });
+    }
+    void InvalidateDamageRectQuiet(Rect frameRect) noexcept;
     void MarkModalOverlayActive() noexcept { m_overlays.MarkModalOverlayActive(); }
     void RegisterOverlayHitRegion(Id id, Rect rect, OverlayLayer layer = OverlayLayer::Popup);
     template <typename F>

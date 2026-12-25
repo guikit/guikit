@@ -198,6 +198,9 @@ public:
     [[nodiscard]] bool IsGpuShadersAvailable() const noexcept;
     void SetGpuShadersEnabled(bool enabled) noexcept;
 
+    [[nodiscard]] bool IsTelemetryHudVisible() const noexcept { return m_telemetryHudVisible; }
+    void SetTelemetryHudVisible(bool visible) noexcept;
+
     /// Returns true when the active canvas owns a persistent CPU framebuffer safe for partial dirty-rect redraws.
     [[nodiscard]] bool IsDirtyRectAvailable() const noexcept;
 
@@ -323,6 +326,16 @@ private:
     bool m_gpuShadersEnabled = true;
     bool m_hasExplicitLocale = false;
     bool m_inRenderFrame = false;
+    bool m_telemetryHudVisible = false;
+    keel::StaticArray<keel::f32, 60> m_hudCpuMsHistory{};
+    keel::usize m_hudHistoryHead = 0u;
+    keel::usize m_hudHistoryCount = 0u;
+    keel::u32 m_lastSceneDirtyCount = 0u;
+    bool m_lastSceneFullRepaint = true;
+    keel::u64 m_lastHudVisualHash = 0u;
+    keel::u64 m_lastHudMetricHash = 0u;
+    keel::u64 m_lastHudRefreshNs = 0u;
+    Rect m_lastHudRect{};
     FilePickerModal m_filePickerModal{};
     keel::Function<void(FileDialogResult)> m_filePickerCallback{};
 };

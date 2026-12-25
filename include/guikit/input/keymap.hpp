@@ -128,6 +128,7 @@ enum class KeyAction : keel::u8 {
     CommandPalette,     ///< Open command palette (default: Primary+K or Primary+Shift+P)
     ToggleDebugBounds,      ///< Toggle developer layout bounds overlay (default: Primary+Shift+B)
     ToggleInspector,        ///< Toggle interactive element inspector (default: Primary+I or Primary+Shift+C)
+    ToggleTelemetryHud,     ///< Toggle live performance & hardware diagnostics HUD (default: F12 or Primary+Shift+M)
     TogglePrimarySidebar,   ///< Toggle primary/left sidebar panel (default: Primary+B)
     ToggleBottomPanel,      ///< Toggle bottom dock/console panel (default: Primary+J)
     ToggleSecondarySidebar, ///< Toggle secondary/right sidebar panel (default: Primary+Alt+B)
@@ -428,6 +429,7 @@ namespace detail {
         case KeyAction::CommandPalette:    return "CommandPalette";
         case KeyAction::ToggleDebugBounds:      return "ToggleDebugBounds";
         case KeyAction::ToggleInspector:        return "ToggleInspector";
+        case KeyAction::ToggleTelemetryHud:     return "ToggleTelemetryHud";
         case KeyAction::TogglePrimarySidebar:   return "TogglePrimarySidebar";
         case KeyAction::ToggleBottomPanel:      return "ToggleBottomPanel";
         case KeyAction::ToggleSecondarySidebar: return "ToggleSecondarySidebar";
@@ -511,6 +513,7 @@ namespace detail {
         case KeyAction::CommandPalette:    return "Command Palette";
         case KeyAction::ToggleDebugBounds:      return "Toggle Layout Bounds";
         case KeyAction::ToggleInspector:        return "Toggle Widget Inspector";
+        case KeyAction::ToggleTelemetryHud:     return "Toggle Telemetry HUD";
         case KeyAction::TogglePrimarySidebar:   return "Toggle Primary Sidebar";
         case KeyAction::ToggleBottomPanel:      return "Toggle Bottom Panel";
         case KeyAction::ToggleSecondarySidebar: return "Toggle Secondary Sidebar";
@@ -593,6 +596,7 @@ namespace detail {
         case KeyAction::CommandPalette:
         case KeyAction::ToggleDebugBounds:
         case KeyAction::ToggleInspector:
+        case KeyAction::ToggleTelemetryHud:
         case KeyAction::TogglePrimarySidebar:
         case KeyAction::ToggleBottomPanel:
         case KeyAction::ToggleSecondarySidebar:
@@ -883,6 +887,7 @@ public:
         km.Bind(KeyAction::CommandPalette,    KeyChord::Primary(Key::K), KeyChord::Primary(Key::P, true));
         km.Bind(KeyAction::ToggleDebugBounds,      KeyChord::Primary(Key::B, true));
         km.Bind(KeyAction::ToggleInspector,        KeyChord::Primary(Key::I), KeyChord::Primary(Key::C, true));
+        km.Bind(KeyAction::ToggleTelemetryHud,     KeyChord{Key::F12}, KeyChord::Primary(Key::M, true));
         km.Bind(KeyAction::TogglePrimarySidebar,   KeyChord::Primary(Key::B));
         km.Bind(KeyAction::ToggleBottomPanel,      KeyChord::Primary(Key::J));
         km.Bind(KeyAction::ToggleSecondarySidebar, KeyChord::Primary(Key::B, false, true));

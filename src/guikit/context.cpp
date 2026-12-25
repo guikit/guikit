@@ -1592,6 +1592,12 @@ void Context::InvalidateFrameRect(Rect frameRect) noexcept {
     }
 }
 
+void Context::InvalidateDamageRectQuiet(Rect frameRect) noexcept {
+    if (frameRect.w > 0.0f && frameRect.h > 0.0f) {
+        m_damage.InvalidateFrameRect(frameRect);
+    }
+}
+
 void Context::RegisterOverlayHitRegion(Id id, Rect rect, OverlayLayer layer) {
     if (id.IsValid() && rect.w > 0.0f && rect.h > 0.0f) {
         const keel::u8 scopeZ = m_runningOverlayHitBuilder ? m_overlayBuilderZLayer : CurrentScopeZLayer();
