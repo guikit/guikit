@@ -145,6 +145,45 @@ void ToneMapRgbU8RowHwy(
     const keel::u32* lutBShift16
 ) noexcept;
 
+void BlitGrayscaleGlyphRowHwy(
+    keel::u32* dstRow,
+    const keel::u8* srcRow,
+    keel::i32 spanW,
+    keel::u32 srcR,
+    keel::u32 srcG,
+    keel::u32 srcB,
+    keel::u32 srcA,
+    keel::u32 srcLuma,
+    keel::u32 srcOpaquePx,
+    bool useGamma,
+    const keel::u8* covLutDarkOnLight,
+    const keel::u8* covLutLightOnDark,
+    const keel::u16* toLinear12,
+    const keel::u8* toSrgb8
+) noexcept;
+
+void BlitSubpixelGlyphRowHwy(
+    keel::u32* dstRow,
+    const keel::u8* srcRowRgb,
+    keel::i32 spanW,
+    keel::usize idxR,
+    keel::usize idxG,
+    keel::usize idxB,
+    keel::u32 srcR,
+    keel::u32 srcG,
+    keel::u32 srcB,
+    keel::u32 srcA,
+    keel::u32 srcLuma,
+    keel::u32 srcOpaquePx,
+    keel::i32 keepLightQ8,
+    keel::i32 keepDarkQ8,
+    bool useGamma,
+    const keel::u8* covLutDarkOnLight,
+    const keel::u8* covLutLightOnDark,
+    const keel::u16* toLinear12,
+    const keel::u8* toSrgb8
+) noexcept;
+
 #endif // GUIKIT_WITH_HIGHWAY
 
 } // namespace guikit::detail

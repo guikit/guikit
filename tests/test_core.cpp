@@ -1,4 +1,5 @@
 #include "guikit/core.hpp"
+#include "guikit/backend/text_compositor.hpp"
 #include "guikit/engine/node.hpp"
 #include "guikit/engine/solver.hpp"
 #include "guikit/engine/scrollbar.hpp"
@@ -6469,6 +6470,221 @@ static void TestSceneRetainedGpuPrimitives() {
     keel::println("  [PASS] TestSceneRetainedGpuPrimitives completed");
 }
 
+static void TestTextCompositorHighwayParity() {
+    using namespace guikit;
+
+    // Build exact local gamma LUTs matching text_compositor.cpp
+    keel::StaticArray<keel::u16, 256> toLin{};
+    keel::StaticArray<keel::u8, 4096> toSrgb{};
+    static constexpr keel::f32 kTextGamma = 1.8f;
+    static constexpr keel::f32 kInvTextGamma = 1.0f / kTextGamma;
+    for (keel::u32 i = 0u; i < 256u; ++i) {
+        const keel::f32 u = keel::as<keel::f32>(i) / 255.0f;
+        toLin[i] = keel::as<keel::u16>(keel::clamp(keel::round_i32(keel::pow(u, kTextGamma) * 4095.0f), 0, 4095));
+    }
+    for (keel::u32 i = 0u; i < 4096u; ++i) {
+        const keel::f32 lin = keel::as<keel::f32>(i) / 4095.0f;
+        toSrgb[i] = keel::as<keel::u8>(keel::clamp(keel::round_i32(keel::pow(lin, kInvTextGamma) * 255.0f), 0, 255));
+    }
+    toLin[0] = 0u; toLin[255] = 4095u;
+    toSrgb[0] = 0u; toSrgb[4095] = 255u;
+
+    auto approxLuma = [](keel::u32 r, keel::u32 g, keel::u32 b) noexcept -> keel::u32 {
+        return (54u * r + 183u * g + 19u * b) >> 8u;
+    };
+    auto blendPremul = [](keel::u32 dst, Color src, keel::u32 effA) noexcept -> keel::u32 {
+        if (effA == 0u) return dst;
+        if (effA >= 255u) {
+            return 0xFF000000u | (keel::as<keel::u32>(src.b) << 16u) |
+                   (keel::as<keel::u32>(src.g) << 8u) | keel::as<keel::u32>(src.r);
+        }
+        const keel::u32 invA = 255u - effA;
+        const keel::u32 dstA = (dst >> 24u) & 0xFFu;
+        if (dstA == 0u) {
+            return (effA << 24u) |
+                   (((keel::as<keel::u32>(src.b) * effA + 127u) / 255u) << 16u) |
+                   (((keel::as<keel::u32>(src.g) * effA + 127u) / 255u) << 8u) |
+                   ((keel::as<keel::u32>(src.r) * effA + 127u) / 255u);
+        }
+        const keel::u32 outR = keel::min<keel::u32>(255u, (keel::as<keel::u32>(src.r) * effA + (dst & 0xFFu) * invA + 127u) / 255u);
+        const keel::u32 outG = keel::min<keel::u32>(255u, (keel::as<keel::u32>(src.g) * effA + ((dst >> 8u) & 0xFFu) * invA + 127u) / 255u);
+        const keel::u32 outB = keel::min<keel::u32>(255u, (keel::as<keel::u32>(src.b) * effA + ((dst >> 16u) & 0xFFu) * invA + 127u) / 255u);
+        const keel::u32 outA = keel::min<keel::u32>(255u, effA + (dstA * invA + 127u) / 255u);
+        return (outA << 24u) | (outB << 16u) | (outG << 8u) | outR;
+    };
+
+    static constexpr keel::u32 kW = 73u;
+    const Rect clip{0.0f, 0.0f, keel::as<keel::f32>(kW), 1.0f};
+    const keel::f32 fontSize = 14.0f;
+
+    keel::Array<keel::u32> bgBase;
+    bgBase.resize(kW);
+    for (keel::u32 x = 0u; x < kW; ++x) {
+        if (x < 24u) bgBase[x] = 0xFF141820u;       // dark opaque
+        else if (x < 48u) bgBase[x] = 0xFFE8EEF5u;  // light opaque
+        else if (x < 60u) bgBase[x] = 0xFF778088u;  // mid opaque
+        else bgBase[x] = (x == 60u) ? 0x00000000u : 0x80304050u; // translucent dstA < 255
+    }
+
+    // 1. Grayscale parity across gamma on/off, alpha 255/173
+    keel::Array<keel::u8> grayMask;
+    grayMask.resize(kW);
+    for (keel::u32 x = 0u; x < kW; ++x) {
+        grayMask[x] = (x % 9u == 0u) ? 0u : ((x % 9u == 1u) ? 255u : keel::as<keel::u8>((x * 29u) & 0xFFu));
+    }
+
+    for (keel::i32 gMode = 0; gMode < 2; ++gMode) {
+        for (keel::i32 aMode = 0; aMode < 2; ++aMode) {
+            const bool useGamma = (gMode == 1);
+            const Color col = (aMode == 0) ? Color(230u, 80u, 50u, 255u) : Color(230u, 80u, 50u, 173u);
+            TextRenderSettings settings{};
+            settings.gammaCorrectBlending = useGamma;
+            settings.contrast = 1.15f;
+            settings.stemDarkening = 0.25f;
+
+            keel::Array<keel::u32> dst = bgBase.clone();
+            keel::Array<keel::u32> ref = bgBase.clone();
+            TextCompositor::BlitGrayscaleMask(dst.data(), kW, 1u, kW, grayMask.data(), kW, 1u, kW, 0, 0, clip, col, settings, fontSize);
+
+            const keel::f32 darkBoost = useGamma ? keel::clamp(settings.stemDarkening * 1.85f + 0.14f, 0.0f, 0.50f) : settings.stemDarkening;
+            const keel::f32 lightBoost = useGamma ? keel::clamp(settings.stemDarkening * 0.25f, 0.0f, 0.20f) : settings.stemDarkening;
+            keel::StaticArray<keel::u8, 256> lutDark{}, lutLight{};
+            TextCompositor::BuildCoverageLut(lutDark, settings.contrast, darkBoost, fontSize);
+            if (useGamma) TextCompositor::BuildCoverageLut(lutLight, settings.contrast, lightBoost, fontSize);
+            else lutLight = lutDark;
+
+            const keel::u32 srcLuma = approxLuma(col.r, col.g, col.b);
+            const keel::u32 srcOpaque = 0xFF000000u | (keel::as<keel::u32>(col.b) << 16u) | (keel::as<keel::u32>(col.g) << 8u) | col.r;
+            for (keel::u32 x = 0u; x < kW; ++x) {
+                const keel::u8 rawCov = grayMask[x];
+                if (rawCov == 0u) continue;
+                const keel::u32 dstPx = ref[x];
+                const keel::u32 dstA = (dstPx >> 24u) & 0xFFu;
+                const keel::u32 dr = dstPx & 0xFFu, dg = (dstPx >> 8u) & 0xFFu, db = (dstPx >> 16u) & 0xFFu;
+                const bool ld = (dstA == 255u) ? (srcLuma > approxLuma(dr, dg, db)) : (srcLuma >= 128u);
+                const keel::u32 shaped = ld ? lutLight[rawCov] : lutDark[rawCov];
+                const keel::u32 effA = (col.a == 255u) ? shaped : ((shaped * col.a + 127u) / 255u);
+                if (effA == 0u) continue;
+                if (effA == 255u) { ref[x] = srcOpaque; continue; }
+                if (dstA < 255u) { ref[x] = blendPremul(dstPx, col, effA); continue; }
+                const keel::u32 invA = 255u - effA;
+                if (useGamma) {
+                    const keel::u32 lr = (keel::as<keel::u32>(toLin[dr]) * invA + keel::as<keel::u32>(toLin[col.r]) * effA + 127u) / 255u;
+                    const keel::u32 lg = (keel::as<keel::u32>(toLin[dg]) * invA + keel::as<keel::u32>(toLin[col.g]) * effA + 127u) / 255u;
+                    const keel::u32 lb = (keel::as<keel::u32>(toLin[db]) * invA + keel::as<keel::u32>(toLin[col.b]) * effA + 127u) / 255u;
+                    ref[x] = 0xFF000000u | (keel::as<keel::u32>(toSrgb[lb]) << 16u) | (keel::as<keel::u32>(toSrgb[lg]) << 8u) | toSrgb[lr];
+                } else {
+                    const keel::u32 r = (dr * invA + keel::as<keel::u32>(col.r) * effA + 127u) / 255u;
+                    const keel::u32 g = (dg * invA + keel::as<keel::u32>(col.g) * effA + 127u) / 255u;
+                    const keel::u32 b = (db * invA + keel::as<keel::u32>(col.b) * effA + 127u) / 255u;
+                    ref[x] = 0xFF000000u | (b << 16u) | (g << 8u) | r;
+                }
+            }
+            for (keel::u32 x = 0u; x < kW; ++x) {
+                CHECK(dst[x] == ref[x]);
+            }
+        }
+    }
+
+    // 2. Subpixel parity across gamma on/off, RGB/BGR, saturated + neutral fg, alpha 255/180
+    keel::Array<keel::u8> subMask;
+    subMask.resize(kW * 3u);
+    for (keel::u32 x = 0u; x < kW; ++x) {
+        if (x < 8u || (x >= 32u && x < 40u)) {
+            subMask[x * 3u + 0u] = subMask[x * 3u + 1u] = subMask[x * 3u + 2u] = 0u;
+        } else if (x >= 16u && x < 24u) {
+            subMask[x * 3u + 0u] = subMask[x * 3u + 1u] = subMask[x * 3u + 2u] = 255u;
+        } else {
+            subMask[x * 3u + 0u] = keel::as<keel::u8>((x * 17u) & 0xFFu);
+            subMask[x * 3u + 1u] = keel::as<keel::u8>((x * 37u) & 0xFFu);
+            subMask[x * 3u + 2u] = keel::as<keel::u8>((x * 61u) & 0xFFu);
+        }
+    }
+
+    const Color fgColors[2] = { Color(240u, 70u, 40u, 255u), Color(220u, 220u, 220u, 180u) };
+    for (keel::i32 gMode = 0; gMode < 2; ++gMode) {
+        for (keel::i32 bgrMode = 0; bgrMode < 2; ++bgrMode) {
+            for (keel::i32 cMode = 0; cMode < 2; ++cMode) {
+                const bool useGamma = (gMode == 1);
+                const bool bgrOrder = (bgrMode == 1);
+                const Color col = fgColors[cMode];
+                TextRenderSettings settings{};
+                settings.gammaCorrectBlending = useGamma;
+                settings.contrast = 1.15f;
+                settings.stemDarkening = 0.25f;
+
+                keel::Array<keel::u32> dst = bgBase.clone();
+                keel::Array<keel::u32> ref = bgBase.clone();
+                TextCompositor::BlitSubpixelMask(dst.data(), kW, 1u, kW, subMask.data(), kW, 1u, kW * 3u, 0, 0, clip, col, settings, fontSize, bgrOrder);
+
+                const keel::f32 darkBoost = useGamma ? keel::clamp(settings.stemDarkening * 1.85f + 0.14f, 0.0f, 0.50f) : settings.stemDarkening;
+                const keel::f32 lightBoost = useGamma ? keel::clamp(settings.stemDarkening * 0.25f, 0.0f, 0.20f) : settings.stemDarkening;
+                keel::StaticArray<keel::u8, 256> lutDark{}, lutLight{};
+                TextCompositor::BuildCoverageLut(lutDark, settings.contrast, darkBoost, fontSize);
+                if (useGamma) TextCompositor::BuildCoverageLut(lutLight, settings.contrast, lightBoost, fontSize);
+                else lutLight = lutDark;
+
+                const keel::u32 srcLuma = approxLuma(col.r, col.g, col.b);
+                const keel::u32 srcOpaque = 0xFF000000u | (keel::as<keel::u32>(col.b) << 16u) | (keel::as<keel::u32>(col.g) << 8u) | col.r;
+                const keel::usize idxR = bgrOrder ? 2u : 0u;
+                const keel::usize idxG = 1u;
+                const keel::usize idxB = bgrOrder ? 0u : 2u;
+                const keel::u32 maxC = keel::max(keel::as<keel::u32>(col.r), keel::max(keel::as<keel::u32>(col.g), keel::as<keel::u32>(col.b)));
+                const keel::u32 minC = keel::min(keel::as<keel::u32>(col.r), keel::min(keel::as<keel::u32>(col.g), keel::as<keel::u32>(col.b)));
+                const keel::f32 sat = (maxC > 0u) ? (keel::as<keel::f32>(maxC - minC) / keel::as<keel::f32>(maxC)) : 0.0f;
+                const keel::f32 satKeep = 1.0f - 0.85f * sat;
+                const keel::i32 keepLightQ8 = keel::clamp(keel::round_i32(satKeep * 256.0f), 32, 256);
+                const keel::i32 keepDarkQ8 = keel::clamp(keel::round_i32(satKeep * 0.72f * 256.0f), 24, 256);
+
+                for (keel::u32 x = 0u; x < kW; ++x) {
+                    const keel::u8* sub = subMask.data() + x * 3u;
+                    const keel::u8 rawR = sub[idxR], rawG = sub[idxG], rawB = sub[idxB];
+                    if ((rawR | rawG | rawB) == 0u) continue;
+                    const keel::u32 dstPx = ref[x];
+                    const keel::u32 dstA = (dstPx >> 24u) & 0xFFu;
+                    const keel::u32 dr = dstPx & 0xFFu, dg = (dstPx >> 8u) & 0xFFu, db = (dstPx >> 16u) & 0xFFu;
+                    const bool ld = (dstA == 255u) ? (srcLuma > approxLuma(dr, dg, db)) : (srcLuma >= 128u);
+                    const auto& activeLut = ld ? lutLight : lutDark;
+                    keel::i32 shR = activeLut[rawR], shG = activeLut[rawG], shB = activeLut[rawB];
+                    const keel::i32 keepQ8 = ld ? keepDarkQ8 : keepLightQ8;
+                    if (keepQ8 < 256) {
+                        const keel::i32 avg = (shR + shG + shB + 1) / 3;
+                        shR = avg + (((shR - avg) * keepQ8) >> 8);
+                        shG = avg + (((shG - avg) * keepQ8) >> 8);
+                        shB = avg + (((shB - avg) * keepQ8) >> 8);
+                    }
+                    const keel::u32 uR = keel::as<keel::u32>(keel::clamp(shR, 0, 255));
+                    const keel::u32 uG = keel::as<keel::u32>(keel::clamp(shG, 0, 255));
+                    const keel::u32 uB = keel::as<keel::u32>(keel::clamp(shB, 0, 255));
+                    const keel::u32 covR = (col.a == 255u) ? uR : ((uR * col.a + 127u) / 255u);
+                    const keel::u32 covG = (col.a == 255u) ? uG : ((uG * col.a + 127u) / 255u);
+                    const keel::u32 covB = (col.a == 255u) ? uB : ((uB * col.a + 127u) / 255u);
+                    if ((covR | covG | covB) == 0u) continue;
+                    if ((covR & covG & covB) == 255u) { ref[x] = srcOpaque; continue; }
+                    if (dstA < 255u) {
+                        ref[x] = blendPremul(dstPx, col, (covR + covG + covB + 1u) / 3u);
+                        continue;
+                    }
+                    if (useGamma) {
+                        const keel::u32 lr = (keel::as<keel::u32>(toLin[dr]) * (255u - covR) + keel::as<keel::u32>(toLin[col.r]) * covR + 127u) / 255u;
+                        const keel::u32 lg = (keel::as<keel::u32>(toLin[dg]) * (255u - covG) + keel::as<keel::u32>(toLin[col.g]) * covG + 127u) / 255u;
+                        const keel::u32 lb = (keel::as<keel::u32>(toLin[db]) * (255u - covB) + keel::as<keel::u32>(toLin[col.b]) * covB + 127u) / 255u;
+                        ref[x] = 0xFF000000u | (keel::as<keel::u32>(toSrgb[lb]) << 16u) | (keel::as<keel::u32>(toSrgb[lg]) << 8u) | toSrgb[lr];
+                    } else {
+                        const keel::u32 r = (dr * (255u - covR) + keel::as<keel::u32>(col.r) * covR + 127u) / 255u;
+                        const keel::u32 g = (dg * (255u - covG) + keel::as<keel::u32>(col.g) * covG + 127u) / 255u;
+                        const keel::u32 b = (db * (255u - covB) + keel::as<keel::u32>(col.b) * covB + 127u) / 255u;
+                        ref[x] = 0xFF000000u | (b << 16u) | (g << 8u) | r;
+                    }
+                }
+                for (keel::u32 x = 0u; x < kW; ++x) {
+                    CHECK(dst[x] == ref[x]);
+                }
+            }
+        }
+    }
+}
+
 int main() {
     keel::println("[RUN] Testing GuiKit Core Foundation...");
 
@@ -6511,6 +6727,7 @@ int main() {
     TestPopoverOverlayPlacementAndConditionalReopen();
     TestAddressBarBreadcrumbsEditHistoryAndChildren();
     TestSceneRetainedGpuPrimitives();
+    TestTextCompositorHighwayParity();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Core tests passed successfully!");

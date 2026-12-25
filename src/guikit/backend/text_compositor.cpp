@@ -311,9 +311,11 @@ void TextCompositor::BlitGrayscaleMask(
         : covLutDarkOnLight;
 
     const TextGammaLuts& luts = GetTextGammaLuts();
+#if !defined(GUIKIT_WITH_HIGHWAY) || !GUIKIT_WITH_HIGHWAY
     const keel::u32 srcLinR = luts.toLinear12[color.r];
     const keel::u32 srcLinG = luts.toLinear12[color.g];
     const keel::u32 srcLinB = luts.toLinear12[color.b];
+#endif
     const keel::u32 srcLuma = ApproxLuma8(color.r, color.g, color.b);
     const keel::u32 srcOpaquePx = 0xFF000000u | (keel::as<keel::u32>(color.b) << 16) |
                                   (keel::as<keel::u32>(color.g) << 8) | keel::as<keel::u32>(color.r);
@@ -325,6 +327,15 @@ void TextCompositor::BlitGrayscaleMask(
     for (keel::i32 y = cy0; y < cy1; ++y) {
         const keel::u8* srcRow = mask + keel::as<keel::usize>(y - dstY) * maskStride + srcOffX;
         keel::u32* dstRow = dstBuffer + keel::as<keel::usize>(y) * dstStride + cx0;
+#if defined(GUIKIT_WITH_HIGHWAY) && GUIKIT_WITH_HIGHWAY
+        detail::BlitGrayscaleGlyphRowHwy(
+            dstRow, srcRow, spanW,
+            color.r, color.g, color.b, colorA, srcLuma, srcOpaquePx,
+            useGamma, covLutDarkOnLight.data(), covLutLightOnDark.data(),
+            luts.toLinear12.data(), luts.toSrgb8.data()
+        );
+        continue;
+#else
         for (keel::i32 x = 0; x < spanW; ++x) {
             const keel::u8 rawCov = srcRow[x];
             if (rawCov == 0u) continue;
@@ -366,6 +377,7 @@ void TextCompositor::BlitGrayscaleMask(
                 dstRow[x] = 0xFF000000u | (outB << 16) | (outG << 8) | outR;
             }
         }
+#endif
     }
 }
 
@@ -408,9 +420,11 @@ void TextCompositor::BlitSubpixelMask(
         : covLutDarkOnLight;
 
     const TextGammaLuts& luts = GetTextGammaLuts();
+#if !defined(GUIKIT_WITH_HIGHWAY) || !GUIKIT_WITH_HIGHWAY
     const keel::u32 srcLinR = luts.toLinear12[color.r];
     const keel::u32 srcLinG = luts.toLinear12[color.g];
     const keel::u32 srcLinB = luts.toLinear12[color.b];
+#endif
     const keel::u32 srcLuma = ApproxLuma8(color.r, color.g, color.b);
     const keel::u32 srcOpaquePx = 0xFF000000u | (keel::as<keel::u32>(color.b) << 16) |
                                   (keel::as<keel::u32>(color.g) << 8) | keel::as<keel::u32>(color.r);
@@ -435,6 +449,16 @@ void TextCompositor::BlitSubpixelMask(
     for (keel::i32 y = cy0; y < cy1; ++y) {
         const keel::u8* srcRow = maskRgb + keel::as<keel::usize>(y - dstY) * maskStrideBytes + keel::as<keel::usize>(srcOffX) * 3u;
         keel::u32* dstRow = dstBuffer + keel::as<keel::usize>(y) * dstStride + cx0;
+#if defined(GUIKIT_WITH_HIGHWAY) && GUIKIT_WITH_HIGHWAY
+        detail::BlitSubpixelGlyphRowHwy(
+            dstRow, srcRow, spanW, idxR, idxG, idxB,
+            color.r, color.g, color.b, colorA, srcLuma, srcOpaquePx,
+            keepLightQ8, keepDarkQ8, useGamma,
+            covLutDarkOnLight.data(), covLutLightOnDark.data(),
+            luts.toLinear12.data(), luts.toSrgb8.data()
+        );
+        continue;
+#else
         for (keel::i32 x = 0; x < spanW; ++x) {
             const keel::u8* sub = srcRow + keel::as<keel::usize>(x) * 3u;
             const keel::u8 rawR = sub[idxR];
@@ -498,6 +522,7 @@ void TextCompositor::BlitSubpixelMask(
                 dstRow[x] = 0xFF000000u | (outB << 16) | (outG << 8) | outR;
             }
         }
+#endif
     }
 }
 

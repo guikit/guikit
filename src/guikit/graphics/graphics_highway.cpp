@@ -891,6 +891,517 @@ void ToneMapRgbU8RowImpl(
     }
 }
 
+[[nodiscard]] HWY_INLINE keel::u32 ApproxLuma8Scalar(keel::u32 r, keel::u32 g, keel::u32 b) noexcept {
+    return (54u * r + 183u * g + 19u * b) >> 8u;
+}
+
+[[nodiscard]] HWY_INLINE keel::u32 BlendPremulSrcOverGlyphScalar(
+    keel::u32 dst,
+    keel::u32 srcR,
+    keel::u32 srcG,
+    keel::u32 srcB,
+    keel::u32 effAlpha
+) noexcept {
+    if (effAlpha == 0u) return dst;
+    if (effAlpha >= 255u) {
+        return 0xFF000000u | (srcB << 16u) | (srcG << 8u) | srcR;
+    }
+    const keel::u32 invA = 255u - effAlpha;
+    const keel::u32 dstA = (dst >> 24u) & 0xFFu;
+    if (dstA == 0u) {
+        const keel::u32 sr = (srcR * effAlpha + 127u) / 255u;
+        const keel::u32 sg = (srcG * effAlpha + 127u) / 255u;
+        const keel::u32 sb = (srcB * effAlpha + 127u) / 255u;
+        return (effAlpha << 24u) | (sb << 16u) | (sg << 8u) | sr;
+    }
+    const keel::u32 dr = dst & 0xFFu;
+    const keel::u32 dg = (dst >> 8u) & 0xFFu;
+    const keel::u32 db = (dst >> 16u) & 0xFFu;
+    const keel::u32 outR = keel::min<keel::u32>(255u, (srcR * effAlpha + dr * invA + 127u) / 255u);
+    const keel::u32 outG = keel::min<keel::u32>(255u, (srcG * effAlpha + dg * invA + 127u) / 255u);
+    const keel::u32 outB = keel::min<keel::u32>(255u, (srcB * effAlpha + db * invA + 127u) / 255u);
+    const keel::u32 outA = keel::min<keel::u32>(255u, effAlpha + (dstA * invA + 127u) / 255u);
+    return (outA << 24u) | (outB << 16u) | (outG << 8u) | outR;
+}
+
+#if HWY_TARGET != HWY_SCALAR
+template <class D, class V>
+HWY_INLINE V Div255Round127Vec(D /*d*/, V x) {
+    const V n = hn::Add(x, hn::Set(D{}, keel::u32{127u}));
+    const V t = hn::Add(hn::Add(n, hn::Set(D{}, keel::u32{1u})), hn::ShiftRight<8>(n));
+    return hn::ShiftRight<8>(hn::Add(t, hn::ShiftRight<16>(t)));
+}
+#endif
+
+void BlitGrayscaleGlyphRowImpl(
+    keel::u32* dstRow,
+    const keel::u8* srcRow,
+    keel::i32 spanW,
+    keel::u32 srcR,
+    keel::u32 srcG,
+    keel::u32 srcB,
+    keel::u32 srcA,
+    keel::u32 srcLuma,
+    keel::u32 srcOpaquePx,
+    bool useGamma,
+    const keel::u8* covLutDarkOnLight,
+    const keel::u8* covLutLightOnDark,
+    const keel::u16* toLinear12,
+    const keel::u8* toSrgb8
+) {
+    const keel::u32 srcLinR = toLinear12[srcR];
+    const keel::u32 srcLinG = toLinear12[srcG];
+    const keel::u32 srcLinB = toLinear12[srcB];
+    keel::i32 x = 0;
+
+#if HWY_TARGET != HWY_SCALAR
+    const hn::ScalableTag<keel::u32> du32;
+    const hn::Rebind<keel::u8, decltype(du32)> du8;
+    const hn::Rebind<keel::i32, decltype(du32)> di32;
+    const keel::i32 lanes = keel::as<keel::i32>(hn::Lanes(du32));
+    const auto vzeroU = hn::Zero(du32);
+    const auto vff = hn::Set(du32, keel::u32{0xFFu});
+    const auto v255 = hn::Set(du32, keel::u32{255u});
+    const auto vSrcOpaque = hn::Set(du32, srcOpaquePx);
+    const auto vSrcLuma = hn::Set(du32, srcLuma);
+    const auto vSrcA = hn::Set(du32, srcA);
+    const auto vSrcR = hn::Set(du32, srcR);
+    const auto vSrcG = hn::Set(du32, srcG);
+    const auto vSrcB = hn::Set(du32, srcB);
+    const auto vSrcLinR = hn::Set(du32, srcLinR);
+    const auto vSrcLinG = hn::Set(du32, srcLinG);
+    const auto vSrcLinB = hn::Set(du32, srcLinB);
+    const auto vAlphaMask = hn::Set(du32, keel::u32{0xFF000000u});
+    const auto v54 = hn::Set(du32, keel::u32{54u});
+    const auto v183 = hn::Set(du32, keel::u32{183u});
+    const auto v19 = hn::Set(du32, keel::u32{19u});
+
+    for (; x + lanes <= spanW; x += lanes) {
+        const auto vraw = hn::PromoteTo(du32, hn::LoadU(du8, srcRow + x));
+        const auto nonZeroMask = hn::Ne(vraw, vzeroU);
+        if (hn::AllFalse(du32, nonZeroMask)) {
+            continue;
+        }
+
+        const auto vdst = hn::LoadU(du32, dstRow + x);
+        const auto vdstA = hn::ShiftRight<24>(vdst);
+        const auto allOpaqueDst = hn::AllTrue(du32, hn::Eq(vdstA, v255));
+        if (!allOpaqueDst) {
+            for (keel::i32 k = 0; k < lanes; ++k) {
+                const keel::i32 xi = x + k;
+                const keel::u8 rawCov = srcRow[xi];
+                if (rawCov == 0u) continue;
+                const keel::u32 dstPx = dstRow[xi];
+                const keel::u32 dstA = (dstPx >> 24u) & 0xFFu;
+                const keel::u32 dr = dstPx & 0xFFu;
+                const keel::u32 dg = (dstPx >> 8u) & 0xFFu;
+                const keel::u32 db = (dstPx >> 16u) & 0xFFu;
+                const bool isLightOnDark = (dstA == 255u) ? (srcLuma > ApproxLuma8Scalar(dr, dg, db)) : (srcLuma >= 128u);
+                const keel::u32 shaped = isLightOnDark ? covLutLightOnDark[rawCov] : covLutDarkOnLight[rawCov];
+                const keel::u32 effA = (srcA == 255u) ? shaped : ((shaped * srcA + 127u) / 255u);
+                if (effA == 0u) continue;
+                if (effA == 255u) {
+                    dstRow[xi] = srcOpaquePx;
+                    continue;
+                }
+                if (dstA < 255u) {
+                    dstRow[xi] = BlendPremulSrcOverGlyphScalar(dstPx, srcR, srcG, srcB, effA);
+                    continue;
+                }
+                const keel::u32 invA = 255u - effA;
+                if (useGamma) {
+                    const keel::u32 outLinR = (keel::as<keel::u32>(toLinear12[dr]) * invA + srcLinR * effA + 127u) / 255u;
+                    const keel::u32 outLinG = (keel::as<keel::u32>(toLinear12[dg]) * invA + srcLinG * effA + 127u) / 255u;
+                    const keel::u32 outLinB = (keel::as<keel::u32>(toLinear12[db]) * invA + srcLinB * effA + 127u) / 255u;
+                    dstRow[xi] = 0xFF000000u | (keel::as<keel::u32>(toSrgb8[outLinB]) << 16u) |
+                                 (keel::as<keel::u32>(toSrgb8[outLinG]) << 8u) | keel::as<keel::u32>(toSrgb8[outLinR]);
+                } else {
+                    const keel::u32 outR = (dr * invA + srcR * effA + 127u) / 255u;
+                    const keel::u32 outG = (dg * invA + srcG * effA + 127u) / 255u;
+                    const keel::u32 outB = (db * invA + srcB * effA + 127u) / 255u;
+                    dstRow[xi] = 0xFF000000u | (outB << 16u) | (outG << 8u) | outR;
+                }
+            }
+            continue;
+        }
+
+        const auto vdr = hn::And(vdst, vff);
+        const auto vdg = hn::And(hn::ShiftRight<8>(vdst), vff);
+        const auto vdb = hn::And(hn::ShiftRight<16>(vdst), vff);
+        const auto vdstLuma = hn::ShiftRight<8>(hn::Add(hn::Add(hn::Mul(vdr, v54), hn::Mul(vdg, v183)), hn::Mul(vdb, v19)));
+        const auto isLight = hn::Gt(vSrcLuma, vdstLuma);
+
+        keel::u32 rawTmp[HWY_MAX_LANES_D(decltype(du32))];
+        keel::u32 effTmp[HWY_MAX_LANES_D(decltype(du32))];
+        keel::u32 lightMaskBits[HWY_MAX_LANES_D(decltype(du32))];
+        hn::StoreU(vraw, du32, rawTmp);
+        hn::StoreU(hn::IfThenElseZero(isLight, hn::Set(du32, keel::u32{1u})), du32, lightMaskBits);
+        for (keel::i32 k = 0; k < lanes; ++k) {
+            const keel::u32 rc = rawTmp[k];
+            const keel::u32 sh = lightMaskBits[k] ? covLutLightOnDark[rc] : covLutDarkOnLight[rc];
+            effTmp[k] = (srcA == 255u) ? sh : ((sh * srcA + 127u) / 255u);
+        }
+        const auto veffA = hn::LoadU(du32, effTmp);
+        const auto vinvA = hn::Sub(v255, veffA);
+        const auto keepDst = hn::Eq(veffA, vzeroU);
+        if (hn::AllTrue(du32, keepDst)) {
+            continue;
+        }
+        const auto fullSrc = hn::Eq(veffA, v255);
+        if (hn::AllTrue(du32, fullSrc)) {
+            hn::StoreU(vSrcOpaque, du32, dstRow + x);
+            continue;
+        }
+        keel::unused(vSrcA);
+        keel::unused(di32);
+
+        if (useGamma) {
+            keel::u32 drTmp[HWY_MAX_LANES_D(decltype(du32))];
+            keel::u32 dgTmp[HWY_MAX_LANES_D(decltype(du32))];
+            keel::u32 dbTmp[HWY_MAX_LANES_D(decltype(du32))];
+            hn::StoreU(vdr, du32, drTmp);
+            hn::StoreU(vdg, du32, dgTmp);
+            hn::StoreU(vdb, du32, dbTmp);
+            keel::u32 lrTmp[HWY_MAX_LANES_D(decltype(du32))];
+            keel::u32 lgTmp[HWY_MAX_LANES_D(decltype(du32))];
+            keel::u32 lbTmp[HWY_MAX_LANES_D(decltype(du32))];
+            for (keel::i32 k = 0; k < lanes; ++k) {
+                lrTmp[k] = toLinear12[drTmp[k]];
+                lgTmp[k] = toLinear12[dgTmp[k]];
+                lbTmp[k] = toLinear12[dbTmp[k]];
+            }
+            const auto outLinR = Div255Round127Vec(du32, hn::Add(hn::Mul(hn::LoadU(du32, lrTmp), vinvA), hn::Mul(vSrcLinR, veffA)));
+            const auto outLinG = Div255Round127Vec(du32, hn::Add(hn::Mul(hn::LoadU(du32, lgTmp), vinvA), hn::Mul(vSrcLinG, veffA)));
+            const auto outLinB = Div255Round127Vec(du32, hn::Add(hn::Mul(hn::LoadU(du32, lbTmp), vinvA), hn::Mul(vSrcLinB, veffA)));
+            hn::StoreU(outLinR, du32, lrTmp);
+            hn::StoreU(outLinG, du32, lgTmp);
+            hn::StoreU(outLinB, du32, lbTmp);
+            keel::u32 outTmp[HWY_MAX_LANES_D(decltype(du32))];
+            for (keel::i32 k = 0; k < lanes; ++k) {
+                outTmp[k] = 0xFF000000u |
+                            (keel::as<keel::u32>(toSrgb8[lbTmp[k]]) << 16u) |
+                            (keel::as<keel::u32>(toSrgb8[lgTmp[k]]) << 8u) |
+                            keel::as<keel::u32>(toSrgb8[lrTmp[k]]);
+            }
+            auto vout = hn::LoadU(du32, outTmp);
+            vout = hn::IfThenElse(fullSrc, vSrcOpaque, vout);
+            vout = hn::IfThenElse(keepDst, vdst, vout);
+            hn::StoreU(vout, du32, dstRow + x);
+        } else {
+            const auto outR = Div255Round127Vec(du32, hn::Add(hn::Mul(vdr, vinvA), hn::Mul(vSrcR, veffA)));
+            const auto outG = Div255Round127Vec(du32, hn::Add(hn::Mul(vdg, vinvA), hn::Mul(vSrcG, veffA)));
+            const auto outB = Div255Round127Vec(du32, hn::Add(hn::Mul(vdb, vinvA), hn::Mul(vSrcB, veffA)));
+            auto vout = hn::Or(vAlphaMask, hn::Or(hn::Or(outR, hn::ShiftLeft<8>(outG)), hn::ShiftLeft<16>(outB)));
+            vout = hn::IfThenElse(fullSrc, vSrcOpaque, vout);
+            vout = hn::IfThenElse(keepDst, vdst, vout);
+            hn::StoreU(vout, du32, dstRow + x);
+        }
+    }
+#endif
+
+    for (; x < spanW; ++x) {
+        const keel::u8 rawCov = srcRow[x];
+        if (rawCov == 0u) continue;
+        const keel::u32 dstPx = dstRow[x];
+        const keel::u32 dstA = (dstPx >> 24u) & 0xFFu;
+        const keel::u32 dr = dstPx & 0xFFu;
+        const keel::u32 dg = (dstPx >> 8u) & 0xFFu;
+        const keel::u32 db = (dstPx >> 16u) & 0xFFu;
+        const bool isLightOnDark = (dstA == 255u) ? (srcLuma > ApproxLuma8Scalar(dr, dg, db)) : (srcLuma >= 128u);
+        const keel::u32 shaped = isLightOnDark ? covLutLightOnDark[rawCov] : covLutDarkOnLight[rawCov];
+        const keel::u32 effA = (srcA == 255u) ? shaped : ((shaped * srcA + 127u) / 255u);
+        if (effA == 0u) continue;
+        if (effA == 255u) {
+            dstRow[x] = srcOpaquePx;
+            continue;
+        }
+        if (dstA < 255u) {
+            dstRow[x] = BlendPremulSrcOverGlyphScalar(dstPx, srcR, srcG, srcB, effA);
+            continue;
+        }
+        const keel::u32 invA = 255u - effA;
+        if (useGamma) {
+            const keel::u32 outLinR = (keel::as<keel::u32>(toLinear12[dr]) * invA + srcLinR * effA + 127u) / 255u;
+            const keel::u32 outLinG = (keel::as<keel::u32>(toLinear12[dg]) * invA + srcLinG * effA + 127u) / 255u;
+            const keel::u32 outLinB = (keel::as<keel::u32>(toLinear12[db]) * invA + srcLinB * effA + 127u) / 255u;
+            dstRow[x] = 0xFF000000u | (keel::as<keel::u32>(toSrgb8[outLinB]) << 16u) |
+                        (keel::as<keel::u32>(toSrgb8[outLinG]) << 8u) | keel::as<keel::u32>(toSrgb8[outLinR]);
+        } else {
+            const keel::u32 outR = (dr * invA + srcR * effA + 127u) / 255u;
+            const keel::u32 outG = (dg * invA + srcG * effA + 127u) / 255u;
+            const keel::u32 outB = (db * invA + srcB * effA + 127u) / 255u;
+            dstRow[x] = 0xFF000000u | (outB << 16u) | (outG << 8u) | outR;
+        }
+    }
+}
+
+void BlitSubpixelGlyphRowImpl(
+    keel::u32* dstRow,
+    const keel::u8* srcRowRgb,
+    keel::i32 spanW,
+    keel::usize idxR,
+    keel::usize idxG,
+    keel::usize idxB,
+    keel::u32 srcR,
+    keel::u32 srcG,
+    keel::u32 srcB,
+    keel::u32 srcA,
+    keel::u32 srcLuma,
+    keel::u32 srcOpaquePx,
+    keel::i32 keepLightQ8,
+    keel::i32 keepDarkQ8,
+    bool useGamma,
+    const keel::u8* covLutDarkOnLight,
+    const keel::u8* covLutLightOnDark,
+    const keel::u16* toLinear12,
+    const keel::u8* toSrgb8
+) {
+    const keel::u32 srcLinR = toLinear12[srcR];
+    const keel::u32 srcLinG = toLinear12[srcG];
+    const keel::u32 srcLinB = toLinear12[srcB];
+    keel::i32 x = 0;
+
+#if HWY_TARGET != HWY_SCALAR
+    const hn::ScalableTag<keel::u32> du32;
+    const keel::i32 lanes = keel::as<keel::i32>(hn::Lanes(du32));
+    const auto vzeroU = hn::Zero(du32);
+    const auto vff = hn::Set(du32, keel::u32{0xFFu});
+    const auto v255 = hn::Set(du32, keel::u32{255u});
+    const auto vSrcOpaque = hn::Set(du32, srcOpaquePx);
+    const auto vSrcLuma = hn::Set(du32, srcLuma);
+    const auto vSrcR = hn::Set(du32, srcR);
+    const auto vSrcG = hn::Set(du32, srcG);
+    const auto vSrcB = hn::Set(du32, srcB);
+    const auto vSrcLinR = hn::Set(du32, srcLinR);
+    const auto vSrcLinG = hn::Set(du32, srcLinG);
+    const auto vSrcLinB = hn::Set(du32, srcLinB);
+    const auto vAlphaMask = hn::Set(du32, keel::u32{0xFF000000u});
+    const auto v54 = hn::Set(du32, keel::u32{54u});
+    const auto v183 = hn::Set(du32, keel::u32{183u});
+    const auto v19 = hn::Set(du32, keel::u32{19u});
+
+    for (; x + lanes <= spanW; x += lanes) {
+        const keel::u8* chunk = srcRowRgb + keel::as<keel::usize>(x) * 3u;
+        // Fast all-zero RGB mask skip (scans packed bytes)
+        const keel::i32 byteCount = lanes * 3;
+        keel::u32 anyNz = 0u;
+        for (keel::i32 bi = 0; bi < byteCount; ++bi) {
+            anyNz |= chunk[bi];
+        }
+        if (anyNz == 0u) continue;
+
+        const auto vdst = hn::LoadU(du32, dstRow + x);
+        const auto vdstA = hn::ShiftRight<24>(vdst);
+        if (!hn::AllTrue(du32, hn::Eq(vdstA, v255))) {
+            for (keel::i32 k = 0; k < lanes; ++k) {
+                const keel::i32 xi = x + k;
+                const keel::u8* sub = srcRowRgb + keel::as<keel::usize>(xi) * 3u;
+                const keel::u8 rawR = sub[idxR];
+                const keel::u8 rawG = sub[idxG];
+                const keel::u8 rawB = sub[idxB];
+                if ((rawR | rawG | rawB) == 0u) continue;
+                const keel::u32 dstPx = dstRow[xi];
+                const keel::u32 dstA = (dstPx >> 24u) & 0xFFu;
+                const keel::u32 dr = dstPx & 0xFFu;
+                const keel::u32 dg = (dstPx >> 8u) & 0xFFu;
+                const keel::u32 db = (dstPx >> 16u) & 0xFFu;
+                const bool isLightOnDark = (dstA == 255u) ? (srcLuma > ApproxLuma8Scalar(dr, dg, db)) : (srcLuma >= 128u);
+                const keel::u8* activeLut = isLightOnDark ? covLutLightOnDark : covLutDarkOnLight;
+                keel::i32 shR = keel::as<keel::i32>(activeLut[rawR]);
+                keel::i32 shG = keel::as<keel::i32>(activeLut[rawG]);
+                keel::i32 shB = keel::as<keel::i32>(activeLut[rawB]);
+                const keel::i32 keepQ8 = isLightOnDark ? keepDarkQ8 : keepLightQ8;
+                if (keepQ8 < 256) {
+                    const keel::i32 avg = (shR + shG + shB + 1) / 3;
+                    shR = avg + (((shR - avg) * keepQ8) >> 8);
+                    shG = avg + (((shG - avg) * keepQ8) >> 8);
+                    shB = avg + (((shB - avg) * keepQ8) >> 8);
+                }
+                const keel::u32 uShR = keel::as<keel::u32>(keel::clamp(shR, 0, 255));
+                const keel::u32 uShG = keel::as<keel::u32>(keel::clamp(shG, 0, 255));
+                const keel::u32 uShB = keel::as<keel::u32>(keel::clamp(shB, 0, 255));
+                const keel::u32 covR = (srcA == 255u) ? uShR : ((uShR * srcA + 127u) / 255u);
+                const keel::u32 covG = (srcA == 255u) ? uShG : ((uShG * srcA + 127u) / 255u);
+                const keel::u32 covB = (srcA == 255u) ? uShB : ((uShB * srcA + 127u) / 255u);
+                if ((covR | covG | covB) == 0u) continue;
+                if ((covR & covG & covB) == 255u) {
+                    dstRow[xi] = srcOpaquePx;
+                    continue;
+                }
+                if (dstA < 255u) {
+                    const keel::u32 scalarCov = (covR + covG + covB + 1u) / 3u;
+                    dstRow[xi] = BlendPremulSrcOverGlyphScalar(dstPx, srcR, srcG, srcB, scalarCov);
+                    continue;
+                }
+                if (useGamma) {
+                    const keel::u32 outLinR = (keel::as<keel::u32>(toLinear12[dr]) * (255u - covR) + srcLinR * covR + 127u) / 255u;
+                    const keel::u32 outLinG = (keel::as<keel::u32>(toLinear12[dg]) * (255u - covG) + srcLinG * covG + 127u) / 255u;
+                    const keel::u32 outLinB = (keel::as<keel::u32>(toLinear12[db]) * (255u - covB) + srcLinB * covB + 127u) / 255u;
+                    dstRow[xi] = 0xFF000000u | (keel::as<keel::u32>(toSrgb8[outLinB]) << 16u) |
+                                 (keel::as<keel::u32>(toSrgb8[outLinG]) << 8u) | keel::as<keel::u32>(toSrgb8[outLinR]);
+                } else {
+                    const keel::u32 outR = (dr * (255u - covR) + srcR * covR + 127u) / 255u;
+                    const keel::u32 outG = (dg * (255u - covG) + srcG * covG + 127u) / 255u;
+                    const keel::u32 outB = (db * (255u - covB) + srcB * covB + 127u) / 255u;
+                    dstRow[xi] = 0xFF000000u | (outB << 16u) | (outG << 8u) | outR;
+                }
+            }
+            continue;
+        }
+
+        const auto vdr = hn::And(vdst, vff);
+        const auto vdg = hn::And(hn::ShiftRight<8>(vdst), vff);
+        const auto vdb = hn::And(hn::ShiftRight<16>(vdst), vff);
+        const auto vdstLuma = hn::ShiftRight<8>(hn::Add(hn::Add(hn::Mul(vdr, v54), hn::Mul(vdg, v183)), hn::Mul(vdb, v19)));
+        const auto isLight = hn::Gt(vSrcLuma, vdstLuma);
+
+        keel::u32 lightBits[HWY_MAX_LANES_D(decltype(du32))];
+        keel::u32 covRTmp[HWY_MAX_LANES_D(decltype(du32))];
+        keel::u32 covGTmp[HWY_MAX_LANES_D(decltype(du32))];
+        keel::u32 covBTmp[HWY_MAX_LANES_D(decltype(du32))];
+        hn::StoreU(hn::IfThenElseZero(isLight, hn::Set(du32, keel::u32{1u})), du32, lightBits);
+        for (keel::i32 k = 0; k < lanes; ++k) {
+            const keel::u8* sub = chunk + keel::as<keel::usize>(k) * 3u;
+            const keel::u8 rawR = sub[idxR];
+            const keel::u8 rawG = sub[idxG];
+            const keel::u8 rawB = sub[idxB];
+            if ((rawR | rawG | rawB) == 0u) {
+                covRTmp[k] = 0u;
+                covGTmp[k] = 0u;
+                covBTmp[k] = 0u;
+                continue;
+            }
+            const bool ld = lightBits[k] != 0u;
+            const keel::u8* activeLut = ld ? covLutLightOnDark : covLutDarkOnLight;
+            keel::i32 shR = keel::as<keel::i32>(activeLut[rawR]);
+            keel::i32 shG = keel::as<keel::i32>(activeLut[rawG]);
+            keel::i32 shB = keel::as<keel::i32>(activeLut[rawB]);
+            const keel::i32 keepQ8 = ld ? keepDarkQ8 : keepLightQ8;
+            if (keepQ8 < 256) {
+                const keel::i32 avg = (shR + shG + shB + 1) / 3;
+                shR = avg + (((shR - avg) * keepQ8) >> 8);
+                shG = avg + (((shG - avg) * keepQ8) >> 8);
+                shB = avg + (((shB - avg) * keepQ8) >> 8);
+            }
+            const keel::u32 uShR = keel::as<keel::u32>(keel::clamp(shR, 0, 255));
+            const keel::u32 uShG = keel::as<keel::u32>(keel::clamp(shG, 0, 255));
+            const keel::u32 uShB = keel::as<keel::u32>(keel::clamp(shB, 0, 255));
+            covRTmp[k] = (srcA == 255u) ? uShR : ((uShR * srcA + 127u) / 255u);
+            covGTmp[k] = (srcA == 255u) ? uShG : ((uShG * srcA + 127u) / 255u);
+            covBTmp[k] = (srcA == 255u) ? uShB : ((uShB * srcA + 127u) / 255u);
+        }
+
+        const auto vcovR = hn::LoadU(du32, covRTmp);
+        const auto vcovG = hn::LoadU(du32, covGTmp);
+        const auto vcovB = hn::LoadU(du32, covBTmp);
+        const auto keepDst = hn::Eq(hn::Or(hn::Or(vcovR, vcovG), vcovB), vzeroU);
+        if (hn::AllTrue(du32, keepDst)) {
+            continue;
+        }
+        const auto fullSrc = hn::Eq(hn::And(hn::And(vcovR, vcovG), vcovB), v255);
+        if (hn::AllTrue(du32, fullSrc)) {
+            hn::StoreU(vSrcOpaque, du32, dstRow + x);
+            continue;
+        }
+
+        if (useGamma) {
+            keel::u32 drTmp[HWY_MAX_LANES_D(decltype(du32))];
+            keel::u32 dgTmp[HWY_MAX_LANES_D(decltype(du32))];
+            keel::u32 dbTmp[HWY_MAX_LANES_D(decltype(du32))];
+            hn::StoreU(vdr, du32, drTmp);
+            hn::StoreU(vdg, du32, dgTmp);
+            hn::StoreU(vdb, du32, dbTmp);
+            keel::u32 lrTmp[HWY_MAX_LANES_D(decltype(du32))];
+            keel::u32 lgTmp[HWY_MAX_LANES_D(decltype(du32))];
+            keel::u32 lbTmp[HWY_MAX_LANES_D(decltype(du32))];
+            for (keel::i32 k = 0; k < lanes; ++k) {
+                lrTmp[k] = toLinear12[drTmp[k]];
+                lgTmp[k] = toLinear12[dgTmp[k]];
+                lbTmp[k] = toLinear12[dbTmp[k]];
+            }
+            const auto outLinR = Div255Round127Vec(du32, hn::Add(hn::Mul(hn::LoadU(du32, lrTmp), hn::Sub(v255, vcovR)), hn::Mul(vSrcLinR, vcovR)));
+            const auto outLinG = Div255Round127Vec(du32, hn::Add(hn::Mul(hn::LoadU(du32, lgTmp), hn::Sub(v255, vcovG)), hn::Mul(vSrcLinG, vcovG)));
+            const auto outLinB = Div255Round127Vec(du32, hn::Add(hn::Mul(hn::LoadU(du32, lbTmp), hn::Sub(v255, vcovB)), hn::Mul(vSrcLinB, vcovB)));
+            hn::StoreU(outLinR, du32, lrTmp);
+            hn::StoreU(outLinG, du32, lgTmp);
+            hn::StoreU(outLinB, du32, lbTmp);
+            keel::u32 outTmp[HWY_MAX_LANES_D(decltype(du32))];
+            for (keel::i32 k = 0; k < lanes; ++k) {
+                outTmp[k] = 0xFF000000u |
+                            (keel::as<keel::u32>(toSrgb8[lbTmp[k]]) << 16u) |
+                            (keel::as<keel::u32>(toSrgb8[lgTmp[k]]) << 8u) |
+                            keel::as<keel::u32>(toSrgb8[lrTmp[k]]);
+            }
+            auto vout = hn::LoadU(du32, outTmp);
+            vout = hn::IfThenElse(fullSrc, vSrcOpaque, vout);
+            vout = hn::IfThenElse(keepDst, vdst, vout);
+            hn::StoreU(vout, du32, dstRow + x);
+        } else {
+            const auto outR = Div255Round127Vec(du32, hn::Add(hn::Mul(vdr, hn::Sub(v255, vcovR)), hn::Mul(vSrcR, vcovR)));
+            const auto outG = Div255Round127Vec(du32, hn::Add(hn::Mul(vdg, hn::Sub(v255, vcovG)), hn::Mul(vSrcG, vcovG)));
+            const auto outB = Div255Round127Vec(du32, hn::Add(hn::Mul(vdb, hn::Sub(v255, vcovB)), hn::Mul(vSrcB, vcovB)));
+            auto vout = hn::Or(vAlphaMask, hn::Or(hn::Or(outR, hn::ShiftLeft<8>(outG)), hn::ShiftLeft<16>(outB)));
+            vout = hn::IfThenElse(fullSrc, vSrcOpaque, vout);
+            vout = hn::IfThenElse(keepDst, vdst, vout);
+            hn::StoreU(vout, du32, dstRow + x);
+        }
+    }
+#endif
+
+    for (; x < spanW; ++x) {
+        const keel::u8* sub = srcRowRgb + keel::as<keel::usize>(x) * 3u;
+        const keel::u8 rawR = sub[idxR];
+        const keel::u8 rawG = sub[idxG];
+        const keel::u8 rawB = sub[idxB];
+        if ((rawR | rawG | rawB) == 0u) continue;
+        const keel::u32 dstPx = dstRow[x];
+        const keel::u32 dstA = (dstPx >> 24u) & 0xFFu;
+        const keel::u32 dr = dstPx & 0xFFu;
+        const keel::u32 dg = (dstPx >> 8u) & 0xFFu;
+        const keel::u32 db = (dstPx >> 16u) & 0xFFu;
+        const bool isLightOnDark = (dstA == 255u) ? (srcLuma > ApproxLuma8Scalar(dr, dg, db)) : (srcLuma >= 128u);
+        const keel::u8* activeLut = isLightOnDark ? covLutLightOnDark : covLutDarkOnLight;
+        keel::i32 shR = keel::as<keel::i32>(activeLut[rawR]);
+        keel::i32 shG = keel::as<keel::i32>(activeLut[rawG]);
+        keel::i32 shB = keel::as<keel::i32>(activeLut[rawB]);
+        const keel::i32 keepQ8 = isLightOnDark ? keepDarkQ8 : keepLightQ8;
+        if (keepQ8 < 256) {
+            const keel::i32 avg = (shR + shG + shB + 1) / 3;
+            shR = avg + (((shR - avg) * keepQ8) >> 8);
+            shG = avg + (((shG - avg) * keepQ8) >> 8);
+            shB = avg + (((shB - avg) * keepQ8) >> 8);
+        }
+        const keel::u32 uShR = keel::as<keel::u32>(keel::clamp(shR, 0, 255));
+        const keel::u32 uShG = keel::as<keel::u32>(keel::clamp(shG, 0, 255));
+        const keel::u32 uShB = keel::as<keel::u32>(keel::clamp(shB, 0, 255));
+        const keel::u32 covR = (srcA == 255u) ? uShR : ((uShR * srcA + 127u) / 255u);
+        const keel::u32 covG = (srcA == 255u) ? uShG : ((uShG * srcA + 127u) / 255u);
+        const keel::u32 covB = (srcA == 255u) ? uShB : ((uShB * srcA + 127u) / 255u);
+        if ((covR | covG | covB) == 0u) continue;
+        if ((covR & covG & covB) == 255u) {
+            dstRow[x] = srcOpaquePx;
+            continue;
+        }
+        if (dstA < 255u) {
+            const keel::u32 scalarCov = (covR + covG + covB + 1u) / 3u;
+            dstRow[x] = BlendPremulSrcOverGlyphScalar(dstPx, srcR, srcG, srcB, scalarCov);
+            continue;
+        }
+        if (useGamma) {
+            const keel::u32 outLinR = (keel::as<keel::u32>(toLinear12[dr]) * (255u - covR) + srcLinR * covR + 127u) / 255u;
+            const keel::u32 outLinG = (keel::as<keel::u32>(toLinear12[dg]) * (255u - covG) + srcLinG * covG + 127u) / 255u;
+            const keel::u32 outLinB = (keel::as<keel::u32>(toLinear12[db]) * (255u - covB) + srcLinB * covB + 127u) / 255u;
+            dstRow[x] = 0xFF000000u | (keel::as<keel::u32>(toSrgb8[outLinB]) << 16u) |
+                        (keel::as<keel::u32>(toSrgb8[outLinG]) << 8u) | keel::as<keel::u32>(toSrgb8[outLinR]);
+        } else {
+            const keel::u32 outR = (dr * (255u - covR) + srcR * covR + 127u) / 255u;
+            const keel::u32 outG = (dg * (255u - covG) + srcG * covG + 127u) / 255u;
+            const keel::u32 outB = (db * (255u - covB) + srcB * covB + 127u) / 255u;
+            dstRow[x] = 0xFF000000u | (outB << 16u) | (outG << 8u) | outR;
+        }
+    }
+}
+
 } // namespace guikit::detail::HWY_NAMESPACE
 HWY_AFTER_NAMESPACE();
 
@@ -910,6 +1421,8 @@ HWY_EXPORT(ToneMapMultiChScalarU8RowImpl);
 HWY_EXPORT(ToneMapRgbF32RowImpl);
 HWY_EXPORT(ToneMapRgbU16RowImpl);
 HWY_EXPORT(ToneMapRgbU8RowImpl);
+HWY_EXPORT(BlitGrayscaleGlyphRowImpl);
+HWY_EXPORT(BlitSubpixelGlyphRowImpl);
 } // namespace
 
 void FilterSubpixel3xRowHwy(
@@ -1020,6 +1533,55 @@ void ToneMapRgbU8RowHwy(
     const keel::u32* lutRAlpha, const keel::u32* lutGShift8, const keel::u32* lutBShift16
 ) noexcept {
     HWY_DYNAMIC_DISPATCH(ToneMapRgbU8RowImpl)(srcRow, chCount, dstAbgr, width, minV, invSpanLut, maxIdxF, lutRAlpha, lutGShift8, lutBShift16);
+}
+
+void BlitGrayscaleGlyphRowHwy(
+    keel::u32* dstRow,
+    const keel::u8* srcRow,
+    keel::i32 spanW,
+    keel::u32 srcR,
+    keel::u32 srcG,
+    keel::u32 srcB,
+    keel::u32 srcA,
+    keel::u32 srcLuma,
+    keel::u32 srcOpaquePx,
+    bool useGamma,
+    const keel::u8* covLutDarkOnLight,
+    const keel::u8* covLutLightOnDark,
+    const keel::u16* toLinear12,
+    const keel::u8* toSrgb8
+) noexcept {
+    HWY_DYNAMIC_DISPATCH(BlitGrayscaleGlyphRowImpl)(
+        dstRow, srcRow, spanW, srcR, srcG, srcB, srcA, srcLuma, srcOpaquePx,
+        useGamma, covLutDarkOnLight, covLutLightOnDark, toLinear12, toSrgb8
+    );
+}
+
+void BlitSubpixelGlyphRowHwy(
+    keel::u32* dstRow,
+    const keel::u8* srcRowRgb,
+    keel::i32 spanW,
+    keel::usize idxR,
+    keel::usize idxG,
+    keel::usize idxB,
+    keel::u32 srcR,
+    keel::u32 srcG,
+    keel::u32 srcB,
+    keel::u32 srcA,
+    keel::u32 srcLuma,
+    keel::u32 srcOpaquePx,
+    keel::i32 keepLightQ8,
+    keel::i32 keepDarkQ8,
+    bool useGamma,
+    const keel::u8* covLutDarkOnLight,
+    const keel::u8* covLutLightOnDark,
+    const keel::u16* toLinear12,
+    const keel::u8* toSrgb8
+) noexcept {
+    HWY_DYNAMIC_DISPATCH(BlitSubpixelGlyphRowImpl)(
+        dstRow, srcRowRgb, spanW, idxR, idxG, idxB, srcR, srcG, srcB, srcA, srcLuma, srcOpaquePx,
+        keepLightQ8, keepDarkQ8, useGamma, covLutDarkOnLight, covLutLightOnDark, toLinear12, toSrgb8
+    );
 }
 
 } // namespace guikit::detail
