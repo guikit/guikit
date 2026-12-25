@@ -299,14 +299,20 @@ void DrawColormapBar(
     }
     const PixelGrid pg = PixelGrid::From(canvas);
     const Rect snappedRect = (borderColor.a > 0) ? pg.SnapRect(rect) : rect;
+    const keel::u64 lutKey = keel::hash_args(
+        keel::StringRef("GuiKit.ColormapLut"),
+        keel::as<keel::u8>(map),
+        vertical,
+        invert
+    );
     if (!vertical) {
-        // Horizontal 256x1 pixel strip stretched smoothly by DrawPixels (left = 0.0, right = 1.0)
+        // Horizontal 256x1 pixel strip stretched smoothly by DrawCachedPixels (left = 0.0, right = 1.0)
         const auto& lut = GetColormapLutAbgr(map, invert);
-        canvas.DrawPixels({lut, 256, 1}, snappedRect, cornerRadius, 255);
+        canvas.DrawCachedPixels(lutKey, 1u, {lut, 256, 1}, snappedRect, cornerRadius, 255);
     } else {
         // Vertical 1x256 pixel strip (top = 1.0, bottom = 0.0) backed by static LUT cache
         const auto& vertLut = GetColormapLutAbgr(map, !invert);
-        canvas.DrawPixels({vertLut, 1, 256}, snappedRect, cornerRadius, 255);
+        canvas.DrawCachedPixels(lutKey, 1u, {vertLut, 1, 256}, snappedRect, cornerRadius, 255);
     }
     if (borderColor.a > 0) {
         canvas.DrawRoundRect(snappedRect, cornerRadius, Color::Transparent(), borderColor, pg.UnitStepDp());

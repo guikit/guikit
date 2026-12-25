@@ -10019,6 +10019,229 @@ void TestUnifiedColormapHistogramAndImageView() {
     CHECK(rgbResp.profileActive);
 }
 
+void TestImageViewGpuShaderAndRetainedCache() {
+    using namespace guikit;
+    keel::println("  -> TestImageViewGpuShaderAndRetainedCache...");
+
+    class MockImageGpuCanvas final : public NullCanvas, public IRetainedLayerCanvas {
+    public:
+        struct MockLayer {
+            keel::u64 hash{0u};
+            keel::u32 w{0u};
+            keel::u32 h{0u};
+        };
+        struct MockPixelTex {
+            keel::u64 gen{0u};
+            keel::u32 w{0u};
+            keel::u32 h{0u};
+        };
+        keel::HashMap<keel::u64, MockLayer> layers;
+        keel::HashMap<keel::u64, MockPixelTex> pixelTex;
+        keel::u32 bakeCount{0u};
+        keel::u32 drawCachedLayerCount{0u};
+        keel::u32 drawPixelsCount{0u};
+        keel::u32 drawCachedPixelsCount{0u};
+        keel::u32 emptyCachedPixelsHits{0u};
+        keel::u32 gpuPassCount{0u};
+        keel::u64 lastGpuFullGen{0u};
+        keel::u32 lastGpuRows{0u};
+        keel::u32 lastGpuCols{0u};
+        keel::f32 lastGpuParam7X{0.0f};
+        keel::String lastGpuShaderId{};
+
+        [[nodiscard]] IRetainedLayerCanvas* QueryRetainedLayerCanvas() noexcept override { return this; }
+        [[nodiscard]] const IRetainedLayerCanvas* QueryRetainedLayerCanvas() const noexcept override { return this; }
+
+        bool DrawGpuShaderPass(const GpuShaderPassDesc& pass, bool punchHole) override {
+            if (!SupportsGpuShaders() || pass.shader.shaderId.empty() || pass.dataField.empty()) {
+                return false;
+            }
+            ++gpuPassCount;
+            lastGpuFullGen = pass.fullGeneration;
+            lastGpuRows = keel::as<keel::u32>(pass.dataField.extent(0));
+            lastGpuCols = keel::as<keel::u32>(pass.dataField.extent(1));
+            lastGpuParam7X = pass.params[7].x;
+            lastGpuShaderId.assign(pass.shader.shaderId);
+            return NullCanvas::DrawGpuShaderPass(pass, punchHole);
+        }
+
+        [[nodiscard]] bool IsCachedLayerValid(keel::u64 k, keel::u64 h, Vec2 sz, keel::f32 scale) const noexcept override {
+            const auto* f = layers.get(k);
+            if (!f || f->hash != h) return false;
+            return f->w == keel::max(1u, keel::round_u32(sz.x * scale)) &&
+                   f->h == keel::max(1u, keel::round_u32(sz.y * scale));
+        }
+        [[nodiscard]] bool IsCachedLayerValidScaled(keel::u64 k, keel::u64 h, keel::u32* outW, keel::u32* outH) const noexcept override {
+            const auto* f = layers.get(k);
+            if (!f || f->hash != h) return false;
+            if (outW) *outW = f->w;
+            if (outH) *outH = f->h;
+            return true;
+        }
+        [[nodiscard]] bool DrawCachedLayer(keel::u64 k, keel::u64 h, Rect dest) override {
+            if (!IsCachedLayerValid(k, h, {dest.w, dest.h}, GetScale())) return false;
+            ++drawCachedLayerCount;
+            return true;
+        }
+        [[nodiscard]] bool DrawCachedLayerScaled(keel::u64 k, keel::u64 h, Rect dest, keel::f32) override {
+            return DrawCachedLayer(k, h, dest);
+        }
+        bool BakeCachedLayer(keel::u64 k, keel::u64 h, Vec2 sz, const DrawList&) override {
+            ++bakeCount;
+            const keel::f32 s = GetScale() > 0.0f ? GetScale() : 1.0f;
+            layers.put(k, MockLayer{h, keel::max(1u, keel::round_u32(sz.x * s)), keel::max(1u, keel::round_u32(sz.y * s))});
+            return true;
+        }
+        void InvalidateCachedLayer(keel::u64 k) noexcept override {
+            layers.remove(k);
+        }
+
+        [[nodiscard]] bool IsCachedPixelsValid(keel::u64 k, keel::u64 gen, keel::u32 w = 0u, keel::u32 h = 0u) const noexcept override {
+            const auto* f = pixelTex.get(k);
+            if (!f || f->gen != gen) return false;
+            if ((w != 0u && f->w != w) || (h != 0u && f->h != h)) return false;
+            return true;
+        }
+        bool DrawPixels(PixelRef, Rect, keel::f32 = 0.0f, keel::u8 = 255) override {
+            ++drawPixelsCount;
+            return true;
+        }
+        bool DrawCachedPixels(keel::u64 key, keel::u64 gen, PixelRef px, Rect, keel::f32 = 0.0f, keel::u8 = 255) override {
+            ++drawCachedPixelsCount;
+            if (!px.Empty()) {
+                pixelTex.put(key, MockPixelTex{gen, px.Width(), px.Height()});
+            } else {
+                const auto* f = pixelTex.get(key);
+                if (!f || f->gen != gen) return false;
+                ++emptyCachedPixelsHits;
+            }
+            return true;
+        }
+    };
+
+    constexpr keel::u32 imgW = 32u;
+    constexpr keel::u32 imgH = 24u;
+    keel::Array<keel::f32> rgb(imgW * imgH * 3u, 0.0f);
+    for (keel::u32 y = 0u; y < imgH; ++y) {
+        for (keel::u32 x = 0u; x < imgW; ++x) {
+            const keel::usize base = (keel::as<keel::usize>(y) * imgW + x) * 3u;
+            rgb[base + 0u] = keel::as<keel::f32>(x * 16u);
+            rgb[base + 1u] = keel::as<keel::f32>(y * 20u);
+            rgb[base + 2u] = 128.0f;
+        }
+    }
+
+    // 1. GPU path with sidebar: guikit.imageview.v1 2x2 quadrant [2H x 2W], zero DrawPixels, Histogram FBO cached
+    {
+        MockImageGpuCanvas canvas;
+        canvas.SetGpuShadersEnabled(true);
+        Context ui;
+        ui.BindCanvas(&canvas);
+        ImageViewParams params{};
+        const auto data = ImageViewData::FromFloat(rgb, imgW, imgH, 3u, 42u);
+
+        auto render = [&]() {
+            ui.BeginFrame({1000.0f, 640.0f}, 1.0f);
+            keel::discard(guikit::ImageView(ui, data, params, {.showSidebar = true, .height = 560.0f}));
+            ui.EndFrame(canvas);
+        };
+
+        render();
+        CHECK(canvas.gpuPassCount == 1u);
+        CHECK(canvas.lastGpuShaderId == "guikit.imageview.v1");
+        CHECK(canvas.lastGpuRows == imgH * 2u && canvas.lastGpuCols == imgW * 2u);
+        CHECK(canvas.drawPixelsCount == 0u);
+        CHECK(canvas.bakeCount == 1u && canvas.drawCachedLayerCount == 1u);
+        const keel::u64 initialGen = canvas.lastGpuFullGen;
+
+        // Mutate W/L + Rotate 90: GPU pass keeps exact same fullGeneration & Histogram hits cached bins layer
+        params.channels[0].window *= 0.6f;
+        params.channels[0].level += 25.0f;
+        params.rotation = ImageRotation::Deg90;
+        render();
+        CHECK(canvas.gpuPassCount == 2u);
+        CHECK(canvas.lastGpuFullGen == initialGen);
+        CHECK(canvas.drawPixelsCount == 0u);
+        CHECK(canvas.bakeCount == 1u && canvas.drawCachedLayerCount == 2u);
+
+        // Toggle GPU shaders off -> seamless DrawCachedPixels fallback + zero-copy hit on next frame
+        canvas.SetGpuShadersEnabled(false);
+        render();
+        const keel::u32 cpxAfterFallback = canvas.drawCachedPixelsCount;
+        CHECK(cpxAfterFallback >= 1u);
+        CHECK(canvas.drawPixelsCount == 0u);
+        const keel::u32 emptyHitsBefore = canvas.emptyCachedPixelsHits;
+        ui.InvalidateAll();
+        render();
+        CHECK(canvas.emptyCachedPixelsHits > emptyHitsBefore);
+    }
+
+    // 2. Status-bar damage gating: moving mouse with showStatusBar == false produces zero damage repaints
+    {
+        MockImageGpuCanvas canvas;
+        canvas.SetGpuShadersEnabled(true);
+        Context ui;
+        ui.BindCanvas(&canvas);
+        ImageViewParams params{};
+        const auto data = ImageViewData::FromFloat(rgb, imgW, imgH, 3u, 99u);
+        auto renderNoBar = [&](Vec2 mp) {
+            ui.OnMouseMove(mp);
+            ui.BeginFrame({600.0f, 400.0f}, 1.0f);
+            keel::discard(guikit::ImageView(ui, data, params, {
+                .showSidebar = false,
+                .showTopToolbar = false,
+                .showStatusBar = false,
+                .height = 400.0f
+            }));
+            ui.EndFrame(canvas);
+        };
+        renderNoBar({280.0f, 200.0f});
+        renderNoBar({280.0f, 200.0f});
+        const keel::u32 passesBefore = canvas.gpuPassCount;
+        renderNoBar({320.0f, 210.0f});
+        CHECK(canvas.gpuPassCount == passesBefore);
+    }
+
+    // 3. HiDPI 1.5x effPxZoom + non-zero fullGeneration + 2-channel (Luminance+Alpha) 1-plane GPU path
+    {
+        MockImageGpuCanvas canvas;
+        canvas.SetGpuShadersEnabled(true);
+        Context ui;
+        ui.BindCanvas(&canvas);
+        ImageViewParams params{};
+        const auto data = ImageViewData::FromFloat(rgb, imgW, imgH, 3u, 105u);
+        ImageViewResponse resp{};
+        auto renderHiDpi = [&]() -> ImageViewResponse {
+            ui.BeginFrame({1000.0f, 640.0f}, 1.5f);
+            ImageViewResponse r = guikit::ImageView(ui, data, params, {.showSidebar = false, .height = 560.0f});
+            ui.EndFrame(canvas);
+            return r;
+        };
+        // Frame 1 resolves layout & FitImageToCanvas; Frame 2 returns settled resp.zoom
+        keel::discard(renderHiDpi());
+        resp = renderHiDpi();
+        CHECK(canvas.lastGpuFullGen != 0u);
+        CHECK(resp.zoom > 1.0f);
+        CHECK(keel::abs(canvas.lastGpuParam7X - (resp.zoom * 1.5f)) <= 0.02f);
+
+        keel::Array<keel::u8> lumAlpha(imgW * imgH * 2u, 0u);
+        for (keel::usize i = 0u; i < keel::as<keel::usize>(imgW) * imgH; ++i) {
+            lumAlpha[i * 2u + 0u] = keel::as<keel::u8>(i & 0xFFu);
+            lumAlpha[i * 2u + 1u] = 255u;
+        }
+        ImageViewParams laParams{};
+        const auto laData = ImageViewData::FromU8(lumAlpha, imgW, imgH, 2u, 77u);
+        canvas.gpuPassCount = 0u;
+        canvas.drawPixelsCount = 0u;
+        ui.BeginFrame({600.0f, 400.0f}, 1.0f);
+        keel::discard(guikit::ImageView(ui, laData, laParams, {.showSidebar = false, .height = 400.0f}));
+        ui.EndFrame(canvas);
+        CHECK(canvas.gpuPassCount == 1u);
+        CHECK(canvas.lastGpuRows == imgH && canvas.lastGpuCols == imgW);
+        CHECK(canvas.drawPixelsCount == 0u);
+    }
+}
+
 void TestUnifiedElementExplicitHeight() {
     using namespace guikit;
 
@@ -12663,6 +12886,7 @@ int main() {
     TestCodeEditorIdeAndDebuggerWorkflow();
     TestKeymapAndMarkdownTopTierFeatures();
     TestUnifiedColormapHistogramAndImageView();
+    TestImageViewGpuShaderAndRetainedCache();
     TestUnifiedElementExplicitHeight();
     TestElementOuterFrameAndControlWellFrame();
     TestAccordionWidgetWorkflow();

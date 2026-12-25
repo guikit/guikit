@@ -3,6 +3,7 @@
 #include "guikit/context.hpp"
 #include "guikit/engine/control.hpp"
 #include "guikit/engine/internal_aliases.hpp"
+#include "guikit/graphics/draw_list.hpp"
 #include "guikit/graphics/pixel_grid.hpp"
 #include "keel/core.h"
 #include "keel/format.h"
@@ -224,6 +225,7 @@ struct HistogramPayload {
     HistogramResponse resp{};
     HistogramInternalState* state{nullptr};
     NumberFormat numberFormat{};
+    keel::u64 binsFp{0};
 };
 
 constexpr keel::f32 kDefaultHistogramHeightDp = 136.0f;
@@ -450,13 +452,12 @@ HistogramResponse detail::Histogram::Run(
     ctrlSpec.minHeight = effectiveMinHDp;
     Control::SetupNode(ctx, node, ctrlSpec);
 
-    // Visual hash for damage tracking
-    keel::u64 binsFp = data.binsLum.size();
+    // Visual hash for damage tracking (full bin scan guarantees exact invalidation)
+    keel::u64 binsFp = keel::hash_args(data.channelCount, data.binsLum.size());
     auto mixBins = [&](keel::ArrayRef<keel::u32> b) {
-        if (b.empty()) return;
-        const keel::usize step = keel::max<keel::usize>(1, b.size() / 16);
-        for (keel::usize i = 0; i < b.size(); i += step) {
-            keel::hash_append(binsFp, b[i]);
+        keel::hash_append(binsFp, b.size());
+        for (keel::u32 v : b) {
+            keel::hash_append(binsFp, v);
         }
     };
     mixBins(data.binsLum);
@@ -465,6 +466,7 @@ HistogramResponse detail::Histogram::Run(
         mixBins(data.binsG);
         mixBins(data.binsB);
     }
+    payload->binsFp = binsFp;
 
     node->visualHash = keel::hash_args(
         node->type,
@@ -576,62 +578,103 @@ HistogramResponse detail::Histogram::Run(
             }
         }
 
-        // 2. Main Histogram Plot Area
+        // 2. Main Histogram Plot Area (cache static grid + distribution bars on GPU retained FBO)
         const Rect pr = pg.SnapRect(g.plotRect);
-        c.DrawRoundRect(pr, 3.0f * scale, plotBg, borderCol, pg.UnitStepDp());
-        c.PushClip(pr.Inset(pg.UnitStepDp()));
-
-        // Subtle 25%, 50%, 75% grid lines
-        for (keel::i32 k = 1; k <= 3; ++k) {
-            const keel::f32 u = keel::as<keel::f32>(k) * 0.25f;
-            const keel::f32 gx = pr.x + u * pr.w;
-            const keel::f32 gy = pr.y + u * pr.h;
-            pg.DrawAlignedLine(c, {gx, pr.y}, {gx, pr.Bottom()}, gridCol, 1.0f);
-            pg.DrawAlignedLine(c, {pr.x, gy}, {pr.Right(), gy}, gridCol, 1.0f);
-        }
-
-        // Render Single-Channel or Multi-Channel Bins
         const Color activeAccent = GetChannelAccentColor(o.activeChannel, th, plotBg);
-        if (d.channelCount < 3) {
-            const keel::u32 maxB = MaxBinOf(d.binsLum);
-            const Color barFill = activeAccent.WithAlpha(165u);
-            const Color barStroke = activeAccent.WithAlpha(235u);
-            DrawChannelDistribution(c, pr, d.binsLum, maxB, o.scaleMode, barFill, barStroke);
-        } else {
-            keel::u32 maxAll = keel::max(
-                keel::max(MaxBinOf(d.binsLum), MaxBinOf(d.binsR)),
-                keel::max(MaxBinOf(d.binsG), MaxBinOf(d.binsB))
-            );
 
-            if (o.activeChannel == HistogramChannel::Master) {
-                DrawChannelDistribution(c, pr, d.binsR, maxAll, o.scaleMode, Color(239, 68, 68, 70),  Color(248, 113, 113, 210));
-                DrawChannelDistribution(c, pr, d.binsG, maxAll, o.scaleMode, Color(34, 197, 94, 70),  Color(74, 222, 128, 210));
-                DrawChannelDistribution(c, pr, d.binsB, maxAll, o.scaleMode, Color(59, 130, 246, 70), Color(96, 165, 250, 210));
-                if (!d.binsLum.empty()) {
-                    DrawChannelDistribution(c, pr, d.binsLum, maxAll, o.scaleMode, Color::Transparent(),
-                                            th.palette.textPrimary.WithAlpha(190u));
-                }
+        auto drawStaticPlot = [&](ICanvas& sink, const Rect& plotBox) noexcept {
+            const PixelGrid lpg = PixelGrid::From(sink);
+            sink.DrawRoundRect(plotBox, 3.0f * scale, plotBg, borderCol, lpg.UnitStepDp());
+            sink.PushClip(plotBox.Inset(lpg.UnitStepDp()));
+
+            // Subtle 25%, 50%, 75% grid lines
+            for (keel::i32 k = 1; k <= 3; ++k) {
+                const keel::f32 u = keel::as<keel::f32>(k) * 0.25f;
+                const keel::f32 gx = plotBox.x + u * plotBox.w;
+                const keel::f32 gy = plotBox.y + u * plotBox.h;
+                lpg.DrawAlignedLine(sink, {gx, plotBox.y}, {gx, plotBox.Bottom()}, gridCol, 1.0f);
+                lpg.DrawAlignedLine(sink, {plotBox.x, gy}, {plotBox.Right(), gy}, gridCol, 1.0f);
+            }
+
+            // Render Single-Channel or Multi-Channel Bins
+            if (d.channelCount < 3) {
+                const keel::u32 maxB = MaxBinOf(d.binsLum);
+                const Color barFill = activeAccent.WithAlpha(165u);
+                const Color barStroke = activeAccent.WithAlpha(235u);
+                DrawChannelDistribution(sink, plotBox, d.binsLum, maxB, o.scaleMode, barFill, barStroke);
             } else {
-                // Draw non-selected channels dimmed in background, active channel highlighted in foreground
-                if (o.activeChannel != HistogramChannel::Red) {
-                    DrawChannelDistribution(c, pr, d.binsR, maxAll, o.scaleMode, Color(239, 68, 68, 22), Color(239, 68, 68, 55));
-                }
-                if (o.activeChannel != HistogramChannel::Green) {
-                    DrawChannelDistribution(c, pr, d.binsG, maxAll, o.scaleMode, Color(34, 197, 94, 22), Color(34, 197, 94, 55));
-                }
-                if (o.activeChannel != HistogramChannel::Blue) {
-                    DrawChannelDistribution(c, pr, d.binsB, maxAll, o.scaleMode, Color(59, 130, 246, 22), Color(59, 130, 246, 55));
-                }
+                const keel::u32 maxAll = keel::max(
+                    keel::max(MaxBinOf(d.binsLum), MaxBinOf(d.binsR)),
+                    keel::max(MaxBinOf(d.binsG), MaxBinOf(d.binsB))
+                );
 
-                if (o.activeChannel == HistogramChannel::Red) {
-                    DrawChannelDistribution(c, pr, d.binsR, MaxBinOf(d.binsR), o.scaleMode, Color(239, 68, 68, 135), Color(252, 129, 129, 245));
-                } else if (o.activeChannel == HistogramChannel::Green) {
-                    DrawChannelDistribution(c, pr, d.binsG, MaxBinOf(d.binsG), o.scaleMode, Color(34, 197, 94, 135), Color(74, 222, 128, 245));
-                } else if (o.activeChannel == HistogramChannel::Blue) {
-                    DrawChannelDistribution(c, pr, d.binsB, MaxBinOf(d.binsB), o.scaleMode, Color(59, 130, 246, 135), Color(118, 185, 255, 245));
+                if (o.activeChannel == HistogramChannel::Master) {
+                    DrawChannelDistribution(sink, plotBox, d.binsR, maxAll, o.scaleMode, Color(239, 68, 68, 70),  Color(248, 113, 113, 210));
+                    DrawChannelDistribution(sink, plotBox, d.binsG, maxAll, o.scaleMode, Color(34, 197, 94, 70),  Color(74, 222, 128, 210));
+                    DrawChannelDistribution(sink, plotBox, d.binsB, maxAll, o.scaleMode, Color(59, 130, 246, 70), Color(96, 165, 250, 210));
+                    if (!d.binsLum.empty()) {
+                        DrawChannelDistribution(sink, plotBox, d.binsLum, maxAll, o.scaleMode, Color::Transparent(),
+                                                th.palette.textPrimary.WithAlpha(190u));
+                    }
+                } else {
+                    // Draw non-selected channels dimmed in background, active channel highlighted in foreground
+                    if (o.activeChannel != HistogramChannel::Red) {
+                        DrawChannelDistribution(sink, plotBox, d.binsR, maxAll, o.scaleMode, Color(239, 68, 68, 22), Color(239, 68, 68, 55));
+                    }
+                    if (o.activeChannel != HistogramChannel::Green) {
+                        DrawChannelDistribution(sink, plotBox, d.binsG, maxAll, o.scaleMode, Color(34, 197, 94, 22), Color(34, 197, 94, 55));
+                    }
+                    if (o.activeChannel != HistogramChannel::Blue) {
+                        DrawChannelDistribution(sink, plotBox, d.binsB, maxAll, o.scaleMode, Color(59, 130, 246, 22), Color(59, 130, 246, 55));
+                    }
+
+                    if (o.activeChannel == HistogramChannel::Red) {
+                        DrawChannelDistribution(sink, plotBox, d.binsR, MaxBinOf(d.binsR), o.scaleMode, Color(239, 68, 68, 135), Color(252, 129, 129, 245));
+                    } else if (o.activeChannel == HistogramChannel::Green) {
+                        DrawChannelDistribution(sink, plotBox, d.binsG, MaxBinOf(d.binsG), o.scaleMode, Color(34, 197, 94, 135), Color(74, 222, 128, 245));
+                    } else if (o.activeChannel == HistogramChannel::Blue) {
+                        DrawChannelDistribution(sink, plotBox, d.binsB, MaxBinOf(d.binsB), o.scaleMode, Color(59, 130, 246, 135), Color(118, 185, 255, 245));
+                    }
+                }
+            }
+            sink.PopClip();
+        };
+
+        auto* gpuLayer = (!c.UsesCpuFramebuffer()) ? c.QueryRetainedLayerCanvas() : nullptr;
+        bool staticPlotDrawn = false;
+        if (gpuLayer != nullptr && pr.w > 4.0f && pr.h > 4.0f) {
+            const keel::u64 histLayerKey = keel::hash_args(keel::StringRef("Histogram.Bins"), n->id.value);
+            const keel::u64 histStateHash = keel::hash_args(
+                p->binsFp,
+                d.channelCount,
+                keel::as<keel::u8>(o.scaleMode),
+                keel::as<keel::u8>(o.activeChannel),
+                pr.w,
+                pr.h,
+                c.GetScale(),
+                plotBg.ToUint32(),
+                borderCol.ToUint32(),
+                gridCol.ToUint32(),
+                activeAccent.ToUint32(),
+                th.palette.textPrimary.ToUint32()
+            );
+            staticPlotDrawn = gpuLayer->DrawCachedLayer(histLayerKey, histStateHash, pr);
+            if (!staticPlotDrawn) {
+                DrawList localList;
+                localList.Reset();
+                DrawListRecorder rec(localList, &c);
+                rec.Begin(keel::max(1u, keel::round_u32(pr.w)), keel::max(1u, keel::round_u32(pr.h)), c.GetScale());
+                drawStaticPlot(rec, Rect(0.0f, 0.0f, pr.w, pr.h));
+                if (gpuLayer->BakeCachedLayer(histLayerKey, histStateHash, {pr.w, pr.h}, localList)) {
+                    staticPlotDrawn = gpuLayer->DrawCachedLayer(histLayerKey, histStateHash, pr);
                 }
             }
         }
+        if (!staticPlotDrawn) {
+            drawStaticPlot(c, pr);
+        }
+
+        c.PushClip(pr.Inset(pg.UnitStepDp()));
 
         // 3. Window / Level [xlo .. xhi] Overlay Band, Transfer Curve & Grab Handles
         const keel::f32 xlo = pr.x + keel::clamp((tp.Low() - minVal) / domainSpan, 0.0f, 1.0f) * pr.w;
@@ -686,7 +729,12 @@ HistogramResponse detail::Histogram::Run(
                     }
                 }
                 const Rect snappedCb = pg.SnapRect(g.colorbarRect);
-                c.DrawPixels({chLut, 256, 1}, snappedCb, 2.0f * scale, 255);
+                const keel::u64 chLutKey = keel::hash_args(
+                    keel::StringRef("GuiKit.HistChLut"),
+                    keel::as<keel::u8>(o.activeChannel),
+                    tp.invert
+                );
+                c.DrawCachedPixels(chLutKey, 1u, {chLut, 256, 1}, snappedCb, 2.0f * scale, 255);
                 c.DrawRoundRect(snappedCb, 2.0f * scale, Color::Transparent(), borderCol, pg.UnitStepDp());
             }
         }

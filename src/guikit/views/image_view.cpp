@@ -70,22 +70,182 @@ constexpr keel::f32 kDefaultImageViewMinHeightDp = 360.0f;
         return out;
     }
     const keel::usize base = (keel::as<keel::usize>(sy) * data.width + sx) * data.channels;
-    if (data.channels == 1) {
+    if (data.channels <= 2u) {
         const keel::f32 v = ReadSampleAsFloat(data, base);
         out[0] = v;
         out[1] = v;
         out[2] = v;
+        out[3] = (data.channels == 2u) ? ReadSampleAsFloat(data, base + 1u) : 1.0f;
     } else {
         out[0] = ReadSampleAsFloat(data, base + 0);
-        out[1] = (data.channels >= 2) ? ReadSampleAsFloat(data, base + 1) : out[0];
-        out[2] = (data.channels >= 3) ? ReadSampleAsFloat(data, base + 2) : out[0];
-        out[3] = (data.channels >= 4) ? ReadSampleAsFloat(data, base + 3) : 1.0f;
+        out[1] = ReadSampleAsFloat(data, base + 1);
+        out[2] = ReadSampleAsFloat(data, base + 2);
+        out[3] = (data.channels >= 4u) ? ReadSampleAsFloat(data, base + 3) : 1.0f;
     }
     return out;
 }
 
 [[nodiscard]] constexpr keel::f32 ComputeLuminance(keel::f32 r, keel::f32 g, keel::f32 b) noexcept {
     return 0.2126f * r + 0.7152f * g + 0.0722f * b;
+}
+
+template <typename T>
+[[nodiscard]] inline keel::f32 SampleAsFloat(T v) noexcept {
+    return keel::as<keel::f32>(v);
+}
+
+constexpr keel::StringRef kImageViewFragGlsl = R"(
+#ifdef GL_ES
+precision highp float;
+#endif
+varying vec2 v_uv;
+
+uniform vec2 u_GridDims; // x=texCols, y=texRows
+uniform vec3 u_BgColor;
+uniform vec4 u_Params[8];
+// u_Params[0]: Master curve (normLow, normInvWin, invGamma, invertFlag)
+// u_Params[1]: Red curve    (normLow, normInvWin, invGamma, invertFlag)
+// u_Params[2]: Green curve  (normLow, normInvWin, invGamma, invertFlag)
+// u_Params[3]: Blue curve   (normLow, normInvWin, invGamma, invertFlag)
+// u_Params[4]: Visible display rect in [0..dispW]x[0..dispH]: (dispX0, dispY0, dispSpanX, dispSpanY)
+// u_Params[5]: Dimensions   (srcW, srcH, dispW, dispH)
+// u_Params[6]: Transform    (rotation 0..3, flipH 0/1, flipV 0/1, mode 0..5)
+// u_Params[7]: View/Grid    (zoom, gridAlpha, 0, 0)
+uniform sampler2D u_DataTex;
+uniform sampler2D u_LutTex;
+
+float decodeRG16(vec4 texel) {
+    return (texel.r * 65280.0 + texel.g * 255.0) / 65535.0;
+}
+
+float evalCurve(float v, vec4 c) {
+    float t = clamp((v - c.x) * c.y, 0.0, 1.0);
+    if (abs(c.z - 1.0) > 0.001) {
+        t = pow(max(t, 1.0e-6), c.z);
+    }
+    if (c.w > 0.5) {
+        t = 1.0 - t;
+    }
+    return clamp(t, 0.0, 1.0);
+}
+
+float fetchPlaneSample(float x, float y, float offX, float offY) {
+    vec2 uv = vec2((x + offX + 0.5) / u_GridDims.x, (y + offY + 0.5) / u_GridDims.y);
+    return decodeRG16(texture2D(u_DataTex, uv));
+}
+
+float samplePlaneFiltered(float x0, float x1, float wx, float y0, float y1, float wy, float offX, float offY) {
+    float v00 = fetchPlaneSample(x0, y0, offX, offY);
+    float v10 = fetchPlaneSample(x1, y0, offX, offY);
+    float v01 = fetchPlaneSample(x0, y1, offX, offY);
+    float v11 = fetchPlaneSample(x1, y1, offX, offY);
+    float v0 = v00 + wx * (v10 - v00);
+    float v1 = v01 + wx * (v11 - v01);
+    return v0 + wy * (v1 - v0);
+}
+
+vec3 sampleLut(float t) {
+    float u = (clamp(t, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
+    return texture2D(u_LutTex, vec2(u, 0.5)).rgb;
+}
+
+void main() {
+    float dx = u_Params[4].x + v_uv.x * u_Params[4].z;
+    float dy = u_Params[4].y + v_uv.y * u_Params[4].w;
+
+    float srcW = u_Params[5].x;
+    float srcH = u_Params[5].y;
+    float dispW = u_Params[5].z;
+    float dispH = u_Params[5].w;
+
+    float rx = (u_Params[6].y > 0.5) ? (dispW - dx) : dx;
+    float ry = (u_Params[6].z > 0.5) ? (dispH - dy) : dy;
+    float rot = u_Params[6].x;
+
+    float sx = rx;
+    float sy = ry;
+    if (rot > 0.5 && rot < 1.5) {
+        sx = ry;
+        sy = srcH - rx;
+    } else if (rot >= 1.5 && rot < 2.5) {
+        sx = srcW - rx;
+        sy = srcH - ry;
+    } else if (rot >= 2.5) {
+        sx = srcW - ry;
+        sy = rx;
+    }
+
+    float fx = clamp(sx - 0.5, 0.0, max(0.0, srcW - 1.0));
+    float fy = clamp(sy - 0.5, 0.0, max(0.0, srcH - 1.0));
+    float x0 = floor(fx);
+    float y0 = floor(fy);
+    float x1 = min(max(0.0, srcW - 1.0), x0 + 1.0);
+    float y1 = min(max(0.0, srcH - 1.0), y0 + 1.0);
+    float tx = fx - x0;
+    float ty = fy - y0;
+
+    float zoom = max(0.05, u_Params[7].x);
+    float wx = (zoom > 1.25) ? clamp((tx - 0.5) * zoom + 0.5, 0.0, 1.0) : tx;
+    float wy = (zoom > 1.25) ? clamp((ty - 0.5) * zoom + 0.5, 0.0, 1.0) : ty;
+
+    float mode = u_Params[6].w;
+    vec3 rgb = u_BgColor;
+
+    if (mode < 0.5) {
+        float s = samplePlaneFiltered(x0, x1, wx, y0, y1, wy, 0.0, 0.0);
+        float t = evalCurve(s, u_Params[0]);
+        rgb = sampleLut(t);
+    } else if (mode < 1.5) {
+        float s = samplePlaneFiltered(x0, x1, wx, y0, y1, wy, 0.0, 0.0);
+        float t = evalCurve(evalCurve(s, u_Params[1]), u_Params[0]);
+        rgb = sampleLut(t);
+    } else if (mode < 2.5) {
+        float s = samplePlaneFiltered(x0, x1, wx, y0, y1, wy, srcW, 0.0);
+        float t = evalCurve(evalCurve(s, u_Params[2]), u_Params[0]);
+        rgb = sampleLut(t);
+    } else if (mode < 3.5) {
+        float s = samplePlaneFiltered(x0, x1, wx, y0, y1, wy, 0.0, srcH);
+        float t = evalCurve(evalCurve(s, u_Params[3]), u_Params[0]);
+        rgb = sampleLut(t);
+    } else if (mode < 4.5) {
+        float r = samplePlaneFiltered(x0, x1, wx, y0, y1, wy, 0.0, 0.0);
+        float g = samplePlaneFiltered(x0, x1, wx, y0, y1, wy, srcW, 0.0);
+        float b = samplePlaneFiltered(x0, x1, wx, y0, y1, wy, 0.0, srcH);
+        float lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        float t = evalCurve(lum, u_Params[0]);
+        rgb = sampleLut(t);
+    } else {
+        float r = samplePlaneFiltered(x0, x1, wx, y0, y1, wy, 0.0, 0.0);
+        float g = samplePlaneFiltered(x0, x1, wx, y0, y1, wy, srcW, 0.0);
+        float b = samplePlaneFiltered(x0, x1, wx, y0, y1, wy, 0.0, srcH);
+        float tr = evalCurve(evalCurve(r, u_Params[1]), u_Params[0]);
+        float tg = evalCurve(evalCurve(g, u_Params[2]), u_Params[0]);
+        float tb = evalCurve(evalCurve(b, u_Params[3]), u_Params[0]);
+        rgb = vec3(tr, tg, tb);
+    }
+
+    float gridAlpha = u_Params[7].y;
+    if (gridAlpha > 0.001) {
+        float gx = min(fract(dx), 1.0 - fract(dx)) * zoom;
+        float gy = min(fract(dy), 1.0 - fract(dy)) * zoom;
+        float gMask = 1.0 - clamp(min(gx, gy) - 0.5, 0.0, 1.0);
+        rgb = mix(rgb, vec3(1.0, 1.0, 1.0), gMask * gridAlpha);
+    }
+
+    gl_FragColor = vec4(rgb, 1.0);
+}
+)";
+
+[[nodiscard]] GpuFloat4 PackNormalizedTransfer(
+    const ChannelTransferParams& tp,
+    keel::f32 dataMin,
+    keel::f32 dataSpan
+) noexcept {
+    const keel::f32 invSpan = 1.0f / keel::max(1e-5f, dataSpan);
+    const keel::f32 normLo = (tp.Low() - dataMin) * invSpan;
+    const keel::f32 normWin = keel::max(1e-6f, tp.window * invSpan);
+    const keel::f32 safeGamma = keel::clamp(tp.gamma, 0.05f, 10.0f);
+    return GpuFloat4{normLo, 1.0f / normWin, 1.0f / safeGamma, tp.invert ? 1.0f : 0.0f};
 }
 
 [[nodiscard]] keel::u64 ComputeImageFingerprint(const ImageViewData& data) noexcept {
@@ -285,15 +445,37 @@ struct ImageViewInternalState {
     keel::StaticArray<keel::u32, kHistBins> binsG{};
     keel::StaticArray<keel::u32, kHistBins> binsB{};
 
-    // Cached tone-mapped & oriented ABGR8888 display buffer (rebuilt ONLY when data or tonal/transform params change)
+    // Cached tone-mapped & oriented ABGR8888 display buffer (used when GPU shaders are unavailable/disabled)
+    keel::u64 renderParamsKey{0};
     keel::u64 cachedRenderKey{0};
     keel::u32 displayW{0};
     keel::u32 displayH{0};
     keel::Array<keel::u32> displayAbgr{};
 
+    // Cached source field for GPU shader rendering (Mono: [H x W], RGB: 2x2 quadrant [2H x 2W])
+    keel::u64 gpuFieldFp{0};
+    keel::u32 gpuFieldRows{0};
+    keel::u32 gpuFieldCols{0};
+    keel::Array<keel::f32> gpuField{};
+
+    [[nodiscard]] static bool SupportsGpuFieldDimensions(const ImageViewData& data) noexcept {
+        if (data.Empty()) {
+            return false;
+        }
+        if (data.channels <= 2u) {
+            return data.width <= 4096u && data.height <= 4096u;
+        }
+        return data.width <= 2048u && data.height <= 2048u;
+    }
+
     void TrimInactiveCaches() noexcept {
         displayAbgr = keel::Array<keel::u32>{};
+        gpuField = keel::Array<keel::f32>{};
+        renderParamsKey = 0;
         cachedRenderKey = 0;
+        gpuFieldFp = 0;
+        gpuFieldRows = 0;
+        gpuFieldCols = 0;
         displayW = 0;
         displayH = 0;
     }
@@ -348,28 +530,41 @@ struct ImageViewInternalState {
         keel::f32 mx = -1e30f;
         keel::f64 sum = 0.0;
         const keel::usize numPixels = keel::as<keel::usize>(data.width) * data.height;
+        const keel::u32 chCount = data.channels;
 
-        if (data.channels == 1) {
-            for (keel::usize i = 0; i < numPixels; ++i) {
-                const keel::f32 v = ReadSampleAsFloat(data, i);
-                if (keel::is_finite(v)) {
-                    if (v < mn) mn = v;
-                    if (v > mx) mx = v;
-                    sum += keel::as<keel::f64>(v);
+        auto computeMinMax = [&](auto typeTag) noexcept {
+            using T = decltype(typeTag);
+            const T* src = static_cast<const T*>(data.rawPixels);
+            if (chCount <= 2u) {
+                for (keel::usize i = 0; i < numPixels; ++i) {
+                    const keel::f32 v = SampleAsFloat(src[i * chCount]);
+                    if (keel::is_finite(v)) {
+                        if (v < mn) mn = v;
+                        if (v > mx) mx = v;
+                        sum += keel::as<keel::f64>(v);
+                    }
+                }
+            } else {
+                const bool hasG = (chCount >= 2u);
+                const bool hasB = (chCount >= 3u);
+                for (keel::usize i = 0; i < numPixels; ++i) {
+                    const keel::usize base = i * chCount;
+                    const keel::f32 r = SampleAsFloat(src[base]);
+                    const keel::f32 g = hasG ? SampleAsFloat(src[base + 1u]) : r;
+                    const keel::f32 b = hasB ? SampleAsFloat(src[base + 2u]) : r;
+                    if (keel::is_finite(r) && keel::is_finite(g) && keel::is_finite(b)) {
+                        mn = keel::min(keel::min(mn, r), keel::min(g, b));
+                        mx = keel::max(keel::max(mx, r), keel::max(g, b));
+                        sum += keel::as<keel::f64>(ComputeLuminance(r, g, b));
+                    }
                 }
             }
-        } else {
-            for (keel::usize i = 0; i < numPixels; ++i) {
-                const keel::usize base = i * data.channels;
-                const keel::f32 r = ReadSampleAsFloat(data, base + 0);
-                const keel::f32 g = ReadSampleAsFloat(data, base + 1);
-                const keel::f32 b = ReadSampleAsFloat(data, base + 2);
-                if (keel::is_finite(r) && keel::is_finite(g) && keel::is_finite(b)) {
-                    mn = keel::min(keel::min(mn, r), keel::min(g, b));
-                    mx = keel::max(keel::max(mx, r), keel::max(g, b));
-                    sum += keel::as<keel::f64>(ComputeLuminance(r, g, b));
-                }
-            }
+        };
+
+        switch (data.format) {
+            case ImageSampleFormat::Float32: computeMinMax(keel::f32{}); break;
+            case ImageSampleFormat::UInt16:  computeMinMax(keel::u16{}); break;
+            case ImageSampleFormat::UInt8:   computeMinMax(keel::u8{});  break;
         }
 
         if (mn > mx) {
@@ -389,30 +584,43 @@ struct ImageViewInternalState {
         binsB.fill(0);
 
         const keel::f32 scale = keel::as<keel::f32>(kHistBins - 1) / (dataMax - dataMin);
-        if (data.channels == 1) {
-            for (keel::usize i = 0; i < numPixels; ++i) {
-                const keel::f32 v = ReadSampleAsFloat(data, i);
-                if (keel::is_finite(v)) {
-                    const keel::usize bin = keel::as<keel::usize>(keel::clamp((v - dataMin) * scale, 0.0f, keel::as<keel::f32>(kHistBins - 1)));
-                    binsLum[bin]++;
+        const keel::f32 maxBinF = keel::as<keel::f32>(kHistBins - 1);
+        auto fillBins = [&](auto typeTag) noexcept {
+            using T = decltype(typeTag);
+            const T* src = static_cast<const T*>(data.rawPixels);
+            if (chCount <= 2u) {
+                for (keel::usize i = 0; i < numPixels; ++i) {
+                    const keel::f32 v = SampleAsFloat(src[i * chCount]);
+                    if (keel::is_finite(v)) {
+                        const keel::usize bin = keel::as<keel::usize>(keel::clamp((v - dataMin) * scale, 0.0f, maxBinF));
+                        binsLum[bin]++;
+                    }
+                }
+            } else {
+                const bool hasG = (chCount >= 2u);
+                const bool hasB = (chCount >= 3u);
+                for (keel::usize i = 0; i < numPixels; ++i) {
+                    const keel::usize base = i * chCount;
+                    const keel::f32 r = SampleAsFloat(src[base]);
+                    const keel::f32 g = hasG ? SampleAsFloat(src[base + 1u]) : r;
+                    const keel::f32 b = hasB ? SampleAsFloat(src[base + 2u]) : r;
+                    const keel::f32 lum = ComputeLuminance(r, g, b);
+                    const keel::usize bL = keel::as<keel::usize>(keel::clamp((lum - dataMin) * scale, 0.0f, maxBinF));
+                    const keel::usize bR = keel::as<keel::usize>(keel::clamp((r - dataMin) * scale, 0.0f, maxBinF));
+                    const keel::usize bG = keel::as<keel::usize>(keel::clamp((g - dataMin) * scale, 0.0f, maxBinF));
+                    const keel::usize bB = keel::as<keel::usize>(keel::clamp((b - dataMin) * scale, 0.0f, maxBinF));
+                    binsLum[bL]++;
+                    binsR[bR]++;
+                    binsG[bG]++;
+                    binsB[bB]++;
                 }
             }
-        } else {
-            for (keel::usize i = 0; i < numPixels; ++i) {
-                const keel::usize base = i * data.channels;
-                const keel::f32 r = ReadSampleAsFloat(data, base + 0);
-                const keel::f32 g = ReadSampleAsFloat(data, base + 1);
-                const keel::f32 b = ReadSampleAsFloat(data, base + 2);
-                const keel::f32 lum = ComputeLuminance(r, g, b);
-                const keel::usize bL = keel::as<keel::usize>(keel::clamp((lum - dataMin) * scale, 0.0f, keel::as<keel::f32>(kHistBins - 1)));
-                const keel::usize bR = keel::as<keel::usize>(keel::clamp((r - dataMin) * scale, 0.0f, keel::as<keel::f32>(kHistBins - 1)));
-                const keel::usize bG = keel::as<keel::usize>(keel::clamp((g - dataMin) * scale, 0.0f, keel::as<keel::f32>(kHistBins - 1)));
-                const keel::usize bB = keel::as<keel::usize>(keel::clamp((b - dataMin) * scale, 0.0f, keel::as<keel::f32>(kHistBins - 1)));
-                binsLum[bL]++;
-                binsR[bR]++;
-                binsG[bG]++;
-                binsB[bB]++;
-            }
+        };
+
+        switch (data.format) {
+            case ImageSampleFormat::Float32: fillBins(keel::f32{}); break;
+            case ImageSampleFormat::UInt16:  fillBins(keel::u16{}); break;
+            case ImageSampleFormat::UInt8:   fillBins(keel::u8{});  break;
         }
 
         if (firstLoad) {
@@ -429,10 +637,99 @@ struct ImageViewInternalState {
         }
     }
 
-    void EnsureDisplayPixels(const ImageViewData& data, const ImageViewParams& params) {
+    void SyncOrientationAndParamsKey(const ImageViewData& data, const ImageViewParams& params) noexcept {
         if (data.Empty()) {
             displayW = 0;
             displayH = 0;
+            renderParamsKey = 0;
+            return;
+        }
+        const OrientedDimensions od = OrientedDimensions::Compute(
+            data.width, data.height, params.rotation, params.flipHorizontal, params.flipVertical
+        );
+        if (displayW != od.dispW || displayH != od.dispH) {
+            fitPending = true;
+            displayW = od.dispW;
+            displayH = od.dispH;
+        }
+        keel::u64 rKey = keel::hash_args(
+            cachedDataFp,
+            od.dispW,
+            od.dispH,
+            keel::as<keel::u8>(params.rotation),
+            params.flipHorizontal,
+            params.flipVertical,
+            keel::as<keel::u8>(params.displayChannel),
+            keel::as<keel::u8>(params.colormap)
+        );
+        for (const auto& ch : params.channels) {
+            keel::hash_append(rKey, ch.window, ch.level, ch.gamma, ch.invert);
+        }
+        renderParamsKey = rKey;
+    }
+
+    void EnsureGpuField(const ImageViewData& data) {
+        if (!SupportsGpuFieldDimensions(data)) {
+            return;
+        }
+        if (gpuFieldFp == cachedDataFp && !gpuField.empty()) {
+            return;
+        }
+        gpuFieldFp = cachedDataFp;
+        const keel::u32 srcW = data.width;
+        const keel::u32 srcH = data.height;
+        const keel::u32 chCount = data.channels;
+        const keel::f32 fillVal = dataMin;
+
+        auto packTyped = [&](auto typeTag) noexcept {
+            using T = decltype(typeTag);
+            const T* src = static_cast<const T*>(data.rawPixels);
+            if (chCount <= 2u) {
+                const keel::usize n = keel::as<keel::usize>(srcW) * srcH;
+                for (keel::usize i = 0; i < n; ++i) {
+                    const keel::f32 v = SampleAsFloat(src[i * chCount]);
+                    gpuField[i] = keel::is_finite(v) ? v : fillVal;
+                }
+            } else {
+                const keel::u32 stride = gpuFieldCols;
+                for (keel::u32 y = 0; y < srcH; ++y) {
+                    keel::f32* dstR = gpuField.data() + keel::as<keel::usize>(y) * stride;
+                    keel::f32* dstG = dstR + srcW;
+                    keel::f32* dstB = gpuField.data() + keel::as<keel::usize>(y + srcH) * stride;
+                    const T* srcRow = src + keel::as<keel::usize>(y) * srcW * chCount;
+                    for (keel::u32 x = 0; x < srcW; ++x) {
+                        const keel::usize off = keel::as<keel::usize>(x) * chCount;
+                        const keel::f32 r = SampleAsFloat(srcRow[off + 0u]);
+                        const keel::f32 g = SampleAsFloat(srcRow[off + 1u]);
+                        const keel::f32 b = SampleAsFloat(srcRow[off + 2u]);
+                        dstR[x] = keel::is_finite(r) ? r : fillVal;
+                        dstG[x] = keel::is_finite(g) ? g : fillVal;
+                        dstB[x] = keel::is_finite(b) ? b : fillVal;
+                    }
+                }
+            }
+        };
+
+        if (chCount <= 2u) {
+            gpuFieldRows = srcH;
+            gpuFieldCols = srcW;
+            gpuField.resize(keel::as<keel::usize>(gpuFieldRows) * gpuFieldCols);
+        } else {
+            gpuFieldRows = srcH * 2u;
+            gpuFieldCols = srcW * 2u;
+            gpuField.resize(keel::as<keel::usize>(gpuFieldRows) * gpuFieldCols, fillVal);
+        }
+
+        switch (data.format) {
+            case ImageSampleFormat::Float32: packTyped(keel::f32{}); break;
+            case ImageSampleFormat::UInt16:  packTyped(keel::u16{}); break;
+            case ImageSampleFormat::UInt8:   packTyped(keel::u8{});  break;
+        }
+    }
+
+    void EnsureDisplayPixels(const ImageViewData& data, const ImageViewParams& params) {
+        SyncOrientationAndParamsKey(data, params);
+        if (data.Empty()) {
             displayAbgr.clear();
             cachedRenderKey = 0;
             return;
@@ -451,94 +748,86 @@ struct ImageViewInternalState {
         }
         const keel::usize pixelCount = *pixelCountOpt;
 
-        keel::u64 rKey = keel::hash_args(
-            cachedDataFp,
-            od.dispW,
-            od.dispH,
-            keel::as<keel::u8>(params.rotation),
-            params.flipHorizontal,
-            params.flipVertical,
-            keel::as<keel::u8>(params.displayChannel),
-            keel::as<keel::u8>(params.colormap)
-        );
-        for (const auto& ch : params.channels) {
-            keel::hash_append(rKey, ch.window, ch.level, ch.gamma, ch.invert);
-        }
-
-        if (rKey == cachedRenderKey && displayW == od.dispW && displayH == od.dispH &&
+        if (renderParamsKey == cachedRenderKey && displayW == od.dispW && displayH == od.dispH &&
             displayAbgr.size() == pixelCount) {
             return;
         }
 
-        if (displayW != od.dispW || displayH != od.dispH) {
-            fitPending = true;
-        }
-        cachedRenderKey = rKey;
-        displayW = od.dispW;
-        displayH = od.dispH;
+        cachedRenderKey = renderParamsKey;
         displayAbgr.resize(pixelCount);
 
         const keel::f32 minV = dataMin;
         const keel::f32 spanV = keel::max(1e-5f, dataMax - dataMin);
         const keel::f32 invSpanLut = keel::as<keel::f32>(kToneLutSize - 1) / spanV;
-
-        const bool isScalarMode = (data.channels == 1) || (params.displayChannel != ImageDisplayChannel::CompositeRgb);
+        const keel::f32 maxIdxF = keel::as<keel::f32>(kToneLutSize - 1);
+        const keel::u32 srcW = data.width;
+        const keel::u32 chCount = data.channels;
+        const bool isScalarMode = (chCount <= 2u) || (params.displayChannel != ImageDisplayChannel::CompositeRgb);
 
         if (isScalarMode) {
-            // Determine which transfer curve governs the scalar view
             const ChannelTransferParams* activeTp = &params.channels[0];
-            if (data.channels >= 3) {
+            if (chCount >= 3u) {
                 if (params.displayChannel == ImageDisplayChannel::RedOnly) activeTp = &params.channels[1];
                 else if (params.displayChannel == ImageDisplayChannel::GreenOnly) activeTp = &params.channels[2];
                 else if (params.displayChannel == ImageDisplayChannel::BlueOnly) activeTp = &params.channels[3];
             }
 
-            // Build 4096-entry ABGR8888 LUT combining Window/Level/Gamma/Invert + active Colormap
             const auto& cmapLut = GetColormapLutAbgr(params.colormap, false);
             keel::StaticArray<keel::u32, kToneLutSize> toneAbgrLut{};
             for (keel::usize i = 0; i < kToneLutSize; ++i) {
-                const keel::f32 val = minV + (keel::as<keel::f32>(i) / keel::as<keel::f32>(kToneLutSize - 1)) * spanV;
+                const keel::f32 val = minV + (keel::as<keel::f32>(i) / maxIdxF) * spanV;
                 keel::f32 t = activeTp->Evaluate(val);
-                if (data.channels >= 3 && params.displayChannel != ImageDisplayChannel::CompositeRgb &&
+                if (chCount >= 3u && params.displayChannel != ImageDisplayChannel::CompositeRgb &&
                     params.displayChannel != ImageDisplayChannel::LuminanceOnly) {
-                    // Also apply Master curve if an individual R/G/B channel is isolated
-                    const keel::f32 masterVal = minV + t * spanV;
-                    t = params.channels[0].Evaluate(masterVal);
+                    t = params.channels[0].Evaluate(minV + t * spanV);
                 }
                 const keel::usize cIdx = keel::as<keel::usize>(keel::clamp(keel::round_i32(t * 255.0f), 0, 255));
                 toneAbgrLut[i] = cmapLut[cIdx];
             }
 
-            for (keel::u32 dy = 0; dy < displayH; ++dy) {
-                keel::u32* rowOut = displayAbgr.data() + keel::as<keel::usize>(dy) * displayW;
-                for (keel::u32 dx = 0; dx < displayW; ++dx) {
-                    keel::u32 sx = 0, sy = 0;
-                    od.DisplayToSourcePx(dx, dy, sx, sy);
-                    keel::f32 sample = 0.0f;
-                    if (data.channels == 1) {
-                        sample = ReadSampleAsFloat(data, keel::as<keel::usize>(sy) * data.width + sx);
-                    } else {
-                        const auto ch = ReadPixelChannels(data, sx, sy);
-                        switch (params.displayChannel) {
-                            case ImageDisplayChannel::RedOnly:       sample = ch[0]; break;
-                            case ImageDisplayChannel::GreenOnly:     sample = ch[1]; break;
-                            case ImageDisplayChannel::BlueOnly:      sample = ch[2]; break;
-                            case ImageDisplayChannel::LuminanceOnly:
-                            case ImageDisplayChannel::CompositeRgb:  sample = ComputeLuminance(ch[0], ch[1], ch[2]); break;
+            auto fillScalarTyped = [&](auto typeTag) noexcept {
+                using T = decltype(typeTag);
+                const T* src = static_cast<const T*>(data.rawPixels);
+                const ImageDisplayChannel dispCh = params.displayChannel;
+                for (keel::u32 dy = 0; dy < displayH; ++dy) {
+                    keel::u32* rowOut = displayAbgr.data() + keel::as<keel::usize>(dy) * displayW;
+                    for (keel::u32 dx = 0; dx < displayW; ++dx) {
+                        keel::u32 sx = 0, sy = 0;
+                        od.DisplayToSourcePx(dx, dy, sx, sy);
+                        keel::f32 sample = 0.0f;
+                        const keel::usize base = (keel::as<keel::usize>(sy) * srcW + sx) * chCount;
+                        if (chCount <= 2u) {
+                            sample = SampleAsFloat(src[base]);
+                        } else if (dispCh == ImageDisplayChannel::RedOnly) {
+                            sample = SampleAsFloat(src[base]);
+                        } else if (dispCh == ImageDisplayChannel::GreenOnly) {
+                            sample = (chCount >= 2u) ? SampleAsFloat(src[base + 1u]) : SampleAsFloat(src[base]);
+                        } else if (dispCh == ImageDisplayChannel::BlueOnly) {
+                            sample = (chCount >= 3u) ? SampleAsFloat(src[base + 2u]) : SampleAsFloat(src[base]);
+                        } else {
+                            const keel::f32 r = SampleAsFloat(src[base]);
+                            const keel::f32 g = (chCount >= 2u) ? SampleAsFloat(src[base + 1u]) : r;
+                            const keel::f32 b = (chCount >= 3u) ? SampleAsFloat(src[base + 2u]) : r;
+                            sample = ComputeLuminance(r, g, b);
                         }
+                        const keel::usize lutIdx = keel::as<keel::usize>(keel::clamp((sample - minV) * invSpanLut, 0.0f, maxIdxF));
+                        rowOut[dx] = toneAbgrLut[lutIdx];
                     }
-                    const keel::usize lutIdx = keel::as<keel::usize>(keel::clamp((sample - minV) * invSpanLut, 0.0f, keel::as<keel::f32>(kToneLutSize - 1)));
-                    rowOut[dx] = toneAbgrLut[lutIdx];
                 }
+            };
+
+            switch (data.format) {
+                case ImageSampleFormat::Float32: fillScalarTyped(keel::f32{}); break;
+                case ImageSampleFormat::UInt16:  fillScalarTyped(keel::u16{}); break;
+                case ImageSampleFormat::UInt8:   fillScalarTyped(keel::u8{});  break;
             }
         } else {
-            // Full Multi-Channel RGB Composite Mode: build 4096-entry LUTs for R, G, B combining Channel + Master curves
             keel::StaticArray<keel::u8, kToneLutSize> lutR{};
             keel::StaticArray<keel::u8, kToneLutSize> lutG{};
             keel::StaticArray<keel::u8, kToneLutSize> lutB{};
 
             for (keel::usize i = 0; i < kToneLutSize; ++i) {
-                const keel::f32 val = minV + (keel::as<keel::f32>(i) / keel::as<keel::f32>(kToneLutSize - 1)) * spanV;
+                const keel::f32 val = minV + (keel::as<keel::f32>(i) / maxIdxF) * spanV;
                 const keel::f32 tr = params.channels[0].Evaluate(minV + params.channels[1].Evaluate(val) * spanV);
                 const keel::f32 tg = params.channels[0].Evaluate(minV + params.channels[2].Evaluate(val) * spanV);
                 const keel::f32 tb = params.channels[0].Evaluate(minV + params.channels[3].Evaluate(val) * spanV);
@@ -547,18 +836,30 @@ struct ImageViewInternalState {
                 lutB[i] = keel::as<keel::u8>(keel::clamp(keel::round_i32(tb * 255.0f), 0, 255));
             }
 
-            const keel::f32 maxIdxF = keel::as<keel::f32>(kToneLutSize - 1);
-            for (keel::u32 dy = 0; dy < displayH; ++dy) {
-                keel::u32* rowOut = displayAbgr.data() + keel::as<keel::usize>(dy) * displayW;
-                for (keel::u32 dx = 0; dx < displayW; ++dx) {
-                    keel::u32 sx = 0, sy = 0;
-                    od.DisplayToSourcePx(dx, dy, sx, sy);
-                    const auto ch = ReadPixelChannels(data, sx, sy);
-                    const keel::usize ir = keel::as<keel::usize>(keel::clamp((ch[0] - minV) * invSpanLut, 0.0f, maxIdxF));
-                    const keel::usize ig = keel::as<keel::usize>(keel::clamp((ch[1] - minV) * invSpanLut, 0.0f, maxIdxF));
-                    const keel::usize ib = keel::as<keel::usize>(keel::clamp((ch[2] - minV) * invSpanLut, 0.0f, maxIdxF));
-                    rowOut[dx] = PackAbgr(Color(lutR[ir], lutG[ig], lutB[ib], 255));
+            auto fillRgbTyped = [&](auto typeTag) noexcept {
+                using T = decltype(typeTag);
+                const T* src = static_cast<const T*>(data.rawPixels);
+                for (keel::u32 dy = 0; dy < displayH; ++dy) {
+                    keel::u32* rowOut = displayAbgr.data() + keel::as<keel::usize>(dy) * displayW;
+                    for (keel::u32 dx = 0; dx < displayW; ++dx) {
+                        keel::u32 sx = 0, sy = 0;
+                        od.DisplayToSourcePx(dx, dy, sx, sy);
+                        const keel::usize base = (keel::as<keel::usize>(sy) * srcW + sx) * chCount;
+                        const keel::f32 r = SampleAsFloat(src[base]);
+                        const keel::f32 g = SampleAsFloat(src[base + 1u]);
+                        const keel::f32 b = SampleAsFloat(src[base + 2u]);
+                        const keel::usize ir = keel::as<keel::usize>(keel::clamp((r - minV) * invSpanLut, 0.0f, maxIdxF));
+                        const keel::usize ig = keel::as<keel::usize>(keel::clamp((g - minV) * invSpanLut, 0.0f, maxIdxF));
+                        const keel::usize ib = keel::as<keel::usize>(keel::clamp((b - minV) * invSpanLut, 0.0f, maxIdxF));
+                        rowOut[dx] = PackAbgr(Color(lutR[ir], lutG[ig], lutB[ib], 255));
+                    }
                 }
+            };
+
+            switch (data.format) {
+                case ImageSampleFormat::Float32: fillRgbTyped(keel::f32{}); break;
+                case ImageSampleFormat::UInt16:  fillRgbTyped(keel::u16{}); break;
+                case ImageSampleFormat::UInt8:   fillRgbTyped(keel::u8{});  break;
             }
         }
     }
@@ -925,9 +1226,14 @@ ImageViewResponse RunViewportNode(
         }
     }
 
-    // Rebuild display pixels if params changed during toolbar/Ctrl+LMB interaction
+    // Sync params key; rebuild CPU display pixels only when GPU shaders are unavailable/disabled
     if (res.paramsChanged) {
-        st.EnsureDisplayPixels(data, params);
+        st.SyncOrientationAndParamsKey(data, params);
+        const ICanvas* ac = ctx.GetCanvas();
+        const bool gpuActive = (ac != nullptr && ac->SupportsGpuShaders() && ImageViewInternalState::SupportsGpuFieldDimensions(data));
+        if (!gpuActive) {
+            st.EnsureDisplayPixels(data, params);
+        }
     }
 
     // 3. Populate Cursor Pixel Readout & Telemetry
@@ -1011,15 +1317,16 @@ ImageViewResponse RunViewportNode(
         ctx.AdaptChildToContainer(node);
     }
 
+    const bool trackCursorReadout = vgeom.hasStatusBar && res.cursorInsideImage;
     node->visualHash = keel::hash_args(
         node->type,
-        st.cachedRenderKey,
+        st.renderParamsKey,
         st.zoom,
-        keel::round(st.pan.x * 2.0f),
-        keel::round(st.pan.y * 2.0f),
-        res.cursorInsideImage,
-        res.cursorImageX,
-        res.cursorImageY,
+        st.pan.x,
+        st.pan.y,
+        trackCursorReadout,
+        trackCursorReadout ? res.cursorImageX : 0u,
+        trackCursorReadout ? res.cursorImageY : 0u,
         st.profile.active,
         st.profile.startSrc.x,
         st.profile.startSrc.y,
@@ -1142,40 +1449,124 @@ ImageViewResponse RunViewportNode(
             c.PopClip();
         }
 
-        // 2. Main Image Viewport Area
-        c.PushClip(cr);
-        c.DrawRect(cr, bgCanvas);
+        // 2. Main Image Viewport Area (snapped to physical pixel grid for seam-free GPU/hybrid rendering)
+        const Rect snappedCr = pg.SnapRect(cr);
+        c.PushClip(snappedCr);
+        c.DrawRect(snappedCr, bgCanvas);
 
-        if (!s.displayAbgr.empty() && s.displayW > 0 && s.displayH > 0) {
-            const Rect destRect(
+        if (!d.Empty() && s.displayW > 0 && s.displayH > 0) {
+            const keel::f32 dispWf = keel::as<keel::f32>(s.displayW);
+            const keel::f32 dispHf = keel::as<keel::f32>(s.displayH);
+            const Rect rawDestRect(
                 cr.x + s.pan.x,
                 cr.y + s.pan.y,
-                keel::as<keel::f32>(s.displayW) * s.zoom,
-                keel::as<keel::f32>(s.displayH) * s.zoom
+                dispWf * s.zoom,
+                dispHf * s.zoom
             );
+            const Rect destRect = pg.SnapRect(rawDestRect);
+            const Rect visibleDest = destRect.Intersect(snappedCr);
 
-            c.DrawPixels({s.displayAbgr, s.displayW, s.displayH}, destRect);
+            bool drawnOnGpu = false;
+            if (c.SupportsGpuShaders() && ImageViewInternalState::SupportsGpuFieldDimensions(d)) {
+                if (visibleDest.w <= 0.5f || visibleDest.h <= 0.5f) {
+                    drawnOnGpu = true; // Panned completely off-viewport
+                } else if (destRect.w > 0.5f && destRect.h > 0.5f) {
+                    s.EnsureGpuField(d);
+                    if (!s.gpuField.empty() && s.gpuFieldRows > 0u && s.gpuFieldCols > 0u) {
+                        const keel::f32 spanV = keel::max(1e-5f, s.dataMax - s.dataMin);
+                        const keel::f32 invDestW = 1.0f / keel::max(1e-4f, destRect.w);
+                        const keel::f32 invDestH = 1.0f / keel::max(1e-4f, destRect.h);
+                        const keel::f32 dispX0 = (visibleDest.x - destRect.x) * invDestW * dispWf;
+                        const keel::f32 dispY0 = (visibleDest.y - destRect.y) * invDestH * dispHf;
+                        const keel::f32 dispSpanX = visibleDest.w * invDestW * dispWf;
+                        const keel::f32 dispSpanY = visibleDest.h * invDestH * dispHf;
+
+                        keel::f32 shaderMode = 0.0f; // 0=mono / 2-ch luminance
+                        if (d.channels >= 3u) {
+                            switch (prm.displayChannel) {
+                                case ImageDisplayChannel::RedOnly:       shaderMode = 1.0f; break;
+                                case ImageDisplayChannel::GreenOnly:     shaderMode = 2.0f; break;
+                                case ImageDisplayChannel::BlueOnly:      shaderMode = 3.0f; break;
+                                case ImageDisplayChannel::LuminanceOnly: shaderMode = 4.0f; break;
+                                case ImageDisplayChannel::CompositeRgb:  shaderMode = 5.0f; break;
+                            }
+                        }
+
+                        const keel::f32 gridAlpha = (o.showPixelGridAtHighZoom && s.zoom >= 12.0f)
+                            ? (keel::clamp((s.zoom - 10.0f) * 4.0f, 18.0f, 75.0f) / 255.0f)
+                            : 0.0f;
+                        const keel::f32 effPxZoom = s.zoom * keel::max(0.25f, c.GetScale());
+
+                        GpuShaderPassDesc pass{};
+                        pass.widgetId = keel::hash_args(keel::StringRef("ImageView.Gpu"), n->id.value);
+                        pass.shader = GpuShaderSource{
+                            .shaderId = "guikit.imageview.v1",
+                            .glslEs2 = kImageViewFragGlsl
+                        };
+                        pass.plotRect = visibleDest;
+                        pass.clipRect = visibleDest;
+                        pass.bgColor = bgCanvas;
+                        pass.dataField = keel::MdRef<keel::f32, 2>(s.gpuField.as_ref(), s.gpuFieldRows, s.gpuFieldCols);
+                        pass.fullGeneration = (s.cachedDataFp != 0u) ? s.cachedDataFp : 1u;
+                        pass.dataNormOffset = s.dataMin;
+                        pass.dataNormScale = spanV;
+                        pass.colormapId = keel::as<keel::u8>(prm.colormap);
+                        pass.lutAbgr256 = GetColormapLutAbgr(prm.colormap, false);
+                        pass.params[0] = PackNormalizedTransfer(prm.channels[0], s.dataMin, spanV);
+                        pass.params[1] = PackNormalizedTransfer(prm.channels[1], s.dataMin, spanV);
+                        pass.params[2] = PackNormalizedTransfer(prm.channels[2], s.dataMin, spanV);
+                        pass.params[3] = PackNormalizedTransfer(prm.channels[3], s.dataMin, spanV);
+                        pass.params[4] = GpuFloat4{dispX0, dispY0, dispSpanX, dispSpanY};
+                        pass.params[5] = GpuFloat4{
+                            keel::as<keel::f32>(d.width),
+                            keel::as<keel::f32>(d.height),
+                            dispWf,
+                            dispHf
+                        };
+                        pass.params[6] = GpuFloat4{
+                            keel::as<keel::f32>(keel::as<keel::u8>(prm.rotation)),
+                            prm.flipHorizontal ? 1.0f : 0.0f,
+                            prm.flipVertical ? 1.0f : 0.0f,
+                            shaderMode
+                        };
+                        pass.params[7] = GpuFloat4{effPxZoom, gridAlpha, 0.0f, 0.0f};
+                        drawnOnGpu = c.DrawGpuShaderPass(pass, /*punchHole=*/true);
+                    }
+                }
+            }
+
+            if (!drawnOnGpu) {
+                s.EnsureDisplayPixels(d, prm);
+                if (!s.displayAbgr.empty()) {
+                    const keel::u64 imgTexKey = keel::hash_args(keel::StringRef("ImageView.Display"), n->id.value);
+                    c.DrawCachedPixels(imgTexKey, s.cachedRenderKey, {s.displayAbgr, s.displayW, s.displayH}, destRect);
+                }
+            }
+
+            const keel::f32 unit = pg.UnitStepDp();
             const Color imgBorderCol = th.palette.border.WithAlpha(160u);
-            c.DrawRect(Rect(destRect.x - 1.0f, destRect.y - 1.0f, destRect.w + 2.0f, 1.0f), imgBorderCol);
-            c.DrawRect(Rect(destRect.x - 1.0f, destRect.Bottom(), destRect.w + 2.0f, 1.0f), imgBorderCol);
-            c.DrawRect(Rect(destRect.x - 1.0f, destRect.y, 1.0f, destRect.h), imgBorderCol);
-            c.DrawRect(Rect(destRect.Right(), destRect.y, 1.0f, destRect.h), imgBorderCol);
+            c.DrawRect(Rect(destRect.x - unit, destRect.y - unit, destRect.w + unit * 2.0f, unit), imgBorderCol);
+            c.DrawRect(Rect(destRect.x - unit, destRect.Bottom(), destRect.w + unit * 2.0f, unit), imgBorderCol);
+            c.DrawRect(Rect(destRect.x - unit, destRect.y, unit, destRect.h), imgBorderCol);
+            c.DrawRect(Rect(destRect.Right(), destRect.y, unit, destRect.h), imgBorderCol);
 
-            // High-zoom pixel grid (>= 12x zoom)
-            if (o.showPixelGridAtHighZoom && s.zoom >= 12.0f) {
+            // High-zoom pixel grid (>= 12x zoom) for CPU fallback (GPU draws it inside the shader)
+            const keel::f32 stepX = destRect.w / keel::max(1.0f, dispWf);
+            const keel::f32 stepY = destRect.h / keel::max(1.0f, dispHf);
+            if (!drawnOnGpu && o.showPixelGridAtHighZoom && s.zoom >= 12.0f) {
                 const Color gridCol(255, 255, 255, keel::as<keel::u8>(keel::clamp((s.zoom - 10.0f) * 4.0f, 18.0f, 75.0f)));
-                const keel::u32 x0 = keel::as<keel::u32>(keel::max(0.0f, keel::floor((cr.x - destRect.x) / s.zoom)));
-                const keel::u32 x1 = keel::min(s.displayW, keel::as<keel::u32>(keel::ceil((cr.Right() - destRect.x) / s.zoom)));
-                const keel::u32 y0 = keel::as<keel::u32>(keel::max(0.0f, keel::floor((cr.y - destRect.y) / s.zoom)));
-                const keel::u32 y1 = keel::min(s.displayH, keel::as<keel::u32>(keel::ceil((cr.Bottom() - destRect.y) / s.zoom)));
+                const keel::u32 x0 = keel::as<keel::u32>(keel::max(0.0f, keel::floor((snappedCr.x - destRect.x) / keel::max(1e-4f, stepX))));
+                const keel::u32 x1 = keel::min(s.displayW, keel::as<keel::u32>(keel::ceil((snappedCr.Right() - destRect.x) / keel::max(1e-4f, stepX))));
+                const keel::u32 y0 = keel::as<keel::u32>(keel::max(0.0f, keel::floor((snappedCr.y - destRect.y) / keel::max(1e-4f, stepY))));
+                const keel::u32 y1 = keel::min(s.displayH, keel::as<keel::u32>(keel::ceil((snappedCr.Bottom() - destRect.y) / keel::max(1e-4f, stepY))));
 
                 for (keel::u32 gx = x0; gx <= x1; ++gx) {
-                    const keel::f32 sx = destRect.x + keel::as<keel::f32>(gx) * s.zoom;
-                    c.DrawLine({sx, keel::max(cr.y, destRect.y)}, {sx, keel::min(cr.Bottom(), destRect.Bottom())}, gridCol, 1.0f);
+                    const keel::f32 sx = destRect.x + keel::as<keel::f32>(gx) * stepX;
+                    c.DrawLine({sx, keel::max(snappedCr.y, destRect.y)}, {sx, keel::min(snappedCr.Bottom(), destRect.Bottom())}, gridCol, unit);
                 }
                 for (keel::u32 gy = y0; gy <= y1; ++gy) {
-                    const keel::f32 sy = destRect.y + keel::as<keel::f32>(gy) * s.zoom;
-                    c.DrawLine({keel::max(cr.x, destRect.x), sy}, {keel::min(cr.Right(), destRect.Right()), sy}, gridCol, 1.0f);
+                    const keel::f32 sy = destRect.y + keel::as<keel::f32>(gy) * stepY;
+                    c.DrawLine({keel::max(snappedCr.x, destRect.x), sy}, {keel::min(snappedCr.Right(), destRect.Right()), sy}, gridCol, unit);
                 }
             }
 
@@ -1186,8 +1577,8 @@ ImageViewResponse RunViewportNode(
                 );
                 const Vec2 d0 = od.SourceToDisplayContinuous({s.profile.startSrc.x + 0.5f, s.profile.startSrc.y + 0.5f});
                 const Vec2 d1 = od.SourceToDisplayContinuous({s.profile.endSrc.x + 0.5f, s.profile.endSrc.y + 0.5f});
-                const Vec2 p0{destRect.x + d0.x * s.zoom, destRect.y + d0.y * s.zoom};
-                const Vec2 p1{destRect.x + d1.x * s.zoom, destRect.y + d1.y * s.zoom};
+                const Vec2 p0{destRect.x + d0.x * stepX, destRect.y + d0.y * stepY};
+                const Vec2 p1{destRect.x + d1.x * stepX, destRect.y + d1.y * stepY};
 
                 c.DrawLine(p0, p1, Color(0, 0, 0, 170), 3.5f);
                 c.DrawLine(p0, p1, Color(255, 75, 75, 240), 2.0f);
@@ -1196,11 +1587,11 @@ ImageViewResponse RunViewportNode(
                 c.DrawRoundRect(Rect(p1.x - endR, p1.y - endR, endR * 2.0f, endR * 2.0f), endR, Color(56, 189, 248, 255), Color(15, 23, 42, 255), 1.0f);
 
                 // Floating Line Profile Graph Panel at bottom of canvas
-                const keel::f32 profH = keel::min(124.0f * scale, cr.h * 0.36f);
+                const keel::f32 profH = keel::min(124.0f * scale, snappedCr.h * 0.36f);
                 const Rect profBox = pg.SnapRect(Rect(
-                    cr.x + 10.0f * scale,
-                    cr.Bottom() - profH - 10.0f * scale,
-                    keel::max(80.0f, cr.w - 20.0f * scale),
+                    snappedCr.x + 10.0f * scale,
+                    snappedCr.Bottom() - profH - 10.0f * scale,
+                    keel::max(80.0f, snappedCr.w - 20.0f * scale),
                     profH
                 ));
                 const Color profBg = th.palette.surfaceElevated.WithAlpha(232u);
@@ -1422,9 +1813,22 @@ ImageViewResponse RunImageViewImpl(
 
     ImageViewOptions optsCopy = opts;
 
-    // 1. Update cached statistics, 256-bin histograms, and display pixel buffer
+    // 1. Update cached statistics, 256-bin histograms, and active GPU field or CPU display buffer
     st.EnsureStatsAndHistogram(data, params);
-    st.EnsureDisplayPixels(data, params);
+    st.SyncOrientationAndParamsKey(data, params);
+    const ICanvas* activeCanvas = ctx.GetCanvas();
+    const bool useGpuImagePass = (activeCanvas != nullptr &&
+                                  activeCanvas->SupportsGpuShaders() &&
+                                  ImageViewInternalState::SupportsGpuFieldDimensions(data));
+    if (useGpuImagePass) {
+        st.EnsureGpuField(data);
+        if (!st.displayAbgr.empty()) {
+            st.displayAbgr = keel::Array<keel::u32>{};
+            st.cachedRenderKey = 0;
+        }
+    } else {
+        st.EnsureDisplayPixels(data, params);
+    }
 
     if (!optsCopy.showSidebar) {
         ImageViewResponse vpRes = RunViewportNode(ctx, rootId, data, params, st, optsCopy, true);
@@ -1746,14 +2150,20 @@ ImageViewResponse RunImageViewImpl(
         if (!optsCopy.sidebarOnRight) {
             renderSidebar();
             if (sidebarChangedParams) {
-                st.EnsureDisplayPixels(data, params);
+                st.SyncOrientationAndParamsKey(data, params);
+                if (!useGpuImagePass) {
+                    st.EnsureDisplayPixels(data, params);
+                }
             }
             viewportRes = RunViewportNode(ctx, vpId, data, params, st, optsCopy, false);
         } else {
             viewportRes = RunViewportNode(ctx, vpId, data, params, st, optsCopy, false);
             renderSidebar();
             if (sidebarChangedParams) {
-                st.EnsureDisplayPixels(data, params);
+                st.SyncOrientationAndParamsKey(data, params);
+                if (!useGpuImagePass) {
+                    st.EnsureDisplayPixels(data, params);
+                }
             }
         }
     }
