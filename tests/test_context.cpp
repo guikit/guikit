@@ -23757,6 +23757,78 @@ void TestPhase1InputAndWindowStack() {
     CHECK(ParseKeyAction("TogglePrimarySidebar") == KeyAction::TogglePrimarySidebar);
     CHECK(ParseKeyAction("ToggleBottomPanel") == KeyAction::ToggleBottomPanel);
     CHECK(ParseKeyAction("ToggleSecondarySidebar") == KeyAction::ToggleSecondarySidebar);
+    CHECK(km.Matches(KeyAction::ToggleRendererBackend, Key::F11, {}));
+    CHECK(km.Matches(KeyAction::ToggleRendererBackend, KeyChord::Primary(Key::R, true).key, KeyChord::Primary(Key::R, true).mods));
+    CHECK(ParseKeyAction("ToggleRendererBackend") == KeyAction::ToggleRendererBackend);
+    {
+        class ToggleMockCanvas final : public NullCanvas, public ICpuSurfaceCanvas {
+        public:
+            explicit ToggleMockCanvas(bool isCpu) noexcept : m_isCpu(isCpu) {}
+            [[nodiscard]] ICpuSurfaceCanvas* QueryCpuSurface() noexcept override {
+                return m_isCpu ? this : nullptr;
+            }
+            [[nodiscard]] const ICpuSurfaceCanvas* QueryCpuSurface() const noexcept override {
+                return m_isCpu ? this : nullptr;
+            }
+            [[nodiscard]] SurfacePixelFormat GetPixelFormat() const noexcept override {
+                return SurfacePixelFormat::ABGR8888_Premul;
+            }
+            void SetTarget(keel::u32*, keel::u32, keel::u32, keel::u32) override {}
+            bool CaptureRegion(Rect, keel::Array<keel::u32>&, keel::u32&, keel::u32&) override { return false; }
+            bool RestoreRegion(Rect, PixelRef) override { return false; }
+            [[nodiscard]] keel::StringRef GetBackendName() const noexcept override {
+                return m_isCpu ? "MockCPU" : "MockGPU";
+            }
+        private:
+            bool m_isCpu{false};
+        };
+
+        class ToggleMockWindow final : public IPlatformWindow {
+        public:
+            bool Create(const PlatformWindowDesc&, Context&, WindowHostCallbacks) override { return true; }
+            void Destroy() noexcept override {}
+            bool PumpEvents(Context&, bool, keel::i32) override { return true; }
+            [[nodiscard]] keel::i32 GetFramebufferWidth() const noexcept override { return 320; }
+            [[nodiscard]] keel::i32 GetFramebufferHeight() const noexcept override { return 200; }
+            [[nodiscard]] keel::StringRef GetPlatformName() const noexcept override { return "ToggleMock"; }
+            [[nodiscard]] keel::UniquePtr<ICanvas> CreateDefaultCanvas() override {
+                return keel::make_unique<ToggleMockCanvas>(false);
+            }
+            [[nodiscard]] keel::UniquePtr<ICanvas> CreateAlternateCanvas(bool preferCpu) override {
+                ++switchCalls;
+                lastPreferCpu = preferCpu;
+                return keel::make_unique<ToggleMockCanvas>(preferCpu);
+            }
+            keel::u32 switchCalls = 0u;
+            bool lastPreferCpu = false;
+        };
+
+        auto mockWin = keel::make_unique<ToggleMockWindow>();
+        ToggleMockWindow* rawWin = mockWin.get();
+        MainWindowConfig cfg{};
+        cfg.reactiveMode = false;
+        cfg.debugShortcuts = true;
+        MainWindow host(cfg, keel::move(mockWin));
+        CHECK(host.Initialize());
+        CHECK(!host.GetCanvas().UsesCpuFramebuffer());
+        CHECK(host.StepFrame());
+        // Trigger F11 mid-frame via injected key event: must defer until start of NEXT frame.
+        host.GetUi().OnKeyDown(Key::F11, {});
+        CHECK(host.StepFrame());
+        CHECK(rawWin->switchCalls == 0u);
+        CHECK(!host.GetCanvas().UsesCpuFramebuffer());
+        // Next StepFrame executes the deferred toggle cleanly to CPU.
+        CHECK(host.StepFrame());
+        CHECK(rawWin->switchCalls == 1u);
+        CHECK(rawWin->lastPreferCpu);
+        CHECK(host.GetCanvas().UsesCpuFramebuffer());
+        // Direct call outside RenderFrame toggles back to GPU immediately.
+        CHECK(host.ToggleRendererBackend());
+        CHECK(rawWin->switchCalls == 2u);
+        CHECK(!rawWin->lastPreferCpu);
+        CHECK(!host.GetCanvas().UsesCpuFramebuffer());
+        host.Shutdown();
+    }
     CHECK(km.Matches(KeyAction::ToggleInspector, KeyChord::Primary(Key::I).key, KeyChord::Primary(Key::I).mods));
     CHECK(km.Matches(KeyAction::ToggleInspector, KeyChord::Primary(Key::C, true).key, KeyChord::Primary(Key::C, true).mods));
     CHECK(km.Matches(KeyAction::Confirm, Key::NumpadEnter, {}));

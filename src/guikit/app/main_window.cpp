@@ -505,6 +505,10 @@ void MainWindow::RenderFrame() {
     if (m_inRenderFrame || !m_window || !m_canvas) {
         return;
     }
+    if (m_pendingRendererToggle) {
+        m_pendingRendererToggle = false;
+        keel::discard(ApplyRendererBackendToggle());
+    }
     const keel::i32 winW = m_window->GetFramebufferWidth();
     const keel::i32 winH = m_window->GetFramebufferHeight();
     if (winW <= 0 || winH <= 0) {
@@ -597,6 +601,8 @@ void MainWindow::RenderFrame() {
                 m_ui.SetDebugBounds(!m_ui.IsDebugBounds());
             } else if (m_ui.ConsumeAction(KeyAction::ToggleTelemetryHud)) {
                 SetTelemetryHudVisible(!m_telemetryHudVisible);
+            } else if (m_ui.ConsumeAction(KeyAction::ToggleRendererBackend)) {
+                keel::discard(ToggleRendererBackend());
             }
         }
     }
@@ -836,6 +842,53 @@ void MainWindow::SetTelemetryHudVisible(bool visible) noexcept {
     }
     m_ui.RequestRepaint(2);
     WakeUp();
+}
+
+bool MainWindow::ToggleRendererBackend() {
+    if (!m_initialized || !m_window || !m_canvas) {
+        return false;
+    }
+    if (m_inRenderFrame) {
+        m_pendingRendererToggle = true;
+        m_ui.RequestRepaint(2);
+        WakeUp();
+        return true;
+    }
+    return ApplyRendererBackendToggle();
+}
+
+bool MainWindow::ApplyRendererBackendToggle() {
+    if (!m_initialized || !m_window || !m_canvas) {
+        return false;
+    }
+    const bool wantCpu = !m_canvas->UsesCpuFramebuffer();
+    keel::discard(m_window->MakeContextCurrent());
+    auto nextCanvas = m_window->CreateAlternateCanvas(wantCpu);
+    if (!nextCanvas) {
+        return false;
+    }
+    const TextRenderSettings prevText = m_canvas->GetTextRenderSettings();
+    m_ui.ClearCanvas();
+    m_window->DetachCanvas();
+    m_canvas = keel::move(nextCanvas);
+    m_window->AttachCanvas(*m_canvas);
+    m_canvas->SetTextRenderSettings(prevText);
+    const bool effectiveGpuShaders = m_gpuShadersEnabled &&
+        (m_window->SupportsUnderlayShaders() || m_canvas->SupportsGpuShaders());
+    m_canvas->SetGpuShadersEnabled(effectiveGpuShaders || m_gpuShadersEnabled);
+    m_ui.SetDirtyRectEnabled(m_canvas->UsesCpuFramebuffer());
+    if (!m_canvas->UsesCpuFramebuffer()) {
+        m_cpuFramebuffer.clear();
+        m_fbWidth = 0;
+        m_fbHeight = 0;
+    }
+    m_lastHudVisualHash = 0u;
+    m_lastHudMetricHash = 0u;
+    m_lastHudRefreshNs = 0u;
+    m_ui.InvalidateAll();
+    m_ui.RequestRepaint(2);
+    WakeUp();
+    return true;
 }
 
 void MainWindow::OpenUrl(keel::StringRef url) const noexcept {

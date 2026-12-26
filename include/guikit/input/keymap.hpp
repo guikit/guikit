@@ -129,6 +129,7 @@ enum class KeyAction : keel::u8 {
     ToggleDebugBounds,      ///< Toggle developer layout bounds overlay (default: Primary+Shift+B)
     ToggleInspector,        ///< Toggle interactive element inspector (default: Primary+I or Primary+Shift+C)
     ToggleTelemetryHud,     ///< Toggle live performance & hardware diagnostics HUD (default: F12 or Primary+Shift+M)
+    ToggleRendererBackend,  ///< Toggle active renderer backend between GPU and CPU (default: F11 or Primary+Shift+R)
     TogglePrimarySidebar,   ///< Toggle primary/left sidebar panel (default: Primary+B)
     ToggleBottomPanel,      ///< Toggle bottom dock/console panel (default: Primary+J)
     ToggleSecondarySidebar, ///< Toggle secondary/right sidebar panel (default: Primary+Alt+B)
@@ -430,6 +431,7 @@ namespace detail {
         case KeyAction::ToggleDebugBounds:      return "ToggleDebugBounds";
         case KeyAction::ToggleInspector:        return "ToggleInspector";
         case KeyAction::ToggleTelemetryHud:     return "ToggleTelemetryHud";
+        case KeyAction::ToggleRendererBackend:  return "ToggleRendererBackend";
         case KeyAction::TogglePrimarySidebar:   return "TogglePrimarySidebar";
         case KeyAction::ToggleBottomPanel:      return "ToggleBottomPanel";
         case KeyAction::ToggleSecondarySidebar: return "ToggleSecondarySidebar";
@@ -514,6 +516,7 @@ namespace detail {
         case KeyAction::ToggleDebugBounds:      return "Toggle Layout Bounds";
         case KeyAction::ToggleInspector:        return "Toggle Widget Inspector";
         case KeyAction::ToggleTelemetryHud:     return "Toggle Telemetry HUD";
+        case KeyAction::ToggleRendererBackend:  return "Toggle GPU/CPU Renderer";
         case KeyAction::TogglePrimarySidebar:   return "Toggle Primary Sidebar";
         case KeyAction::ToggleBottomPanel:      return "Toggle Bottom Panel";
         case KeyAction::ToggleSecondarySidebar: return "Toggle Secondary Sidebar";
@@ -597,6 +600,7 @@ namespace detail {
         case KeyAction::ToggleDebugBounds:
         case KeyAction::ToggleInspector:
         case KeyAction::ToggleTelemetryHud:
+        case KeyAction::ToggleRendererBackend:
         case KeyAction::TogglePrimarySidebar:
         case KeyAction::ToggleBottomPanel:
         case KeyAction::ToggleSecondarySidebar:
@@ -888,6 +892,7 @@ public:
         km.Bind(KeyAction::ToggleDebugBounds,      KeyChord::Primary(Key::B, true));
         km.Bind(KeyAction::ToggleInspector,        KeyChord::Primary(Key::I), KeyChord::Primary(Key::C, true));
         km.Bind(KeyAction::ToggleTelemetryHud,     KeyChord{Key::F12}, KeyChord::Primary(Key::M, true));
+        km.Bind(KeyAction::ToggleRendererBackend,  KeyChord{Key::F11}, KeyChord::Primary(Key::R, true));
         km.Bind(KeyAction::TogglePrimarySidebar,   KeyChord::Primary(Key::B));
         km.Bind(KeyAction::ToggleBottomPanel,      KeyChord::Primary(Key::J));
         km.Bind(KeyAction::ToggleSecondarySidebar, KeyChord::Primary(Key::B, false, true));

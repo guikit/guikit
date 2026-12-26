@@ -122,6 +122,13 @@ public:
     /// once the native window/renderer is created (e.g. `SdlPlatformWindow` -> `ThorCanvas` or `SdlCanvas`).
     [[nodiscard]] virtual keel::UniquePtr<ICanvas> CreateDefaultCanvas() { return nullptr; }
 
+    /// Optional runtime renderer hot-switch hook: creates an alternate `ICanvas`
+    /// (`preferCpu == true` requests a CPU software canvas; `preferCpu == false` requests a direct GPU canvas).
+    /// Returns `nullptr` when runtime renderer switching is not supported on this platform window.
+    [[nodiscard]] virtual keel::UniquePtr<ICanvas> CreateAlternateCanvas(bool /*preferCpu*/) {
+        return nullptr;
+    }
+
     /// Optional hook called when an externally provided `ICanvas` is attached to this window
     /// (e.g. binding `SdlCanvas` to `SDL_Renderer`).
     virtual void AttachCanvas(ICanvas& /*canvas*/) noexcept {}

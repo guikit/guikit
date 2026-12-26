@@ -201,6 +201,11 @@ public:
     [[nodiscard]] bool IsTelemetryHudVisible() const noexcept { return m_telemetryHudVisible; }
     void SetTelemetryHudVisible(bool visible) noexcept;
 
+    /// Switches between GPU and CPU renderers via `IPlatformWindow::CreateAlternateCanvas(...)`.
+    /// When invoked mid-frame (e.g. from `F11` / `Primary+Shift+R`), the switch is deferred safely
+    /// until the start of the next frame.
+    bool ToggleRendererBackend();
+
     /// Returns true when the active canvas owns a persistent CPU framebuffer safe for partial dirty-rect redraws.
     [[nodiscard]] bool IsDirtyRectAvailable() const noexcept;
 
@@ -287,6 +292,7 @@ protected:
 
 private:
     void ReleaseResources() noexcept;
+    bool ApplyRendererBackendToggle();
     void PrepareFrameTarget();
     void PresentFrame(bool forcePresent);
     void PaceFrame(keel::f64 elapsedMs, bool presented) noexcept;
@@ -326,6 +332,7 @@ private:
     bool m_gpuShadersEnabled = true;
     bool m_hasExplicitLocale = false;
     bool m_inRenderFrame = false;
+    bool m_pendingRendererToggle = false;
     bool m_telemetryHudVisible = false;
     keel::StaticArray<keel::f32, 60> m_hudCpuMsHistory{};
     keel::usize m_hudHistoryHead = 0u;
