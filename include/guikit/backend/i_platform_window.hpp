@@ -15,6 +15,7 @@
 namespace guikit {
 
 class Context;
+class MainWindow;
 
 /// Graphics context API requested from a native platform window surface.
 enum class GraphicsApi : keel::u8 {
@@ -68,8 +69,15 @@ struct PlatformDiagnostics {
     keel::FixedString<64> rendererName{};
     keel::FixedString<32> simdTargetName{};
     keel::FixedString<32> storageDeviceName{};
+    keel::FixedString<64> networkEndpoint{};
+    keel::FixedString<48> audioBackendName{};
     keel::u32 cpuOnlineCount{1u};
     keel::u32 renderWorkerCount{0u};
+    keel::u32 cpuFreqMhz{0u};
+    keel::u32 touchpadCount{0u};
+    keel::i32 cpuTempC{-1};
+    keel::i32 batteryPercent{-1};
+    keel::u8 backlightPercent{100u};
     keel::u64 presentCount{0u};
     keel::u64 cursorFlushCount{0u};
     keel::u64 pixelsFlushed{0u};
@@ -79,6 +87,8 @@ struct PlatformDiagnostics {
     bool edidActive{false};
     bool vsyncActive{false};
     bool dataVfsMounted{false};
+    bool bootEspMounted{false};
+    bool acOnline{true};
 };
 
 /// Abstract OS window + native graphics surface contract (SDL3, Win32, X11, Wayland, Emscripten, Headless).
@@ -135,6 +145,9 @@ public:
 
     /// Optional hook called before the attached `ICanvas` is destroyed so the window can drop any raw pointer to it.
     virtual void DetachCanvas() noexcept {}
+
+    /// Optional hook called when `MainWindow::Initialize()` finishes binding this platform window.
+    virtual void OnHostMainWindowBound(MainWindow* /*owner*/) noexcept {}
 
     /// Optional hook called before `ui.BeginFrame(...)` each frame (e.g. ticking shader caches or clearing renderer).
     virtual void BeginFrameTarget(ICanvas& /*canvas*/, Context& /*ui*/) {}

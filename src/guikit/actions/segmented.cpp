@@ -428,6 +428,30 @@ Response detail::Segmented::Run(
         }
     };
 
+    if (!effectiveDisabled && !multiSelect && !items.empty()) {
+        keel::i32 autoIdx = (currIndex < items.size()) ? keel::as<keel::i32>(currIndex) : 0;
+        if (ctx.ConsumeAutomationInt(id, autoIdx, 0, keel::as<keel::i32>(items.size() - 1u))) {
+            applySingleSelection(keel::as<keel::usize>(autoIdx));
+        } else {
+            keel::String autoOpt;
+            if (ctx.ConsumeAutomationText(id, autoOpt)) {
+                for (keel::usize k = 0u; k < items.size(); ++k) {
+                    if (items[k].text.text == autoOpt.as_ref()) {
+                        applySingleSelection(k);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if (!multiSelect) {
+        ctx.RecordAutomationInt(id, (currIndex < items.size()) ? keel::as<keel::i64>(currIndex) : -1, 0,
+                                items.empty() ? 0 : keel::as<keel::i64>(items.size() - 1u));
+        if (currIndex < items.size() && !items[currIndex].text.empty()) {
+            ctx.RecordAutomationLabel(id, items[currIndex].text.text);
+        }
+    }
+
     auto toggleMaskBit = [&](keel::usize bitIdx) {
         if (bitIdx < items.size() && bitIdx < 32 && !items[bitIdx].disabled) {
             currMask ^= (1u << keel::as<keel::u32>(bitIdx));

@@ -157,6 +157,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/GuiKitGuidelines.cmake")
 # ==============================================================================
 set(GUIKIT_CORE_SOURCES
     src/guikit/context.cpp
+    src/guikit/app/automation.cpp
     src/guikit/app/main_window.cpp
     src/guikit/app/shell_controls.cpp
     src/guikit/backend/null_canvas.cpp
@@ -436,6 +437,13 @@ if (GUIKIT_BUILD_TESTS)
     # test_context intentionally exercises duck-typed std::string / std::vector interop
     keel_enforce_guidelines(test_context BAN_STL OFF)
     add_test(NAME context COMMAND test_context)
+
+    add_executable(test_automation
+        tests/test_automation.cpp
+    )
+    target_link_libraries(test_automation PRIVATE guikit::core)
+    keel_enforce_guidelines(test_automation WARNINGS_AS_ERRORS OFF)
+    add_test(NAME automation COMMAND test_automation)
 
     add_executable(test_guikit_header_purity
         tests/test_header_purity.cpp

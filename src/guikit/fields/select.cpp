@@ -331,6 +331,34 @@ Response detail::Select::Run(
     } else if (selectedStringView != nullptr) {
         currIndex = findMatchingIndex(*selectedStringView);
     }
+    auto applySelectIdx = [&](keel::usize newIdx) {
+        if (newIdx >= items.size()) return;
+        currIndex = newIdx;
+        if (selectedIndex != nullptr) *selectedIndex = currIndex;
+        if (selectedIntIndex != nullptr) *selectedIntIndex = keel::as<keel::i32>(currIndex);
+        if (selectedString.valid()) selectedString.assign(items[currIndex].text.text);
+        if (selectedStringView != nullptr) *selectedStringView = items[currIndex].text.text;
+        res.changed = true;
+    };
+    if (!effectiveDisabled && !items.empty()) {
+        keel::i32 autoIdx = (currIndex < items.size()) ? keel::as<keel::i32>(currIndex) : 0;
+        if (ctx.ConsumeAutomationInt(id, autoIdx, 0, keel::as<keel::i32>(items.size() - 1u))) {
+            applySelectIdx(keel::as<keel::usize>(autoIdx));
+        } else {
+            keel::String autoOpt;
+            if (ctx.ConsumeAutomationText(id, autoOpt)) {
+                const keel::usize matched = findMatchingIndex(autoOpt.as_ref());
+                if (matched < items.size()) {
+                    applySelectIdx(matched);
+                }
+            }
+        }
+    }
+    ctx.RecordAutomationInt(id, (currIndex < items.size()) ? keel::as<keel::i64>(currIndex) : -1, 0,
+                            items.empty() ? 0 : keel::as<keel::i64>(items.size() - 1u));
+    if (currIndex < items.size() && !items[currIndex].text.empty()) {
+        ctx.RecordAutomationLabel(id, items[currIndex].text.text);
+    }
 
     const UiTheme theme = ctx.GetTheme();
     const SelectMetrics& m = theme.GetSelect(activeSize);

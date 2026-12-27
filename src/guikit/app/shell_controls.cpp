@@ -451,6 +451,27 @@ void ShellControls::RenderTelemetryStatus(MainWindow& win, StatusBarScope& sb, b
         .color = StateColor::Secondary(),
         .priority = -5
     });
+
+    PlatformDiagnostics diag{};
+    if (const IPlatformWindow* pw = win.GetPlatformWindow()) {
+        pw->QueryPlatformDiagnostics(diag);
+    }
+    if (diag.cpuTempC >= 0) {
+        sb.Separator();
+        sb.Segment({
+            .text = ui.Format("TEMP: {} C", diag.cpuTempC),
+            .color = StateColor::Secondary(),
+            .priority = -6
+        });
+    }
+    if (!diag.networkEndpoint.empty()) {
+        sb.Separator();
+        sb.Segment({
+            .text = ui.Format("NET: {}", diag.networkEndpoint.as_ref()),
+            .color = StateColor::Info(),
+            .priority = -7
+        });
+    }
 }
 
 CommandPaletteResponse ShellControls::RenderCommandPalette(

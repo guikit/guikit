@@ -355,6 +355,12 @@ Response detail::InputField::Run(
     optsCopy.valueFormat = ctx.AllocText(opts.valueFormat);
 
     keel::StringRef valStr = stringValue.valid() ? stringValue.as_ref() : displayFallback;
+    if (!effectiveDisabled && !opts.readOnly && stringValue.valid() && ctx.ConsumeAutomationText(id, stringValue)) {
+        valStr = stringValue.as_ref();
+        ctx.SetTextEditBuffer(id, valStr);
+        res.changed = true;
+    }
+    ctx.RecordAutomationText(id, valStr);
 
     auto& state = ctx.GetOrCreatePersistentState<InputFieldState>(id);
     if (!res.pressed && !mouseJustPressed) {

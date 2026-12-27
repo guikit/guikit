@@ -121,6 +121,10 @@ Response detail::Switch::Run(
 
     bool currentChecked = (value != nullptr) ? *value : checkedState;
 
+    if (!effectiveDisabled && ctx.ConsumeAutomationBool(id, currentChecked)) {
+        if (value != nullptr) *value = currentChecked;
+        res.changed = true;
+    }
     if (res.clicked && !effectiveDisabled) {
         currentChecked = !currentChecked;
         if (value != nullptr) {
@@ -128,6 +132,7 @@ Response detail::Switch::Run(
         }
         res.changed = true;
     }
+    ctx.RecordAutomationBool(id, currentChecked);
 
     SwitchOptions optsCopy = opts;
     optsCopy.textLeft = ctx.AllocText(opts.textLeft);

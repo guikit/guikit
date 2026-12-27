@@ -1,5 +1,6 @@
 #include "guikit/app/main_window.hpp"
 
+#include "guikit/app/automation.hpp"
 #include "guikit/backend/null_canvas.hpp"
 #include "guikit/core/assets.hpp"
 #include "guikit/graphics/graphics_simd.hpp"
@@ -190,6 +191,7 @@ bool MainWindow::Initialize() {
     if (!m_window->Create(desc, m_ui, keel::move(hostCallbacks))) {
         return false;
     }
+    m_window->OnHostMainWindowBound(this);
     SyncRestoredLogicalSize();
 
     m_ui.SetWindowHostService(WindowHostService{
@@ -378,6 +380,9 @@ bool MainWindow::StepFrame() {
         m_running = false;
         return false;
     }
+    if (m_automation) {
+        m_automation->DrainQueuedOnUiThread();
+    }
     if (!m_running) {
         return false;
     }
@@ -523,6 +528,10 @@ void MainWindow::RenderFrame() {
 
     PrepareFrameTarget();
 
+    if (m_automation) {
+        m_ui.SetAutomationCaptureEnabled(m_automation->PrepareFrameCapture());
+    }
+
     const keel::u64 frameWorkStartNs = keel::monotonic_ns();
     m_metrics.BeginFrame();
 
@@ -608,18 +617,6 @@ void MainWindow::RenderFrame() {
     }
     bool hudInvalidatedThisFrame = false;
     if (m_telemetryHudVisible) {
-        const Vec2 logicalSize = m_ui.GetViewportSize() / keel::max(0.1f, m_ui.GetPixelsPerDp());
-        const keel::f32 hudW = 288.0f;
-        const keel::f32 hudH = 174.0f;
-        const Rect hudRect(keel::max(8.0f, logicalSize.x - hudW - 12.0f), 42.0f, hudW, hudH);
-        const Rect prevHudRect = m_lastHudRect;
-        const bool hudMoved = (prevHudRect.w > 0.0f && prevHudRect.h > 0.0f) &&
-                              (keel::abs(prevHudRect.x - hudRect.x) > 0.5f ||
-                               keel::abs(prevHudRect.y - hudRect.y) > 0.5f ||
-                               keel::abs(prevHudRect.w - hudRect.w) > 0.5f ||
-                               keel::abs(prevHudRect.h - hudRect.h) > 0.5f);
-        m_lastHudRect = hudRect;
-
         PlatformDiagnostics diag{};
         m_window->QueryPlatformDiagnostics(diag);
 #if !defined(KEEL_FREESTANDING)
@@ -644,6 +641,21 @@ void MainWindow::RenderFrame() {
         if (!m_canvas->UsesCpuFramebuffer()) {
             diag.gpu3dActive = true;
         }
+
+        const Vec2 logicalSize = m_ui.GetViewportSize() / keel::max(0.1f, m_ui.GetPixelsPerDp());
+        const keel::f32 hudW = 304.0f;
+        const bool hasNetOrLaptop =
+            !diag.networkEndpoint.empty() || !diag.audioBackendName.empty() ||
+            diag.cpuTempC >= 0 || diag.batteryPercent >= 0 || diag.touchpadCount > 0u;
+        const keel::f32 hudH = hasNetOrLaptop ? 202.0f : 174.0f;
+        const Rect hudRect(keel::max(8.0f, logicalSize.x - hudW - 12.0f), 42.0f, hudW, hudH);
+        const Rect prevHudRect = m_lastHudRect;
+        const bool hudMoved = (prevHudRect.w > 0.0f && prevHudRect.h > 0.0f) &&
+                              (keel::abs(prevHudRect.x - hudRect.x) > 0.5f ||
+                               keel::abs(prevHudRect.y - hudRect.y) > 0.5f ||
+                               keel::abs(prevHudRect.w - hudRect.w) > 0.5f ||
+                               keel::abs(prevHudRect.h - hudRect.h) > 0.5f);
+        m_lastHudRect = hudRect;
 
         const keel::i32 fbW = m_window->GetFramebufferWidth();
         const keel::i32 fbH = m_window->GetFramebufferHeight();
@@ -755,12 +767,35 @@ void MainWindow::RenderFrame() {
                                         flushedMpx,
                                         diag.gpuSwapCount),
                        {x, y}, 9.5f, labelCol);
+            if (!diag.networkEndpoint.empty() || !diag.audioBackendName.empty() ||
+                diag.cpuTempC >= 0 || diag.batteryPercent >= 0 || diag.touchpadCount > 0u) {
+                y += 14.0f;
+                const keel::StringRef netRef = diag.networkEndpoint.empty()
+                    ? keel::StringRef("offline")
+                    : diag.networkEndpoint.as_ref();
+                const keel::StringRef audRef = diag.audioBackendName.empty()
+                    ? keel::StringRef("none")
+                    : diag.audioBackendName.as_ref();
+                c.DrawText(keel::format_buf(lineBuf, "DBG: %s  |  Audio: %s  |  PTP: %u%s",
+                                            netRef, audRef, diag.touchpadCount,
+                                            diag.bootEspMounted ? "  |  ESP" : ""),
+                           {x, y}, 9.5f, accentCol);
+                y += 14.0f;
+                c.DrawText(keel::format_buf(lineBuf, "CPU: %u MHz / %d C  |  BAT: %d%% %s  |  BL: %u%%",
+                                            diag.cpuFreqMhz, diag.cpuTempC, diag.batteryPercent,
+                                            diag.acOnline ? "AC" : "BAT",
+                                            keel::as<keel::u32>(diag.backlightPercent)),
+                           {x, y}, 9.5f, valCol);
+            }
         });
     }
     if (!IsDirtyRectAvailable() && m_ui.IsDirtyRectEnabled()) {
         m_ui.SetDirtyRectEnabled(false);
     }
     m_ui.EndFrame(*m_canvas);
+    if (m_automation) {
+        m_automation->OnFrameEnded(m_ui, *m_canvas);
+    }
     if (m_ui.HasDirtyDamage()) {
         const bool full = m_ui.IsFullRepaint();
         const keel::u32 rawRects = keel::as<keel::u32>(m_ui.GetDirtyRects().size());
@@ -1004,6 +1039,39 @@ bool MainWindow::IsGpuShadersAvailable() const noexcept {
 
 bool MainWindow::IsDirtyRectAvailable() const noexcept {
     return m_canvas && m_canvas->UsesCpuFramebuffer();
+}
+
+GuiAutomationEngine& MainWindow::GetAutomation() {
+    if (!m_automation) {
+        m_automation = keel::make_unique<GuiAutomationEngine>(*this);
+    }
+    return *m_automation;
+}
+
+bool MainWindow::ReadFramebufferRgba(keel::Array<keel::u32>& outRgba, keel::u32& outW, keel::u32& outH) {
+    outW = 0u;
+    outH = 0u;
+    if (!m_canvas || !m_window) return false;
+    const keel::i32 fw = m_window->GetFramebufferWidth();
+    const keel::i32 fh = m_window->GetFramebufferHeight();
+    if (fw <= 0 || fh <= 0) return false;
+    outW = keel::as<keel::u32>(fw);
+    outH = keel::as<keel::u32>(fh);
+    const keel::usize count = keel::as<keel::usize>(outW) * keel::as<keel::usize>(outH);
+    outRgba.resize(count, 0u);
+    if (m_canvas->ReadPixelsRgba(0u, 0u, outW, outH, outRgba.as_mut_ref())) {
+        return true;
+    }
+    if (!m_cpuFramebuffer.empty() && m_fbWidth == outW && m_fbHeight == outH && m_cpuFramebuffer.size() >= count) {
+        for (keel::usize i = 0u; i < count; ++i) {
+            outRgba[i] = m_cpuFramebuffer[i];
+        }
+        return true;
+    }
+    outRgba.clear();
+    outW = 0u;
+    outH = 0u;
+    return false;
 }
 
 void MainWindow::SetGpuShadersEnabled(bool enabled) noexcept {

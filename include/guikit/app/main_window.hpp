@@ -52,6 +52,8 @@ struct MainWindowConfig {
     keel::FixedString<128> iconAsset{"assets/guikit-icon-inter850-1024.png"}; ///< Embedded/registered asset path for default window icon (empty `""` to disable)
 };
 
+class GuiAutomationEngine;
+
 /// Platform-agnostic window and application loop host for GuiKit applications.
 /// Lives in `guikit::core` with zero OS, windowing, or widget dependencies.
 /// Composes a single `IPlatformWindow` + `ICanvas` directly (supports both single-window `Run()`
@@ -209,6 +211,16 @@ public:
     /// Returns true when the active canvas owns a persistent CPU framebuffer safe for partial dirty-rect redraws.
     [[nodiscard]] bool IsDirtyRectAvailable() const noexcept;
 
+    /// Returns (lazily creating on first access) the JSON-RPC 2.0 automation & remote-debug engine for this window.
+    [[nodiscard]] GuiAutomationEngine& GetAutomation();
+    [[nodiscard]] GuiAutomationEngine* FindAutomation() noexcept { return m_automation.get(); }
+
+    /// Forces one synchronous UI frame render (used by `GuiAutomationEngine` / `GuiTestHarness`).
+    void StepRenderFrameNow() { RenderFrame(); }
+
+    /// Reads the active canvas or CPU framebuffer pixels as top-left straight-alpha RGBA8888.
+    [[nodiscard]] bool ReadFramebufferRgba(keel::Array<keel::u32>& outRgba, keel::u32& outW, keel::u32& outH);
+
     [[nodiscard]] const TextRenderSettings& GetTextRenderSettings() const noexcept;
     void SetTextRenderSettings(const TextRenderSettings& settings) noexcept;
 
@@ -345,6 +357,7 @@ private:
     Rect m_lastHudRect{};
     FilePickerModal m_filePickerModal{};
     keel::Function<void(FileDialogResult)> m_filePickerCallback{};
+    keel::UniquePtr<GuiAutomationEngine> m_automation{};
 };
 
 /// Cooperative multi-window event & render loop: initializes all provided `MainWindow` instances

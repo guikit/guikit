@@ -91,6 +91,10 @@ Response detail::Checkbox::Run(
 
     bool currentChecked = (value != nullptr) ? *value : checkedState;
 
+    if (!effectiveDisabled && ctx.ConsumeAutomationBool(id, currentChecked)) {
+        if (value != nullptr) *value = currentChecked;
+        res.changed = true;
+    }
     if (res.clicked && !effectiveDisabled) {
         currentChecked = !currentChecked;
         if (value != nullptr) {
@@ -98,6 +102,7 @@ Response detail::Checkbox::Run(
         }
         res.changed = true;
     }
+    ctx.RecordAutomationBool(id, currentChecked);
 
     CheckboxOptions optsCopy = opts;
     optsCopy.tooltip = ctx.AllocText(opts.tooltip);

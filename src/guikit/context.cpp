@@ -112,6 +112,9 @@ void Context::BeginFrame(Vec2 viewportSize, keel::f32 displayScale, keel::f32 ro
     m_hitTree.BeginFrame();
     m_idStack.clear();
     m_cursor = CursorType::Default;
+    if (m_automationCapture) {
+        m_automationMeta.clear();
+    }
 
     const bool capturingKeys = m_captureKeysNextFrame;
     m_captureKeysNextFrame = false;
@@ -2897,6 +2900,9 @@ void Context::EndFrame(ICanvas& canvas) {
         anyInspectMode
     );
     m_inspector.CommitFrameState(anyDebugBounds, anyInspectMode);
+    m_lastEndFrameHasTooltip = ovSummary.hasTooltip;
+    m_lastEndFrameDebugBounds = anyDebugBounds;
+    m_lastEndFrameInspectMode = anyInspectMode;
 
     // Overlays draw (and query the context) in the space they were registered from
     auto invokeOverlay = [&](const OverlayPass& pass, ICanvas& sink) {
@@ -3011,6 +3017,10 @@ void Context::EndFrame(ICanvas& canvas) {
                 canvas.End();
             }
         }
+    }
+
+    if (m_endFrameHook != nullptr) {
+        m_endFrameHook(*this, canvas, m_endFrameHookCtx);
     }
 
     m_pendingKeyEvents.clear();

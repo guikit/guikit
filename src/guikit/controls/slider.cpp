@@ -603,6 +603,18 @@ Response detail::Slider::Run(
     if (res.hovered && !optsCopy.tooltip.empty()) {
         ctx.SetTooltip(optsCopy.tooltip, prevBounds);
     }
+    if (!effectiveDisabled && ctx.ConsumeAutomationFloat(id, currentVal, rangeMin, rangeMax)) {
+        if (valDouble != nullptr) *valDouble = currentVal;
+        if (valFloat != nullptr) *valFloat = keel::as<keel::f32>(currentVal);
+        if (valInt != nullptr) *valInt = keel::round_i64(currentVal);
+        res.changed = true;
+    }
+    ctx.RecordAutomationFloat(id, currentVal, rangeMin, rangeMax);
+    if (!optsCopy.textLeft.empty()) {
+        ctx.RecordAutomationLabel(id, optsCopy.textLeft.text);
+    } else if (!optsCopy.textRight.empty()) {
+        ctx.RecordAutomationLabel(id, optsCopy.textRight.text);
+    }
 
     // Write back updated value
     if (valDouble != nullptr) *valDouble = currentVal;
@@ -931,6 +943,19 @@ Response detail::StepSlider::Run(
 
     if (res.hovered && !optsCopy.tooltip.empty()) {
         ctx.SetTooltip(optsCopy.tooltip, prevBounds);
+    }
+    if (!effectiveDisabled && totalSteps > 0u) {
+        keel::i32 autoIdx = keel::as<keel::i32>(curIdx);
+        if (ctx.ConsumeAutomationInt(id, autoIdx, 0, keel::as<keel::i32>(totalSteps - 1u))) {
+            curIdx = keel::as<keel::usize>(autoIdx);
+            res.changed = true;
+        }
+    }
+    ctx.RecordAutomationInt(id, keel::as<keel::i64>(curIdx), 0, totalSteps > 0u ? keel::as<keel::i64>(totalSteps - 1u) : 0);
+    if (!optsCopy.textLeft.empty()) {
+        ctx.RecordAutomationLabel(id, optsCopy.textLeft.text);
+    } else if (!optsCopy.textRight.empty()) {
+        ctx.RecordAutomationLabel(id, optsCopy.textRight.text);
     }
 
     if (indexSizeT != nullptr) *indexSizeT = curIdx;

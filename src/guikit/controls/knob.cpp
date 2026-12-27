@@ -153,7 +153,11 @@ Response detail::Knob::Run(
     };
 
     keel::f64 currentVal = QuantizeAndClamp(readVal(), minVal, maxVal, effectiveStep);
+    if (!effectiveDisabled && ctx.ConsumeAutomationFloat(id, currentVal, minVal, maxVal)) {
+        writeVal(currentVal);
+    }
     writeVal(currentVal);
+    ctx.RecordAutomationFloat(id, currentVal, minVal, maxVal);
 
     ctx.RegisterFocusable(id, effectiveDisabled);
     Response res = ctx.Interact(id);

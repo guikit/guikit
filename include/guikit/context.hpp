@@ -1,5 +1,6 @@
 #pragma once
 
+#include "guikit/app/automation_types.hpp"
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/backend/system_dialogs.hpp"
 #include "guikit/core/container_scope.hpp"
@@ -286,7 +287,7 @@ public:
         return (zt != nullptr) ? *zt : m_theme;
     }
 
-    /// Sets the clear color used by EndFrame when clearing dirty damage regions.
+    /// Sets the active clear color used by EndFrame when clearing dirty damage regions.
     void SetClearColor(Color color) noexcept { m_clearColor = color; }
 
     /// Returns the current clear color.
@@ -736,6 +737,69 @@ public:
 
     [[nodiscard]] Id GetActiveId() const noexcept { return m_focus.GetActiveId(); }
     void SetActiveId(Id id) noexcept { m_focus.SetActiveId(id); }
+    /// @name Automation & Remote Inspection Hooks (zero overhead when disabled)
+    /// @{
+    void SetAutomationCaptureEnabled(bool enabled) noexcept { m_automationCapture = enabled; }
+    [[nodiscard]] bool IsAutomationCaptureEnabled() const noexcept { return m_automationCapture; }
+
+    void RecordAutomationLabel(Id id, keel::StringRef label) {
+        if (m_automationCapture) RecordAutomationLabelSlow(id, label);
+    }
+    void RecordAutomationBool(Id id, bool val) {
+        if (m_automationCapture) RecordAutomationBoolSlow(id, val);
+    }
+    void RecordAutomationInt(Id id, keel::i64 val, keel::i64 minV = 0, keel::i64 maxV = 0) {
+        if (m_automationCapture) RecordAutomationIntSlow(id, val, minV, maxV);
+    }
+    void RecordAutomationFloat(Id id, keel::f64 val, keel::f64 minV = 0.0, keel::f64 maxV = 0.0) {
+        if (m_automationCapture) RecordAutomationFloatSlow(id, val, minV, maxV);
+    }
+    void RecordAutomationText(Id id, keel::StringRef text) {
+        if (m_automationCapture) RecordAutomationTextSlow(id, text);
+    }
+    void RecordAutomationExtra(Id id, keel::StringRef extra) {
+        if (m_automationCapture) RecordAutomationExtraSlow(id, extra);
+    }
+
+    void EnqueueAutomationAction(PendingAutomationAction action);
+    void ClearPendingAutomationActions() noexcept { m_pendingAutomationActions.clear(); }
+    [[nodiscard]] bool HasPendingAutomationActions() const noexcept { return !m_pendingAutomationActions.empty(); }
+
+    [[nodiscard]] bool ConsumeAutomationFloat(Id id, keel::f32& ioVal, keel::f32 minV, keel::f32 maxV) noexcept;
+    [[nodiscard]] bool ConsumeAutomationFloat(Id id, keel::f64& ioVal, keel::f64 minV, keel::f64 maxV) noexcept;
+    [[nodiscard]] bool ConsumeAutomationInt(Id id, keel::i32& ioVal, keel::i32 minV, keel::i32 maxV) noexcept;
+    [[nodiscard]] bool ConsumeAutomationInt(Id id, keel::usize& ioVal, keel::usize minV, keel::usize maxV) noexcept;
+    [[nodiscard]] bool ConsumeAutomationBool(Id id, bool& ioVal) noexcept;
+    [[nodiscard]] bool ConsumeAutomationText(Id id, keel::String& ioText) noexcept;
+    [[nodiscard]] bool ConsumeAutomationText(Id id, keel::StringSink sink) noexcept;
+
+    using EndFrameHookFn = void(*)(Context& ctx, ICanvas& canvas, void* userCtx);
+    void SetEndFrameHook(EndFrameHookFn fn, void* userCtx) noexcept {
+        m_endFrameHook = fn;
+        m_endFrameHookCtx = userCtx;
+    }
+
+    /// Replays the already-solved frame tree and active overlays onto `altCanvas` without invoking `OnRender`.
+    void ReplayCurrentFrameToCanvas(ICanvas& altCanvas);
+
+    /// Serializes the current solved frame tree, hit-test visibility, metrics, and layout anomalies to JSON.
+    void BuildAutomationSnapshotJson(
+        keel::String& outJson,
+        const AutomationSnapshotOptions& opts,
+        const AutomationHostSnapshotInfo& hostInfo
+    ) const;
+
+    /// Queries nodes in the current solved frame tree matching `selector`.
+    void QueryAutomationNodes(
+        const AutomationSelector& selector,
+        keel::Array<AutomationNodeHit>& outHits
+    ) const;
+    void QueryAutomationAnomaliesJson(keel::String& outJson) const;
+
+    /// Adjusts the scroll offset of the given scroll container node (clamped to `[0 .. maxScroll]`).
+    bool ScrollContainerToReveal(Id scrollId, Rect targetRectDp) noexcept;
+    /// @}
+
     [[nodiscard]] keel::u64 GetFrameIndex() const noexcept { return m_frameIndex; }
     [[nodiscard]] keel::usize GetCustomStateCount() const noexcept { return m_stateStore.Size(); }
 
@@ -1443,6 +1507,21 @@ private:
     keel::HashMap<const detail::Node*, NodeGradients> m_nodeGradients;
     keel::HashMap<const detail::Node*, NodeCustomPaint> m_nodeCustomPaint;
     keel::u64 m_frameIndex{0};
+
+    void RecordAutomationLabelSlow(Id id, keel::StringRef label);
+    void RecordAutomationBoolSlow(Id id, bool val);
+    void RecordAutomationIntSlow(Id id, keel::i64 val, keel::i64 minV, keel::i64 maxV);
+    void RecordAutomationFloatSlow(Id id, keel::f64 val, keel::f64 minV, keel::f64 maxV);
+    void RecordAutomationTextSlow(Id id, keel::StringRef text);
+    void RecordAutomationExtraSlow(Id id, keel::StringRef extra);
+    bool m_automationCapture{false};
+    keel::HashMap<Id, AutomationWidgetMeta> m_automationMeta;
+    keel::Array<PendingAutomationAction> m_pendingAutomationActions;
+    EndFrameHookFn m_endFrameHook{nullptr};
+    void* m_endFrameHookCtx{nullptr};
+    bool m_lastEndFrameHasTooltip{false};
+    bool m_lastEndFrameDebugBounds{false};
+    bool m_lastEndFrameInspectMode{false};
 };
 
 /// RAII scope guard marking active widget execution (used by free-function widget entry points).

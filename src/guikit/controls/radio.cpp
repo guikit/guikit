@@ -91,6 +91,10 @@ Response detail::Radio::Run(
 
     bool currentSelected = (value != nullptr) ? *value : selectedState;
 
+    if (!effectiveDisabled && ctx.ConsumeAutomationBool(id, currentSelected)) {
+        if (value != nullptr) *value = currentSelected;
+        res.changed = true;
+    }
     if (res.clicked && !effectiveDisabled) {
         currentSelected = !currentSelected;
         if (value != nullptr) {
@@ -98,6 +102,7 @@ Response detail::Radio::Run(
         }
         res.changed = true;
     }
+    ctx.RecordAutomationBool(id, currentSelected);
 
     RadioOptions optsCopy = opts;
     optsCopy.tooltip = ctx.AllocText(opts.tooltip);

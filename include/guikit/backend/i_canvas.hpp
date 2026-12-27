@@ -808,6 +808,19 @@ public:
     /// Releases regenerable internal glyph, shape, image, and scratch caches when a canvas goes idle.
     virtual void TrimCaches() noexcept {}
 
+    /// Reads physical framebuffer pixels `[x .. x+w) x [y .. y+h)` (top-left origin) as straight-alpha
+    /// RGBA8888 (`0xAABBGGRR` on little-endian: byte 0 = R, 1 = G, 2 = B, 3 = A).
+    [[nodiscard]] virtual bool ReadPixelsRgba(
+        keel::u32 x,
+        keel::u32 y,
+        keel::u32 w,
+        keel::u32 h,
+        keel::MutArrayRef<keel::u32> outRgba
+    ) {
+        keel::unused(x, y, w, h, outRgba);
+        return false;
+    }
+
     /// Optional asynchronous hardware GPU frame execution time in milliseconds (e.g. via OpenGL `GL_TIME_ELAPSED`).
     /// Returns `keel::kNullOpt` on software canvases or when hardware timer queries are unavailable.
     [[nodiscard]] virtual keel::Optional<keel::f32> GetLastGpuFrameTimeMs() const noexcept {
