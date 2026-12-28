@@ -597,7 +597,7 @@ void Context::BuildAutomationSnapshotJson(
     w.field("shellScale", hostInfo.shellScale);
     w.field("pixelsPerDp", m_pixelsPerDp);
     w.field("renderer", hostInfo.rendererName);
-    w.field("gpuBackend", hostInfo.gpuBackendName);
+    w.field("gpuBackend", hostInfo.gpuBackendName.as_ref());
     w.field("gpu3d", hostInfo.gpu3dActive);
     w.field("vsync", hostInfo.vsyncEnabled);
     w.field("reactive", hostInfo.reactiveMode);
@@ -1058,10 +1058,10 @@ AutomationHostSnapshotInfo GuiAutomationEngine::GatherHostInfo() const {
         win->QueryPlatformDiagnostics(diag);
         info.gpu3dActive = diag.gpu3dActive;
         info.rendererName = m_window.GetCanvas().GetBackendName();
-        info.gpuBackendName = diag.gpuBackendName.empty() ? info.rendererName : keel::StringRef(diag.gpuBackendName.as_ref());
+        info.gpuBackendName.assign(diag.gpuBackendName.empty() ? info.rendererName : diag.gpuBackendName.as_ref());
     } else {
         info.rendererName = m_window.GetCanvas().GetBackendName();
-        info.gpuBackendName = info.rendererName;
+        info.gpuBackendName.assign(info.rendererName);
     }
     return info;
 }
@@ -1727,7 +1727,7 @@ void GuiAutomationEngine::HandleApp(
         w.field("dpiScale", m_window.GetDpiScale());
         w.field("shellScale", info.shellScale);
         w.field("renderer", info.rendererName);
-        w.field("gpuBackend", info.gpuBackendName);
+        w.field("gpuBackend", info.gpuBackendName.as_ref());
         w.field("gpu3d", info.gpu3dActive);
         w.field("vsync", info.vsyncEnabled);
         w.field("reactiveMode", info.reactiveMode);

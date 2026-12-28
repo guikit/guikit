@@ -66,7 +66,7 @@ struct AutomationSnapshotOptions {
 struct AutomationHostSnapshotInfo {
     keel::StringRef title{};
     keel::StringRef rendererName{};
-    keel::StringRef gpuBackendName{};
+    keel::FixedString<64> gpuBackendName{};
     keel::StringRef localeName{};
     keel::StringRef themePresetName{};
     bool gpu3dActive{false};
