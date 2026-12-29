@@ -8,6 +8,7 @@
 #include "keel/array.h"
 #include "keel/core.h"
 #include "keel/function.h"
+#include "keel/optional.h"
 #include "keel/string.h"
 
 namespace guikit {
@@ -37,7 +38,7 @@ public:
     void Render(
         Context& ui,
         keel::StringRef currentDir,
-        MainWindow* window = nullptr,
+        keel::Optional<MainWindow&> window = keel::kNullOpt,
         const PathAddressBarOptions& opts = {},
         DirectorySelectedCallback onDirectorySelected = {},
         BrowseVirtualCallback onOpenVirtualPicker = {}
@@ -48,7 +49,7 @@ public:
     void PromptAndSelectDirectory(
         Context& ui,
         keel::StringRef currentDir,
-        MainWindow* window = nullptr,
+        keel::Optional<MainWindow&> window = keel::kNullOpt,
         DirectorySelectedCallback onDirectorySelected = {},
         BrowseVirtualCallback onOpenVirtualPicker = {},
         keel::StringRef dialogTitle = "Choose Folder"

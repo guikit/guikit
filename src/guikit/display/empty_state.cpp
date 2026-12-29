@@ -135,7 +135,7 @@ void detail::EmptyState::Paint(
         : m.lineHeight;
     const Color color = theme.ResolveTextColor(wrapped, theme.GetTextColor(UiVariant::Muted), disabled);
 
-    const keel::f32 measuredH = TextUtil::MeasureUiTextHeight(wrapped, inner.w, fontSize, lineHeight, &canvas, &theme);
+    const keel::f32 measuredH = TextUtil::MeasureUiTextHeight(wrapped, inner.w, fontSize, lineHeight, &canvas, theme);
     const keel::f32 blockH = keel::min(inner.h, keel::max(lineHeight, measuredH));
     const Rect centeredRect(
         inner.x,
@@ -144,7 +144,7 @@ void detail::EmptyState::Paint(
         blockH
     );
 
-    TextUtil::DrawUiText(canvas, wrapped, centeredRect, fontSize, lineHeight, color, 0.5f, 0.5f, &theme);
+    TextUtil::DrawUiText(canvas, wrapped, centeredRect, fontSize, lineHeight, color, 0.5f, 0.5f, theme);
 }
 
 } // namespace guikit

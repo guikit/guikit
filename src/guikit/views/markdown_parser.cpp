@@ -691,8 +691,10 @@ keel::Arc<const MarkdownDocumentLayout> BuildMarkdownDocumentLayout(
                             ln,
                             syntaxSpans,
                             theme,
-                            opts.codePalette.has_value() ? &(*opts.codePalette) : nullptr,
-                            &inBlockComment
+                            opts.codePalette.has_value()
+                                ? keel::Optional<const SyntaxPalette&>(*opts.codePalette)
+                                : keel::kNullOpt,
+                            inBlockComment
                         );
                     }
 

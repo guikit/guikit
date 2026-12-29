@@ -127,9 +127,9 @@ void PopulateCatalogFromJsonObject(
 I18nCatalog::I18nCatalog(
     keel::ArrayRef<TranslationEntry> staticEntries,
     keel::ArrayRef<PluralEntry> staticPlurals,
-    const I18nCatalog* fallback
+    keel::Optional<const I18nCatalog&> fallback
 )
-    : m_fallback(fallback) {
+    : m_fallback(fallback ? &*fallback : nullptr) {
     SetStaticEntries(staticEntries, staticPlurals);
 }
 
@@ -231,9 +231,10 @@ void I18nCatalog::Clear() noexcept {
     ++m_revision;
 }
 
-void I18nCatalog::SetFallback(const I18nCatalog* fallback) noexcept {
-    if (m_fallback != fallback) {
-        m_fallback = fallback;
+void I18nCatalog::SetFallback(keel::Optional<const I18nCatalog&> fallback) noexcept {
+    const I18nCatalog* fbPtr = fallback ? &*fallback : nullptr;
+    if (m_fallback != fbPtr) {
+        m_fallback = fbPtr;
         ++m_revision;
     }
 }
@@ -368,11 +369,11 @@ keel::u64 Locale::Fingerprint() const noexcept {
         reinterpret_cast<keel::usize>(pluralRule),
         strings
     );
-    if (catalog != nullptr) {
-        keel::hash_append(h, catalog, catalog->GetRevision());
+    if (catalog.has_value()) {
+        keel::hash_append(h, &*catalog, catalog->GetRevision());
     }
-    if (builtinCatalog != nullptr) {
-        keel::hash_append(h, builtinCatalog, builtinCatalog->GetRevision());
+    if (builtinCatalog.has_value()) {
+        keel::hash_append(h, &*builtinCatalog, builtinCatalog->GetRevision());
     }
     return keel::hash_u64(h);
 }
@@ -382,12 +383,12 @@ keel::StringRef Locale::TranslateOr(
     keel::StringRef fallback,
     keel::StringRef context
 ) const noexcept {
-    if (catalog != nullptr) {
+    if (catalog.has_value()) {
         if (const auto found = catalog->Find(key, context); found.has_value()) {
             return *found;
         }
     }
-    if (builtinCatalog != nullptr && builtinCatalog != catalog) {
+    if (builtinCatalog.has_value() && (!catalog.has_value() || &*builtinCatalog != &*catalog)) {
         if (const auto found = builtinCatalog->Find(key, context); found.has_value()) {
             return *found;
         }
@@ -402,12 +403,12 @@ keel::StringRef Locale::TranslatePluralOr(
     keel::StringRef context
 ) const noexcept {
     const PluralRuleFn effRule = (pluralRule != nullptr) ? pluralRule : &PluralRules::English;
-    if (catalog != nullptr) {
+    if (catalog.has_value()) {
         if (const auto found = catalog->FindPlural(key, count, effRule, context); found.has_value()) {
             return *found;
         }
     }
-    if (builtinCatalog != nullptr && builtinCatalog != catalog) {
+    if (builtinCatalog.has_value() && (!catalog.has_value() || &*builtinCatalog != &*catalog)) {
         if (const auto found = builtinCatalog->FindPlural(key, count, effRule, context); found.has_value()) {
             return *found;
         }

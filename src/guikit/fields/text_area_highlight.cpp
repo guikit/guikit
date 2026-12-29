@@ -763,10 +763,10 @@ using namespace detail::ta_impl;
 void SyntaxConfig::TokenizeLine(
     keel::StringRef lineText,
     keel::Array<SyntaxToken>& outTokens,
-    bool* inOutBlockComment
+    keel::ValueSink<bool> inOutBlockComment
 ) const {
     outTokens.clear();
-    TokenizeLineInto(lineText, *this, inOutBlockComment, [&](SyntaxToken tok) {
+    TokenizeLineInto(lineText, *this, inOutBlockComment.ptr(), [&](SyntaxToken tok) {
         outTokens.push_back(tok);
     });
 }
@@ -983,19 +983,19 @@ void SyntaxConfig::HighlightLine(
     keel::usize /*lineIndex*/,
     keel::Array<TextSpan>& outSpans,
     const UiTheme& theme,
-    const SyntaxPalette* paletteOverride,
-    bool* inOutBlockComment
+    keel::Optional<const SyntaxPalette&> paletteOverride,
+    keel::ValueSink<bool> inOutBlockComment
 ) const {
     outSpans.clear();
     if (lineText.empty()) return;
 
-    const SyntaxPalette& pal = paletteOverride
+    const SyntaxPalette& pal = paletteOverride.has_value()
         ? *paletteOverride
         : (palette.has_value() ? *palette : theme.syntax);
 
     SyntaxTokenKind prevKind = SyntaxTokenKind::PlainText;
     bool hasPrev = false;
-    TokenizeLineInto(lineText, *this, inOutBlockComment, [&](SyntaxToken tok) {
+    TokenizeLineInto(lineText, *this, inOutBlockComment.ptr(), [&](SyntaxToken tok) {
         if (tok.length == 0u) return;
         const Color col = MapSyntaxTokenColor(tok.kind, *this, pal);
         if (hasPrev &&
@@ -1019,7 +1019,7 @@ void CppSyntaxHighlighter(
     keel::Array<TextSpan>& outSpans,
     const UiTheme& theme
 ) {
-    SyntaxConfig::Cpp().HighlightLine(lineText, lineIndex, outSpans, theme, nullptr, nullptr);
+    SyntaxConfig::Cpp().HighlightLine(lineText, lineIndex, outSpans, theme);
 }
 
 } // namespace guikit

@@ -229,7 +229,7 @@ void detail::Toast::RunHost(
             if (!e.title.empty()) contentH += 3.0f * s;
             UiText msgText(e.message.as_ref());
             msgText.wrap = e.messageWrap;
-            msgH = TextUtil::MeasureUiTextHeight(msgText, textW, msgFont, msgLineH, canvas, &theme);
+            msgH = TextUtil::MeasureUiTextHeight(msgText, textW, msgFont, msgLineH, canvas, theme);
             contentH += keel::max(msgLineH, msgH);
         }
         contentH = keel::max(contentH, iconBoxSz);
@@ -456,7 +456,7 @@ void detail::Toast::RunHost(
                     pal.textPrimary,
                     0.0f,
                     0.5f,
-                    &theme
+                    theme
                 );
                 textY += titleLineH + 3.0f * s;
             }
@@ -472,7 +472,7 @@ void detail::Toast::RunHost(
                     pal.textMuted,
                     0.0f,
                     0.0f,
-                    &theme
+                    theme
                 );
             }
 

@@ -377,7 +377,7 @@ void detail::ta_impl::RenderTextArea(
             editorTextMuted,
             0.0f,
             0.5f,
-            &theme
+            theme
         );
     }
 
@@ -837,8 +837,10 @@ void detail::ta_impl::RenderTextArea(
                             *opts.syntax,
                             syntaxSpans,
                             theme,
-                            opts.syntaxPalette.has_value() ? &*opts.syntaxPalette : nullptr,
-                            &inBlockComment
+                            opts.syntaxPalette.has_value()
+                                ? keel::Optional<const SyntaxPalette&>(*opts.syntaxPalette)
+                                : keel::kNullOpt,
+                            inBlockComment
                         );
                     }
                     cachedSyntaxLine = vl.logicalLine;
@@ -950,7 +952,7 @@ void detail::ta_impl::RenderTextArea(
                 for (const CodeDiagnostic& diag : opts.diagnostics) {
                     if (DiagnosticSeverityRank(diag.severity) != passRank) continue;
                     const DiagnosticUnderlineStyle uStyle =
-                        ResolveDiagnosticUnderlineStyle(diag.underline, diag.severity, &synPal);
+                        ResolveDiagnosticUnderlineStyle(diag.underline, diag.severity, synPal);
                     if (uStyle == DiagnosticUnderlineStyle::None) continue;
                     const keel::usize effEndLine = (diag.endLine >= diag.line) ? diag.endLine : diag.line;
                     if (curLine1 < diag.line || curLine1 > effEndLine) continue;

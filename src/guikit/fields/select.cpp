@@ -1564,7 +1564,7 @@ void detail::Select::Render(
             ? placeholderCol
             : theme.ResolveTextColor(currentText, UiVariant::Default, disabled, hovered, open || focused);
         const keel::f32 alignX = (opts.align == Alignment::End) ? 1.0f : ((opts.align == Alignment::Center) ? 0.5f : 0.0f);
-        TextUtil::DrawUiText(canvas, currentText, textRect, selFont, boxRect.h, mainCol, alignX, 0.5f, &theme);
+        TextUtil::DrawUiText(canvas, currentText, textRect, selFont, boxRect.h, mainCol, alignX, 0.5f, theme);
     }
 
     canvas.PopClip();
@@ -1633,7 +1633,7 @@ void detail::Select::RenderPopup(
         const UiText emptyTxt = opts.emptyText.empty() ? UiText{"No matching items"} : opts.emptyText;
         const keel::f32 emptyFont = theme.ResolveFontSize(emptyTxt, TextRole::LabelMedium, size);
         const Color emptyCol = theme.ResolveTextColor(emptyTxt, UiVariant::Muted, false);
-        TextUtil::DrawUiText(canvas, emptyTxt, emptyRect, emptyFont, emptyRect.h, emptyCol, 0.0f, 0.5f, &theme);
+        TextUtil::DrawUiText(canvas, emptyTxt, emptyRect, emptyFont, emptyRect.h, emptyCol, 0.0f, 0.5f, theme);
         canvas.PopClip();
         return;
     }
@@ -1744,7 +1744,7 @@ void detail::Select::RenderPopup(
             }
         }
 
-        TextUtil::DrawUiText(canvas, item.text, itemTextRect, selFont, itemRect.h, itemTextCol, 0.0f, 0.5f, &theme);
+        TextUtil::DrawUiText(canvas, item.text, itemTextRect, selFont, itemRect.h, itemTextCol, 0.0f, 0.5f, theme);
     }
 
     canvas.PopClip();

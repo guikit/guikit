@@ -2205,7 +2205,7 @@ void TestThemeSystemColorSciencePresetsSpecJsonAndLerp() {
                 .tint = Color(20, 30, 50, 140),
                 .tintEnd = Color(40, 80, 120, 140)
             });
-            rec.DrawGradientRoundRect(Rect(20.0f, 70.0f, 120.0f, 40.0f), 8.0f, accentG, Color::Transparent(), 1.0f, &accentG);
+            rec.DrawGradientRoundRect(Rect(20.0f, 70.0f, 120.0f, 40.0f), 8.0f, accentG, Color::Transparent(), 1.0f, accentG);
             rec.End();
         }
         nc.ResetStats();
@@ -3436,7 +3436,7 @@ void TestStylePainterChromeDispatchAndPolish() {
                 roundRects.push_back(RoundRectDraw{rect, fillColor, false, fillColor, fillColor});
                 NullCanvas::DrawRoundRect(rect, radius, fillColor, borderColor, borderWidth);
             }
-            void DrawGradientRoundRect(Rect rect, keel::f32 radius, const Gradient& fillGrad, Color borderColor, keel::f32 borderWidth, const Gradient* strokeGradient) override {
+            void DrawGradientRoundRect(Rect rect, keel::f32 radius, const Gradient& fillGrad, Color borderColor, keel::f32 borderWidth, keel::Optional<const Gradient&> strokeGradient = keel::kNullOpt) override {
                 const Color s0 = (fillGrad.stopCount > 0u) ? fillGrad.stops[0].color : Color::Transparent();
                 const Color s1 = (fillGrad.stopCount > 1u) ? fillGrad.stops[1].color : s0;
                 roundRects.push_back(RoundRectDraw{rect, s0, true, s0, s1});
@@ -4953,7 +4953,7 @@ void TestPixelGridAndPhysicalBevelConsistency() {
                 const Gradient& grad,
                 Color borderColor,
                 keel::f32 borderWidth,
-                const Gradient* strokeGradient = nullptr
+                keel::Optional<const Gradient&> strokeGradient = keel::kNullOpt
             ) override {
                 gradRects.push_back(rect);
                 NullCanvas::DrawGradientRoundRect(rect, radius, grad, borderColor, borderWidth, strokeGradient);
@@ -5797,7 +5797,7 @@ void TestTerminalChromeAndCommanderPreset() {
         CHECK(liveCat.LoadJson(R"({"Save": "Save"})"));
         Context i18nUi;
         NullCanvas i18nCanvas;
-        i18nUi.SetLocale(Locale::English(&liveCat));
+        i18nUi.SetLocale(Locale::English(liveCat));
         for (keel::i32 frame = 0; frame < 3; ++frame) {
             i18nUi.BeginFrame({320.0f, 120.0f});
             keel::discard(guikit::Button(i18nUi, i18nUi.TrOr("Save", "Fallback")));
@@ -6324,15 +6324,15 @@ static void TestSceneRetainedGpuPrimitives() {
             const keel::u32 ph = keel::max(1u, keel::round_u32(sz.y * scale));
             return found->w == pw && found->h == ph;
         }
-        [[nodiscard]] bool IsCachedLayerValidScaled(keel::u64 k, keel::u64 h, keel::u32* outW, keel::u32* outH) const noexcept override {
+        [[nodiscard]] bool IsCachedLayerValidScaled(keel::u64 k, keel::u64 h, keel::ValueSink<keel::u32> outW = {}, keel::ValueSink<keel::u32> outH = {}) const noexcept override {
             const auto* found = layers.get(k);
             if (!found || found->hash != h) return false;
-            if (outW) *outW = found->w;
-            if (outH) *outH = found->h;
+            outW.set(found->w);
+            outH.set(found->h);
             return true;
         }
         [[nodiscard]] bool DrawCachedLayer(keel::u64 k, keel::u64 h, Rect) override {
-            if (!IsCachedLayerValidScaled(k, h, nullptr, nullptr)) return false;
+            if (!IsCachedLayerValidScaled(k, h)) return false;
             ++drawCachedLayerCount;
             return true;
         }

@@ -129,7 +129,7 @@ public:
         const Gradient& fill,
         Color stroke = Color(0, 0, 0, 0),
         keel::f32 strokeWidth = 0.0f,
-        const Gradient* strokeGradient = nullptr
+        keel::Optional<const Gradient&> strokeGradient = keel::kNullOpt
     );
     void PushText(keel::StringRef text, Vec2 pos, keel::f32 fontSize, Color color);
     void PushTextStyled(keel::StringRef text, Vec2 pos, keel::f32 fontSize, Color color, FontStyle style, keel::f32 angleDeg = 0.0f);
@@ -190,7 +190,7 @@ public:
 
     // IRetainedLayerCanvas
     [[nodiscard]] bool IsCachedLayerValid(keel::u64 layerKey, keel::u64 stateHash, Vec2 logicalSize, keel::f32 scale) const noexcept override;
-    [[nodiscard]] bool IsCachedLayerValidScaled(keel::u64 layerKey, keel::u64 stateHash, keel::u32* outBakedPxW = nullptr, keel::u32* outBakedPxH = nullptr) const noexcept override;
+    [[nodiscard]] bool IsCachedLayerValidScaled(keel::u64 layerKey, keel::u64 stateHash, keel::ValueSink<keel::u32> outBakedPxW = {}, keel::ValueSink<keel::u32> outBakedPxH = {}) const noexcept override;
     [[nodiscard]] bool DrawCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect) override;
     [[nodiscard]] bool DrawCachedLayerScaled(keel::u64 layerKey, keel::u64 stateHash, Rect destRect, keel::f32 maxScaleRatio = 1.75f) override;
     bool BakeCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Vec2 logicalSize, const DrawList& localCommands) override;
@@ -246,7 +246,7 @@ public:
         const Gradient& fill,
         Color stroke = Color(0, 0, 0, 0),
         keel::f32 strokeWidth = 0.0f,
-        const Gradient* strokeGradient = nullptr
+        keel::Optional<const Gradient&> strokeGradient = keel::kNullOpt
     ) override;
 
     Vec2 MeasureText(keel::StringRef text, keel::f32 fontSize) override;

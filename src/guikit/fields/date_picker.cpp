@@ -1038,7 +1038,7 @@ void detail::DatePicker::Render(const Node* node, ICanvas& canvas, const UiTheme
     const UiText displayTxt = d ? d->formattedText : UiText{"2026-10-20"};
     const keel::f32 font = theme.ResolveFontSize(displayTxt, TextRole::LabelMedium, size);
     const Color textCol = disabled ? pal.textPrimary.WithAlphaF(theme.disabledOpacity) : pal.textPrimary;
-    TextUtil::DrawUiText(canvas, displayTxt, textRect, font, bounds.h, textCol, 0.0f, 0.5f, &theme);
+    TextUtil::DrawUiText(canvas, displayTxt, textRect, font, bounds.h, textCol, 0.0f, 0.5f, theme);
 
     canvas.PopClip();
 }

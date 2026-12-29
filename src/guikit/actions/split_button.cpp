@@ -97,8 +97,8 @@ void RenderSplitButtonNode(const Node* n, ICanvas& canvas, const UiTheme& theme)
         .focused = n->focused && !n->disabled,
         .disabled = n->disabled,
         .accent = theme.palette.accent,
-        .bgGradient = bgGrad.has_value() ? &(*bgGrad) : nullptr,
-        .borderGradient = bdrGrad.has_value() ? &(*bdrGrad) : nullptr
+        .bgGradient = bgGrad.has_value() ? keel::Optional<const Gradient&>(*bgGrad) : keel::kNullOpt,
+        .borderGradient = bdrGrad.has_value() ? keel::Optional<const Gradient&>(*bdrGrad) : keel::kNullOpt
     });
 
     // Preserve outer frame border and 3D bevels when highlighting an individual half

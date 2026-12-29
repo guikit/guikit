@@ -53,8 +53,8 @@ const Zone* ResolveZone(
         if (opts.typeface.has_value()) {
             arenaTheme->SetTypeface(*opts.typeface);
         }
-        if (opts.stylePainter != nullptr) {
-            arenaTheme->SetStylePainter(opts.stylePainter);
+        if (opts.stylePainter.has_value()) {
+            arenaTheme->SetStylePainter(&*opts.stylePainter);
         }
         resolved->theme = arenaTheme;
     }
@@ -63,18 +63,19 @@ const Zone* ResolveZone(
         if (opts.locale.has_value()) {
             arenaLocale = arena.create<Locale>(*opts.locale);
         } else if (opts.builtinLocale.has_value()) {
-            const I18nCatalog* inheritedCat = (base->locale != nullptr) ? base->locale->catalog : nullptr;
+            const keel::Optional<const I18nCatalog&> inheritedCat =
+                (base->locale != nullptr) ? base->locale->catalog : keel::kNullOpt;
             arenaLocale = arena.create<Locale>(Locale::FromBuiltin(*opts.builtinLocale, inheritedCat));
         } else if (base->locale != nullptr) {
             arenaLocale = arena.create<Locale>(*base->locale);
         } else {
             arenaLocale = arena.create<Locale>();
         }
-        if (opts.catalog != nullptr) {
+        if (opts.catalog.has_value()) {
             arenaLocale->catalog = opts.catalog;
         }
-        if (arenaLocale->builtinCatalog == nullptr) {
-            arenaLocale->builtinCatalog = &GetBuiltinCatalog(BuiltinLocale::English);
+        if (!arenaLocale->builtinCatalog.has_value()) {
+            arenaLocale->builtinCatalog = GetBuiltinCatalog(BuiltinLocale::English);
         }
         if (opts.strings.has_value()) {
             arenaLocale->strings = *opts.strings;

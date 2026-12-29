@@ -7,6 +7,7 @@
 #include "guikit/graphics/pixel_ref.hpp"
 #include "keel/array.h"
 #include "keel/optional.h"
+#include "keel/sink.h"
 
 namespace guikit {
 
@@ -226,8 +227,8 @@ public:
     [[nodiscard]] virtual bool IsCachedLayerValidScaled(
         keel::u64 /*layerKey*/,
         keel::u64 /*stateHash*/,
-        keel::u32* /*outBakedPxW*/ = nullptr,
-        keel::u32* /*outBakedPxH*/ = nullptr
+        keel::ValueSink<keel::u32> /*outBakedPxW*/ = {},
+        keel::ValueSink<keel::u32> /*outBakedPxH*/ = {}
     ) const noexcept {
         return false;
     }
@@ -604,7 +605,7 @@ public:
         const Gradient& fill,
         Color stroke = Color(0, 0, 0, 0),
         keel::f32 strokeWidth = 0.0f,
-        const Gradient* strokeGradient = nullptr
+        keel::Optional<const Gradient&> strokeGradient = keel::kNullOpt
     );
 
     /// Draws a line segment between two points.

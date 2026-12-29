@@ -9,6 +9,7 @@
 #include "keel/array.h"
 #include "keel/hash_map.h"
 #include "keel/lru_cache.h"
+#include "keel/optional.h"
 #include "keel/smart_ptr.h"
 #include "keel/string.h"
 
@@ -136,9 +137,9 @@ struct RenderOverlayState {
     keel::usize selMax{0};
     bool showCaret{false};
     keel::usize caretOffset{0};
-    const keel::Array<SearchMatchRange>* searchMatches{nullptr};
+    keel::Optional<const keel::Array<SearchMatchRange>&> searchMatches{keel::kNullOpt};
     keel::i32 activeSearchMatch{-1};
-    const keel::HashMap<keel::i32, bool>* taskOverrides{nullptr};
+    keel::Optional<const keel::HashMap<keel::i32, bool>&> taskOverrides{keel::kNullOpt};
 };
 
 struct DocumentTextMap {
@@ -184,7 +185,7 @@ void DrawTokenSelectionAndSearchHighlights(
     ICanvas& canvas,
     const PositionedToken& tok,
     keel::StringRef fullPlainText,
-    const RenderOverlayState* overlay,
+    keel::Optional<const RenderOverlayState&> overlay,
     const UiTheme& theme,
     Vec2 docOrigin
 );
@@ -193,7 +194,7 @@ void DrawTokenCaretIfPresent(
     ICanvas& canvas,
     const PositionedToken& tok,
     keel::StringRef fullPlainText,
-    const RenderOverlayState* overlay,
+    keel::Optional<const RenderOverlayState&> overlay,
     const UiTheme& theme,
     Vec2 docOrigin
 );
@@ -312,25 +313,10 @@ void RenderInlineFlowLayout(
     Vec2 flowScreenOrigin,
     Vec2 docScreenOrigin,
     Color baseColor,
-    const DocumentTextMap* textMap,
-    const RenderOverlayState* overlay,
+    keel::Optional<const DocumentTextMap&> textMap,
+    keel::Optional<const RenderOverlayState&> overlay,
     const UiTheme& theme,
     Vec2 localMousePos = {-100000.0f, -100000.0f}
 );
-
-/// Convenience overload taking `const DocumentTextMap&` directly.
-inline void RenderInlineFlowLayout(
-    ICanvas& canvas,
-    const InlineFlowLayout& flow,
-    Vec2 flowScreenOrigin,
-    Vec2 docScreenOrigin,
-    Color baseColor,
-    const DocumentTextMap& textMap,
-    const RenderOverlayState* overlay,
-    const UiTheme& theme,
-    Vec2 localMousePos = {-100000.0f, -100000.0f}
-) {
-    RenderInlineFlowLayout(canvas, flow, flowScreenOrigin, docScreenOrigin, baseColor, &textMap, overlay, theme, localMousePos);
-}
 
 } // namespace guikit

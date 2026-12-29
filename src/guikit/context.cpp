@@ -29,7 +29,7 @@ using detail::TextEditOp;
 
 Context::Context()
     : m_startTimeNs(keel::monotonic_ns()) {
-    m_locale.builtinCatalog = &GetBuiltinCatalog(BuiltinLocale::English);
+    m_locale.builtinCatalog = GetBuiltinCatalog(BuiltinLocale::English);
 }
 
 Context::~Context() {
@@ -3166,8 +3166,8 @@ void Context::RenderNodeRecursive(Node* node, ICanvas& canvas, const Rect& dirty
         .explicitBorder = node->explicitBorder != 0,
         .elevation = (resolvedSurfaceRole == SurfaceRole::Raised) ? Elevation::Md
                    : ((resolvedSurfaceRole == SurfaceRole::Popup || (resolvedSurfaceRole == SurfaceRole::Window && node->borderWidth > 0.0f)) ? Elevation::Lg : Elevation::None),
-        .bgGradient = nodeGrads.bg,
-        .borderGradient = nodeGrads.border,
+        .bgGradient = nodeGrads.bg ? keel::Optional<const Gradient&>(*nodeGrads.bg) : keel::kNullOpt,
+        .borderGradient = nodeGrads.border ? keel::Optional<const Gradient&>(*nodeGrads.border) : keel::kNullOpt,
         .title = (node->type == NodeType::Card) ? node->text : keel::StringRef{},
         .active = (node->active != 0)
     };

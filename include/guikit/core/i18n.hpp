@@ -542,7 +542,7 @@ public:
     explicit I18nCatalog(
         keel::ArrayRef<TranslationEntry> staticEntries,
         keel::ArrayRef<PluralEntry> staticPlurals = {},
-        const I18nCatalog* fallback = nullptr
+        keel::Optional<const I18nCatalog&> fallback = keel::kNullOpt
     );
 
     /// Replaces the non-owning static translation slices (zero string copies; entries must outlive this catalog).
@@ -568,8 +568,10 @@ public:
     void Clear() noexcept;
 
     /// Attaches an optional fallback catalog queried when a key is absent in this catalog.
-    void SetFallback(const I18nCatalog* fallback) noexcept;
-    [[nodiscard]] const I18nCatalog* GetFallback() const noexcept { return m_fallback; }
+    void SetFallback(keel::Optional<const I18nCatalog&> fallback = keel::kNullOpt) noexcept;
+    [[nodiscard]] keel::Optional<const I18nCatalog&> GetFallback() const noexcept {
+        return m_fallback ? keel::Optional<const I18nCatalog&>(*m_fallback) : keel::kNullOpt;
+    }
 
     /// Monotonically increasing revision bumped on any mutation (enables automatic UI invalidation).
     [[nodiscard]] keel::u64 GetRevision() const noexcept;
@@ -700,17 +702,17 @@ struct Locale {
     DateTimeFormat dateTime{};
     PluralRuleFn pluralRule{&PluralRules::English};
     UiStrings strings{};
-    const I18nCatalog* catalog{nullptr};        ///< Optional user/application catalog (queried first)
-    const I18nCatalog* builtinCatalog{nullptr}; ///< Optional framework catalog for `"guikit.*"` keys (queried second)
+    keel::Optional<const I18nCatalog&> catalog{keel::kNullOpt};        ///< Optional user/application catalog (queried first)
+    keel::Optional<const I18nCatalog&> builtinCatalog{keel::kNullOpt}; ///< Optional framework catalog for `"guikit.*"` keys (queried second)
 
-    [[nodiscard]] static Locale English(const I18nCatalog* appCatalog = nullptr) noexcept;
-    [[nodiscard]] static Locale Russian(const I18nCatalog* appCatalog = nullptr) noexcept;
-    [[nodiscard]] static Locale German(const I18nCatalog* appCatalog = nullptr) noexcept;
-    [[nodiscard]] static Locale French(const I18nCatalog* appCatalog = nullptr) noexcept;
-    [[nodiscard]] static Locale FromBuiltin(BuiltinLocale id, const I18nCatalog* appCatalog = nullptr) noexcept;
+    [[nodiscard]] static Locale English(keel::Optional<const I18nCatalog&> appCatalog = keel::kNullOpt) noexcept;
+    [[nodiscard]] static Locale Russian(keel::Optional<const I18nCatalog&> appCatalog = keel::kNullOpt) noexcept;
+    [[nodiscard]] static Locale German(keel::Optional<const I18nCatalog&> appCatalog = keel::kNullOpt) noexcept;
+    [[nodiscard]] static Locale French(keel::Optional<const I18nCatalog&> appCatalog = keel::kNullOpt) noexcept;
+    [[nodiscard]] static Locale FromBuiltin(BuiltinLocale id, keel::Optional<const I18nCatalog&> appCatalog = keel::kNullOpt) noexcept;
     /// Resolves the closest built-in `Locale` from a BCP-47 / POSIX tag (e.g. `"ru"`, `"ru-RU"`, `"de_DE.UTF-8"`, `"fr-CA"`),
     /// defaulting to `Locale::English(appCatalog)` when unrecognized.
-    [[nodiscard]] static Locale FromTag(keel::StringRef localeTag, const I18nCatalog* appCatalog = nullptr) noexcept;
+    [[nodiscard]] static Locale FromTag(keel::StringRef localeTag, keel::Optional<const I18nCatalog&> appCatalog = keel::kNullOpt) noexcept;
 
     /// Computes a lightweight fingerprint covering tag, regional formats, strings, and active catalog revisions.
     [[nodiscard]] keel::u64 Fingerprint() const noexcept;

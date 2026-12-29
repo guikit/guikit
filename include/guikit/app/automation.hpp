@@ -8,6 +8,7 @@
 #include "keel/array.h"
 #include "keel/core.h"
 #include "keel/function.h"
+#include "keel/optional.h"
 #include "keel/ref.h"
 #include "keel/smart_ptr.h"
 #include "keel/string.h"
@@ -124,7 +125,7 @@ public:
     /// replaying the exact same solved `Context` tree without invoking `OnRender` again.
     [[nodiscard]] GpuSwCompareResult CompareActiveWithSw(
         keel::u32 threshold,
-        keel::Array<keel::u8>* outDiffPng = nullptr
+        keel::Optional<keel::Array<keel::u8>&> outDiffPng = keel::kNullOpt
     );
 
     /// Returns true if a deferred screenshot or `gpu.compare_sw` is pending for the next rendered frame.

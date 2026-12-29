@@ -49,9 +49,9 @@ UiStrings UiStrings::French() noexcept {
 
 const I18nCatalog& GetBuiltinCatalog(BuiltinLocale locale) noexcept {
     static const I18nCatalog s_en(detail::locales::kBuiltinEn);
-    static const I18nCatalog s_ru(detail::locales::kBuiltinRu, {}, &s_en);
-    static const I18nCatalog s_de(detail::locales::kBuiltinDe, {}, &s_en);
-    static const I18nCatalog s_fr(detail::locales::kBuiltinFr, {}, &s_en);
+    static const I18nCatalog s_ru(detail::locales::kBuiltinRu, {}, s_en);
+    static const I18nCatalog s_de(detail::locales::kBuiltinDe, {}, s_en);
+    static const I18nCatalog s_fr(detail::locales::kBuiltinFr, {}, s_en);
 
     switch (locale) {
         case BuiltinLocale::Russian: return s_ru;
@@ -63,23 +63,23 @@ const I18nCatalog& GetBuiltinCatalog(BuiltinLocale locale) noexcept {
     }
 }
 
-Locale Locale::English(const I18nCatalog* appCatalog) noexcept {
-    return detail::locales::MakeLocaleEn(appCatalog, &GetBuiltinCatalog(BuiltinLocale::English));
+Locale Locale::English(keel::Optional<const I18nCatalog&> appCatalog) noexcept {
+    return detail::locales::MakeLocaleEn(appCatalog, GetBuiltinCatalog(BuiltinLocale::English));
 }
 
-Locale Locale::Russian(const I18nCatalog* appCatalog) noexcept {
-    return detail::locales::MakeLocaleRu(appCatalog, &GetBuiltinCatalog(BuiltinLocale::Russian));
+Locale Locale::Russian(keel::Optional<const I18nCatalog&> appCatalog) noexcept {
+    return detail::locales::MakeLocaleRu(appCatalog, GetBuiltinCatalog(BuiltinLocale::Russian));
 }
 
-Locale Locale::German(const I18nCatalog* appCatalog) noexcept {
-    return detail::locales::MakeLocaleDe(appCatalog, &GetBuiltinCatalog(BuiltinLocale::German));
+Locale Locale::German(keel::Optional<const I18nCatalog&> appCatalog) noexcept {
+    return detail::locales::MakeLocaleDe(appCatalog, GetBuiltinCatalog(BuiltinLocale::German));
 }
 
-Locale Locale::French(const I18nCatalog* appCatalog) noexcept {
-    return detail::locales::MakeLocaleFr(appCatalog, &GetBuiltinCatalog(BuiltinLocale::French));
+Locale Locale::French(keel::Optional<const I18nCatalog&> appCatalog) noexcept {
+    return detail::locales::MakeLocaleFr(appCatalog, GetBuiltinCatalog(BuiltinLocale::French));
 }
 
-Locale Locale::FromBuiltin(BuiltinLocale id, const I18nCatalog* appCatalog) noexcept {
+Locale Locale::FromBuiltin(BuiltinLocale id, keel::Optional<const I18nCatalog&> appCatalog) noexcept {
     switch (id) {
         case BuiltinLocale::Russian: return Russian(appCatalog);
         case BuiltinLocale::German:  return German(appCatalog);
@@ -90,7 +90,7 @@ Locale Locale::FromBuiltin(BuiltinLocale id, const I18nCatalog* appCatalog) noex
     }
 }
 
-Locale Locale::FromTag(keel::StringRef localeTag, const I18nCatalog* appCatalog) noexcept {
+Locale Locale::FromTag(keel::StringRef localeTag, keel::Optional<const I18nCatalog&> appCatalog) noexcept {
     if (StartsWithLangCode(localeTag, 'r', 'u') ||
         StartsWithLangCode(localeTag, 'u', 'k') ||
         StartsWithLangCode(localeTag, 'b', 'e')) {

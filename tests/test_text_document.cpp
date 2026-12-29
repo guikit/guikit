@@ -755,7 +755,7 @@ void TestCodeEditorDocumentInteractionAndMassiveRender() {
             .showMinimap = true,
             .showStatusBar = true,
             .enableSearch = true,
-            .controller = &ctrl
+            .controller = ctrl
         };
 
         auto renderFrame = [&]() {
@@ -823,7 +823,7 @@ void TestCodeEditorDocumentInteractionAndMassiveRender() {
             .height = 500.0f,
             .showMinimap = true,
             .showStatusBar = true,
-            .controller = &ctrl
+            .controller = ctrl
         };
 
         ui.BeginFrame({1280.0f, 720.0f});
@@ -922,7 +922,7 @@ void TestCheckpointedLexerAndWindowedFolding() {
         .syntax = SyntaxConfig::Cpp(),
         .height = 500.0f,
         .codeFolding = true,
-        .controller = &ctrl
+        .controller = ctrl
     };
     TextAreaResponse resp{};
 
@@ -993,9 +993,9 @@ void TestBuiltInLanguagePresetsAndHighlighting() {
     const UiTheme theme = UiTheme::Dark();
     const SyntaxPalette& pal = theme.syntax;
 
-    auto findSpanColor = [&](keel::StringRef line, const SyntaxConfig& cfg, keel::StringRef needle, bool* inOutBlock = nullptr) -> Color {
+    auto findSpanColor = [&](keel::StringRef line, const SyntaxConfig& cfg, keel::StringRef needle, keel::ValueSink<bool> inOutBlock = {}) -> Color {
         keel::Array<TextSpan> spans;
-        guikit::HighlightSyntaxLine(line, 0u, cfg, spans, theme, nullptr, inOutBlock);
+        guikit::HighlightSyntaxLine(line, 0u, cfg, spans, theme, keel::kNullOpt, inOutBlock);
         for (const TextSpan& sp : spans) {
             if (sp.startCol + sp.length <= line.size() && line.substr(sp.startCol, sp.length) == needle) {
                 return sp.color;
@@ -1133,11 +1133,11 @@ void TestBuiltInLanguagePresetsAndHighlighting() {
         CHECK(findSpanColor(elem, xml, "&amp;") == pal.number);
 
         bool inComment = false;
-        CHECK(findSpanColor("<!-- open multiline comment", xml, "<!-- open multiline comment", &inComment) == pal.comment);
+        CHECK(findSpanColor("<!-- open multiline comment", xml, "<!-- open multiline comment", inComment) == pal.comment);
         CHECK(inComment == true);
-        CHECK(findSpanColor("  <stillCommented/>", xml, "  <stillCommented/>", &inComment) == pal.comment);
+        CHECK(findSpanColor("  <stillCommented/>", xml, "  <stillCommented/>", inComment) == pal.comment);
         CHECK(inComment == true);
-        CHECK(findSpanColor("close --> <realTag/>", xml, "close -->", &inComment) == pal.comment);
+        CHECK(findSpanColor("close --> <realTag/>", xml, "close -->", inComment) == pal.comment);
         CHECK(inComment == false);
         CHECK(findSpanColor("close --> <realTag/>", xml, "realTag") == pal.keyword);
     }
@@ -1156,7 +1156,7 @@ void TestBuiltInLanguagePresetsAndHighlighting() {
 
         const SyntaxConfig ts = SyntaxConfig::TypeScript();
         bool inBlk = false;
-        CHECK(findSpanColor("const s: string = `/* not a comment */`;", ts, "`/* not a comment */`", &inBlk) == pal.string);
+        CHECK(findSpanColor("const s: string = `/* not a comment */`;", ts, "`/* not a comment */`", inBlk) == pal.string);
         CHECK(inBlk == false);
 
         const SyntaxConfig yml = SyntaxConfig::Yaml();
@@ -1175,11 +1175,11 @@ void TestBuiltInLanguagePresetsAndHighlighting() {
         CHECK(findSpanColor(line, ps, "Write-Host") == pal.function);
 
         bool inPsBlk = false;
-        CHECK(findSpanColor("<# multiline ps comment", ps, "<# multiline ps comment", &inPsBlk) == pal.comment);
+        CHECK(findSpanColor("<# multiline ps comment", ps, "<# multiline ps comment", inPsBlk) == pal.comment);
         CHECK(inPsBlk == true);
         keel::Array<TextSpan> psSpans;
         const keel::StringRef closePsLine = "still commented #> Write-Output $true";
-        guikit::HighlightSyntaxLine(closePsLine, 0u, ps, psSpans, theme, nullptr, &inPsBlk);
+        guikit::HighlightSyntaxLine(closePsLine, 0u, ps, psSpans, theme, keel::kNullOpt, inPsBlk);
         CHECK(inPsBlk == false);
         auto findInPs = [&](keel::StringRef needle) -> Color {
             for (const TextSpan& sp : psSpans) {
@@ -1240,7 +1240,7 @@ void TestCodeFoldingWithCursorInsideBlock() {
         .syntax = SyntaxConfig::Cpp(),
         .height = 300.0f,
         .codeFolding = true,
-        .controller = &ctrl
+        .controller = ctrl
     };
     TextAreaResponse resp{};
 
@@ -1410,13 +1410,13 @@ void TestDiagnosticStylingContrastZOrderAndThemeRoundTrip() {
         CHECK(matPal.callSite.color.r == 217u && matPal.callSite.color.g == 83u && matPal.callSite.color.b == 25u);
 
         CHECK(guikit::ResolveDiagnosticUnderlineStyle(
-                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::Error, &matPal) ==
+                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::Error, matPal) ==
               guikit::DiagnosticUnderlineStyle::Wavy);
         CHECK(guikit::ResolveDiagnosticUnderlineStyle(
-                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::CallSite, &matPal) ==
+                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::CallSite, matPal) ==
               guikit::DiagnosticUnderlineStyle::Wavy);
         CHECK(guikit::ResolveDiagnosticUnderlineStyle(
-                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::Hint, &matPal) ==
+                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::Hint, matPal) ==
               guikit::DiagnosticUnderlineStyle::Dotted);
 
         // Default SyntaxPalette keeps Dashed for CallSite; all 7 explicit SyntaxPresets are self-contained & WCAG-readable!
@@ -1448,10 +1448,10 @@ void TestDiagnosticStylingContrastZOrderAndThemeRoundTrip() {
         retroPal.error.underline = guikit::DiagnosticUnderlineStyle::Solid;
         retroPal.callSite.underline = guikit::DiagnosticUnderlineStyle::Dotted;
         CHECK(guikit::ResolveDiagnosticUnderlineStyle(
-                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::Error, &retroPal) ==
+                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::Error, retroPal) ==
               guikit::DiagnosticUnderlineStyle::Solid);
         CHECK(guikit::ResolveDiagnosticUnderlineStyle(
-                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::CallSite, &retroPal) ==
+                  guikit::DiagnosticUnderlineStyle::Auto, guikit::DiagnosticSeverity::CallSite, retroPal) ==
               guikit::DiagnosticUnderlineStyle::Dotted);
 
         // Render-level proof: Pulse GUI theme + MATLAB Classic Editor Theme renders CallSite as Classic MATLAB wavy orange (#D95319), never Pulse cyan dashes!
@@ -1711,7 +1711,7 @@ void TestAutoHeightWordWrapMaxHeightAndResizableEditor() {
             opts.autoHeight = true;
             opts.maxHeight = 110.0f;
             opts.width = 320.0f;
-            opts.controller = &ctrl;
+            opts.controller = ctrl;
             edRect = guikit::CodeEditor(ui, doc, opts).rect;
         });
 

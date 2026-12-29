@@ -580,7 +580,7 @@ inline constexpr keel::usize kMaxVisibleEditorCompletions = 8u;
     if (opts.syntax.has_value() && opts.syntax->enabled) {
         bool inBlk = ResolveBlockCommentStateAtLine(source, *opts.syntax, lc.line, docCacheKey, state);
         keel::Array<SyntaxToken> toks;
-        opts.syntax->TokenizeLine(fullLine, toks, &inBlk);
+        opts.syntax->TokenizeLine(fullLine, toks, inBlk);
 
         const auto isNavKind = [](SyntaxTokenKind k) noexcept {
             return k == SyntaxTokenKind::Identifier ||
@@ -881,7 +881,7 @@ TextAreaResponse RunTextAreaCore(
         optsCopy.height = AxisSize::Fixed(state.userResizedHeight);
         optsCopy.autoHeight = false;
     }
-    TextAreaController* ctrl = opts.controller;
+    TextAreaController* ctrl = opts.controller ? &*opts.controller : nullptr;
     if (state.lastControllerPtr != ctrl) {
         state.lastControllerPtr = ctrl;
         if (ctrl != nullptr) {
@@ -4128,7 +4128,7 @@ TextAreaResponse RunTextAreaCore(
         TextAreaState& s = *data->state;
         const TextDocument* doc = data->document;
         TextDocument* mDoc = data->mutDocument;
-        TextAreaController* cPtr = data->opts.controller;
+        TextAreaController* cPtr = data->opts.controller ? &*data->opts.controller : nullptr;
         const bool isDoc = (doc != nullptr);
 
         const bool docChanged = isDoc && (doc->Revision() != s.lastDocRevision);

@@ -556,8 +556,8 @@ void detail::Button::Render(
             .active = opts.active,
             .focused = focused,
             .disabled = disabled,
-            .bgGradient = bgGrad.has_value() ? &(*bgGrad) : nullptr,
-            .borderGradient = bdrGrad.has_value() ? &(*bdrGrad) : nullptr
+            .bgGradient = bgGrad.has_value() ? keel::Optional<const Gradient&>(*bgGrad) : keel::kNullOpt,
+            .borderGradient = bdrGrad.has_value() ? keel::Optional<const Gradient&>(*bdrGrad) : keel::kNullOpt
         }
     );
 

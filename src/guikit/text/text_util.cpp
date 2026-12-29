@@ -297,7 +297,7 @@ keel::f32 TextUtil::MeasureUiTextHeight(
     keel::f32 fontSize,
     keel::f32 lineHeight,
     ICanvas* canvas,
-    const UiTheme* theme
+    keel::Optional<const UiTheme&> theme
 ) noexcept {
     if (!text.HasContentOrReserve() || fontSize <= 0.0f || lineHeight <= 0.0f) {
         return 0.0f;
@@ -371,7 +371,7 @@ void TextUtil::DrawUiText(
     Color color,
     keel::f32 alignX,
     keel::f32 singleLineAlignY,
-    const UiTheme* theme
+    keel::Optional<const UiTheme&> theme
 ) {
     if (text.empty() || bounds.w <= 0.0f || bounds.h <= 0.0f || fontSize <= 0.0f) {
         return;
@@ -411,7 +411,7 @@ void TextUtil::DrawUiText(
         if (needsClip) {
             canvas.PushClip(bounds);
         }
-        RenderInlineFlowLayout(canvas, *flow, {drawX, drawY}, {drawX, drawY}, color, nullptr, nullptr, activeTheme);
+        RenderInlineFlowLayout(canvas, *flow, {drawX, drawY}, {drawX, drawY}, color, keel::kNullOpt, keel::kNullOpt, activeTheme);
         if (needsClip) {
             canvas.PopClip();
         }

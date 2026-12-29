@@ -375,8 +375,8 @@ public:
     void SetLocale(const Locale& locale) noexcept {
         const keel::u64 prevFp = m_locale.Fingerprint();
         m_locale = locale;
-        if (m_locale.builtinCatalog == nullptr) {
-            m_locale.builtinCatalog = &GetBuiltinCatalog(BuiltinLocale::English);
+        if (!m_locale.builtinCatalog.has_value()) {
+            m_locale.builtinCatalog = GetBuiltinCatalog(BuiltinLocale::English);
         }
         if (m_locale.Fingerprint() != prevFp) {
             InvalidateAll();

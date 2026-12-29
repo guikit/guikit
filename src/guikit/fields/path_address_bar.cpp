@@ -338,7 +338,7 @@ void PathAddressBar::SelectDirectory(
 void PathAddressBar::PromptAndSelectDirectory(
     Context& ui,
     keel::StringRef currentDir,
-    MainWindow* window,
+    keel::Optional<MainWindow&> window,
     DirectorySelectedCallback onDirectorySelected,
     BrowseVirtualCallback onOpenVirtualPicker,
     keel::StringRef dialogTitle
@@ -348,7 +348,7 @@ void PathAddressBar::PromptAndSelectDirectory(
     const auto& host = ui.GetWindowHostService();
     const bool supportsNative = host.supportsFileDialogs
         ? host.supportsFileDialogs()
-        : (window != nullptr && !host.showFileDialog);
+        : (window.has_value() && !host.showFileDialog);
 
     auto openVirtual = [&]() {
         if (onOpenVirtualPicker) {
@@ -365,7 +365,7 @@ void PathAddressBar::PromptAndSelectDirectory(
         fopts.defaultPath = m_rootPath.as_ref();
         const FileDialogResult res = host.showFileDialog
             ? ShowSelectFolderDialog(ui, fopts)
-            : (window != nullptr ? window->ShowFileDialog(fopts) : FileDialogResult{});
+            : (window.has_value() ? window->ShowFileDialog(fopts) : FileDialogResult{});
         if (res.supported) {
             if (res.accepted && !res.paths.empty()) {
                 SelectDirectory(ui, res.paths[0u].as_ref(), keel::move(onDirectorySelected), true, false);
@@ -381,7 +381,7 @@ void PathAddressBar::PromptAndSelectDirectory(
 void PathAddressBar::Render(
     Context& ui,
     keel::StringRef currentDir,
-    MainWindow* window,
+    keel::Optional<MainWindow&> window,
     const PathAddressBarOptions& opts,
     DirectorySelectedCallback onDirectorySelected,
     BrowseVirtualCallback onOpenVirtualPicker
@@ -391,7 +391,7 @@ void PathAddressBar::Render(
     const auto& host = ui.GetWindowHostService();
     const bool supportsNative = host.supportsFileDialogs
         ? host.supportsFileDialogs()
-        : (window != nullptr && !host.showFileDialog);
+        : (window.has_value() && !host.showFileDialog);
 
     const keel::StringRef parentDir = m_rootPath.empty()
         ? keel::StringRef{}

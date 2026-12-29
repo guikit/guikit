@@ -462,7 +462,7 @@ void TestAgentsI18nDocSnippet() {
     guikit::TestDriver drv({640.0f, 360.0f});
     drv.Mount([&](guikit::Context& ui) {
         if (auto root = guikit::Column(ui, {.gap = 8.0f, .padding = guikit::Padding::All(12.0f)})) {
-            if (auto zone = ui.Zone({.builtinLocale = guikit::BuiltinLocale::Russian, .catalog = &kCatalogRu})) {
+            if (auto zone = ui.Zone({.builtinLocale = guikit::BuiltinLocale::Russian, .catalog = kCatalogRu})) {
                 keel::discard(guikit::Button(ui, ui.TrOr("audio.save", "Save")));
                 guikit::Text(ui, ui.Tr("status.copied", "telemetry.csv", "Archive"));
                 guikit::Text(ui, ui.TrPlural("files.selected", 3));

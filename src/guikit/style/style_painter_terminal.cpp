@@ -143,7 +143,7 @@ void DrawSurfaceBg(ICanvas& canvas, const UiTheme& theme, const SurfacePaintPara
     if (p.rect.w <= 0.0f || p.rect.h <= 0.0f) return;
     const PixelGrid pg = PixelGrid::From(canvas);
     const Rect r = pg.SnapRect(p.rect);
-    const bool hasGrad = (p.bgGradient != nullptr && p.bgGradient->HasVisibleColor());
+    const bool hasGrad = (p.bgGradient.has_value() && p.bgGradient->HasVisibleColor());
     if (p.bg.a == 0u && !hasGrad) return;
 
     Elevation elev = p.elevation;
@@ -269,7 +269,7 @@ void DrawFrame(ICanvas& canvas, const UiTheme& theme, FrameKind kind, const Fram
         DrawHardShadow(canvas, theme, sr, p.elevation, p.shadowScale);
     }
 
-    const bool hasGrad = (p.bgGradient != nullptr && p.bgGradient->HasVisibleColor());
+    const bool hasGrad = (p.bgGradient.has_value() && p.bgGradient->HasVisibleColor());
     auto fillFace = [&](Color bg) {
         if (!drawBg) return;
         if (hasGrad) {

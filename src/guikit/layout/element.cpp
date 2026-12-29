@@ -758,7 +758,7 @@ Vec2 detail::Element::Measure(
     if (hasLabel) {
         const keel::f32 lineH = canvas ? canvas->GetLineHeight(labelFontSize) : theme.GetLineHeight(labelFontSize);
         const keel::f32 wrappedH = spec.label.HasContentOrReserve()
-            ? TextUtil::MeasureUiTextHeight(spec.label, textWrapW, labelFontSize, lineH, canvas, &theme)
+            ? TextUtil::MeasureUiTextHeight(spec.label, textWrapW, labelFontSize, lineH, canvas, theme)
             : 0.0f;
         labelDims = {effLabelW, keel::max(rawLabelBar.y, wrappedH)};
     }
@@ -766,7 +766,7 @@ Vec2 detail::Element::Measure(
     Vec2 descDims{0.0f, 0.0f};
     if (hasDesc) {
         const keel::f32 lineH = canvas ? canvas->GetLineHeight(descFontSize) : theme.GetLineHeight(descFontSize);
-        const keel::f32 h = TextUtil::MeasureUiTextHeight(spec.description, textWrapW, descFontSize, lineH, canvas, &theme);
+        const keel::f32 h = TextUtil::MeasureUiTextHeight(spec.description, textWrapW, descFontSize, lineH, canvas, theme);
         descDims = {effDescW, h};
     }
 
@@ -913,7 +913,7 @@ ElementGeometry detail::Element::Resolve(
     const auto resolveLabelH = [&](keel::f32 availW) noexcept -> keel::f32 {
         if (!geom.hasLabel) return 0.0f;
         const keel::f32 wrappedH = spec.label.HasContentOrReserve()
-            ? TextUtil::MeasureUiTextHeight(spec.label, availW, geom.labelFontSize, labelLineH, canvas, &theme)
+            ? TextUtil::MeasureUiTextHeight(spec.label, availW, geom.labelFontSize, labelLineH, canvas, theme)
             : 0.0f;
         return keel::max(rawLabelBar.y, wrappedH);
     };
@@ -925,7 +925,7 @@ ElementGeometry detail::Element::Resolve(
         }
         const keel::f32 labelH = resolveLabelH(blockW);
         const keel::f32 descH = geom.hasDesc
-            ? TextUtil::MeasureUiTextHeight(spec.description, blockW, geom.descFontSize, descLineH, canvas, &theme)
+            ? TextUtil::MeasureUiTextHeight(spec.description, blockW, geom.descFontSize, descLineH, canvas, theme)
             : 0.0f;
         const keel::f32 nonCtrlH = (geom.hasLabel ? labelH + spec.labelGap : 0.0f) + (geom.hasDesc ? descH + spec.descGap : 0.0f);
         const keel::f32 availSlotH = keel::max(0.0f, bounds.h - nonCtrlH);
@@ -951,7 +951,7 @@ ElementGeometry detail::Element::Resolve(
         }
         const keel::f32 labelH = resolveLabelH(blockW);
         const keel::f32 descH = geom.hasDesc
-            ? TextUtil::MeasureUiTextHeight(spec.description, blockW, geom.descFontSize, descLineH, canvas, &theme)
+            ? TextUtil::MeasureUiTextHeight(spec.description, blockW, geom.descFontSize, descLineH, canvas, theme)
             : 0.0f;
         const keel::f32 textTotalH = (geom.hasLabel ? labelH : 0.0f) + (geom.hasDesc ? (geom.hasLabel ? adjacentTextGap : 0.0f) + descH : 0.0f) + spec.labelGap;
         const keel::f32 availSlotH = keel::max(0.0f, bounds.h - textTotalH);
@@ -978,7 +978,7 @@ ElementGeometry detail::Element::Resolve(
         }
         const keel::f32 labelH = resolveLabelH(blockW);
         const keel::f32 descH = geom.hasDesc
-            ? TextUtil::MeasureUiTextHeight(spec.description, blockW, geom.descFontSize, descLineH, canvas, &theme)
+            ? TextUtil::MeasureUiTextHeight(spec.description, blockW, geom.descFontSize, descLineH, canvas, theme)
             : 0.0f;
         const keel::f32 textTotalH = spec.descGap + (geom.hasLabel ? labelH : 0.0f) + (geom.hasDesc ? (geom.hasLabel ? adjacentTextGap : 0.0f) + descH : 0.0f);
         const keel::f32 availSlotH = keel::max(0.0f, bounds.h - textTotalH);
@@ -1009,7 +1009,7 @@ ElementGeometry detail::Element::Resolve(
 
         const keel::f32 labelH = resolveLabelH(textBlockW);
         const keel::f32 descH = geom.hasDesc
-            ? TextUtil::MeasureUiTextHeight(spec.description, textBlockW, geom.descFontSize, descLineH, canvas, &theme)
+            ? TextUtil::MeasureUiTextHeight(spec.description, textBlockW, geom.descFontSize, descLineH, canvas, theme)
             : 0.0f;
 
         const keel::f32 totalTextH = (geom.hasLabel && geom.hasDesc) ? (labelH + adjacentTextGap + descH) : (geom.hasLabel ? labelH : descH);
@@ -1084,7 +1084,7 @@ void detail::Element::RenderText(
     if (spec.hasControl && geom.hasLabel && !hasDecoratedLabelBar) {
         if (!spec.label.empty() && geom.labelRect.w > 0.0f && geom.labelRect.h > 0.0f) {
             const keel::f32 lineH = canvas.GetLineHeight(geom.labelFontSize);
-            TextUtil::DrawUiText(canvas, spec.label, geom.labelRect, geom.labelFontSize, lineH, labelCol, alignFactor, 0.5f, &theme);
+            TextUtil::DrawUiText(canvas, spec.label, geom.labelRect, geom.labelFontSize, lineH, labelCol, alignFactor, 0.5f, theme);
         }
     } else if ((!spec.hasControl || geom.hasLabel) && labelBarRect.w > 0.0f && labelBarRect.h > 0.0f) {
         const Vec2 rawBar = MeasureLabelBar(spec, geom.labelFontSize, &canvas, theme);
@@ -1108,7 +1108,7 @@ void detail::Element::RenderText(
                 const keel::f32 rawTitleW = TextUtil::MeasureUiTextWidth(spec.label, geom.labelFontSize, &canvas);
                 UiText singleLineRich = spec.label;
                 singleLineRich.wrap.maxLines = 1;
-                TextUtil::DrawUiText(canvas, singleLineRich, titleR, geom.labelFontSize, titleLineH, labelCol, 0.0f, 0.5f, &theme);
+                TextUtil::DrawUiText(canvas, singleLineRich, titleR, geom.labelFontSize, titleLineH, labelCol, 0.0f, 0.5f, theme);
                 curX += keel::min(titleAvailW, rawTitleW);
             } else {
                 keel::f32 titleW = canvas.MeasureText(spec.label.text, geom.labelFontSize).x;
@@ -1161,7 +1161,7 @@ void detail::Element::RenderText(
 
     if (geom.hasDesc && !spec.description.empty() && geom.descRect.w > 0.0f && geom.descRect.h > 0.0f) {
         const keel::f32 lineH = canvas.GetLineHeight(geom.descFontSize);
-        TextUtil::DrawUiText(canvas, spec.description, geom.descRect, geom.descFontSize, lineH, descCol, alignFactor, 0.5f, &theme);
+        TextUtil::DrawUiText(canvas, spec.description, geom.descRect, geom.descFontSize, lineH, descCol, alignFactor, 0.5f, theme);
     }
 }
 

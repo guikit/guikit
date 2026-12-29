@@ -1093,7 +1093,7 @@ bool GuiAutomationEngine::CaptureWindowPng(
 
 GpuSwCompareResult GuiAutomationEngine::CompareActiveWithSw(
     keel::u32 threshold,
-    keel::Array<keel::u8>* outDiffPng
+    keel::Optional<keel::Array<keel::u8>&> outDiffPng
 ) {
     GpuSwCompareResult res{};
     res.threshold = threshold;
@@ -1410,7 +1410,10 @@ void GuiAutomationEngine::HandleGpuCompareSw(keel::StringRef idRaw, const void* 
 
     StepUiFrames(1u);
     keel::Array<keel::u8> diffPng;
-    const GpuSwCompareResult cmp = CompareActiveWithSw(threshold, includeDiffPng ? &diffPng : nullptr);
+    const GpuSwCompareResult cmp = CompareActiveWithSw(
+        threshold,
+        includeDiffPng ? keel::Optional<keel::Array<keel::u8>&>(diffPng) : keel::kNullOpt
+    );
 
     keel::String res;
     keel::json::Writer w(res);

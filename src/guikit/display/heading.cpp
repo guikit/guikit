@@ -149,7 +149,7 @@ HeadingLayoutGeometry ResolveHeadingGeometry(
 
     const keel::f32 descLineH = canvas ? canvas->GetLineHeight(g.descFontSize) : theme.GetLineHeight(g.descFontSize);
     if (!g.hasTitleBar) {
-        const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, contentBounds.w, g.descFontSize, descLineH, canvas, &theme);
+        const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, contentBounds.w, g.descFontSize, descLineH, canvas, theme);
         g.descRect = Rect(contentBounds.x, contentBounds.y, contentBounds.w, keel::min(descH, contentBounds.h));
         return g;
     }
@@ -158,7 +158,7 @@ HeadingLayoutGeometry ResolveHeadingGeometry(
         const keel::f32 barW = keel::min(contentBounds.w, rawBar.x);
         const keel::f32 availDescW = keel::max(0.0f, contentBounds.w - barW - inlineGap);
         const keel::f32 descBlockW = keel::min(rawDescW, availDescW);
-        const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, descBlockW, g.descFontSize, descLineH, canvas, &theme);
+        const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, descBlockW, g.descFontSize, descLineH, canvas, theme);
         const keel::f32 barH = keel::min(rawBar.y, contentBounds.h);
         const keel::f32 clampedDescH = keel::min(descH, contentBounds.h);
         if (opts.width.IsFit()) {
@@ -173,7 +173,7 @@ HeadingLayoutGeometry ResolveHeadingGeometry(
         return g;
     }
 
-    const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, contentBounds.w, g.descFontSize, descLineH, canvas, &theme);
+    const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, contentBounds.w, g.descFontSize, descLineH, canvas, theme);
     if (opts.layout == HeadingLayout::Overline) {
         g.descRect = Rect(contentBounds.x, contentBounds.y, contentBounds.w, descH);
         const keel::f32 barY = contentBounds.y + descH + m.lineGap;
@@ -339,7 +339,7 @@ Vec2 detail::Heading::Measure(
 
     const keel::f32 descLineH = canvas ? canvas->GetLineHeight(descFs) : theme.GetLineHeight(descFs);
     if (!hasTitleBar) {
-        const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, availableWidth, descFs, descLineH, canvas, &theme);
+        const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, availableWidth, descFs, descLineH, canvas, theme);
         keel::f32 w = (hasExplicitDpW && opts.description.wrap.IsWordWrap())
             ? keel::min(rawDescW, fixedDpW)
             : rawDescW;
@@ -351,7 +351,7 @@ Vec2 detail::Heading::Measure(
         const keel::f32 descWrapW = (availableWidth > 0.0f)
             ? keel::max(0.0f, availableWidth - keel::min(availableWidth, rawBar.x) - inlineGap)
             : 0.0f;
-        const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, descWrapW, descFs, descLineH, canvas, &theme);
+        const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, descWrapW, descFs, descLineH, canvas, theme);
         const keel::f32 effDescW = (hasExplicitDpW && opts.description.wrap.IsWordWrap())
             ? keel::min(rawDescW, descWrapW)
             : rawDescW;
@@ -360,7 +360,7 @@ Vec2 detail::Heading::Measure(
         return {totalW, keel::max(rawBar.y, descH) + bottomSep};
     }
 
-    const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, availableWidth, descFs, descLineH, canvas, &theme);
+    const keel::f32 descH = TextUtil::MeasureUiTextHeight(opts.description, availableWidth, descFs, descLineH, canvas, theme);
     const keel::f32 effDescW = (hasExplicitDpW && opts.description.wrap.IsWordWrap())
         ? keel::min(rawDescW, availableWidth)
         : rawDescW;
@@ -420,7 +420,7 @@ void detail::Heading::Render(
                 const keel::f32 rawTitleW = TextUtil::MeasureUiTextWidth(opts.label, g.titleFontSize, &canvas);
                 UiText singleLineRich = opts.label;
                 singleLineRich.wrap.maxLines = 1;
-                TextUtil::DrawUiText(canvas, singleLineRich, titleR, g.titleFontSize, titleLineH, titleCol, 0.0f, 0.5f, &theme);
+                TextUtil::DrawUiText(canvas, singleLineRich, titleR, g.titleFontSize, titleLineH, titleCol, 0.0f, 0.5f, theme);
                 curX += keel::min(titleAvailW, rawTitleW);
             } else {
                 keel::f32 titleW = canvas.MeasureText(opts.label.text, g.titleFontSize).x;
@@ -477,7 +477,7 @@ void detail::Heading::Render(
         const keel::f32 descAlign = (opts.layout == HeadingLayout::Inline && g.hasTitleBar)
             ? (compactInline ? 0.0f : 1.0f)
             : alignFactor;
-        TextUtil::DrawUiText(canvas, opts.description, g.descRect, g.descFontSize, lineH, descCol, descAlign, 0.5f, &theme);
+        TextUtil::DrawUiText(canvas, opts.description, g.descRect, g.descFontSize, lineH, descCol, descAlign, 0.5f, theme);
     }
 
     if (!opts.separator.IsEnabled()) {

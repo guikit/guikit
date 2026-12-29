@@ -145,8 +145,8 @@ inline constexpr TranslationEntry kBuiltinDe[] = {
 }
 
 [[nodiscard]] inline Locale MakeLocaleDe(
-    const I18nCatalog* appCatalog,
-    const I18nCatalog* builtinCatalog
+    keel::Optional<const I18nCatalog&> appCatalog,
+    keel::Optional<const I18nCatalog&> builtinCatalog
 ) noexcept {
     Locale loc{};
     loc.tag = "de-DE";

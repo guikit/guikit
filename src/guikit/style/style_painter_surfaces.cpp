@@ -111,7 +111,7 @@ void DrawDirectionalSheen(
     const keel::f32 effAlpha = (srcA < 0.99f) ? keel::min(srcA, targetAlpha) : targetAlpha;
     gp.tint = p.bg.WithAlphaF(effAlpha);
 
-    if (p.bgGradient != nullptr && p.bgGradient->IsValid()) {
+    if (p.bgGradient.has_value() && p.bgGradient->IsValid()) {
         const Gradient& g = *p.bgGradient;
         const Color c0 = g.stops[0].color;
         const Color c1 = g.stops[(g.stopCount > 1u) ? (g.stopCount - 1u) : 0u].color;
@@ -563,7 +563,7 @@ void DefaultStylePainter::DrawSurfaceBg(
     const bool useBevel = (theme.chrome.frame == FrameTreatment::Bevel3D) && !roundedOverride;
     const keel::f32 effRadius = useBevel ? 0.0f : p.radius;
 
-    const bool hasExplicitGrad = (p.bgGradient != nullptr && p.bgGradient->HasVisibleColor());
+    const bool hasExplicitGrad = (p.bgGradient.has_value() && p.bgGradient->HasVisibleColor());
     if (p.bg.a == 0u && !hasExplicitGrad) return;
 
     // Ambient studio backdrop on viewport-level `SurfaceRole::None` canvas in Glass / Luminous / Floating themes
@@ -743,7 +743,7 @@ void DefaultStylePainter::DrawSurfaceFrame(
         }
     }
 
-    const bool hasBorderGrad = (p.borderGradient != nullptr && p.borderGradient->HasVisibleColor());
+    const bool hasBorderGrad = (p.borderGradient.has_value() && p.borderGradient->HasVisibleColor());
     if (p.borderWidth > 0.0f && (p.border.a > 0u || hasBorderGrad)) {
         const keel::f32 rawBw = (theme.chrome.frame == FrameTreatment::HardShadow)
             ? keel::max(p.borderWidth, 1.5f * keel::max(theme.borderScale, 0.5f))
@@ -757,7 +757,7 @@ void DefaultStylePainter::DrawSurfaceFrame(
                 p.border,
                 p.role == SurfaceRole::Raised || p.role == SurfaceRole::Popup || p.role == SurfaceRole::Window
             );
-            canvas.DrawGradientRoundRect(r, p.radius, Gradient{}, p.border, bw, &lumBdr);
+            canvas.DrawGradientRoundRect(r, p.radius, Gradient{}, p.border, bw, lumBdr);
         } else {
             Color strokeCol = p.border;
             if (theme.chrome.frame == FrameTreatment::Glass && !p.explicitBorder) {
@@ -890,8 +890,8 @@ void DefaultStylePainter::DrawFrame(
             return;
         }
 
-        const bool hasExplicitBgGrad = (p.bgGradient != nullptr && p.bgGradient->HasVisibleColor());
-        const bool hasExplicitBdrGrad = (p.borderGradient != nullptr && p.borderGradient->HasVisibleColor());
+        const bool hasExplicitBgGrad = (p.bgGradient.has_value() && p.bgGradient->HasVisibleColor());
+        const bool hasExplicitBdrGrad = (p.borderGradient.has_value() && p.borderGradient->HasVisibleColor());
         const bool isSemanticSolid = !isInput && (p.bg.a >= 180u) && (EstimateColorChroma(p.bg) >= 0.22f);
         const bool autoGradFill = !hasExplicitBgGrad && (theme.fillStyle == FillStyle::Gradient) && isSemanticSolid;
         const bool isLuminousSurface = (theme.chrome.frame == FrameTreatment::GradientSurface) && !isInput && (p.bg.a > 0u);
@@ -899,7 +899,7 @@ void DefaultStylePainter::DrawFrame(
         Gradient derivedBgGrad{};
         const Gradient* effBgGrad = nullptr;
         if (hasExplicitBgGrad) {
-            effBgGrad = p.bgGradient;
+            effBgGrad = &*p.bgGradient;
         } else if (autoGradFill) {
             derivedBgGrad = theme.DeriveAccentGradient(p.bg, 135.0f);
             if (p.disabled) {
@@ -947,7 +947,7 @@ void DefaultStylePainter::DrawFrame(
                 if (glassBw > 0.0f && (gp.borderColor.a > 0u || gp.borderColorEnd.a > 0u)) {
                     if (gp.borderColorEnd.a > 0u) {
                         const Gradient bdrGrad = Gradient::Linear(gp.borderColor, gp.borderColorEnd, gp.tintAngleDeg);
-                        canvas.DrawGradientRoundRect(frameRect, effRadius, Gradient{}, gp.borderColor, glassBw, &bdrGrad);
+                        canvas.DrawGradientRoundRect(frameRect, effRadius, Gradient{}, gp.borderColor, glassBw, bdrGrad);
                     } else {
                         canvas.DrawRoundRect(frameRect, effRadius, Color::Transparent(), gp.borderColor, glassBw);
                     }
@@ -970,7 +970,7 @@ void DefaultStylePainter::DrawFrame(
         keel::f32 effBw = p.borderWidth;
         Color effBdrCol = p.border;
         if (hasExplicitBdrGrad) {
-            plannedBdrGrad = p.borderGradient;
+            plannedBdrGrad = &*p.borderGradient;
         } else if ((isLuminousSurface || autoGradFill) && !p.explicitBorder && !p.focused && !p.hasStatusAccent &&
                    theme.chrome.frame != FrameTreatment::HardShadow) {
             const Color bdrSeed = (p.border.a > 0u) ? p.border : (effBgGrad ? effBgGrad->stops[0].color : theme.palette.border);
@@ -1005,7 +1005,7 @@ void DefaultStylePainter::DrawFrame(
                 fillArg,
                 drawBdr ? effBdrCol : Color::Transparent(),
                 snappedBw,
-                effBdrGrad
+                effBdrGrad ? keel::Optional<const Gradient&>(*effBdrGrad) : keel::kNullOpt
             );
             return;
         }

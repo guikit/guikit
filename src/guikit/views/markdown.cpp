@@ -124,7 +124,7 @@ void RenderMarkdownDocumentLayout(
     keel::i32 hoveredCopyBlock,
     keel::i32 activeCopiedBlock,
     keel::i32 hoveredTaskIndex,
-    const RenderOverlayState* overlay,
+    keel::Optional<const RenderOverlayState&> overlay,
     keel::StringRef copyLabel = "Copy",
     keel::StringRef copiedLabel = "Copied"
 ) {
@@ -159,7 +159,7 @@ void RenderMarkdownDocumentLayout(
                     docOrigin + bl.flowLocalOrigin,
                     docOrigin,
                     theme.palette.textPrimary,
-                    &layout.textMap,
+                    layout.textMap,
                     overlay,
                     theme,
                     localMouse
@@ -178,7 +178,7 @@ void RenderMarkdownDocumentLayout(
                     docOrigin + bl.flowLocalOrigin,
                     docOrigin,
                     theme.palette.textPrimary,
-                    &layout.textMap,
+                    layout.textMap,
                     overlay,
                     theme,
                     localMouse
@@ -195,7 +195,7 @@ void RenderMarkdownDocumentLayout(
                     docOrigin + bl.flowLocalOrigin,
                     docOrigin,
                     theme.palette.textSecondary,
-                    &layout.textMap,
+                    layout.textMap,
                     overlay,
                     theme,
                     localMouse
@@ -229,7 +229,7 @@ void RenderMarkdownDocumentLayout(
                     docOrigin + bl.flowLocalOrigin,
                     docOrigin,
                     theme.palette.textPrimary,
-                    &layout.textMap,
+                    layout.textMap,
                     overlay,
                     theme,
                     localMouse
@@ -281,7 +281,7 @@ void RenderMarkdownDocumentLayout(
                     docOrigin + bl.flowLocalOrigin,
                     docOrigin,
                     isTaskChecked ? theme.palette.textSecondary : theme.palette.textPrimary,
-                    &layout.textMap,
+                    layout.textMap,
                     overlay,
                     theme,
                     localMouse
@@ -471,7 +471,7 @@ void RenderMarkdownDocumentLayout(
                         docOrigin + bl.flowLocalOrigin,
                         docOrigin,
                         theme.palette.textMuted,
-                        &layout.textMap,
+                        layout.textMap,
                         overlay,
                         theme,
                         localMouse
@@ -515,7 +515,7 @@ void RenderMarkdownDocumentLayout(
                                 docOrigin + bl.cellFlowOrigins[r][c],
                                 docOrigin,
                                 theme.palette.textPrimary,
-                                &layout.textMap,
+                                layout.textMap,
                                 overlay,
                                 theme,
                                 localMouse
@@ -1395,12 +1395,14 @@ MarkdownResponse detail::Markdown::Run(
         overlay.showCaret = p->showCaret;
         overlay.caretOffset = p->caretOffset;
         overlay.activeSearchMatch = p->activeSearchMatch;
-        overlay.taskOverrides = p->taskOverrides;
+        overlay.taskOverrides = p->taskOverrides
+            ? keel::Optional<const keel::HashMap<keel::i32, bool>&>(*p->taskOverrides)
+            : keel::kNullOpt;
 
         keel::Array<SearchMatchRange> matches;
         if (!p->activeSearchQuery.empty()) {
             matches = FindSearchMatches(layout.textMap.plainText, p->activeSearchQuery);
-            overlay.searchMatches = &matches;
+            overlay.searchMatches = matches;
         }
 
         RenderMarkdownDocumentLayout(
@@ -1415,7 +1417,7 @@ MarkdownResponse detail::Markdown::Run(
             p->hoveredCopyBlock,
             p->activeCopiedBlock,
             p->hoveredTaskIndex,
-            &overlay,
+            overlay,
             p->strings.copy,
             p->strings.copied
         );
@@ -1521,7 +1523,7 @@ void detail::Markdown::Render(
         (hoveredCopyBlock >= 0) ? hoveredCopyBlock : hit.hoveredCopyBlock,
         activeCopiedBlock,
         hit.hoveredTaskIndex,
-        nullptr
+        keel::kNullOpt
     );
 }
 

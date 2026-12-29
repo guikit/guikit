@@ -145,8 +145,8 @@ inline constexpr TranslationEntry kBuiltinFr[] = {
 }
 
 [[nodiscard]] inline Locale MakeLocaleFr(
-    const I18nCatalog* appCatalog,
-    const I18nCatalog* builtinCatalog
+    keel::Optional<const I18nCatalog&> appCatalog,
+    keel::Optional<const I18nCatalog&> builtinCatalog
 ) noexcept {
     Locale loc{};
     loc.tag = "fr-FR";

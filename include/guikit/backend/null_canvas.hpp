@@ -84,7 +84,7 @@ public:
         const Gradient& fill,
         Color stroke = Color(0, 0, 0, 0),
         keel::f32 strokeWidth = 0.0f,
-        const Gradient* strokeGradient = nullptr
+        keel::Optional<const Gradient&> strokeGradient = keel::kNullOpt
     ) override;
 
     Vec2 MeasureText(keel::StringRef text, keel::f32 fontSize) override;

@@ -201,11 +201,11 @@ void DrawList::PushGradientRoundRect(
     const Gradient& fill,
     Color stroke,
     keel::f32 strokeWidth,
-    const Gradient* strokeGradient
+    keel::Optional<const Gradient&> strokeGradient
 ) {
     if (rect.w <= 0.0f || rect.h <= 0.0f) return;
     const bool hasFill = fill.HasVisibleColor();
-    const bool hasStrokeGrad = (strokeGradient != nullptr && strokeGradient->HasVisibleColor());
+    const bool hasStrokeGrad = (strokeGradient.has_value() && strokeGradient->HasVisibleColor());
     const bool hasStroke = (strokeWidth > 0.0f) && (stroke.a > 0u || hasStrokeGrad);
     if (!hasFill && !hasStroke) return;
     auto* payload = ActiveArena().alloc_array<DrawGradientPayload>(1u);
@@ -573,7 +573,7 @@ void DrawList::Replay(ICanvas& target) const {
                         gp->fill,
                         cmd.strokeColor,
                         cmd.p1,
-                        gp->hasStrokeGradient ? &gp->strokeGradient : nullptr
+                        gp->hasStrokeGradient ? keel::Optional<const Gradient&>(gp->strokeGradient) : keel::kNullOpt
                     );
                 }
                 break;
@@ -732,7 +732,7 @@ void DrawListRecorder::FlushToTarget() {
                         gp->fill,
                         cmd.strokeColor,
                         cmd.p1,
-                        gp->hasStrokeGradient ? &gp->strokeGradient : nullptr
+                        gp->hasStrokeGradient ? keel::Optional<const Gradient&>(gp->strokeGradient) : keel::kNullOpt
                     );
                 }
                 break;
@@ -884,7 +884,7 @@ bool DrawListRecorder::IsCachedLayerValid(keel::u64 layerKey, keel::u64 stateHas
     return lc && lc->IsCachedLayerValid(layerKey, stateHash, logicalSize, scale);
 }
 
-bool DrawListRecorder::IsCachedLayerValidScaled(keel::u64 layerKey, keel::u64 stateHash, keel::u32* outBakedPxW, keel::u32* outBakedPxH) const noexcept {
+bool DrawListRecorder::IsCachedLayerValidScaled(keel::u64 layerKey, keel::u64 stateHash, keel::ValueSink<keel::u32> outBakedPxW, keel::ValueSink<keel::u32> outBakedPxH) const noexcept {
     const auto* lc = m_target ? m_target->QueryRetainedLayerCanvas() : nullptr;
     return lc && lc->IsCachedLayerValidScaled(layerKey, stateHash, outBakedPxW, outBakedPxH);
 }
@@ -904,7 +904,7 @@ bool DrawListRecorder::DrawCachedLayerScaled(keel::u64 layerKey, keel::u64 state
         return false;
     }
     keel::u32 bakedW = 0u, bakedH = 0u;
-    if (!lc->IsCachedLayerValidScaled(layerKey, stateHash, &bakedW, &bakedH) || bakedW == 0u || bakedH == 0u) {
+    if (!lc->IsCachedLayerValidScaled(layerKey, stateHash, bakedW, bakedH) || bakedW == 0u || bakedH == 0u) {
         return false;
     }
     if (maxScaleRatio > 1.0f) {
@@ -1014,7 +1014,7 @@ void DrawListRecorder::DrawGradientRoundRect(
     const Gradient& fill,
     Color stroke,
     keel::f32 strokeWidth,
-    const Gradient* strokeGradient
+    keel::Optional<const Gradient&> strokeGradient
 ) {
     m_list.PushGradientRoundRect(rect, radius, fill, stroke, strokeWidth, strokeGradient);
 }

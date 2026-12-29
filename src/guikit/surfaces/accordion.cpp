@@ -383,8 +383,8 @@ void detail::Accordion::RenderHeader(
                 .hovered = hovered,
                 .pressed = pressed,
                 .disabled = disabled,
-                .bgGradient = bgGrad.has_value() ? &(*bgGrad) : nullptr,
-                .borderGradient = bdrGrad.has_value() ? &(*bdrGrad) : nullptr
+                .bgGradient = bgGrad.has_value() ? keel::Optional<const Gradient&>(*bgGrad) : keel::kNullOpt,
+                .borderGradient = bdrGrad.has_value() ? keel::Optional<const Gradient&>(*bdrGrad) : keel::kNullOpt
             }
         );
     }

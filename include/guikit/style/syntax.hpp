@@ -6,6 +6,7 @@
 #include "keel/core.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
+#include "keel/sink.h"
 #include "keel/utf8.h"
 
 namespace guikit {
@@ -213,7 +214,7 @@ struct SyntaxConfig {
     void TokenizeLine(
         keel::StringRef lineText,
         keel::Array<SyntaxToken>& outTokens,
-        bool* inOutBlockComment = nullptr
+        keel::ValueSink<bool> inOutBlockComment = {}
     ) const;
 
     /// Returns the byte offset of the end of executable/meaningful code on `lineText` (excluding trailing comments and trailing whitespace).
@@ -242,8 +243,8 @@ struct SyntaxConfig {
         keel::usize lineIndex,
         keel::Array<TextSpan>& outSpans,
         const UiTheme& theme,
-        const SyntaxPalette* paletteOverride = nullptr,
-        bool* inOutBlockComment = nullptr
+        keel::Optional<const SyntaxPalette&> paletteOverride = keel::kNullOpt,
+        keel::ValueSink<bool> inOutBlockComment = {}
     ) const;
 };
 
@@ -254,8 +255,8 @@ inline void HighlightSyntaxLine(
     const SyntaxConfig& config,
     keel::Array<TextSpan>& outSpans,
     const UiTheme& theme,
-    const SyntaxPalette* paletteOverride = nullptr,
-    bool* inOutBlockComment = nullptr
+    keel::Optional<const SyntaxPalette&> paletteOverride = keel::kNullOpt,
+    keel::ValueSink<bool> inOutBlockComment = {}
 ) {
     config.HighlightLine(lineText, lineIndex, outSpans, theme, paletteOverride, inOutBlockComment);
 }

@@ -146,8 +146,8 @@ void RenderToolButtonNode(const Node* n, ICanvas& canvas, const UiTheme& theme) 
         .focused = n->focused && !n->disabled,
         .disabled = n->disabled,
         .accent = pal.accent,
-        .bgGradient = bgGrad.has_value() ? &(*bgGrad) : nullptr,
-        .borderGradient = bdrGrad.has_value() ? &(*bdrGrad) : nullptr
+        .bgGradient = bgGrad.has_value() ? keel::Optional<const Gradient&>(*bgGrad) : keel::kNullOpt,
+        .borderGradient = bdrGrad.has_value() ? keel::Optional<const Gradient&>(*bdrGrad) : keel::kNullOpt
     });
 
     const keel::f32 frameInset = keel::max(borderW, theme.Painter().GetChromeMetrics(theme).frameBevelInset);

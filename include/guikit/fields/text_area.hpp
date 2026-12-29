@@ -32,12 +32,12 @@ class MenuScope;
 [[nodiscard]] constexpr DiagnosticUnderlineStyle ResolveDiagnosticUnderlineStyle(
     DiagnosticUnderlineStyle style,
     DiagnosticSeverity sev,
-    const SyntaxPalette* palette = nullptr
+    keel::Optional<const SyntaxPalette&> palette = keel::kNullOpt
 ) noexcept {
     if (style != DiagnosticUnderlineStyle::Auto) {
         return style;
     }
-    if (palette != nullptr) {
+    if (palette.has_value()) {
         const DiagnosticUnderlineStyle palStyle = palette->GetDiagnosticStyle(sev).underline;
         if (palStyle != DiagnosticUnderlineStyle::Auto) {
             return palStyle;
@@ -448,7 +448,7 @@ struct TextAreaOptions {
 
     // --- Padding, Viewport Controller, Context Menu & Completions ---
     keel::Optional<Padding> padding{keel::kNullOpt};             ///< Optional inner text-viewport padding override
-    TextAreaController* controller{nullptr};                     ///< Optional per-viewport controller (navigation, scroll, focus, completions, tab state)
+    keel::Optional<TextAreaController&> controller{keel::kNullOpt}; ///< Optional per-viewport controller (navigation, scroll, focus, completions, tab state)
     bool enableContextMenu{true};                                ///< Enable built-in localized right-click context menu
     keel::FunctionRef<void(MenuScope&)> contextMenu{};           ///< Optional callback appending custom entries to the right-click menu
     bool enableCompletions{true};                                ///< Enable `Ctrl+Space` completion trigger and caret completion popup

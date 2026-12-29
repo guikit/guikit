@@ -38,13 +38,13 @@ struct ZoneOptions {
     keel::Optional<BuiltinLocale> builtinLocale{keel::kNullOpt}; ///< Lightweight subtree built-in locale override (`English`, `Russian`, `German`, `French`)
     keel::Optional<NumberFormat> numberFormat{keel::kNullOpt}; ///< Lightweight subtree numeric format override (`.` vs `,`, thousands grouping)
     keel::Optional<DateTimeFormat> dateTimeFormat{keel::kNullOpt}; ///< Lightweight subtree calendar/clock format override (`DMY`/`YMD`/`MDY`, separator, 24h/12h)
-    const I18nCatalog* catalog{nullptr};                  ///< Optional subtree translation catalog override
+    keel::Optional<const I18nCatalog&> catalog{keel::kNullOpt};    ///< Optional subtree translation catalog override
     keel::Optional<ThemePreset> preset{keel::kNullOpt};   ///< Lightweight subtree preset override (Nord, Dracula, Industrial, ...)
     keel::Optional<ThemeMode> mode{keel::kNullOpt};       ///< Lightweight subtree Dark/Light flip
     keel::Optional<ChromeStyle> chrome{keel::kNullOpt};    ///< Lightweight subtree structural chrome override (`Modern`, `Fluent`, `Classic3D`, `Brutalist`, `Glass`, `Luminous`, `Terminal`)
     keel::Optional<FillStyle> fillStyle{keel::kNullOpt};   ///< Lightweight subtree semantic fill override (`Solid`, `Soft`, `Outline`, `Gradient`)
     keel::Optional<UiTypeface> typeface{keel::kNullOpt};   ///< Lightweight subtree primary UI typeface override (`Proportional`, `Monospace`)
-    const IStylePainter* stylePainter{nullptr};            ///< Optional subtree custom look-and-feel `IStylePainter` override
+    keel::Optional<const IStylePainter&> stylePainter{keel::kNullOpt}; ///< Optional subtree custom look-and-feel `IStylePainter` override
     keel::Optional<Color> accent{keel::kNullOpt};         ///< Lightweight subtree brand accent override
     keel::Optional<keel::f32> radiusScale{keel::kNullOpt};///< Lightweight subtree corner radius multiplier
     keel::Optional<keel::f32> shadowIntensity{keel::kNullOpt}; ///< Lightweight subtree elevation shadow strength (0.0 = flat)
@@ -61,7 +61,7 @@ struct ZoneOptions {
             || chrome.has_value()
             || fillStyle.has_value()
             || typeface.has_value()
-            || stylePainter != nullptr
+            || stylePainter.has_value()
             || accent.has_value()
             || radiusScale.has_value()
             || shadowIntensity.has_value();
@@ -73,7 +73,7 @@ struct ZoneOptions {
             || builtinLocale.has_value()
             || numberFormat.has_value()
             || dateTimeFormat.has_value()
-            || catalog != nullptr;
+            || catalog.has_value();
     }
 
     [[nodiscard]] constexpr bool IsEmpty() const noexcept {

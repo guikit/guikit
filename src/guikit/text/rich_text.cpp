@@ -466,7 +466,7 @@ void DrawTokenSelectionAndSearchHighlights(
     ICanvas& canvas,
     const PositionedToken& tok,
     keel::StringRef fullPlainText,
-    const RenderOverlayState* overlay,
+    keel::Optional<const RenderOverlayState&> overlay,
     const UiTheme& theme,
     Vec2 docOrigin
 ) {
@@ -513,7 +513,7 @@ void DrawTokenCaretIfPresent(
     ICanvas& canvas,
     const PositionedToken& tok,
     keel::StringRef fullPlainText,
-    const RenderOverlayState* overlay,
+    keel::Optional<const RenderOverlayState&> overlay,
     const UiTheme& theme,
     Vec2 docOrigin
 ) {
@@ -989,8 +989,8 @@ void RenderInlineFlowLayout(
     Vec2 flowScreenOrigin,
     Vec2 docScreenOrigin,
     Color baseColor,
-    const DocumentTextMap* textMap,
-    const RenderOverlayState* overlay,
+    keel::Optional<const DocumentTextMap&> textMap,
+    keel::Optional<const RenderOverlayState&> overlay,
     const UiTheme& theme,
     Vec2 localMousePos
 ) {
@@ -999,7 +999,7 @@ void RenderInlineFlowLayout(
         const InlineAtom& atom = item.atom;
         const Rect screenRect = OffsetRect(item.localRect, flowScreenOrigin);
         const keel::f32 screenTextY = flowScreenOrigin.y + item.textLocalY;
-        const PositionedToken* tok = (textMap != nullptr && item.tokenIndex < textMap->tokens.size())
+        const PositionedToken* tok = (textMap.has_value() && item.tokenIndex < textMap->tokens.size())
             ? &textMap->tokens[item.tokenIndex]
             : nullptr;
 

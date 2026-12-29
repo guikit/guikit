@@ -9472,7 +9472,7 @@ void TestCodeEditorIdeAndDebuggerWorkflow() {
                 taResp = guikit::TextArea(oUi, sampleCode, {
                     .height = 420.0f,
                     .showDebugToolbar = true,
-                    .controller = &overlayCtrl
+                    .controller = overlayCtrl
                 });
                 oUi.EndFrame(spy);
             };
@@ -10071,11 +10071,11 @@ void TestImageViewGpuShaderAndRetainedCache() {
             return f->w == keel::max(1u, keel::round_u32(sz.x * scale)) &&
                    f->h == keel::max(1u, keel::round_u32(sz.y * scale));
         }
-        [[nodiscard]] bool IsCachedLayerValidScaled(keel::u64 k, keel::u64 h, keel::u32* outW, keel::u32* outH) const noexcept override {
+        [[nodiscard]] bool IsCachedLayerValidScaled(keel::u64 k, keel::u64 h, keel::ValueSink<keel::u32> outW, keel::ValueSink<keel::u32> outH) const noexcept override {
             const auto* f = layers.get(k);
             if (!f || f->hash != h) return false;
-            if (outW) *outW = f->w;
-            if (outH) *outH = f->h;
+            outW.set(f->w);
+            outH.set(f->h);
             return true;
         }
         [[nodiscard]] bool DrawCachedLayer(keel::u64 k, keel::u64 h, Rect dest) override {
@@ -25517,7 +25517,7 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
     I18nCatalog enCat(kBaseEn);
 
     I18nCatalog ruCat;
-    ruCat.SetFallback(&enCat);
+    ruCat.SetFallback(enCat);
     const keel::u64 revBefore = ruCat.GetRevision();
     const bool jsonOk = ruCat.LoadJson(R"({
         "copy": {
@@ -25553,7 +25553,7 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
     {
         Context ui;
         NullCanvas canvas;
-        ui.SetLocale(Locale::Russian(&ruCat));
+        ui.SetLocale(Locale::Russian(ruCat));
 
         ui.BeginFrame({800.0f, 600.0f});
         CHECK(ui.Tr("copy.msg", "calib.bin", "Data") == "В папку Data скопирован calib.bin");
@@ -25573,14 +25573,14 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
         CHECK(ui.FormatDateTime(DateTime{2026, 12, 3, 14, 30, 5}, true) == "03.12.2026 14:30:05");
         ui.EndFrame(canvas);
 
-        ui.SetLocale(Locale::German(&enCat));
+        ui.SetLocale(Locale::German(enCat));
         ui.BeginFrame({800.0f, 600.0f});
         CHECK(ui.Tr("copy.msg", "calib.bin", "Data") == "Copied calib.bin into Data");
         CHECK(ui.FormatNumber(12845.75, 2) == "12.845,75");
         CHECK(ui.FormatDate(DateTime{2026, 12, 3, 14, 30, 0}) == "03.12.2026");
         ui.EndFrame(canvas);
 
-        ui.SetLocale(Locale::English(&enCat));
+        ui.SetLocale(Locale::English(enCat));
         ui.BeginFrame({800.0f, 600.0f});
         CHECK(ui.FormatNumber(12845.75, 2) == "12,845.75");
         CHECK(ui.FormatDate(DateTime{2026, 12, 3, 14, 30, 0}) == "12/03/2026");
@@ -25639,7 +25639,7 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
         CHECK(detail::DatePicker::FormatDateTime(dt, DatePickerMode::Date, false, ui.GetLocale().dateTime).as_ref() == "2026-12-03");
 
         // Scoped multi-locale zones in the same frame + live SetLocale focus stability
-        ui.SetLocale(Locale::English(&enCat));
+        ui.SetLocale(Locale::English(enCat));
         keel::String editVal = keel::String::from("KeepFocus");
         Response inputRes{};
         keel::FixedString<32> rootFmt{};
@@ -25653,11 +25653,11 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
                 keel::discard(guikit::Button(ui, {.text = ui.GetStrings().copy}));
                 rootFmt = keel::FixedString<32>(ui.FormatDate(dt));
 
-                if (auto zRu = ui.Zone(Locale::Russian(&ruCat))) {
+                if (auto zRu = ui.Zone(Locale::Russian(ruCat))) {
                     ruZoneFmt = keel::FixedString<32>(ui.FormatDate(dt));
                     CHECK(ui.GetStrings().today == "Сегодня");
                 }
-                if (auto zFr = ui.Zone({.builtinLocale = BuiltinLocale::French, .catalog = &enCat})) {
+                if (auto zFr = ui.Zone({.builtinLocale = BuiltinLocale::French, .catalog = enCat})) {
                     frZoneFmt = keel::FixedString<32>(ui.FormatDate(dt));
                     CHECK(ui.GetStrings().today == "Aujourd'hui");
                 }
@@ -25681,7 +25681,7 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
         runMultiZoneFrame();
         CHECK(!ui.HasDirtyDamage());
 
-        ui.SetLocale(Locale::Russian(&ruCat));
+        ui.SetLocale(Locale::Russian(ruCat));
         runMultiZoneFrame();
         CHECK(ui.HasDirtyDamage());
         CHECK(inputRes.id == initialInputId);
@@ -25689,7 +25689,7 @@ void TestFullI18nSubsystemAndRegionalWidgets() {
         CHECK(rootFmt.as_ref() == "03.12.2026");
 
         // Single-field UiStrings mutation must change Locale::Fingerprint() and trigger dirty damage
-        Locale customStringsLoc = Locale::Russian(&ruCat);
+        Locale customStringsLoc = Locale::Russian(ruCat);
         const keel::u64 fpBefore = customStringsLoc.Fingerprint();
         customStringsLoc.strings.expandAll = "Раскрыть всё";
         CHECK(customStringsLoc.Fingerprint() != fpBefore);
@@ -28048,7 +28048,9 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
             if (auto root = Column(ui, {.gap = 8.0f, .padding = Padding::All(8.0f), .width = SizeMode::Stretch, .height = SizeMode::Stretch})) {
                 if (auto z = ui.Zone({
                     .typeface = useCustomPainter ? keel::Optional<UiTypeface>(UiTypeface::Monospace) : keel::kNullOpt,
-                    .stylePainter = useCustomPainter ? static_cast<const IStylePainter*>(&customPainter) : nullptr
+                    .stylePainter = useCustomPainter
+                        ? keel::Optional<const IStylePainter&>(customPainter)
+                        : keel::kNullOpt
                 })) {
                     if (auto card = Card(ui, {
                         .gap = 6.0f,
@@ -28374,7 +28376,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                         .height = 240.0f,
                         .codeFolding = true,
                         .padding = Padding::Symmetric(10.0f, 6.0f),
-                        .controller = &edCtrl
+                        .controller = edCtrl
                     });
                     conResp = Console(ui, conBuf, {
                         .height = 180.0f
@@ -28443,13 +28445,13 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                         .syntax = SyntaxConfig::Cpp(),
                         .width = SizeMode::Stretch,
                         .height = 220.0f,
-                        .controller = &leftTargetCtrl
+                        .controller = leftTargetCtrl
                     });
                     rightResp = CodeEditor(ui, sharedDoc, {
                         .syntax = SyntaxConfig::Cpp(),
                         .width = SizeMode::Stretch,
                         .height = 220.0f,
-                        .controller = &rightCtrl
+                        .controller = rightCtrl
                     });
                 }
             });
@@ -28491,7 +28493,7 @@ void TestSceneDeferredPaintAndCenteredToolbar() {
                 resp = CodeEditor(ui, doc, {
                     .syntax = SyntaxConfig::Cpp(),
                     .height = 280.0f,
-                    .controller = &ctrl,
+                    .controller = ctrl,
                     .contextMenu = [&](MenuScope& m) {
                         if (m.Item("Format Document")) {
                             formatHookTriggered = true;
@@ -28791,7 +28793,7 @@ void TestKeymapSystemAndAccelerators() {
                 edResp = CodeEditor(ui, doc, {
                     .syntax = SyntaxConfig::Cpp(),
                     .height = 180.0f,
-                    .controller = &edCtrl
+                    .controller = edCtrl
                 });
                 if (edResp.completionRequested && edResp.completionPrefix == "Sig") {
                     const CodeCompletionItem items[] = {
@@ -29659,7 +29661,7 @@ void TestCompositeFocusAnchoredOverlayAndEditorSearch() {
                 saveBtnRes = Button(ui, {.text = "Save Script"});
                 edRes = CodeEditor(ui, doc, {
                     .height = 360.0f,
-                    .controller = &ctrl
+                    .controller = ctrl
                 });
             }
         });
@@ -30302,7 +30304,7 @@ void TestCompositeFocusAnchoredOverlayAndEditorSearch() {
                 .wordWrap = false,
                 .width = 280.0f,
                 .height = 180.0f,
-                .controller = &ctrl
+                .controller = ctrl
             });
         });
 
@@ -30522,7 +30524,7 @@ void TestTextWidgetMouseCursors() {
 
         drv.Mount([&](Context& ui) {
             TextAreaOptions opts{};
-            opts.controller = &ctrl;
+            opts.controller = ctrl;
             opts.syntax = SyntaxConfig::Matlab();
             opts.readOnly = readOnly;
             opts.disabled = disabled;
@@ -31924,7 +31926,7 @@ void TestEditorScrollbarModeAndMinimapPhysics() {
                 opts.showStatusBar = true;
                 opts.scrollbarMode = mode;
                 opts.diagnostics = keel::ArrayRef<CodeDiagnostic>(diags, 1u);
-                opts.controller = &ctrl;
+                opts.controller = ctrl;
                 resp = CodeEditor(ui, bigSrc, opts);
                 ui.EndFrame(spy);
                 spy.End();
@@ -31962,7 +31964,7 @@ void TestEditorScrollbarModeAndMinimapPhysics() {
             opts.width = 540.0f;
             opts.height = 240.0f;
             opts.scrollbarMode = EditorScrollbarMode::Minimap;
-            opts.controller = &ctrl;
+            opts.controller = ctrl;
             resp = CodeEditor(ui, bigSrc, opts);
         }, 2u);
 
@@ -32063,7 +32065,7 @@ void TestEditorGoToDefinitionAndNavigationActions() {
             opts.showLineNumbers = true;
             opts.enableGoToDefinition = true;
             opts.enableContextMenu = true;
-            opts.controller = &ctrl;
+            opts.controller = ctrl;
             resp = CodeEditor(ui, doc, opts);
             if (resp.definitionRequested) {
                 ++defHits;
@@ -32249,7 +32251,7 @@ void TestEditorMinimapAndSubsurfaceFrameLayering() {
                 opts.showStatusBar = true;
                 opts.scrollbarMode = EditorScrollbarMode::Minimap;
                 opts.border.radius = 6.0f;
-                opts.controller = &ctrl;
+                opts.controller = ctrl;
                 resp = CodeEditor(ui, doc, opts);
             }
             ui.EndFrame(canvas);
@@ -32330,7 +32332,7 @@ void TestEditorMinimapAndSubsurfaceFrameLayering() {
                 opts.showStatusBar = true;
                 opts.scrollbarMode = EditorScrollbarMode::Minimap;
                 opts.border.radius = 0.0f;
-                opts.controller = &ctrl;
+                opts.controller = ctrl;
                 resp = CodeEditor(ui, doc, opts);
             }
             ui.EndFrame(canvas);
@@ -32411,7 +32413,7 @@ void TestEditorMinimapAndSubsurfaceFrameLayering() {
                     eOpts.showLineNumbers = true;
                     eOpts.showStatusBar = true;
                     eOpts.scrollbarMode = EditorScrollbarMode::Minimap;
-                    eOpts.controller = &ctrl;
+                    eOpts.controller = ctrl;
                     if (frame == 0) ctrl.RequestFocus();
                     edResp = CodeEditor(ui, doc, eOpts);
 
@@ -32465,7 +32467,7 @@ void TestEditorMinimapAndSubsurfaceFrameLayering() {
                 opts.showLineNumbers = true;
                 opts.showStatusBar = true;
                 opts.scrollbarMode = EditorScrollbarMode::Minimap;
-                opts.controller = &ctrl;
+                opts.controller = ctrl;
                 edResp = CodeEditor(ui, doc, opts);
             }
             ui.EndFrame(spy);
@@ -32525,7 +32527,7 @@ void TestEditorMinimapAndSubsurfaceFrameLayering() {
                 opts.showLineNumbers = true;
                 opts.showStatusBar = true;
                 opts.scrollbarMode = EditorScrollbarMode::Minimap;
-                opts.controller = &pxCtrl;
+                opts.controller = pxCtrl;
                 pxResp = CodeEditor(pxUi, doc, opts);
             }
             pxUi.EndFrame(pxCanvas);
@@ -33003,7 +33005,7 @@ void TestFileClipboardAndPathNavigation() {
                 bar.Render(
                     ui,
                     activeDir.as_ref(),
-                    nullptr,
+                    keel::kNullOpt,
                     opts,
                     [&](keel::StringRef nextDir) {
                         activeDir = keel::String::from(nextDir);
@@ -33071,7 +33073,7 @@ void TestFileClipboardAndPathNavigation() {
                 virtualBar.Render(
                     ui,
                     virtualDir.as_ref(),
-                    nullptr,
+                    keel::kNullOpt,
                     vopts,
                     [&](keel::StringRef nextDir) {
                         virtualDir = keel::String::from(nextDir);

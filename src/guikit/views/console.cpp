@@ -261,14 +261,16 @@ void PopulateCommandSpans(
     const ConsoleOptions& opts,
     const UiTheme& theme,
     keel::Array<TextSpan>& outSpans,
-    bool* inOutBlockComment = nullptr
+    keel::ValueSink<bool> inOutBlockComment = {}
 ) {
     outSpans.clear();
     if (fullCode.empty()) return;
     if (opts.syntaxHighlighter != nullptr) {
         opts.syntaxHighlighter(fullCode, lineIdx, outSpans, theme);
     } else if (opts.syntax.enabled) {
-        const SyntaxPalette* palOverride = opts.syntaxPalette.has_value() ? &*opts.syntaxPalette : nullptr;
+        const keel::Optional<const SyntaxPalette&> palOverride = opts.syntaxPalette.has_value()
+            ? keel::Optional<const SyntaxPalette&>(*opts.syntaxPalette)
+            : keel::kNullOpt;
         opts.syntax.HighlightLine(fullCode, lineIdx, outSpans, theme, palOverride, inOutBlockComment);
     }
 }
@@ -1702,7 +1704,7 @@ void EnsurePromptLines(const ConsoleBuffer& buffer, ConsolePersistState& st) {
     const keel::usize limit = keel::min(targetSubLine, st.promptLines.size());
     for (keel::usize i = 0u; i < limit; ++i) {
         const auto& sp = st.promptLines[i];
-        opts.syntax.TokenizeLine(in.substr(sp.startByte, sp.lenBytes), scratch, &inBlock);
+        opts.syntax.TokenizeLine(in.substr(sp.startByte, sp.lenBytes), scratch, inBlock);
     }
     return inBlock;
 }
@@ -2588,13 +2590,13 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                             const keel::StringRef curIn = buffer.Input();
                             for (keel::usize k = trackedPromptSub; k < subLine && k < st.promptLines.size(); ++k) {
                                 const auto& ksp = st.promptLines[k];
-                                opts.syntax.TokenizeLine(curIn.substr(ksp.startByte, ksp.lenBytes), blkScratch, &trackedPromptInBlk);
+                                opts.syntax.TokenizeLine(curIn.substr(ksp.startByte, ksp.lenBytes), blkScratch, trackedPromptInBlk);
                             }
                             trackedPromptSub = subLine;
                         }
                         inBlk = trackedPromptInBlk;
                     }
-                    PopulateCommandSpans(lineBody, vi, opts, theme, spans, &inBlk);
+                    PopulateCommandSpans(lineBody, vi, opts, theme, spans, inBlk);
                     DrawSpannedSlice(
                         canvas,
                         lineBody,
@@ -2694,19 +2696,19 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
                                     }
                                     if (anyBlkStart) {
                                         for (keel::usize k = grpStart; k < rawIdx; ++k) {
-                                            opts.syntax.TokenizeLine(buffer.Line(k).text.as_ref(), blkScratch, &trackedCmdInBlk);
+                                            opts.syntax.TokenizeLine(buffer.Line(k).text.as_ref(), blkScratch, trackedCmdInBlk);
                                         }
                                     }
                                 }
                             } else if (rawIdx > trackedCmdRaw) {
                                 for (keel::usize k = trackedCmdRaw; k < rawIdx; ++k) {
-                                    opts.syntax.TokenizeLine(buffer.Line(k).text.as_ref(), blkScratch, &trackedCmdInBlk);
+                                    opts.syntax.TokenizeLine(buffer.Line(k).text.as_ref(), blkScratch, trackedCmdInBlk);
                                 }
                                 trackedCmdRaw = rawIdx;
                             }
                             cmdInBlk = trackedCmdInBlk;
                         }
-                        PopulateCommandSpans(ln.text.as_ref(), vi, opts, theme, spans, &cmdInBlk);
+                        PopulateCommandSpans(ln.text.as_ref(), vi, opts, theme, spans, cmdInBlk);
                         DrawSpannedSlice(
                             canvas,
                             ln.text.as_ref(),

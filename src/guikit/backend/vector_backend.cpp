@@ -311,14 +311,14 @@ void ICanvas::DrawGlassRect(Rect rect, keel::f32 radius, const GlassParams& para
             : Gradient::Linear(fillStart, fillEnd, params.tintAngleDeg);
         if (params.borderColorEnd.a > 0u && params.borderWidth > 0.0f) {
             const Gradient bdrGrad = Gradient::Linear(params.borderColor, params.borderColorEnd, params.tintAngleDeg);
-            DrawGradientRoundRect(rect, r, fillGrad, params.borderColor, params.borderWidth, &bdrGrad);
+            DrawGradientRoundRect(rect, r, fillGrad, params.borderColor, params.borderWidth, bdrGrad);
         } else {
-            DrawGradientRoundRect(rect, r, fillGrad, params.borderColor, params.borderWidth, nullptr);
+            DrawGradientRoundRect(rect, r, fillGrad, params.borderColor, params.borderWidth, keel::kNullOpt);
         }
     } else if (params.borderColorEnd.a > 0u && params.borderWidth > 0.0f) {
         const Gradient solidFill = Gradient::Linear(fillStart, fillStart, params.tintAngleDeg);
         const Gradient bdrGrad = Gradient::Linear(params.borderColor, params.borderColorEnd, params.tintAngleDeg);
-        DrawGradientRoundRect(rect, r, solidFill, params.borderColor, params.borderWidth, &bdrGrad);
+        DrawGradientRoundRect(rect, r, solidFill, params.borderColor, params.borderWidth, bdrGrad);
     } else {
         DrawRoundRect(rect, r, fillStart, params.borderColor, params.borderWidth);
     }
@@ -340,7 +340,7 @@ void ICanvas::DrawGradientRoundRect(
     const Gradient& fill,
     Color stroke,
     keel::f32 strokeWidth,
-    const Gradient* strokeGradient
+    keel::Optional<const Gradient&> strokeGradient
 ) {
     if (rect.w <= 0.0f || rect.h <= 0.0f) {
         return;

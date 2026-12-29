@@ -145,12 +145,12 @@ void NullCanvas::DrawGradientRoundRect(
     const Gradient& fill,
     Color stroke,
     keel::f32 strokeWidth,
-    const Gradient* strokeGradient
+    keel::Optional<const Gradient&> strokeGradient
 ) {
     if (rect.w <= 0.0f || rect.h <= 0.0f) return;
     const bool hasFill = fill.HasVisibleColor();
     const bool hasStroke = (strokeWidth > 0.0f) &&
-        (stroke.a > 0u || (strokeGradient != nullptr && strokeGradient->HasVisibleColor()));
+        (stroke.a > 0u || (strokeGradient.has_value() && strokeGradient->HasVisibleColor()));
     if (!hasFill && !hasStroke) return;
     ++m_stats.drawGradientRectCount;
 }

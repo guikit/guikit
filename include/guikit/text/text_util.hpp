@@ -3,6 +3,7 @@
 #include "guikit/backend/i_canvas.hpp"
 #include "guikit/graphics/font_style.hpp"
 #include "guikit/style/ui_text.hpp"
+#include "keel/optional.h"
 #include "keel/small_array.h"
 #include "keel/string.h"
 
@@ -87,7 +88,7 @@ public:
         keel::f32 fontSize,
         keel::f32 lineHeight,
         ICanvas* canvas = nullptr,
-        const UiTheme* theme = nullptr
+        keel::Optional<const UiTheme&> theme = keel::kNullOpt
     ) noexcept;
 
     /// Renders a UiText within `bounds`, applying SingleLine "..." truncation or Word wrapping (with optional maxLines "..." truncation).
@@ -100,7 +101,7 @@ public:
         Color color,
         keel::f32 alignX = 0.0f,
         keel::f32 singleLineAlignY = 0.5f,
-        const UiTheme* theme = nullptr
+        keel::Optional<const UiTheme&> theme = keel::kNullOpt
     );
 
     /// Measures total horizontal width of a UiAffix (icon + text + innerGap if both are present).

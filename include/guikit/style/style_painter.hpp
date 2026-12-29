@@ -9,6 +9,7 @@
 #include "guikit/style/theme.hpp"
 #include "keel/core.h"
 #include "keel/math.h"
+#include "keel/optional.h"
 
 namespace guikit {
 
@@ -70,8 +71,8 @@ struct SurfacePaintParams {
     bool        explicitBorder{false};
     Elevation   elevation{Elevation::None};
     keel::f32   shadowScale{1.0f};
-    const Gradient* bgGradient{nullptr};     ///< Optional explicit per-surface background gradient (arena/stack lifetime)
-    const Gradient* borderGradient{nullptr}; ///< Optional explicit per-surface border gradient (arena/stack lifetime)
+    keel::Optional<const Gradient&> bgGradient{keel::kNullOpt};     ///< Optional explicit per-surface background gradient (arena/stack lifetime)
+    keel::Optional<const Gradient&> borderGradient{keel::kNullOpt}; ///< Optional explicit per-surface border gradient (arena/stack lifetime)
     keel::StringRef title{};                 ///< Optional caption drawn into the top border (`CardOptions::title`; group box / text-mode panel title)
     bool        active{false};               ///< True when the surface represents the active pane (highlights `title` caption in `BoxLine` / group-box chrome)
 };
@@ -102,8 +103,8 @@ struct FramePaintParams {
     keel::f32 shadowScale{1.0f};
     Color     accent{Color::Transparent()}; ///< Optional semantic accent color (used e.g. by Fluent BottomAccent focus bar)
     bool      hasStatusAccent{false};       ///< True when field has an active semantic status (Success/Warning/Danger/Info)
-    const Gradient* bgGradient{nullptr};     ///< Optional explicit per-control background gradient
-    const Gradient* borderGradient{nullptr}; ///< Optional explicit per-control border gradient
+    keel::Optional<const Gradient&> bgGradient{keel::kNullOpt};     ///< Optional explicit per-control background gradient
+    keel::Optional<const Gradient&> borderGradient{keel::kNullOpt}; ///< Optional explicit per-control border gradient
     FramePaintLayer layer{FramePaintLayer::All}; ///< Two-phase pass selector (`All` by default)
     bool      multilineWell{false};        ///< True for multi-line editor / console wells (`TextArea`, `Console`) vs single-line input cells
 };

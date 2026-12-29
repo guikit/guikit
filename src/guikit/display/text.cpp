@@ -216,7 +216,7 @@ Vec2 detail::Text::Measure(
         }
     }
 
-    keel::f32 h = TextUtil::MeasureUiTextHeight(label, availableWidth, fontSize, lineHeight, canvas, &theme);
+    keel::f32 h = TextUtil::MeasureUiTextHeight(label, availableWidth, fontSize, lineHeight, canvas, theme);
     if (canvas && !label.text.empty() && !label.wrap.IsWordWrap() && label.wrap.minLines <= 1 && !label.wrap.rich) {
         h = keel::max(h, measuredPrimaryH);
     }
@@ -321,14 +321,14 @@ void detail::Text::Render(
         if (needsClip) {
             canvas.PushClip(bounds);
         }
-        RenderInlineFlowLayout(canvas, *flow, {drawX, drawY}, {drawX, drawY}, color, nullptr, nullptr, theme);
+        RenderInlineFlowLayout(canvas, *flow, {drawX, drawY}, {drawX, drawY}, color, keel::kNullOpt, keel::kNullOpt, theme);
         if (needsClip) {
             canvas.PopClip();
         }
         return;
     }
 
-    TextUtil::DrawUiText(canvas, label, bounds, fontSize, lineHeight, color, alignFactor, 0.5f, &theme);
+    TextUtil::DrawUiText(canvas, label, bounds, fontSize, lineHeight, color, alignFactor, 0.5f, theme);
 }
 
 } // namespace guikit
