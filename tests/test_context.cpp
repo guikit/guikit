@@ -14529,6 +14529,119 @@ int main() {
             CHECK(tbUi.GetPrevFrameBounds(rSelect.id).w <= 0.5f);
             // Measure is now 100% visible inside the clipped viewport
             CHECK_NEAR(tbUi.GetPrevFrameBounds(rMeasure.id).w, tbUi.GetPrevUnclippedBounds(rMeasure.id).w, 1.0f);
+
+            // 5. ToolbarStyle::Inline + Multi-Tier AutoCompact (Tier 0 Full -> Tier 1 CompactLabels -> Tier 2 IconOnly)
+            {
+                Context inUi;
+                TestCanvas inCanvas;
+                keel::Array<keel::u32> inPixels(700 * 120);
+                inCanvas.SetTarget(inPixels.data(), 700, 120, 700);
+
+                keel::usize modeIdx = 1u;
+                keel::usize chIdx = 0u;
+                Response rTb{}, rLbl{}, rSeg{}, rSel{}, rMenu{}, rLoad{}, rReset{};
+
+                auto renderInlineTb = [&]() {
+                    const SegmentedItem segItems[2] = {
+                        {.text = "Split"},
+                        {.text = "Spectrogram", .compactText = "Spec"}
+                    };
+                    const SelectItem selItems[2] = {
+                        {.text = "All Stacked", .compactText = "All Ch"},
+                        {.text = "Ch 1"}
+                    };
+                    const ContextMenuItem menuItems[1] = {
+                        {.text = "Option A"}
+                    };
+                    if (auto tb = guikit::Toolbar(inUi, {
+                        .style = ToolbarStyle::Inline,
+                        .overflow = ToolbarOverflow::AutoCompact,
+                        .gap = 6.0f,
+                        .size = UiSize::Sm
+                    })) {
+                        rTb = tb.response;
+                        rLbl = tb.Label("FFT");
+                        rSeg = guikit::Segmented(inUi, modeIdx, keel::ArrayRef<SegmentedItem>(segItems, 2u), {
+                            .equalWidth = false,
+                            .size = UiSize::Sm,
+                            .width = SizeMode::Fit
+                        });
+                        rSel = guikit::Select(inUi, chIdx, keel::ArrayRef<SelectItem>(selItems, 2u), {
+                            .size = UiSize::Sm,
+                            .width = SizeMode::Fit
+                        });
+                        rMenu = guikit::MenuButton(inUi, keel::ArrayRef<ContextMenuItem>(menuItems, 1u), {
+                            .text = "Columns",
+                            .icon = Icon::Settings(),
+                            .size = UiSize::Sm,
+                            .style = ButtonStyle::Ghost
+                        });
+                        tb.Spacer();
+                        rLoad = guikit::Button(inUi, {
+                            .text = "Load to Workspace",
+                            .icon = Icon::Download(),
+                            .size = UiSize::Sm,
+                            .compactText = "Load"
+                        });
+                        rReset = tb.Action({
+                            .text = "Reset All",
+                            .style = ButtonStyle::Default,
+                            .compactIcon = Icon::Refresh()
+                        });
+                    }
+                };
+
+                auto settleAt = [&](keel::f32 w) {
+                    for (keel::i32 f = 0; f < 2; ++f) {
+                        inUi.BeginFrame({w, 80.0f});
+                        renderInlineTb();
+                        inUi.EndFrame(inCanvas);
+                    }
+                };
+
+                // Tier 0 (Wide): Inline height matches Sm metric, label visible, full widths
+                settleAt(760.0f);
+                const keel::f32 smH = inUi.GetTheme().GetMetrics(UiSize::Sm).defaultHeight;
+                CHECK_NEAR(rTb.rect.h, smH, 0.5f);
+                CHECK(rLbl.rect.w > 12.0f);
+                const keel::f32 fullSegW = rSeg.rect.w;
+                const keel::f32 fullSelW = rSel.rect.w;
+                const keel::f32 fullMenuW = rMenu.rect.w;
+                const keel::f32 fullLoadW = rLoad.rect.w;
+                const keel::f32 fullResetW = rReset.rect.w;
+                CHECK(fullResetW > smH + 12.0f);
+
+                // Tier 1 (Medium): Label hides (w == 0), Segmented/Select/Load use compactText, Menu & Reset All still text
+                const keel::f32 tier0ContentSum =
+                    rLbl.rect.w + fullSegW + fullSelW + fullMenuW + fullLoadW + fullResetW + 6.0f * 5.0f;
+                settleAt(tier0ContentSum - 18.0f);
+                CHECK_NEAR(rLbl.rect.w, 0.0f, 0.1f);
+                CHECK(rSeg.rect.w < fullSegW - 8.0f);
+                CHECK(rSel.rect.w < fullSelW - 8.0f);
+                CHECK(rLoad.rect.w < fullLoadW - 20.0f);
+                CHECK(rLoad.rect.w > smH + 10.0f);
+                CHECK_NEAR(rMenu.rect.w, fullMenuW, 0.5f);
+                CHECK_NEAR(rReset.rect.w, fullResetW, 0.5f);
+
+                // Tier 1 Auto-Tooltip: hovering compacted "Load" button or "All Ch" select shows full uncompacted text
+                inUi.OnMouseMove(rLoad.rect.Center());
+                settleAt(tier0ContentSum - 18.0f);
+                CHECK(inUi.GetActiveTooltip().text == "Load to Workspace");
+                inUi.OnMouseMove(rSel.rect.Center());
+                settleAt(tier0ContentSum - 18.0f);
+                CHECK(inUi.GetActiveTooltip().text == "All Stacked");
+                inUi.OnMouseMove({-100.0f, -100.0f});
+
+                // Tier 2 (Narrow): Load & Reset All collapse to square icons; MenuButton keeps trailing chevron ([Icon v])
+                const keel::f32 tier1ContentSum =
+                    rSeg.rect.w + rSel.rect.w + rMenu.rect.w + rLoad.rect.w + rReset.rect.w + 6.0f * 4.0f;
+                settleAt(tier1ContentSum - 18.0f);
+                CHECK_NEAR(rLbl.rect.w, 0.0f, 0.1f);
+                CHECK_NEAR(rLoad.rect.w, smH, 1.0f);
+                CHECK_NEAR(rReset.rect.w, smH, 1.0f);
+                CHECK(rMenu.rect.w > smH + 6.0f);
+                CHECK(rMenu.rect.w < fullMenuW - 20.0f);
+            }
         }
 
         // --- Regression test: Markdown in narrow ScrollArea (Phone Portrait) must not vertically center or add top empty gap ---

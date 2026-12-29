@@ -135,6 +135,7 @@ Vec2 detail::Carousel::Measure(const Node* node, keel::f32 /*availableWidth*/, I
     keel::u32 activeChildren = 0;
 
     for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
+        if (child->IsOutOfFlow() || child->IsCollapsedOut()) continue;
         const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
         const keel::f32 ch = (child->heightMode == SizeMode::Fixed) ? child->fixedHeight : child->intrinsicSize.y;
         contentWidth += cw;
@@ -202,7 +203,7 @@ void detail::Carousel::Arrange(Node* node, const Rect& availableRect, const UiTh
     keel::f32 totalChildrenW = 0.0f;
     keel::u32 activeChildren = 0;
     for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-        if (child->IsOutOfFlow()) continue;
+        if (child->IsOutOfFlow() || child->IsCollapsedOut()) continue;
         const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
         totalChildrenW += cw;
         ++activeChildren;
@@ -236,6 +237,10 @@ void detail::Carousel::Arrange(Node* node, const Rect& availableRect, const UiTh
         keel::f32 curX = startX;
         for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
             if (child->IsOutOfFlow()) continue;
+            if (child->IsCollapsedOut()) {
+                child->computedRect = Rect(curX, startY, 0.0f, 0.0f);
+                continue;
+            }
             keel::f32 childW = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
             keel::f32 childH = (child->heightMode == SizeMode::Fixed) ? child->fixedHeight :
                            (child->heightMode == SizeMode::Stretch ? fullH : child->intrinsicSize.y);
@@ -279,7 +284,7 @@ void detail::Carousel::Arrange(Node* node, const Rect& availableRect, const UiTh
             keel::f32 rRight = -1.0f;
             keel::f32 relX = 0.0f;
             for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-                if (child->IsOutOfFlow()) continue;
+                if (child->IsOutOfFlow() || child->IsCollapsedOut()) continue;
                 const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
                 const bool isSep = (child->type == NodeType::Separator || cw <= 4.0f);
                 if (!isSep && (relX + cw > visRight + 1.0f)) {
@@ -299,7 +304,7 @@ void detail::Carousel::Arrange(Node* node, const Rect& availableRect, const UiTh
                 bool foundSnap = false;
                 relX = 0.0f;
                 for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-                    if (child->IsOutOfFlow()) continue;
+                    if (child->IsOutOfFlow() || child->IsCollapsedOut()) continue;
                     const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
                     if (relX > rX + 0.5f) break;
                     const bool isSep = (child->type == NodeType::Separator || cw <= 4.0f);
@@ -325,7 +330,7 @@ void detail::Carousel::Arrange(Node* node, const Rect& availableRect, const UiTh
             keel::f32 lRight = -1.0f;
             keel::f32 relX = 0.0f;
             for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-                if (child->IsOutOfFlow()) continue;
+                if (child->IsOutOfFlow() || child->IsCollapsedOut()) continue;
                 const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
                 const bool isSep = (child->type == NodeType::Separator || cw <= 4.0f);
                 if (!isSep && (relX < visLeft - 1.0f)) {
@@ -344,7 +349,7 @@ void detail::Carousel::Arrange(Node* node, const Rect& availableRect, const UiTh
                 bool foundSnap = false;
                 relX = 0.0f;
                 for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-                    if (child->IsOutOfFlow()) continue;
+                    if (child->IsOutOfFlow() || child->IsCollapsedOut()) continue;
                     const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
                     if (relX > lX + 0.5f) break;
                     const bool isSep = (child->type == NodeType::Separator || cw <= 4.0f);
@@ -437,6 +442,10 @@ void detail::Carousel::Arrange(Node* node, const Rect& availableRect, const UiTh
     keel::f32 curX = startX - scrollX;
     for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
         if (child->IsOutOfFlow()) continue;
+        if (child->IsCollapsedOut()) {
+            child->computedRect = Rect(curX, startY, 0.0f, 0.0f);
+            continue;
+        }
         keel::f32 childW = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
         keel::f32 childH = (child->heightMode == SizeMode::Fixed) ? child->fixedHeight :
                        (child->heightMode == SizeMode::Stretch ? fullH : child->intrinsicSize.y);

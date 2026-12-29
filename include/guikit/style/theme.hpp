@@ -114,23 +114,63 @@ struct UiTheme {
         if (size.IsPreset()) {
             return metrics[size.TableIndex()];
         }
-        ComponentMetrics m = metrics[UiSize::Md.TableIndex()];
+        const keel::f32 mdH = metrics[UiSize::Md.TableIndex()].defaultHeight;
         const keel::f32 f = SizeFactor(size);
-        m.defaultHeight *= f;
-        m.fontSize *= f;
-        m.companionFontSize *= f;
-        m.descFontSize *= f;
-        m.paddingX *= f;
-        m.paddingY *= f;
-        m.cornerRadius *= f;
-        m.iconSize *= f;
-        m.minWidth *= f;
-        m.defaultWidth *= f;
-        m.badgeFontSize *= f;
-        m.itemGap *= f;
-        m.badgeGap *= f;
-        m.lineGap *= f;
-        return m;
+        const keel::f32 targetH = mdH * f;
+        constexpr keel::usize kFirst = keel::as<keel::usize>(UiSize::Preset::Xs);
+        constexpr keel::usize kLast  = keel::as<keel::usize>(UiSize::Preset::Xl);
+        auto scalePreset = [](ComponentMetrics m, keel::f32 s, keel::f32 h) constexpr noexcept {
+            m.defaultHeight = h;
+            m.fontSize *= s;
+            m.companionFontSize *= s;
+            m.descFontSize *= s;
+            m.paddingX *= s;
+            m.paddingY *= s;
+            m.cornerRadius *= s;
+            m.iconSize *= s;
+            m.minWidth *= s;
+            m.defaultWidth *= s;
+            m.badgeFontSize *= s;
+            m.itemGap *= s;
+            m.badgeGap *= s;
+            m.lineGap *= s;
+            return m;
+        };
+        if (targetH > 0.0f && metrics[kFirst].defaultHeight > 0.0f) {
+            if (targetH <= metrics[kFirst].defaultHeight) {
+                return scalePreset(metrics[kFirst], targetH / metrics[kFirst].defaultHeight, targetH);
+            }
+            for (keel::usize i = kFirst; i < kLast; ++i) {
+                const keel::f32 h0 = metrics[i].defaultHeight;
+                const keel::f32 h1 = metrics[i + 1u].defaultHeight;
+                if (targetH <= h1 && h1 > h0) {
+                    const keel::f32 t = (targetH - h0) / (h1 - h0);
+                    const ComponentMetrics& a = metrics[i];
+                    const ComponentMetrics& b = metrics[i + 1u];
+                    auto lerpF = [t](keel::f32 x, keel::f32 y) constexpr noexcept { return x + (y - x) * t; };
+                    ComponentMetrics m{};
+                    m.defaultHeight     = targetH;
+                    m.fontSize          = lerpF(a.fontSize, b.fontSize);
+                    m.companionFontSize = lerpF(a.companionFontSize, b.companionFontSize);
+                    m.descFontSize      = lerpF(a.descFontSize, b.descFontSize);
+                    m.paddingX          = lerpF(a.paddingX, b.paddingX);
+                    m.paddingY          = lerpF(a.paddingY, b.paddingY);
+                    m.cornerRadius      = lerpF(a.cornerRadius, b.cornerRadius);
+                    m.iconSize          = lerpF(a.iconSize, b.iconSize);
+                    m.minWidth          = lerpF(a.minWidth, b.minWidth);
+                    m.defaultWidth      = lerpF(a.defaultWidth, b.defaultWidth);
+                    m.badgeFontSize     = lerpF(a.badgeFontSize, b.badgeFontSize);
+                    m.itemGap           = lerpF(a.itemGap, b.itemGap);
+                    m.badgeGap          = lerpF(a.badgeGap, b.badgeGap);
+                    m.lineGap           = lerpF(a.lineGap, b.lineGap);
+                    return m;
+                }
+            }
+            if (metrics[kLast].defaultHeight > 0.0f) {
+                return scalePreset(metrics[kLast], targetH / metrics[kLast].defaultHeight, targetH);
+            }
+        }
+        return scalePreset(metrics[UiSize::Md.TableIndex()], f, targetH);
     }
     [[nodiscard]] constexpr ComponentMetrics& MutableMetrics(UiSize size) noexcept {
         return metrics[size.TableIndex()];
@@ -499,11 +539,10 @@ struct UiTheme {
         }
         const UiSize effectiveSize = !text.size.preset.IsNone() ? text.size.preset : widgetSize;
         if (text.size.role.has_value()) {
-            if (!text.size.preset.IsNone()) {
-                return ResolveFontSize(*text.size.role, text.size.preset);
+            if (!text.size.preset.IsNone() || effectiveSize.IsCustom()) {
+                return ResolveFontSize(*text.size.role, effectiveSize);
             }
-            const keel::f32 f = effectiveSize.IsCustom() ? SizeFactor(effectiveSize) : 1.0f;
-            return GetTypography(*text.size.role).fontSize * f;
+            return GetTypography(*text.size.role).fontSize;
         }
         return ResolveFontSize(defaultRole, effectiveSize);
     }

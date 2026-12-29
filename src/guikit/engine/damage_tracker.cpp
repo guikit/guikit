@@ -108,9 +108,10 @@ void DamageTracker::ComputeFrameDamage(
             snap.borderColor = n->borderColor.ToUint32();
 
             const Vec2 scrollOff = n->GetScrollOffset();
-            keel::u64 h = n->visualHash != 0 ? n->visualHash : keel::hash_args(n->text);
+            keel::u64 h = n->visualHash;
             keel::hash_append(
                 h,
+                n->text,
                 activeThemeFp,
                 activeLocaleFp,
                 n->GetScale(),
@@ -122,6 +123,7 @@ void DamageTracker::ComputeFrameDamage(
                 n->gap,
                 n->childCount,
                 keel::as<keel::u16>(n->surfaceRoleBits),
+                keel::as<keel::u16>(n->collapsedHidden),
                 keel::as<keel::u8>(n->dockSeamBits),
                 keel::as<keel::u8>(n->dockFlags),
                 scrollOff

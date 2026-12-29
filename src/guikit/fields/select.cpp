@@ -209,6 +209,22 @@ SelectBoxRects ResolveSelectBoxRects(
     };
 }
 
+void ApplySelectCompactTier(Node* child, detail::CompactTier tier, const UiTheme&) noexcept {
+    if (!child) return;
+    auto* d = child->As<SelectData>();
+    if (!d || d->compactWidth <= 0.0f || d->expandedWidth <= 0.0f) return;
+    child->collapsedHidden = 0u;
+    const bool compact = (tier >= detail::CompactTier::CompactLabels);
+    d->displayText = compact ? d->compactDisplayText : d->fullDisplayText;
+    d->naturalWidth = compact ? d->compactWidth : d->expandedWidth;
+    child->text = d->displayText.empty() ? d->opts.placeholder.text : d->displayText.text;
+    child->intrinsicSize.x = d->naturalWidth;
+}
+
+constexpr PanelHooks kSelectCompactHooks{
+    .applyCompactTier = &ApplySelectCompactTier
+};
+
 
 } // namespace detail::select_impl
 
@@ -393,11 +409,18 @@ Response detail::Select::Run(
     };
 
     keel::f32 maxRowW = 0.0f;
+    keel::f32 compactMaxRowW = 0.0f;
     keel::f32 maxPopupItemW = 0.0f;
+    bool hasCompactItems = false;
     for (const SelectItem& it : items) {
         const UiAffix& effPfx = it.prefix.HasContentOrReserve() ? it.prefix : optsCopy.prefix;
         const UiAffix& effSfx = it.suffix.HasContentOrReserve() ? it.suffix : optsCopy.suffix;
         maxRowW = keel::max(maxRowW, measureRowContentW(it.text, effPfx, effSfx));
+        const UiText& compText = !it.compactText.empty() ? it.compactText : it.text;
+        if (!it.compactText.empty()) {
+            hasCompactItems = true;
+        }
+        compactMaxRowW = keel::max(compactMaxRowW, measureRowContentW(compText, effPfx, effSfx));
         // Also ensure popup row width (with item's own prefix & suffix) fits
         const keel::f32 popupRowW = measureRowContentW(it.text, it.prefix, it.suffix);
         maxRowW = keel::max(maxRowW, popupRowW);
@@ -419,7 +442,9 @@ Response detail::Select::Run(
         optsCopy.editable ||
         optsCopy.searchable;
     if (canShowPlaceholder && optsCopy.placeholder.HasContentOrReserve()) {
-        maxRowW = keel::max(maxRowW, measureRowContentW(optsCopy.placeholder, optsCopy.prefix, optsCopy.suffix));
+        const keel::f32 phW = measureRowContentW(optsCopy.placeholder, optsCopy.prefix, optsCopy.suffix);
+        maxRowW = keel::max(maxRowW, phW);
+        compactMaxRowW = keel::max(compactMaxRowW, phW);
     }
 
     const bool exceedsVisibleItems = optsCopy.maxVisibleItems.has_value()
@@ -427,20 +452,25 @@ Response detail::Select::Run(
         && items.size() > keel::as<keel::usize>(*optsCopy.maxVisibleItems);
 
     const keel::f32 clearExtraW = optsCopy.clearable ? (m.iconSize + 8.0f) : 0.0f;
-    keel::f32 intrinsicW = maxRowW + m.paddingX * 2.0f + m.iconSize + 8.0f + clearExtraW + (exceedsVisibleItems ? sm.gutter : 0.0f);
-    if (optsCopy.minWidth.has_value()) {
-        intrinsicW = keel::max(*optsCopy.minWidth, intrinsicW);
-    } else if (effWidthMode == SizeMode::Fit) {
-        intrinsicW = keel::max(m.defaultHeight, intrinsicW);
-    } else {
-        intrinsicW = keel::max(m.minWidth, intrinsicW);
-    }
-    if (optsCopy.maxWidth.has_value() && *optsCopy.maxWidth > 0.0f) {
-        intrinsicW = keel::min(*optsCopy.maxWidth, intrinsicW);
-    }
-    if (optsCopy.width.IsFixed()) {
-        intrinsicW = optsCopy.width.Dp();
-    }
+    auto clampSelectIntrinsicW = [&](keel::f32 rowW) noexcept -> keel::f32 {
+        keel::f32 w = rowW + m.paddingX * 2.0f + m.iconSize + 8.0f + clearExtraW + (exceedsVisibleItems ? sm.gutter : 0.0f);
+        if (optsCopy.minWidth.has_value()) {
+            w = keel::max(*optsCopy.minWidth, w);
+        } else if (effWidthMode == SizeMode::Fit) {
+            w = keel::max(m.defaultHeight, w);
+        } else {
+            w = keel::max(m.minWidth, w);
+        }
+        if (optsCopy.maxWidth.has_value() && *optsCopy.maxWidth > 0.0f) {
+            w = keel::min(*optsCopy.maxWidth, w);
+        }
+        if (optsCopy.width.IsFixed()) {
+            w = optsCopy.width.Dp();
+        }
+        return w;
+    };
+    const keel::f32 intrinsicW = clampSelectIntrinsicW(maxRowW);
+    const keel::f32 compactIntrinsicW = hasCompactItems ? clampSelectIntrinsicW(compactMaxRowW) : intrinsicW;
 
     const ControlSpec ctrl = EffectiveSelectControl(optsCopy, activeSize, theme);
     const Rect prevBounds = ctx.GetPrevFrameBounds(id);
@@ -1299,8 +1329,13 @@ Response detail::Select::Run(
         });
     }
 
-    if (res.hovered && !isOpen && !opts.tooltip.empty()) {
-        ctx.SetTooltip(opts.tooltip, prevBounds);
+    if (res.hovered && !isOpen) {
+        if (!opts.tooltip.empty()) {
+            ctx.SetTooltip(opts.tooltip, prevBounds);
+        } else if (hasCompactItems && currIndex < items.size() && !items[currIndex].compactText.empty() &&
+                   prevBounds.w > 0.0f && prevBounds.w + 0.5f < intrinsicW) {
+            ctx.SetTooltip(items[currIndex].text, prevBounds);
+        }
     }
 
     Node* node = ctx.CreateNode(NodeType::Select, id);
@@ -1322,6 +1357,11 @@ Response detail::Select::Run(
     auto* data = ctx.AllocPayload<SelectData>();
     data->opts = optsCopy;
     data->displayText = ctx.AllocText(currentDisplayText);
+    data->fullDisplayText = data->displayText;
+    const UiText& compactCandidate = (!isEditingText && currIndex < items.size() && !items[currIndex].compactText.empty())
+        ? items[currIndex].compactText
+        : currentDisplayText;
+    data->compactDisplayText = ctx.AllocText(compactCandidate);
     data->isEditing = isEditingText;
     data->cursor = cursor;
     data->selStart = selStart;
@@ -1332,6 +1372,11 @@ Response detail::Select::Run(
     data->naturalWidth = (effWidthMode == SizeMode::Fit && !optsCopy.width.IsFixed())
         ? intrinsicW
         : 0.0f;
+    if (hasCompactItems && effWidthMode == SizeMode::Fit && !optsCopy.width.IsFixed() && !isSearchable) {
+        data->expandedWidth = intrinsicW;
+        data->compactWidth = compactIntrinsicW;
+        node->panelHooks = &kSelectCompactHooks;
+    }
     data->showClearBtn = showClearBtn;
     data->clearHovered = clearHovered;
     data->chevronHovered = chevronHovered;
@@ -1368,7 +1413,11 @@ Response detail::Select::Run(
     );
     node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
-        const auto* d = n->As<SelectData>();
+        auto* d = const_cast<SelectData*>(n->As<SelectData>());
+        if (d && d->expandedWidth > 0.0f) {
+            d->displayText = d->fullDisplayText;
+            d->naturalWidth = d->expandedWidth;
+        }
         if (d && d->naturalWidth > 0.0f && !d->opts.width.IsFixed()) {
             const SelectMetrics& m = theme.GetSelect(n->uiSize);
             const ControlSpec ctrl = detail::select_impl::EffectiveSelectControl(d->opts, n->uiSize, theme);

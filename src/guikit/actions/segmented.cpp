@@ -17,6 +17,10 @@ struct SegmentedData {
     keel::usize selectedIndex{keel::Limits<keel::usize>::kMax};
     keel::u32 selectedMask{0};
     bool multiSelect{false};
+    bool hasCompactItems{false};
+    bool useCompact{false};
+    keel::f32 expandedWidth{0.0f};
+    keel::f32 compactWidth{0.0f};
     keel::i32 hoveredSegment{-1};
     keel::i32 pressedSegment{-1};
 };
@@ -24,6 +28,22 @@ struct SegmentedData {
 using detail::SegmentedData;
 
 namespace {
+
+void ApplySegmentedCompactTier(Node* child, detail::CompactTier tier, const UiTheme&) noexcept {
+    if (!child) return;
+    auto* d = child->As<SegmentedData>();
+    if (!d || !d->hasCompactItems) return;
+    child->collapsedHidden = 0u;
+    d->useCompact = (tier >= detail::CompactTier::CompactLabels);
+    const keel::f32 targetW = d->useCompact ? d->compactWidth : d->expandedWidth;
+    if (targetW > 0.0f) {
+        child->intrinsicSize.x = targetW;
+    }
+}
+
+constexpr PanelHooks kSegmentedCompactHooks{
+    .applyCompactTier = &ApplySegmentedCompactTier
+};
 
 ControlSpec EffectiveSegmentedControl(const SegmentedOptions& opts, UiSize size, const UiTheme& theme) noexcept {
     const SelectMetrics& sm = theme.GetSelect(size);
@@ -66,16 +86,22 @@ SegmentedBadgeDims MeasureSegmentedBadge(
     };
 }
 
+[[nodiscard]] const UiText& ResolveSegmentItemText(const SegmentedItem& item, bool useCompact) noexcept {
+    return (useCompact && !item.compactText.empty()) ? item.compactText : item.text;
+}
+
 keel::f32 MeasureSegmentNaturalWidth(
     const SegmentedItem& item,
     UiSize size,
     ICanvas* canvas,
-    const UiTheme& theme
+    const UiTheme& theme,
+    bool useCompact = false
 ) noexcept {
     const ComponentMetrics& cm = theme.GetMetrics(size);
-    const keel::f32 fontSize = theme.ResolveFontSize(item.text, TextRole::LabelMedium, size);
-    const keel::f32 textW = item.text.HasContentOrReserve()
-        ? TextUtil::MeasureUiTextWidth(item.text, fontSize, canvas)
+    const UiText& effText = ResolveSegmentItemText(item, useCompact);
+    const keel::f32 fontSize = theme.ResolveFontSize(effText, TextRole::LabelMedium, size);
+    const keel::f32 textW = effText.HasContentOrReserve()
+        ? TextUtil::MeasureUiTextWidth(effText, fontSize, canvas)
         : 0.0f;
     const SegmentedBadgeDims badge = MeasureSegmentedBadge(item.badge, size, canvas, theme);
     const bool hasIcon = item.icon.IsValid();
@@ -188,7 +214,8 @@ Vec2 MeasureSegmentedBox(
     UiSize size,
     ICanvas* canvas,
     const UiTheme& theme,
-    keel::f32 availableWidth = 0.0f
+    keel::f32 availableWidth = 0.0f,
+    bool useCompact = false
 ) noexcept {
     const ComponentMetrics& cm = theme.GetMetrics(size);
     const keel::f32 inset = (theme.SizeFactor(size) < 0.90f) ? 2.0f : 3.0f;
@@ -198,10 +225,11 @@ Vec2 MeasureSegmentedBox(
     keel::SmallArray<keel::f32, 16> segWidths;
     segWidths.reserve(items.size());
     for (const SegmentedItem& it : items) {
-        const keel::f32 sw = MeasureSegmentNaturalWidth(it, size, canvas, theme);
+        const keel::f32 sw = MeasureSegmentNaturalWidth(it, size, canvas, theme, useCompact);
         segWidths.push_back(sw);
         maxSegW = keel::max(maxSegW, sw);
-        if (it.icon.IsValid() && it.text.HasContentOrReserve() &&
+        const UiText& effText = ResolveSegmentItemText(it, useCompact);
+        if (it.icon.IsValid() && effText.HasContentOrReserve() &&
             (it.iconPlacement == Placement::Top || it.iconPlacement == Placement::Bottom)) {
             hasStackedIconText = true;
         }
@@ -266,6 +294,32 @@ Vec2 MeasureSegmentedBox(
     return {totalW, boxH};
 }
 
+[[nodiscard]] bool ShouldUseCompactSegmentLabels(
+    Rect trackRect,
+    keel::ArrayRef<SegmentedItem> items,
+    const SegmentedOptions& opts,
+    UiSize size,
+    ICanvas* canvas,
+    const UiTheme& theme
+) noexcept {
+    if (trackRect.w <= 0.0f || opts.columns > 0u || opts.wrap) {
+        return false;
+    }
+    bool anyCompact = false;
+    for (const SegmentedItem& it : items) {
+        if (!it.compactText.empty()) {
+            anyCompact = true;
+            break;
+        }
+    }
+    if (!anyCompact) {
+        return false;
+    }
+    const keel::f32 fullW = MeasureSegmentedBox(items, opts, size, canvas, theme, 0.0f, false).x;
+    const keel::f32 compW = MeasureSegmentedBox(items, opts, size, canvas, theme, 0.0f, true).x;
+    return (compW + 0.5f < fullW) && (trackRect.w <= compW + (fullW - compW) * 0.5f);
+}
+
 void ComputeSegmentRects(
     Rect trackRect,
     keel::ArrayRef<SegmentedItem> items,
@@ -274,8 +328,13 @@ void ComputeSegmentRects(
     ICanvas* canvas,
     const UiTheme& theme,
     keel::SmallArray<Rect, 16>& outRects,
-    SegmentedGridInfo* outGrid = nullptr
+    SegmentedGridInfo* outGrid = nullptr,
+    bool* outUseCompact = nullptr
 ) {
+    const bool useCompact = ShouldUseCompactSegmentLabels(trackRect, items, opts, size, canvas, theme);
+    if (outUseCompact) {
+        *outUseCompact = useCompact;
+    }
     outRects.clear();
     if (items.empty()) {
         if (outGrid) {
@@ -323,7 +382,7 @@ void ComputeSegmentRects(
             keel::SmallArray<keel::f32, 16> natW(rs.count, 1.0f);
             keel::f32 sumNat = 0.0f;
             for (keel::usize c = 0; c < rs.count; ++c) {
-                natW[c] = keel::max(1.0f, MeasureSegmentNaturalWidth(items[rs.start + c], size, canvas, theme));
+                natW[c] = keel::max(1.0f, MeasureSegmentNaturalWidth(items[rs.start + c], size, canvas, theme, useCompact));
                 sumNat += natW[c];
             }
             keel::f32 curX = inner.x;
@@ -588,14 +647,20 @@ Response detail::Segmented::Run(
     optsCopy.tooltip = ctx.AllocText(optsCopy.tooltip);
     SegmentedItem* arenaItems = ctx.GetArena().create_array<SegmentedItem>(items.size());
     keel::u64 itemsHash = 0;
+    bool hasCompactItems = false;
     for (keel::usize i = 0; i < items.size(); ++i) {
         arenaItems[i] = items[i];
         arenaItems[i].text = ctx.AllocText(items[i].text);
+        arenaItems[i].compactText = ctx.AllocText(items[i].compactText);
+        if (!arenaItems[i].compactText.empty()) {
+            hasCompactItems = true;
+        }
         arenaItems[i].tooltip = ctx.AllocText(items[i].tooltip);
         arenaItems[i].badge = ctx.AllocText(items[i].badge);
         arenaItems[i].icon = ctx.AllocIcon(items[i].icon);
         keel::hash_append(itemsHash,
             arenaItems[i].text,
+            arenaItems[i].compactText,
             arenaItems[i].badge,
             arenaItems[i].icon,
             keel::as<keel::u8>(arenaItems[i].iconPlacement),
@@ -609,10 +674,15 @@ Response detail::Segmented::Run(
     data->selectedIndex = currIndex;
     data->selectedMask = currMask;
     data->multiSelect = multiSelect;
+    data->hasCompactItems = hasCompactItems;
     data->hoveredSegment = hoveredSegment;
     data->pressedSegment = pressedSegment;
 
     node->SetPayload(data);
+    if (hasCompactItems && optsCopy.width.ResolveMode(SizeMode::Stretch) == SizeMode::Fit &&
+        !optsCopy.width.IsFixed() && optsCopy.columns == 0u && !optsCopy.wrap) {
+        node->panelHooks = &kSegmentedCompactHooks;
+    }
     node->visualHash = keel::hash_args(
         itemsHash,
         currIndex,
@@ -638,9 +708,18 @@ Response detail::Segmented::Run(
 
     node->widthIndependentHeight = (optsCopy.columns == 0u && optsCopy.wrap) ? 0u : 1u;
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* c, const UiTheme& t) noexcept -> Vec2 {
-        const auto* d = n->As<SegmentedData>();
+        auto* d = const_cast<SegmentedData*>(n->As<SegmentedData>());
         if (!d) return {0.0f, 0.0f};
-        return detail::Segmented::Measure(d->items, d->opts, n->uiSize, c, t, availableWidth);
+        d->useCompact = false;
+        const Vec2 fullSz = detail::Segmented::Measure(d->items, d->opts, n->uiSize, c, t, availableWidth);
+        d->expandedWidth = fullSz.x;
+        d->compactWidth = fullSz.x;
+        if (d->hasCompactItems && d->opts.columns == 0u && !d->opts.wrap && !d->opts.width.IsFixed()) {
+            const ControlSpec ctrl = EffectiveSegmentedControl(d->opts, n->uiSize, t);
+            const Vec2 compBox = MeasureSegmentedBox(d->items, d->opts, n->uiSize, c, t, availableWidth, true);
+            d->compactWidth = Control::Measure(compBox, ctrl, t).x;
+        }
+        return fullSz;
     };
     node->renderFn = [](const Node* n, ICanvas& c, const UiTheme& t) noexcept {
         const auto* d = n->As<SegmentedData>();
@@ -735,7 +814,8 @@ void detail::Segmented::Render(
 
     keel::SmallArray<Rect, 16> segRects;
     SegmentedGridInfo grid;
-    ComputeSegmentRects(trackRect, items, opts, size, &canvas, theme, segRects, &grid);
+    bool useCompactLabels = false;
+    ComputeSegmentRects(trackRect, items, opts, size, &canvas, theme, segRects, &grid, &useCompactLabels);
     const keel::f32 pillRadius = keel::max(2.0f, trackRadius - inset);
 
     auto isSegmentSelected = [&](keel::usize idx) noexcept -> bool {
@@ -864,11 +944,12 @@ void detail::Segmented::Render(
         const keel::f32 pressShift = theme.Painter().GetButtonContentOffset(theme, pressed, false, segDisabled);
         const Rect contentRect(sr.x + pressShift, sr.y + pressShift, sr.w, sr.h);
 
+        const UiText& segText = ResolveSegmentItemText(item, useCompactLabels);
         const bool hasIcon = item.icon.IsValid();
-        const bool hasText = !item.text.empty();
+        const bool hasText = !segText.empty();
         const SegmentedBadgeDims badgeDims = MeasureSegmentedBadge(item.badge, size, &canvas, theme);
         const bool hasBadge = !item.badge.empty() && (badgeDims.width > 0.0f);
-        const keel::f32 fontSize = theme.ResolveFontSize(item.text, TextRole::LabelMedium, size);
+        const keel::f32 fontSize = theme.ResolveFontSize(segText, TextRole::LabelMedium, size);
         const keel::f32 iconSz = keel::min(cm.iconSize, keel::max(8.0f, keel::min(sr.w, sr.h) - 4.0f));
 
         auto drawBadgeAt = [&](keel::f32 bx, keel::f32 cy) noexcept {
@@ -907,10 +988,10 @@ void detail::Segmented::Render(
                         const Rect iconRect(contentRect.x + (contentRect.w - iconSz) * 0.5f, startY, iconSz, iconSz);
                         item.icon.Draw(canvas, iconRect, fgColor);
                         const Rect textRect(contentRect.x + padX, startY + iconSz + gapY, availW, fontSize + 2.0f);
-                        theme.Painter().DrawControlText(canvas, theme, item.text.text, textRect, fontSize, fgColor, segDisabled, 0.5f, 0.5f);
+                        theme.Painter().DrawControlText(canvas, theme, segText.text, textRect, fontSize, fgColor, segDisabled, 0.5f, 0.5f);
                     } else {
                         const Rect textRect(contentRect.x + padX, startY, availW, fontSize + 2.0f);
-                        theme.Painter().DrawControlText(canvas, theme, item.text.text, textRect, fontSize, fgColor, segDisabled, 0.5f, 0.5f);
+                        theme.Painter().DrawControlText(canvas, theme, segText.text, textRect, fontSize, fgColor, segDisabled, 0.5f, 0.5f);
                         const Rect iconRect(contentRect.x + (contentRect.w - iconSz) * 0.5f, startY + fontSize + gapY, iconSz, iconSz);
                         item.icon.Draw(canvas, iconRect, fgColor);
                     }
@@ -929,10 +1010,10 @@ void detail::Segmented::Render(
                     item.icon.Draw(canvas, iconRect, fgColor);
                 } else {
                     keel::FixedString<256> truncatedLabel;
-                    keel::StringRef displayLabel = item.text.text;
+                    keel::StringRef displayLabel = segText.text;
                     keel::f32 textW = canvas.MeasureText(displayLabel, fontSize).x;
                     if (textW > availTextW + kTextSubpixelTolerance) {
-                        truncatedLabel = TextUtil::TruncateWithEllipsis(item.text.text, availTextW, fontSize, &canvas);
+                        truncatedLabel = TextUtil::TruncateWithEllipsis(segText.text, availTextW, fontSize, &canvas);
                         displayLabel = truncatedLabel;
                         textW = keel::min(availTextW, canvas.MeasureText(displayLabel, fontSize).x);
                     }
@@ -978,10 +1059,10 @@ void detail::Segmented::Render(
             if (showBadge) {
                 const keel::f32 availTextW = keel::max(0.0f, availW - badgeDims.width - badgeDims.gap);
                 keel::FixedString<256> truncatedLabel;
-                keel::StringRef displayLabel = item.text.text;
+                keel::StringRef displayLabel = segText.text;
                 keel::f32 textW = canvas.MeasureText(displayLabel, fontSize).x;
                 if (textW > availTextW + kTextSubpixelTolerance) {
-                    truncatedLabel = TextUtil::TruncateWithEllipsis(item.text.text, availTextW, fontSize, &canvas);
+                    truncatedLabel = TextUtil::TruncateWithEllipsis(segText.text, availTextW, fontSize, &canvas);
                     displayLabel = truncatedLabel;
                     textW = keel::min(availTextW, canvas.MeasureText(displayLabel, fontSize).x);
                 }
@@ -991,7 +1072,7 @@ void detail::Segmented::Render(
                 theme.Painter().DrawControlText(canvas, theme, displayLabel, textRect, fontSize, fgColor, segDisabled, 0.0f, 0.5f);
                 drawBadgeAt(startX + textW + badgeDims.gap, contentRect.Center().y);
             } else {
-                theme.Painter().DrawControlText(canvas, theme, item.text.text, contentRect.Inset(padX, 0.0f), fontSize, fgColor, segDisabled, 0.5f, 0.5f);
+                theme.Painter().DrawControlText(canvas, theme, segText.text, contentRect.Inset(padX, 0.0f), fontSize, fgColor, segDisabled, 0.5f, 0.5f);
             }
         } else if (hasBadge) {
             drawBadgeAt(contentRect.x + (contentRect.w - badgeDims.width) * 0.5f, contentRect.Center().y);

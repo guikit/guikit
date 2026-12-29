@@ -923,7 +923,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
         if (opts.windowLayout) {
             if (auto tb = Toolbar(ui, {
                 .style = ToolbarStyle::Header,
-                .overflow = ToolbarOverflow::Clip,
+                .overflow = ToolbarOverflow::AutoCompact,
                 .gap = 8.0f,
                 .padding = Padding::Symmetric(10.0f, 0.0f),
                 .border = Border{.width = 1.0f, .radius = 0.0f},

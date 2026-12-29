@@ -22,15 +22,122 @@ namespace {
 struct ToolButtonPayload {
     ButtonOptions btn{};
     UiText origText{};
+    UiText compactText{};
+    Icon origIcon{};
+    Icon compactIcon{};
     UiText badge{};
     UiVariant badgeVariant{UiVariant::Primary};
     keel::f32 expandedWidth{0.0f};
+    keel::f32 compactLabelWidth{0.0f};
+    keel::f32 iconOnlyWidth{0.0f};
     keel::f32 splitChevronWidth{0.0f};
     bool origSquare{false};
+    bool collapsible{true};
     bool isSplit{false};
     bool chevronHovered{false};
     bool chevronPressed{false};
     bool chevronOpen{false};
+};
+
+struct ToolbarLabelPayload {
+    UiText label{};
+    TextOptions opts{};
+    keel::f32 expandedWidth{0.0f};
+    bool collapsible{true};
+};
+
+void ApplyToolButtonCompactTier(Node* child, detail::CompactTier tier, const UiTheme&) noexcept {
+    if (!child) return;
+    auto* p = child->As<ToolButtonPayload>();
+    if (!p) return;
+
+    child->collapsedHidden = 0u;
+    p->btn.square = p->origSquare;
+    p->btn.icon = p->origIcon;
+    p->btn.text = (p->origSquare && p->origIcon.IsValid()) ? UiText{} : p->origText;
+    keel::f32 targetW = p->expandedWidth;
+
+    if (p->collapsible && !p->origSquare && tier != detail::CompactTier::Expanded) {
+        const Icon effIcon = p->origIcon.IsValid() ? p->origIcon : p->compactIcon;
+        const bool canIconCollapse =
+            effIcon.IsValid() &&
+            !p->origText.empty() &&
+            p->btn.iconPlacement == Placement::Leading;
+        if (tier == detail::CompactTier::IconOnly && canIconCollapse) {
+            p->btn.square = p->isSplit || !p->btn.trailingIcon.IsValid();
+            p->btn.icon = effIcon;
+            p->btn.text = UiText{};
+            targetW = p->iconOnlyWidth;
+        } else if (!p->compactText.empty()) {
+            p->btn.square = false;
+            p->btn.icon = p->origIcon;
+            p->btn.text = p->compactText;
+            targetW = p->compactLabelWidth;
+        }
+    }
+
+    child->text = p->btn.text.text;
+    if (targetW > 0.0f) {
+        child->intrinsicSize.x = targetW;
+    }
+}
+
+void MeasureToolButtonTiers(
+    const Node* n,
+    ToolButtonPayload* p,
+    keel::f32 availableWidth,
+    ICanvas* canvas,
+    const UiTheme& theme
+) noexcept {
+    if (!p) return;
+    const keel::f32 splitExtra = p->isSplit ? p->splitChevronWidth : 0.0f;
+
+    p->btn.square = p->origSquare;
+    p->btn.icon = p->origIcon;
+    p->btn.text = (p->origSquare && p->origIcon.IsValid()) ? UiText{} : p->origText;
+    const Vec2 expSz = detail::Button::Measure(p->btn, n->uiSize, canvas, theme, availableWidth);
+    p->expandedWidth = expSz.x + splitExtra;
+    p->compactLabelWidth = p->expandedWidth;
+    p->iconOnlyWidth = p->expandedWidth;
+
+    if (p->collapsible && !p->origSquare) {
+        if (!p->compactText.empty()) {
+            ButtonOptions compactBtn = p->btn;
+            compactBtn.square = false;
+            compactBtn.icon = p->origIcon;
+            compactBtn.text = p->compactText;
+            p->compactLabelWidth = detail::Button::Measure(compactBtn, n->uiSize, canvas, theme, availableWidth).x + splitExtra;
+            p->iconOnlyWidth = p->compactLabelWidth;
+        }
+        const Icon effIcon = p->origIcon.IsValid() ? p->origIcon : p->compactIcon;
+        if (effIcon.IsValid() && !p->origText.empty() && p->btn.iconPlacement == Placement::Leading) {
+            ButtonOptions iconBtn = p->btn;
+            iconBtn.square = p->isSplit || !p->btn.trailingIcon.IsValid();
+            iconBtn.icon = effIcon;
+            iconBtn.text = UiText{};
+            p->iconOnlyWidth = detail::Button::Measure(iconBtn, n->uiSize, canvas, theme, availableWidth).x + splitExtra;
+        }
+    }
+}
+
+constexpr PanelHooks kToolButtonHooks{
+    .applyCompactTier = &ApplyToolButtonCompactTier
+};
+
+void ApplyToolbarLabelCompactTier(Node* child, detail::CompactTier tier, const UiTheme&) noexcept {
+    if (!child) return;
+    const auto* p = child->As<ToolbarLabelPayload>();
+    if (!p || !p->collapsible) {
+        child->collapsedHidden = 0u;
+        return;
+    }
+    const bool hide = (tier >= detail::CompactTier::CompactLabels);
+    child->collapsedHidden = hide ? 1u : 0u;
+    child->intrinsicSize.x = hide ? 0.0f : p->expandedWidth;
+}
+
+constexpr PanelHooks kToolbarLabelHooks{
+    .applyCompactTier = &ApplyToolbarLabelCompactTier
 };
 
 void RenderToolBadge(const Node* n, const ToolButtonPayload* p, ICanvas& canvas, const UiTheme& theme) noexcept {
@@ -241,6 +348,74 @@ void ToolbarScope::Gap(keel::f32 dp, keel::CallSite loc) {
     guikit::detail::Spacer::Gap(*m_ctx, dp, loc);
 }
 
+Response ToolbarScope::Label(
+    UiText text,
+    bool collapsible,
+    TextOptions textOpts,
+    keel::CallSite loc
+) {
+    if (!m_ctx) return Response{};
+    const Id id = m_ctx->MakeChildId(loc);
+    const bool effectiveDisabled = m_ctx->IsDisabled();
+    Response res = m_ctx->Interact(id);
+    if (effectiveDisabled) {
+        res.clicked = false;
+        res.hovered = false;
+        res.pressed = false;
+        res.rightClicked = false;
+        res.doubleClicked = false;
+    }
+
+    Node* node = m_ctx->CreateNode(NodeType::Text, id);
+    auto* data = m_ctx->AllocPayload<ToolbarLabelPayload>();
+    data->label = m_ctx->AllocText(text);
+    data->opts = textOpts;
+    data->collapsible = collapsible;
+
+    node->text = data->label.text;
+    node->SetPayload(data);
+    node->panelHooks = &kToolbarLabelHooks;
+    node->visualHash = keel::hash_args(data->opts.role, data->opts.variant, data->opts.align, data->label, data->collapsible);
+    node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
+        auto* d = const_cast<ToolbarLabelPayload*>(n->As<ToolbarLabelPayload>());
+        if (!d) {
+            return detail::Text::Measure(n->text, TextOptions{}, canvas, theme, availableWidth);
+        }
+        const Vec2 sz = detail::Text::Measure(d->label, d->opts, canvas, theme, availableWidth);
+        d->expandedWidth = sz.x;
+        return sz;
+    };
+    node->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& theme) noexcept {
+        if (n->IsCollapsedOut() || n->computedRect.w <= 0.0f || n->computedRect.h <= 0.0f) {
+            return;
+        }
+        const auto* d = n->As<ToolbarLabelPayload>();
+        UiText lbl = d ? d->label : UiText(n->text);
+        const TextOptions effOpts = d ? d->opts : TextOptions{};
+        if (!lbl.color.HasAny() &&
+            (effOpts.variant == UiVariant::Default || effOpts.variant == UiVariant::Secondary || effOpts.variant == UiVariant::Muted)) {
+            Color ambPrimary{};
+            Color ambSecondary{};
+            if (Control::ResolveAmbientContrastInk(n, theme, ambPrimary, ambSecondary)) {
+                const Color ink = (effOpts.variant == UiVariant::Default) ? ambPrimary : ambSecondary;
+                lbl.color = StateColor{ink, ink, ink};
+            }
+        }
+        detail::Text::Render(canvas, n->computedRect, lbl, effOpts, n->hovered, n->disabled, theme);
+    };
+    node->disabled = effectiveDisabled;
+    node->hovered = res.hovered;
+    node->pressed = res.pressed;
+    node->align = textOpts.align;
+    node->uiSize = m_opts.size;
+    node->widthIndependentHeight = 1u;
+    node->widthMode = SizeMode::Fit;
+    node->heightMode = SizeMode::Fit;
+
+    m_ctx->AdaptChildToContainer(node);
+    return res;
+}
+
 Response ToolbarScope::Action(
     ToolButtonOptions opts,
     keel::CallSite loc
@@ -398,13 +573,19 @@ ToolbarScope detail::Toolbar::Open(
     const UiSize activeSize = opts.size;
     const bool effectiveDisabled = node->disabled;
     const bool isVertical = (opts.orientation == Orientation::Vertical);
-    const SurfaceRole toolbarRole = (opts.style == ToolbarStyle::Floating) ? SurfaceRole::Raised : SurfaceRole::DockEdge;
-    const bool isFloatingPanel = (opts.style == ToolbarStyle::Floating) ||
+    const bool isInline = (opts.style == ToolbarStyle::Inline);
+    const SurfaceRole toolbarRole = isInline
+        ? SurfaceRole::None
+        : ((opts.style == ToolbarStyle::Floating) ? SurfaceRole::Raised : SurfaceRole::DockEdge);
+    const bool isFloatingPanel = isInline ||
+        (opts.style == ToolbarStyle::Floating) ||
         (opts.style == ToolbarStyle::Surface && theme.shellStyle == ShellStyle::Floating);
     const DockSeam toolbarSeam = isFloatingPanel
         ? DockSeam::None
         : (isVertical ? DockSeam::Right : DockSeam::Bottom);
-    const keel::f32 toolbarBorderW = (opts.border.width > 0.0f) ? opts.border.width : theme.shell.panelBorderWidth;
+    const keel::f32 toolbarBorderW = isInline
+        ? opts.border.width
+        : ((opts.border.width > 0.0f) ? opts.border.width : theme.shell.panelBorderWidth);
     const keel::f32 toolbarFrameInset = theme.Painter().GetSurfaceFrameInset(
         theme,
         toolbarRole,
@@ -413,7 +594,6 @@ ToolbarScope detail::Toolbar::Open(
         toolbarSeam
     );
     const ComponentMetrics& m = theme.GetMetrics(activeSize);
-    const keel::f32 barExtent = m.defaultHeight + 8.0f + keel::max(0.0f, toolbarFrameInset - 1.0f) * 2.0f;
 
     Response res{};
     res.id = id;
@@ -445,12 +625,18 @@ ToolbarScope detail::Toolbar::Open(
         } else {
             toolbarPadding = theme.ResolvePadding(opts.padding, UiSize::None, density);
         }
+    } else if (isInline) {
+        toolbarPadding = Padding::All(0.0f);
     } else {
         toolbarPadding = isVertical
             ? Padding::Symmetric(crossPad, defaultGap)
             : Padding::Symmetric(defaultGap, crossPad);
     }
     node->padding = toolbarPadding;
+
+    const keel::f32 barExtent = isInline
+        ? (m.defaultHeight + (isVertical ? toolbarPadding.Horizontal() : toolbarPadding.Vertical()) + toolbarFrameInset * 2.0f)
+        : (m.defaultHeight + 8.0f + keel::max(0.0f, toolbarFrameInset - 1.0f) * 2.0f);
 
     if (isVertical) {
         node->widthMode = SizeMode::Fixed;
@@ -511,9 +697,11 @@ ToolbarScope detail::Toolbar::Open(
         (surfaceParent->cornerRadius > 0.0f) &&
         (surfaceParent->backgroundColor.a > 0u);
 
-    const Color styleBg = (opts.style == ToolbarStyle::Floating)
-        ? pal.surfaceElevated
-        : (insideRoundedSurface ? Color::Transparent() : pal.surface);
+    const Color styleBg = isInline
+        ? Color::Transparent()
+        : ((opts.style == ToolbarStyle::Floating)
+            ? pal.surfaceElevated
+            : (insideRoundedSurface ? Color::Transparent() : pal.surface));
     if (!opts.background.IsBackgroundEnabled(true)) {
         node->backgroundColor = Color::Transparent();
     } else if (opts.background.HasAny()) {
@@ -539,7 +727,7 @@ ToolbarScope detail::Toolbar::Open(
 
     if (opts.border.radius.has_value()) {
         node->cornerRadius = *opts.border.radius;
-    } else if (opts.style == ToolbarStyle::Header) {
+    } else if (opts.style == ToolbarStyle::Header || isInline) {
         node->cornerRadius = 0.0f;
     } else if (opts.style == ToolbarStyle::Floating) {
         node->cornerRadius = theme.ResolveRadius(keel::kNullOpt, activeSize) + 2.0f;
@@ -598,11 +786,22 @@ Response detail::Toolbar::ToolButton(
     }
 
     if (res.hovered) {
-        const bool wasCompacted = opts.icon.IsValid() && !opts.text.empty() &&
-                                  res.rect.w > 0.0f && res.rect.w <= res.rect.h + 2.0f;
+        bool wasCompacted = false;
+        if (opts.tooltip.empty() && !opts.text.empty() && !opts.square && opts.collapsible &&
+            (!opts.compactText.empty() || opts.icon.IsValid() || opts.compactIcon.IsValid()) &&
+            res.rect.w > 0.0f) {
+            ButtonOptions fullBtn{};
+            fullBtn.text = opts.text;
+            fullBtn.icon = opts.icon;
+            fullBtn.trailingIcon = opts.trailingIcon;
+            fullBtn.iconPlacement = opts.iconPlacement;
+            fullBtn.badge = opts.badge;
+            const keel::f32 fullW = detail::Button::Measure(fullBtn, activeSize, ctx.GetCanvas(), ctx.GetTheme()).x;
+            wasCompacted = (res.rect.w + 0.5f < fullW);
+        }
         const UiText effTooltip = !opts.tooltip.empty()
             ? opts.tooltip
-            : ((opts.square || wasCompacted) && !opts.text.empty() ? opts.text : UiText{});
+            : (((opts.square && opts.icon.IsValid()) || wasCompacted) && !opts.text.empty() ? opts.text : UiText{});
         if (!effTooltip.empty()) {
             ctx.SetTooltip(effTooltip, res.rect);
         }
@@ -612,11 +811,15 @@ Response detail::Toolbar::ToolButton(
 
     auto* payload = ctx.AllocPayload<ToolButtonPayload>();
     payload->origText = ctx.AllocText(opts.text);
+    payload->compactText = ctx.AllocText(opts.compactText);
+    payload->origIcon = ctx.AllocIcon(opts.icon);
+    payload->compactIcon = ctx.AllocIcon(opts.compactIcon);
     payload->origSquare = opts.square;
+    payload->collapsible = opts.collapsible;
     payload->btn.text = opts.square ? UiText{} : payload->origText;
     payload->btn.tooltip = ctx.AllocText(opts.tooltip);
     node->text = payload->btn.text.text;
-    payload->btn.icon = ctx.AllocIcon(opts.icon);
+    payload->btn.icon = payload->origIcon;
     payload->btn.trailingIcon = ctx.AllocIcon(opts.trailingIcon);
     const ButtonStyle resolvedStyle = opts.style.value_or(ButtonStyle::Ghost);
     payload->btn.style = resolvedStyle;
@@ -635,6 +838,7 @@ Response detail::Toolbar::ToolButton(
     payload->badgeVariant = (opts.variant == UiVariant::Default) ? UiVariant::Primary : opts.variant;
 
     node->SetPayload(payload);
+    node->panelHooks = &kToolButtonHooks;
     node->visualHash = keel::hash_args(
         keel::as<keel::u8>(resolvedStyle),
         keel::as<keel::u8>(opts.variant),
@@ -643,28 +847,27 @@ Response detail::Toolbar::ToolButton(
         opts.iconPlacement,
         opts.active,
         opts.square,
+        opts.collapsible,
         opts.iconColor.value_or(Color::Transparent()),
         opts.width,
         opts.minWidth.value_or(0.0f),
         activeSize,
-        keel::as<keel::u8>(payload->btn.icon.GetType()),
-        keel::as<keel::u8>(payload->btn.icon.GetId()),
-        payload->btn.icon.GetPath(),
+        keel::as<keel::u8>(payload->origIcon.GetType()),
+        keel::as<keel::u8>(payload->origIcon.GetId()),
+        payload->origIcon.GetPath(),
+        keel::as<keel::u8>(payload->compactIcon.GetType()),
+        keel::as<keel::u8>(payload->compactIcon.GetId()),
+        payload->compactIcon.GetPath(),
         payload->origText,
+        payload->compactText,
         payload->badge
     );
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         auto* p = const_cast<ToolButtonPayload*>(n->As<ToolButtonPayload>());
-        if (p) {
-            p->btn.square = p->origSquare;
-            p->btn.text = p->origSquare ? UiText{} : p->origText;
-        }
+        MeasureToolButtonTiers(n, p, availableWidth, canvas, theme);
         Vec2 sz = detail::Button::Measure(p ? p->btn : ButtonOptions{}, n->uiSize, canvas, theme, availableWidth);
         if (p) {
-            if (p->isSplit) {
-                sz.x += p->splitChevronWidth;
-            }
-            p->expandedWidth = sz.x;
+            sz.x = p->expandedWidth;
         }
         return sz;
     };
@@ -744,11 +947,15 @@ SplitButtonResponse detail::Toolbar::SplitButton(
 
     auto* payload = ctx.AllocPayload<ToolButtonPayload>();
     payload->origText = ctx.AllocText(opts.text);
+    payload->compactText = ctx.AllocText(opts.compactText);
+    payload->origIcon = ctx.AllocIcon(opts.icon);
+    payload->compactIcon = ctx.AllocIcon(opts.compactIcon);
     payload->origSquare = opts.square;
+    payload->collapsible = opts.collapsible;
     payload->btn.text = opts.square ? UiText{} : payload->origText;
     payload->btn.tooltip = ctx.AllocText(opts.tooltip);
     node->text = payload->btn.text.text;
-    payload->btn.icon = ctx.AllocIcon(opts.icon);
+    payload->btn.icon = payload->origIcon;
     payload->btn.trailingIcon = ctx.AllocIcon(opts.trailingIcon);
     const ButtonStyle resolvedStyle = opts.style.value_or(ButtonStyle::Ghost);
     payload->btn.style = resolvedStyle;
@@ -790,11 +997,22 @@ SplitButtonResponse detail::Toolbar::SplitButton(
     }
     const ContextMenuResponse menuRes = detail::ContextMenu::Run(ctx, dropState.open, menuItems, menuOpts, loc);
     if ((baseRes.hovered || payload->chevronHovered) && !menuRes.isOpen) {
-        const bool wasCompacted = opts.icon.IsValid() && !opts.text.empty() &&
-                                  prevRect.w > 0.0f && prevRect.w <= prevRect.h + chevW + 2.0f;
+        bool wasCompacted = false;
+        if (opts.tooltip.empty() && !opts.text.empty() && !opts.square && opts.collapsible &&
+            (!opts.compactText.empty() || opts.icon.IsValid() || opts.compactIcon.IsValid()) &&
+            prevRect.w > 0.0f) {
+            ButtonOptions fullBtn{};
+            fullBtn.text = opts.text;
+            fullBtn.icon = opts.icon;
+            fullBtn.trailingIcon = opts.trailingIcon;
+            fullBtn.iconPlacement = opts.iconPlacement;
+            fullBtn.badge = opts.badge;
+            const keel::f32 fullW = detail::Button::Measure(fullBtn, activeSize, ctx.GetCanvas(), ctx.GetTheme()).x + chevW;
+            wasCompacted = (prevRect.w + 0.5f < fullW);
+        }
         const UiText effTooltip = !opts.tooltip.empty()
             ? opts.tooltip
-            : ((opts.square || wasCompacted) && !opts.text.empty() ? opts.text : UiText{});
+            : (((opts.square && opts.icon.IsValid()) || wasCompacted) && !opts.text.empty() ? opts.text : UiText{});
         if (!effTooltip.empty()) {
             ctx.SetTooltip(effTooltip, prevRect);
         }
@@ -803,6 +1021,7 @@ SplitButtonResponse detail::Toolbar::SplitButton(
     payload->chevronPressed = !effectiveDisabled && inChevron && (ctx.IsMouseClicked() || menuRes.isOpen);
 
     node->SetPayload(payload);
+    node->panelHooks = &kToolButtonHooks;
     node->visualHash = keel::hash_args(
         keel::as<keel::u8>(resolvedStyle),
         keel::as<keel::u8>(opts.variant),
@@ -811,14 +1030,19 @@ SplitButtonResponse detail::Toolbar::SplitButton(
         opts.iconPlacement,
         opts.active,
         opts.square,
+        opts.collapsible,
         opts.iconColor.value_or(Color::Transparent()),
         opts.width,
         opts.minWidth.value_or(0.0f),
         activeSize,
-        keel::as<keel::u8>(payload->btn.icon.GetType()),
-        keel::as<keel::u8>(payload->btn.icon.GetId()),
-        payload->btn.icon.GetPath(),
+        keel::as<keel::u8>(payload->origIcon.GetType()),
+        keel::as<keel::u8>(payload->origIcon.GetId()),
+        payload->origIcon.GetPath(),
+        keel::as<keel::u8>(payload->compactIcon.GetType()),
+        keel::as<keel::u8>(payload->compactIcon.GetId()),
+        payload->compactIcon.GetPath(),
         payload->origText,
+        payload->compactText,
         payload->badge,
         payload->isSplit,
         payload->chevronHovered,
@@ -827,14 +1051,10 @@ SplitButtonResponse detail::Toolbar::SplitButton(
     );
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
         auto* p = const_cast<ToolButtonPayload*>(n->As<ToolButtonPayload>());
-        if (p) {
-            p->btn.square = p->origSquare;
-            p->btn.text = p->origSquare ? UiText{} : p->origText;
-        }
+        MeasureToolButtonTiers(n, p, availableWidth, canvas, theme);
         Vec2 sz = detail::Button::Measure(p ? p->btn : ButtonOptions{}, n->uiSize, canvas, theme, availableWidth);
         if (p) {
-            sz.x += p->splitChevronWidth;
-            p->expandedWidth = sz.x;
+            sz.x = p->expandedWidth;
         }
         return sz;
     };
@@ -950,32 +1170,35 @@ void detail::Toolbar::Arrange(
 
         keel::f32 nonFlexSum = 0.0f;
         keel::f32 totalFlexGrow = 0.0f;
-        keel::u32 flowCount = 0;
+        keel::u32 nonSpacerFlowCount = 0;
         keel::u32 spacerCount = 0;
         bool hasNonSpacerStretch = false;
         keel::f32 zoneWidthSum[3] = {0.0f, 0.0f, 0.0f};
         keel::u32 zoneItemCount[3] = {0u, 0u, 0u};
         for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-            if (child->IsOutOfFlow()) continue;
-            ++flowCount;
-            if (child->isSpacer || child->widthMode == SizeMode::Stretch) {
+            if (child->IsOutOfFlow() || child->IsCollapsedOut()) continue;
+            if (child->isSpacer) {
                 totalFlexGrow += keel::max(0.01f, child->flexGrow);
-                if (child->isSpacer) {
-                    ++spacerCount;
-                } else {
-                    hasNonSpacerStretch = true;
-                }
+                ++spacerCount;
             } else {
-                const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
-                nonFlexSum += cw;
-                if (spacerCount < 3u) {
-                    zoneWidthSum[spacerCount] += cw;
-                    ++zoneItemCount[spacerCount];
+                ++nonSpacerFlowCount;
+                if (child->widthMode == SizeMode::Stretch) {
+                    totalFlexGrow += keel::max(0.01f, child->flexGrow);
+                    hasNonSpacerStretch = true;
+                } else {
+                    const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
+                    nonFlexSum += cw;
+                    if (spacerCount < 3u) {
+                        zoneWidthSum[spacerCount] += cw;
+                        ++zoneItemCount[spacerCount];
+                    }
                 }
             }
         }
 
-        const keel::f32 totalGap = (flowCount > 1) ? keel::as<keel::f32>(flowCount - 1) * node->gap : 0.0f;
+        const keel::f32 totalGap = (nonSpacerFlowCount > 1u)
+            ? keel::as<keel::f32>(nonSpacerFlowCount - 1u) * node->gap
+            : 0.0f;
         const keel::f32 freeSpace = keel::max(0.0f, fW - totalGap - nonFlexSum);
         if (node->scroll) {
             node->scroll->contentSize = {nonFlexSum + totalGap, fH};
@@ -986,30 +1209,26 @@ void detail::Toolbar::Arrange(
                                    (spacerCount == 2u) && !hasNonSpacerStretch;
         keel::f32 centeredSpacers[2] = {0.0f, 0.0f};
         if (balanceCenter) {
-            const keel::f32 leadSpan = zoneWidthSum[0] + keel::as<keel::f32>(zoneItemCount[0]) * node->gap;
+            const keel::f32 leadVisualW = (zoneItemCount[0] > 0u)
+                ? (zoneWidthSum[0] + keel::as<keel::f32>(zoneItemCount[0] - 1u) * node->gap)
+                : 0.0f;
             const keel::f32 midVisualW = (zoneItemCount[1] > 0u)
                 ? (zoneWidthSum[1] + keel::as<keel::f32>(zoneItemCount[1] - 1u) * node->gap)
                 : 0.0f;
-            const keel::f32 idealSp1 = (fW - midVisualW) * 0.5f - leadSpan - node->gap;
+            const keel::f32 leadMidGap = (zoneItemCount[0] > 0u && zoneItemCount[1] > 0u) ? node->gap : 0.0f;
+            const keel::f32 idealSp1 = (fW - midVisualW) * 0.5f - leadVisualW - leadMidGap;
             centeredSpacers[0] = keel::clamp(idealSp1, 0.0f, freeSpace);
             centeredSpacers[1] = freeSpace - centeredSpacers[0];
         }
 
         keel::f32 curX = sX;
         keel::u32 seenSpacers = 0u;
+        bool prevHadNonSpacer = false;
         for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
             if (child->IsOutOfFlow()) continue;
-            keel::f32 childW = 0.0f;
-            if (child->isSpacer && balanceCenter && seenSpacers < 2u) {
-                childW = centeredSpacers[seenSpacers++];
-            } else if (child->isSpacer || child->widthMode == SizeMode::Stretch) {
-                childW = (totalFlexGrow > 0.0f)
-                    ? (freeSpace * (keel::max(0.01f, child->flexGrow) / totalFlexGrow))
-                    : 0.0f;
-            } else if (child->widthMode == SizeMode::Fixed) {
-                childW = child->fixedWidth;
-            } else {
-                childW = child->intrinsicSize.x;
+            if (child->IsCollapsedOut()) {
+                child->computedRect = Rect(curX, sY, 0.0f, 0.0f);
+                continue;
             }
             const keel::f32 childH = (child->heightMode == SizeMode::Fixed) ? child->fixedHeight :
                                  (child->heightMode == SizeMode::Stretch ? fH : child->intrinsicSize.y);
@@ -1019,38 +1238,61 @@ void detail::Toolbar::Arrange(
             } else if (node->align == Alignment::End) {
                 childY += (fH - childH);
             }
+            if (child->isSpacer) {
+                const keel::f32 spW = (balanceCenter && seenSpacers < 2u)
+                    ? centeredSpacers[seenSpacers++]
+                    : ((totalFlexGrow > 0.0f)
+                        ? (freeSpace * (keel::max(0.01f, child->flexGrow) / totalFlexGrow))
+                        : 0.0f);
+                child->computedRect = Rect(curX, childY, spW, childH);
+                Solver::Arrange(child, child->computedRect, theme);
+                curX += spW;
+                continue;
+            }
+            if (prevHadNonSpacer) {
+                curX += node->gap;
+            }
+            prevHadNonSpacer = true;
+
+            keel::f32 childW = 0.0f;
+            if (child->widthMode == SizeMode::Stretch) {
+                childW = (totalFlexGrow > 0.0f)
+                    ? (freeSpace * (keel::max(0.01f, child->flexGrow) / totalFlexGrow))
+                    : 0.0f;
+            } else if (child->widthMode == SizeMode::Fixed) {
+                childW = child->fixedWidth;
+            } else {
+                childW = child->intrinsicSize.x;
+            }
             child->computedRect = Rect(curX, childY, childW, childH);
             Solver::Arrange(child, child->computedRect, theme);
-            curX += childW + node->gap;
+            curX += childW;
         }
     };
 
     const keel::f32 availContentW = keel::max(0.0f, w - effPad.Horizontal());
-    keel::f32 expandedTotalW = 0.0f;
-    keel::u32 flowCount = 0;
-
-    for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-        if (child->IsOutOfFlow()) continue;
-        if (child->type == NodeType::Button) {
-            if (auto* p = child->As<ToolButtonPayload>()) {
-                p->btn.square = p->origSquare;
-                p->btn.text = p->origSquare ? UiText{} : p->origText;
-                child->text = p->btn.text.text;
-                if (p->expandedWidth > 0.0f) {
-                    child->intrinsicSize.x = p->expandedWidth;
-                }
+    auto applyTierAndSumWidth = [&](detail::CompactTier tier) -> keel::f32 {
+        keel::f32 totalW = 0.0f;
+        keel::u32 nonSpacerCount = 0u;
+        for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
+            if (child->IsOutOfFlow()) continue;
+            if (child->panelHooks && child->panelHooks->applyCompactTier) {
+                child->panelHooks->applyCompactTier(child, tier, theme);
+            } else {
+                child->collapsedHidden = 0u;
             }
-        }
-        ++flowCount;
-        if (!child->isSpacer) {
+            if (child->IsCollapsedOut() || child->isSpacer) continue;
+            ++nonSpacerCount;
             const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
-            expandedTotalW += cw;
+            totalW += cw;
         }
-    }
-    if (flowCount > 1) {
-        expandedTotalW += keel::as<keel::f32>(flowCount - 1) * node->gap;
-    }
+        if (nonSpacerCount > 1u) {
+            totalW += keel::as<keel::f32>(nonSpacerCount - 1u) * node->gap;
+        }
+        return totalW;
+    };
 
+    const keel::f32 expandedTotalW = applyTierAndSumWidth(detail::CompactTier::Expanded);
     auto* cData = node->As<CarouselData>();
     if (expandedTotalW <= availContentW + 0.5f || (cData && cData->clipOverflow)) {
         arrangeFittingRow(expandedTotalW);
@@ -1058,32 +1300,15 @@ void detail::Toolbar::Arrange(
     }
 
     if (cData && cData->autoCompact) {
-        keel::f32 compactTotalW = 0.0f;
-        for (Node* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-            if (child->IsOutOfFlow()) continue;
-            if (child->type == NodeType::Button) {
-                if (auto* p = child->As<ToolButtonPayload>()) {
-                    if (!p->origSquare && p->btn.icon.IsValid() && !p->origText.empty() &&
-                        p->btn.iconPlacement == Placement::Leading) {
-                        p->btn.square = true;
-                        p->btn.text = UiText{};
-                        child->text = {};
-                        child->intrinsicSize.x = detail::Button::Measure(p->btn, child->uiSize, nullptr, theme).x +
-                                                 (p->isSplit ? p->splitChevronWidth : 0.0f);
-                    }
-                }
-            }
-            if (!child->isSpacer) {
-                const keel::f32 cw = (child->widthMode == SizeMode::Fixed) ? child->fixedWidth : child->intrinsicSize.x;
-                compactTotalW += cw;
-            }
-        }
-        if (flowCount > 1) {
-            compactTotalW += keel::as<keel::f32>(flowCount - 1) * node->gap;
+        const keel::f32 tier1TotalW = applyTierAndSumWidth(detail::CompactTier::CompactLabels);
+        if (tier1TotalW <= availContentW + 0.5f) {
+            arrangeFittingRow(tier1TotalW);
+            return;
         }
 
-        if (compactTotalW <= availContentW + 0.5f) {
-            arrangeFittingRow(compactTotalW);
+        const keel::f32 tier2TotalW = applyTierAndSumWidth(detail::CompactTier::IconOnly);
+        if (tier2TotalW <= availContentW + 0.5f) {
+            arrangeFittingRow(tier2TotalW);
             return;
         }
     }

@@ -17,11 +17,58 @@ struct SplitButtonState {
 
 struct SplitButtonPayload {
     ButtonOptions btn{};
+    UiText origText{};
+    Icon origIcon{};
     keel::f32 loadingPhase{0.0f};
     keel::f32 chevronWidth{24.0f};
+    keel::f32 expandedWidth{0.0f};
+    keel::f32 compactLabelWidth{0.0f};
+    keel::f32 iconOnlyWidth{0.0f};
     bool chevronHovered{false};
     bool chevronPressed{false};
     bool chevronOpen{false};
+};
+
+ControlSpec EffectiveSplitControl(const ButtonOptions& opts, UiSize size, const UiTheme& theme) noexcept;
+
+void ApplySplitButtonCompactTier(Node* child, detail::CompactTier tier, const UiTheme&) noexcept {
+    if (!child) return;
+    auto* p = child->As<SplitButtonPayload>();
+    if (!p) return;
+
+    child->collapsedHidden = 0u;
+    p->btn.square = false;
+    p->btn.icon = p->origIcon;
+    p->btn.text = p->origText;
+    keel::f32 targetW = p->expandedWidth;
+
+    if (p->btn.collapsible && !p->btn.width.IsFixed() && tier != detail::CompactTier::Expanded) {
+        const Icon effIcon = p->origIcon.IsValid() ? p->origIcon : p->btn.compactIcon;
+        const bool canIconCollapse =
+            effIcon.IsValid() &&
+            !p->origText.empty() &&
+            p->btn.iconPlacement == Placement::Leading;
+        if (tier == detail::CompactTier::IconOnly && canIconCollapse) {
+            p->btn.square = true;
+            p->btn.icon = effIcon;
+            p->btn.text = UiText{};
+            targetW = p->iconOnlyWidth;
+        } else if (!p->btn.compactText.empty()) {
+            p->btn.square = false;
+            p->btn.icon = p->origIcon;
+            p->btn.text = p->btn.compactText;
+            targetW = p->compactLabelWidth;
+        }
+    }
+
+    child->text = p->btn.text.text;
+    if (targetW > 0.0f) {
+        child->intrinsicSize.x = targetW;
+    }
+}
+
+constexpr PanelHooks kSplitButtonCompactHooks{
+    .applyCompactTier = &ApplySplitButtonCompactTier
 };
 
 keel::f32 ComputeChevronWidth(const ComponentMetrics& m) noexcept {
@@ -274,23 +321,45 @@ SplitPrepared RunSplitButtonShell(
     optsCopy.square = false;
     optsCopy.trailingIcon = {};
     optsCopy.text = ctx.AllocText(opts.text);
+    optsCopy.compactText = ctx.AllocText(opts.compactText);
     optsCopy.badge = ctx.AllocText(opts.badge);
     optsCopy.tooltip = ctx.AllocText(opts.tooltip);
     if (!opts.icon.GetPath().empty()) {
         optsCopy.icon = opts.icon.WithPath(ctx.AllocString(opts.icon.GetPath()));
+    }
+    if (!opts.compactIcon.GetPath().empty()) {
+        optsCopy.compactIcon = opts.compactIcon.WithPath(ctx.AllocString(opts.compactIcon.GetPath()));
     }
 
     const bool visualOpen = dropState.open && dropState.popupId.IsValid() && ctx.IsPopupOpen(dropState.popupId);
     const bool chevHovered = !interactionBlocked && inChevron;
     const bool chevPressed = !interactionBlocked && inChevron && (ctx.IsMouseDown() || visualOpen);
 
-    if ((baseRes.hovered || chevHovered) && !visualOpen && !opts.tooltip.empty()) {
-        ctx.SetTooltip(opts.tooltip, prevRect);
+    if ((baseRes.hovered || chevHovered) && !visualOpen) {
+        bool wasCompacted = false;
+        if (opts.tooltip.empty() && !opts.text.empty() && opts.collapsible &&
+            (!opts.compactText.empty() || opts.icon.IsValid() || opts.compactIcon.IsValid()) &&
+            prevRect.w > 0.0f) {
+            ButtonOptions inner = optsCopy;
+            inner.width = AxisSize::Fit();
+            inner.minWidth = keel::kNullOpt;
+            inner.maxWidth = keel::kNullOpt;
+            const keel::f32 fullW = detail::Button::Measure(inner, activeSize, ctx.GetCanvas(), ctx.GetTheme()).x + chevW;
+            wasCompacted = (prevRect.w + 0.5f < fullW);
+        }
+        const UiText& effTooltip = !opts.tooltip.empty()
+            ? opts.tooltip
+            : ((wasCompacted && !opts.text.empty()) ? opts.text : UiText{});
+        if (!effTooltip.empty()) {
+            ctx.SetTooltip(effTooltip, prevRect);
+        }
     }
 
     Node* node = ctx.CreateNode(NodeType::Button, id);
     auto* payload = ctx.AllocPayload<SplitButtonPayload>(SplitButtonPayload{
         .btn = optsCopy,
+        .origText = optsCopy.text,
+        .origIcon = optsCopy.icon,
         .loadingPhase = loadingPhase,
         .chevronWidth = chevW,
         .chevronHovered = chevHovered,
@@ -299,6 +368,11 @@ SplitPrepared RunSplitButtonShell(
     });
     node->text = payload->btn.text.text;
     node->SetPayload(payload);
+    if (payload->btn.collapsible && !payload->btn.width.IsFixed() &&
+        (!payload->btn.compactText.empty() ||
+         ((payload->origIcon.IsValid() || payload->btn.compactIcon.IsValid()) && !payload->origText.empty()))) {
+        node->panelHooks = &kSplitButtonCompactHooks;
+    }
 
     const ControlSpec ctrl = EffectiveSplitControl(payload->btn, activeSize, ctx.GetTheme());
     node->visualHash = keel::hash_args(
@@ -308,6 +382,7 @@ SplitPrepared RunSplitButtonShell(
         keel::as<keel::u8>(payload->btn.align),
         payload->btn.active,
         payload->btn.loading,
+        payload->btn.collapsible,
         loadingPhase,
         payload->btn.iconColor.value_or(Color::Transparent()),
         payload->btn.width,
@@ -315,10 +390,14 @@ SplitPrepared RunSplitButtonShell(
         activeSize,
         payload->btn.background,
         payload->btn.border,
-        keel::as<keel::u8>(payload->btn.icon.GetType()),
-        keel::as<keel::u8>(payload->btn.icon.GetId()),
-        payload->btn.icon.GetPath(),
-        payload->btn.text,
+        keel::as<keel::u8>(payload->origIcon.GetType()),
+        keel::as<keel::u8>(payload->origIcon.GetId()),
+        payload->origIcon.GetPath(),
+        keel::as<keel::u8>(payload->btn.compactIcon.GetType()),
+        keel::as<keel::u8>(payload->btn.compactIcon.GetId()),
+        payload->btn.compactIcon.GetPath(),
+        payload->origText,
+        payload->btn.compactText,
         payload->btn.badge,
         chevW,
         chevHovered,
@@ -328,21 +407,49 @@ SplitPrepared RunSplitButtonShell(
 
     node->widthIndependentHeight = 1u;
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
-        const auto* p = n->As<SplitButtonPayload>();
+        auto* p = const_cast<SplitButtonPayload*>(n->As<SplitButtonPayload>());
         if (!p) return {};
-        ButtonOptions inner = p->btn;
-        inner.width = AxisSize::Fit();
-        inner.minWidth = keel::kNullOpt;
-        inner.maxWidth = keel::kNullOpt;
-        Vec2 sz = detail::Button::Measure(inner, n->uiSize, canvas, theme, availableWidth);
-        sz.x += p->chevronWidth;
         const ControlSpec c = EffectiveSplitControl(p->btn, n->uiSize, theme);
-        if (c.width.IsFixed()) {
-            sz.x = c.width.Dp();
-        } else if (c.minWidth.has_value()) {
-            sz.x = keel::max(*c.minWidth, sz.x);
+        auto measureVariant = [&](const ButtonOptions& b) noexcept -> Vec2 {
+            ButtonOptions inner = b;
+            inner.width = AxisSize::Fit();
+            inner.minWidth = keel::kNullOpt;
+            inner.maxWidth = keel::kNullOpt;
+            Vec2 sz = detail::Button::Measure(inner, n->uiSize, canvas, theme, availableWidth);
+            sz.x += p->chevronWidth;
+            if (c.width.IsFixed()) {
+                sz.x = c.width.Dp();
+            } else if (c.minWidth.has_value()) {
+                sz.x = keel::max(*c.minWidth, sz.x);
+            }
+            return Control::Measure(sz, c, theme);
+        };
+        p->btn.square = false;
+        p->btn.icon = p->origIcon;
+        p->btn.text = p->origText;
+        const Vec2 expSz = measureVariant(p->btn);
+        p->expandedWidth = expSz.x;
+        p->compactLabelWidth = expSz.x;
+        p->iconOnlyWidth = expSz.x;
+        if (p->btn.collapsible && !p->btn.width.IsFixed()) {
+            if (!p->btn.compactText.empty()) {
+                ButtonOptions compactBtn = p->btn;
+                compactBtn.square = false;
+                compactBtn.icon = p->origIcon;
+                compactBtn.text = p->btn.compactText;
+                p->compactLabelWidth = measureVariant(compactBtn).x;
+                p->iconOnlyWidth = p->compactLabelWidth;
+            }
+            const Icon effIcon = p->origIcon.IsValid() ? p->origIcon : p->btn.compactIcon;
+            if (effIcon.IsValid() && !p->origText.empty() && p->btn.iconPlacement == Placement::Leading) {
+                ButtonOptions iconBtn = p->btn;
+                iconBtn.square = true;
+                iconBtn.icon = effIcon;
+                iconBtn.text = UiText{};
+                p->iconOnlyWidth = measureVariant(iconBtn).x;
+            }
         }
-        return Control::Measure(sz, c, theme);
+        return expSz;
     };
     node->renderFn = &RenderSplitButtonNode;
     node->uiSize = activeSize;

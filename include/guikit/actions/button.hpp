@@ -41,6 +41,9 @@ struct ButtonOptions {
     UiVariant variant{UiVariant::Default};          ///< Semantic tone (`Default`, `Primary`, `Success`, `Warning`, `Danger`, `Info`)
     StateColor background{};                        ///< Optional low-level background fill override (`{}` = theme default, `StateColor::None()` = transparent)
     Border border{};                                ///< Optional low-level border width, color, and radius override
+    UiText compactText{};                           ///< Optional shorter label used by Toolbar AutoCompact before icon collapse
+    Icon compactIcon{};                             ///< Optional icon used when a text-only button collapses to icon-only in Toolbar AutoCompact
+    bool collapsible{true};                         ///< Allow Toolbar AutoCompact to shorten/collapse this button when space is tight
 };
 
 /// Autonomous Button widget logic (execution, measuring, and rendering).

@@ -24,6 +24,7 @@ struct SegmentedItem {
     UiText tooltip{};                              ///< Optional per-segment tooltip on hover
     bool disabled{false};                          ///< Whether this individual segment is non-interactive and dimmed
     UiText badge{};                                ///< Optional trailing pill badge after text (e.g. count or alert indicator)
+    UiText compactText{};                          ///< Optional shorter segment label used by Toolbar AutoCompact
 };
 
 /// Clean configuration options for Segmented control (button group / multi-segment switch) widget.

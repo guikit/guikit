@@ -6,6 +6,7 @@
 #include "guikit/core/geometry.hpp"
 #include "guikit/core/response.hpp"
 #include "guikit/core/sizing.hpp"
+#include "guikit/display/text.hpp"
 #include "guikit/graphics/color.hpp"
 #include "guikit/graphics/icon.hpp"
 #include "guikit/overlays/context_menu.hpp"
@@ -25,7 +26,8 @@ class ICanvas;
 enum class ToolbarStyle : keel::u8 {
     Surface,    ///< Adaptive shell toolbar stretching across the parent container (follows theme.shellStyle: flush in Docked, rounded panel in Floating)
     Header,     ///< Flush edge-to-edge header strip (0px corner radius, 1px subtle border)
-    Floating    ///< Compact fit-to-content floating pill/island with elevated surface & border
+    Floating,   ///< Compact fit-to-content floating pill/island with elevated surface & border
+    Inline      ///< Chromeless inline toolbar row for embedding inside framed panels or cards
 };
 
 /// Horizontal overflow policy for a Toolbar when tools exceed available width.
@@ -56,6 +58,9 @@ struct ToolButtonOptions {
     UiVariant variant{UiVariant::Default};
     StateColor background{};
     Border border{};
+    UiText compactText{};                       ///< Optional shorter label used by Toolbar AutoCompact before icon collapse
+    Icon compactIcon{};                         ///< Optional icon used when a text-only button collapses to icon-only in Toolbar AutoCompact
+    bool collapsible{true};                     ///< Allow Toolbar AutoCompact to shorten/collapse this button when space is tight
 };
 
 /// Configuration options for Toolbar container.
@@ -90,6 +95,14 @@ public:
 
     /// Adds a fixed non-stretching gap in logical dp along the toolbar's main axis.
     void Gap(keel::f32 dp = 8.0f, keel::CallSite loc = keel::CallSite::current());
+
+    /// Adds a section caption label that automatically hides during `ToolbarOverflow::AutoCompact` when `collapsible` is true.
+    Response Label(
+        UiText text,
+        bool collapsible = true,
+        TextOptions textOpts = {.role = TextRole::LabelSmall, .variant = UiVariant::Muted},
+        keel::CallSite loc = keel::CallSite::current()
+    );
 
     /// Adds a stateless command action button with icon and optional label.
     Response Action(

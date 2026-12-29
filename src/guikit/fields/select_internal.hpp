@@ -28,12 +28,16 @@ struct SelectData {
 
     SelectOptions opts{};
     UiText displayText{};
+    UiText fullDisplayText{};
+    UiText compactDisplayText{};
     keel::usize cursor{0};
     keel::usize selStart{0};
     keel::usize selEnd{0};
     keel::f32 scrollX{0.0f};
     keel::f32 cursorWidth{1.5f};
     keel::f32 naturalWidth{0.0f};
+    keel::f32 expandedWidth{0.0f};
+    keel::f32 compactWidth{0.0f};
     bool isEditing{false};
     bool cursorVisible{false};
     bool showClearBtn{false};

@@ -26,6 +26,7 @@ struct SelectItem {
     UiAffix prefix{};        ///< Optional leading icon and/or text on the left of this item
     UiAffix suffix{};        ///< Optional trailing text and/or icon on the right of this item
     bool disabled{false};    ///< Whether this item is non-selectable and dimmed
+    UiText compactText{};    ///< Optional shorter active-pill label used by Toolbar AutoCompact (popup still shows full `text`)
 };
 
 /// Clean configuration options for Select, ComboBox, and Autocomplete control widgets.

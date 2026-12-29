@@ -132,7 +132,53 @@ namespace {
 
 struct ButtonPayload {
     ButtonOptions opts{};
+    UiText origText{};
+    Icon origIcon{};
+    bool origSquare{false};
     keel::f32 loadingPhase{0.0f};
+    keel::f32 expandedWidth{0.0f};
+    keel::f32 compactLabelWidth{0.0f};
+    keel::f32 iconOnlyWidth{0.0f};
+};
+
+void ApplyButtonCompactTier(Node* child, detail::CompactTier tier, const UiTheme&) noexcept {
+    if (!child) return;
+    auto* p = child->As<ButtonPayload>();
+    if (!p) return;
+
+    child->collapsedHidden = 0u;
+    p->opts.square = p->origSquare;
+    p->opts.icon = p->origIcon;
+    p->opts.text = p->origText;
+    keel::f32 targetW = p->expandedWidth;
+
+    if (p->opts.collapsible && !p->origSquare && !p->opts.width.IsFixed() && tier != detail::CompactTier::Expanded) {
+        const Icon effIcon = p->origIcon.IsValid() ? p->origIcon : p->opts.compactIcon;
+        const bool canIconCollapse =
+            effIcon.IsValid() &&
+            !p->origText.empty() &&
+            p->opts.iconPlacement == Placement::Leading;
+        if (tier == detail::CompactTier::IconOnly && canIconCollapse) {
+            p->opts.square = !p->opts.trailingIcon.IsValid();
+            p->opts.icon = effIcon;
+            p->opts.text = UiText{};
+            targetW = p->iconOnlyWidth;
+        } else if (!p->opts.compactText.empty()) {
+            p->opts.square = false;
+            p->opts.icon = p->origIcon;
+            p->opts.text = p->opts.compactText;
+            targetW = p->compactLabelWidth;
+        }
+    }
+
+    child->text = p->opts.text.text;
+    if (targetW > 0.0f) {
+        child->intrinsicSize.x = targetW;
+    }
+}
+
+constexpr PanelHooks kButtonCompactHooks{
+    .applyCompactTier = &ApplyButtonCompactTier
 };
 
 } // namespace
@@ -178,9 +224,16 @@ Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::Call
     }
 
     if (res.hovered) {
+        bool wasCompacted = false;
+        if (opts.tooltip.empty() && !opts.text.empty() && !opts.square && opts.collapsible &&
+            (!opts.compactText.empty() || opts.icon.IsValid() || opts.compactIcon.IsValid()) &&
+            res.rect.w > 0.0f) {
+            const keel::f32 fullW = detail::Button::Measure(opts, activeSize, ctx.GetCanvas(), ctx.GetTheme()).x;
+            wasCompacted = (res.rect.w + 0.5f < fullW);
+        }
         const UiText& effTooltip = !opts.tooltip.empty()
             ? opts.tooltip
-            : ((opts.square && !opts.text.empty()) ? opts.text : UiText{});
+            : (((opts.square && opts.icon.IsValid()) || wasCompacted) && !opts.text.empty() ? opts.text : UiText{});
         if (!effTooltip.empty()) {
             ctx.SetTooltip(effTooltip, res.rect);
         }
@@ -194,10 +247,14 @@ Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::Call
 
     ButtonOptions optsCopy = opts;
     optsCopy.text = ctx.AllocText(opts.text);
+    optsCopy.compactText = ctx.AllocText(opts.compactText);
     optsCopy.badge = ctx.AllocText(opts.badge);
     optsCopy.tooltip = ctx.AllocText(opts.tooltip);
     if (!opts.icon.GetPath().empty()) {
         optsCopy.icon = opts.icon.WithPath(ctx.AllocString(opts.icon.GetPath()));
+    }
+    if (!opts.compactIcon.GetPath().empty()) {
+        optsCopy.compactIcon = opts.compactIcon.WithPath(ctx.AllocString(opts.compactIcon.GetPath()));
     }
     if (!opts.trailingIcon.GetPath().empty()) {
         optsCopy.trailingIcon = opts.trailingIcon.WithPath(ctx.AllocString(opts.trailingIcon.GetPath()));
@@ -205,10 +262,20 @@ Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::Call
 
     Node* node = ctx.CreateNode(NodeType::Button, id);
     node->preservesFocusOnClick = opts.focusable ? 0u : 1u;
-    auto* payload = ctx.AllocPayload<ButtonPayload>(ButtonPayload{optsCopy, loadingPhase});
+    auto* payload = ctx.AllocPayload<ButtonPayload>(ButtonPayload{
+        .opts = optsCopy,
+        .origText = optsCopy.text,
+        .origIcon = optsCopy.icon,
+        .origSquare = optsCopy.square,
+        .loadingPhase = loadingPhase
+    });
     const ButtonOptions* bOpts = &payload->opts;
     node->text = bOpts->text.text;
     node->SetPayload(payload);
+    if (bOpts->collapsible && !bOpts->square && !bOpts->width.IsFixed() &&
+        (!bOpts->compactText.empty() || ((bOpts->icon.IsValid() || bOpts->compactIcon.IsValid()) && !bOpts->text.empty()))) {
+        node->panelHooks = &kButtonCompactHooks;
+    }
 
     const ControlSpec ctrl = EffectiveButtonControl(*bOpts, activeSize, ctx.GetTheme());
     node->visualHash = keel::hash_args(
@@ -220,6 +287,7 @@ Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::Call
         bOpts->loading,
         loadingPhase,
         bOpts->square,
+        bOpts->collapsible,
         bOpts->iconColor.value_or(Color::Transparent()),
         bOpts->width,
         bOpts->height,
@@ -233,15 +301,47 @@ Response detail::Button::Run(Context& ctx, const ButtonOptions& opts, keel::Call
         keel::as<keel::u8>(bOpts->icon.GetType()),
         keel::as<keel::u8>(bOpts->icon.GetId()),
         bOpts->icon.GetPath(),
+        keel::as<keel::u8>(bOpts->compactIcon.GetType()),
+        keel::as<keel::u8>(bOpts->compactIcon.GetId()),
+        bOpts->compactIcon.GetPath(),
         keel::as<keel::u8>(bOpts->trailingIcon.GetType()),
         keel::as<keel::u8>(bOpts->trailingIcon.GetId()),
         bOpts->trailingIcon.GetPath(),
         bOpts->text,
+        bOpts->compactText,
         bOpts->badge
     );
     node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme) noexcept -> Vec2 {
-        const auto* p = n->As<ButtonPayload>();
-        return detail::Button::Measure(p ? p->opts : ButtonOptions{}, n->uiSize, canvas, theme, availableWidth);
+        auto* p = const_cast<ButtonPayload*>(n->As<ButtonPayload>());
+        if (!p) {
+            return detail::Button::Measure(ButtonOptions{}, n->uiSize, canvas, theme, availableWidth);
+        }
+        p->opts.square = p->origSquare;
+        p->opts.icon = p->origIcon;
+        p->opts.text = p->origText;
+        const Vec2 expSz = detail::Button::Measure(p->opts, n->uiSize, canvas, theme, availableWidth);
+        p->expandedWidth = expSz.x;
+        p->compactLabelWidth = expSz.x;
+        p->iconOnlyWidth = expSz.x;
+        if (p->opts.collapsible && !p->origSquare && !p->opts.width.IsFixed()) {
+            if (!p->opts.compactText.empty()) {
+                ButtonOptions compactOpts = p->opts;
+                compactOpts.square = false;
+                compactOpts.icon = p->origIcon;
+                compactOpts.text = p->opts.compactText;
+                p->compactLabelWidth = detail::Button::Measure(compactOpts, n->uiSize, canvas, theme, availableWidth).x;
+                p->iconOnlyWidth = p->compactLabelWidth;
+            }
+            const Icon effIcon = p->origIcon.IsValid() ? p->origIcon : p->opts.compactIcon;
+            if (effIcon.IsValid() && !p->origText.empty() && p->opts.iconPlacement == Placement::Leading) {
+                ButtonOptions iconOpts = p->opts;
+                iconOpts.square = !p->opts.trailingIcon.IsValid();
+                iconOpts.icon = effIcon;
+                iconOpts.text = UiText{};
+                p->iconOnlyWidth = detail::Button::Measure(iconOpts, n->uiSize, canvas, theme, availableWidth).x;
+            }
+        }
+        return expSz;
     };
     node->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& theme) noexcept {
         const auto* p = n->As<ButtonPayload>();

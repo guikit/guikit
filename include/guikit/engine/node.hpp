@@ -19,6 +19,13 @@ namespace detail {
 
 struct Node;
 
+/// Toolbar compaction tier applied by `ToolbarOverflow::AutoCompact` during `Solver::Arrange`.
+enum class CompactTier : keel::u8 {
+    Expanded      = 0, ///< Full labels and section captions
+    CompactLabels = 1, ///< Collapsible captions hide; controls with `compactText` switch to short labels
+    IconOnly      = 2  ///< Collapsible icon+text or `compactIcon` buttons collapse to icon-only buttons
+};
+
 /// Function signature for measuring intrinsic content dimensions of a leaf widget or container.
 /// Takes available width (0.0f if unconstrained) for width-dependent height resolution (e.g. wrapped text).
 using MeasureFunc = Vec2 (*)(const Node* node, keel::f32 availableWidth, ICanvas* canvas, const UiTheme& theme);
@@ -39,6 +46,7 @@ struct PanelHooks {
     using RecordBoundsFn   = void (*)(void* user, Id id, Rect rect);
     using CollectBoundsFn  = void (*)(Node* node, RecordBoundsFn record, void* user, const Rect& parentClip, const Transform2D& space);
     using PopContainerFn   = void (*)(Context& ctx, Node* node);
+    using CompactFn        = void (*)(Node* node, CompactTier tier, const UiTheme& theme);
 
     PlaceOutOfFlowFn placeOutOfFlow{nullptr};
     ContentClipFn    contentClip{nullptr};
@@ -47,6 +55,7 @@ struct PanelHooks {
     CollectBoundsFn  collectBounds{nullptr};
     PopContainerFn   onPopContainer{nullptr};
     RenderFunc       renderChrome{nullptr}; ///< Internal container chrome rendered inside rounded clip & border (e.g. scrollbars)
+    CompactFn        applyCompactTier{nullptr}; ///< Responsive compaction tier hook invoked by `Toolbar::Arrange`
 };
 
 /// Arena-allocated scroll configuration and per-frame scrollbar state for scrollable containers.
@@ -191,9 +200,10 @@ struct Node {
     NodeType type{NodeType::Box};
     keel::u16 colSpan : 5 {12u};                 ///< Grid cell column span (1..24)
     keel::u16 cellTextRoleBits : 5 {0u};         ///< Ambient cell/row `TextRole` (`0` = none, `1 + to_underlying(role)`)
-    keel::u16 surfaceRoleBits : 4 {0u};          ///< Packed `SurfaceRole` enum (rendered by IStylePainter)
+    keel::u16 surfaceRoleBits : 3 {0u};          ///< Packed `SurfaceRole` enum (`0..6`, rendered by IStylePainter)
     keel::u16 hasBorderGradient : 1 {0u};        ///< Non-zero when `Context::ApplySurfaceGradients` attached a border gradient
     keel::u16 widthIndependentHeight : 1 {0u};   ///< Non-zero when leaf `measureFn(...).y` does not depend on `availableWidth`
+    keel::u16 collapsedHidden : 1 {0u};          ///< Non-zero when responsive compaction hides this node from flow
     UiSize uiSize{UiSize::Md};         ///< Control size token or custom size (does not inherit across containers)
     FlexDirection direction{FlexDirection::Column};
     SizeMode widthMode{SizeMode::Stretch};
@@ -266,7 +276,8 @@ struct Node {
         return keel::from_underlying<SurfaceRole>(keel::as<keel::u8>(surfaceRoleBits));
     }
     constexpr void SetSurfaceRole(SurfaceRole role) noexcept {
-        surfaceRoleBits = keel::as<keel::u16>(role) & 0x0Fu;
+        static_assert(keel::to_underlying(SurfaceRole::Window) <= 7u);
+        surfaceRoleBits = keel::as<keel::u16>(role) & 0x07u;
     }
     [[nodiscard]] constexpr DockSeam GetDockSeam() const noexcept {
         return keel::from_underlying<DockSeam>(dockSeamBits);
@@ -428,6 +439,11 @@ struct Node {
     /// Returns true if this container floats out of normal parent flex flow (Modal, Popover, or AnchoredOverlay).
     [[nodiscard]] constexpr bool IsOutOfFlow() const noexcept {
         return IsGlobalPortal() || type == NodeType::AnchoredOverlay;
+    }
+
+    /// Returns true if this node was collapsed to zero flow footprint by responsive compaction.
+    [[nodiscard]] constexpr bool IsCollapsedOut() const noexcept {
+        return collapsedHidden != 0u;
     }
 
     /// Returns the canonical human-readable element type name for inspector and debug tooling.
