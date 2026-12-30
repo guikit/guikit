@@ -23,7 +23,7 @@ class Context;
 // Pure Wire Helpers: IEEE CRC32, Base64, and NDJSON JSON-RPC 2.0 Framing
 // ============================================================================
 
-/// Computes standard IEEE 802.3 CRC32 (matches `keel::bare::crc32`).
+/// Computes standard IEEE 802.3 CRC32 (matches `keel::compress::crc32`).
 [[nodiscard]] keel::u32 AutomationCrc32(keel::ByteRef bytes, keel::u32 seed = 0u) noexcept;
 
 /// Encodes raw bytes to standard Base64 (RFC 4648).
@@ -41,7 +41,7 @@ void AutomationBase64Encode(keel::ByteRef src, keel::String& out);
     keel::Array<keel::u8>& outPng
 );
 
-/// Stateful Newline-Delimited JSON (NDJSON) framing buffer shared by Bare, Desktop, and `guikit_ctl`.
+/// Stateful Newline-Delimited JSON (NDJSON) framing buffer shared by Desktop, cmdeck, and `guikit_ctl`.
 class RemoteRpcSession {
 public:
     static constexpr keel::usize kMaxLineBytes = 4u * 1024u * 1024u; // 4 MiB hard cap
