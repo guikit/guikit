@@ -128,6 +128,9 @@ public:
     /// Returns the GL/ES3 procedure loader for the active context, or `nullptr` if no GL context is active.
     [[nodiscard]] virtual GlProcAddressFn GetGlProcAddressFn() const noexcept { return nullptr; }
 
+    /// Returns the underlying native top-level OS window handle (e.g. `HWND` on Win32), or `nullptr`.
+    [[nodiscard]] virtual void* GetNativeWindowHandle() const noexcept { return nullptr; }
+
     /// Optional factory hook allowing a platform window to instantiate its preferred default `ICanvas`
     /// once the native window/renderer is created (e.g. `SdlPlatformWindow` -> `ThorCanvas` or `SdlCanvas`).
     [[nodiscard]] virtual keel::UniquePtr<ICanvas> CreateDefaultCanvas() { return nullptr; }

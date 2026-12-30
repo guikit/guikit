@@ -4713,15 +4713,54 @@ DockAreaScope::~DockAreaScope() noexcept {
 void DockAreaScope::Finalize() noexcept {
     if (m_ctx != nullptr && m_node != nullptr && m_layout != nullptr) {
         auto* payload = m_node->As<DockAreaPayload>();
+        bool prunedAny = false;
+        if (payload != nullptr && payload->opts.pruneUnregisteredPanels) {
+            if (m_layout->HasExpandedPanel() &&
+                FindRegisteredPanel(*payload, m_layout->ExpandedPanelId()) == nullptr) {
+                keel::discard(m_layout->RestoreExpanded());
+                prunedAny = true;
+            }
+
+            keel::SmallArray<DockPanelId, 16> staleIds;
+            const auto nodes = m_layout->Nodes();
+            for (keel::usize ni = 0u; ni < nodes.size(); ++ni) {
+                const DockNode& dn = nodes[ni];
+                if (dn.kind != DockNodeKind::Tabs || dn.placeholder) {
+                    continue;
+                }
+                for (keel::usize pi = 0u; pi < dn.panelIds.size(); ++pi) {
+                    const keel::StringRef pid = dn.panelIds[pi].as_ref();
+                    if (!pid.empty() && FindRegisteredPanel(*payload, pid) == nullptr) {
+                        staleIds.push_back(dn.panelIds[pi]);
+                    }
+                }
+            }
+            const auto floats = m_layout->FloatingCards();
+            for (keel::usize fi = 0u; fi < floats.size(); ++fi) {
+                const keel::StringRef pid = floats[fi].panelId.as_ref();
+                if (!pid.empty() && FindRegisteredPanel(*payload, pid) == nullptr) {
+                    staleIds.push_back(floats[fi].panelId);
+                }
+            }
+            for (keel::usize i = 0u; i < staleIds.size(); ++i) {
+                if (m_layout->RemovePanel(staleIds[i].as_ref())) {
+                    prunedAny = true;
+                }
+            }
+        }
+
         const keel::u64 endRev = m_layout->Revision();
         const keel::StringRef endActive = m_layout->ActivePanelId();
         const bool activeChanged = (payload != nullptr) && (payload->activePanelId.as_ref() != endActive);
-        if (endRev != m_openRevision || activeChanged) {
+        if (prunedAny || endRev != m_openRevision || activeChanged) {
             if (payload != nullptr) {
                 payload->activePanelId = DockPanelId(endActive);
                 payload->layoutChanged = true;
             }
             m_node->visualHash = keel::hash_args(m_node->visualHash, endRev, endActive);
+            if (prunedAny) {
+                m_ctx->InvalidateAll();
+            }
             m_ctx->RequestRepaint(2);
         }
     }

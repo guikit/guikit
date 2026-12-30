@@ -38,8 +38,14 @@ FrameMetrics::FrameMetrics() noexcept {
     m_fpsWindowStartNs = nowNs;
 }
 
+void FrameMetrics::NoteReactiveSleep(keel::u64 sleepNs) noexcept {
+    m_pendingReactiveSleepNs += sleepNs;
+}
+
 void FrameMetrics::BeginFrame() noexcept {
     const keel::u64 nowNs = keel::monotonic_ns();
+    const keel::u64 reactiveSleepNs = m_pendingReactiveSleepNs;
+    m_pendingReactiveSleepNs = 0ULL;
     m_wokeFromIdle = false;
     if (m_hasPreviousFrame) {
         const keel::u64 betweenFramesNs = (nowNs > m_lastFrameEndNs) ? (nowNs - m_lastFrameEndNs) : 0ULL;
@@ -58,6 +64,8 @@ void FrameMetrics::BeginFrame() noexcept {
         } else {
             if (sleepSec > 0.035f) {
                 m_fpsWindowStartNs += betweenFramesNs;
+            } else if (reactiveSleepNs > 0ULL) {
+                m_fpsWindowStartNs += keel::min(reactiveSleepNs, betweenFramesNs);
             }
             if (m_pendingWakePresent) {
                 m_isIdle = false;

@@ -494,6 +494,7 @@ struct DockAreaOptions {
     keel::f32 expandBackdropOpacity{0.58f}; ///< Dimmed backdrop alpha behind the expanded modal (0.0..0.95)
     bool showTabBarForSingle{true};    ///< Render the tab bar even when a group has only one panel
     bool animateLayout{true};          ///< Smoothly interpolate pane rects on structural layout changes
+    bool pruneUnregisteredPanels{true};///< Automatically remove docked/floating panel IDs from `DockLayout` when no matching `dock.Panel(id, ...)` call occurs during the frame
     TabBarStyle tabStyle{TabBarStyle::Underline};
     UiSize size{UiSize::Md};
     AxisSize width{SizeMode::Stretch};

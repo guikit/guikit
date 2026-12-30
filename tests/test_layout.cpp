@@ -2087,6 +2087,55 @@ void TestDockSplitCollapseAndExpandAnimation() {
     CHECK(workspaceRect.w > 225.0f);
 }
 
+void TestDockAreaPrunesUnregisteredPanels() {
+    using namespace guikit;
+    keel::println("  -> TestDockAreaPrunesUnregisteredPanels...");
+
+    Context ui;
+    NullCanvas canvas;
+
+    // 1. Default `pruneUnregisteredPanels = true` strips stale docked & floating IDs from `LoadLayout`
+    DockLayout layout;
+    CHECK(layout.LoadLayout("D2(H(0.25,T(0;ws),T(2;sess_1,sess_7,sess_8));F(ghost_float,40,40,240,180))"));
+    CHECK(layout.HasDockedPanel("sess_7"));
+    CHECK(layout.HasDockedPanel("sess_8"));
+    CHECK(layout.IsPanelFloating("ghost_float"));
+
+    bool sess1Rendered = false;
+    for (keel::usize frame = 0u; frame < 2u; ++frame) {
+        ui.BeginFrame({1000.0f, 700.0f});
+        if (auto dock = DockArea(ui, layout, {.animateLayout = false})) {
+            if (auto p = dock.Panel("ws", {.title = "Workspace"})) {
+                keel::discard(Button(ui, {.text = "WS"}));
+            }
+            if (auto p = dock.Panel("sess_1", {.title = "Session 1"})) {
+                sess1Rendered = true;
+                keel::discard(Button(ui, {.text = "S1"}));
+            }
+        }
+        ui.EndFrame(canvas);
+    }
+
+    CHECK(!layout.HasPanel("sess_7"));
+    CHECK(!layout.HasPanel("sess_8"));
+    CHECK(!layout.HasPanel("ghost_float"));
+    CHECK(layout.HasDockedPanel("ws"));
+    CHECK(layout.HasDockedPanel("sess_1"));
+    CHECK(sess1Rendered);
+
+    // 2. Opt-out `pruneUnregisteredPanels = false` preserves undeclared layout entries
+    DockLayout keepLayout;
+    CHECK(keepLayout.LoadLayout("T(0;sess_1,deferred_tab)"));
+    ui.BeginFrame({1000.0f, 700.0f});
+    if (auto dock = DockArea(ui, keepLayout, {.pruneUnregisteredPanels = false})) {
+        if (auto p = dock.Panel("sess_1", {.title = "Session 1"})) {
+            keel::discard(Button(ui, {.text = "S1"}));
+        }
+    }
+    ui.EndFrame(canvas);
+    CHECK(keepLayout.HasDockedPanel("deferred_tab"));
+}
+
 int main() {
     keel::println("[RUN] Testing GuiKit Layout Solver...");
 
@@ -2114,6 +2163,7 @@ int main() {
     TestGridZeroRunGapIndependentOfColumnGap();
     TestDockLayoutTreeAndSerialization();
     TestDockSplitCollapseAndExpandAnimation();
+    TestDockAreaPrunesUnregisteredPanels();
     TestWrapBalancedEqualColumnsAndMultiLineTabBar();
 
     if (g_failures == 0) {

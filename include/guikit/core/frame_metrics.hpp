@@ -13,6 +13,10 @@ class FrameMetrics {
 public:
     FrameMetrics() noexcept;
 
+    /// Records intentional reactive idle sleep between frames so passive timer/IPC wakes
+    /// do not conflate `MsgWaitForMultipleObjects` / `poll` sleep with active frame presentation time.
+    void NoteReactiveSleep(keel::u64 sleepNs) noexcept;
+
     /// Call at the very beginning of CPU frame work.
     void BeginFrame() noexcept;
 
@@ -69,6 +73,7 @@ private:
     keel::u64 m_lastDisplayUpdateTimeNs{0};
     keel::u64 m_fpsWindowStartNs{0};
     keel::u64 m_pendingWakeStartNs{0};
+    keel::u64 m_pendingReactiveSleepNs{0};
 
     keel::f64 m_lastProcessCpuSec{-1.0};
     keel::f64 m_accumulatedWorkSec{0.0};

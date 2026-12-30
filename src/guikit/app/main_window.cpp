@@ -1,6 +1,7 @@
 #include "guikit/app/main_window.hpp"
 
 #include "guikit/app/automation.hpp"
+#include "guikit/backend/i_html_surface_provider.hpp"
 #include "guikit/backend/null_canvas.hpp"
 #include "guikit/core/assets.hpp"
 #include "guikit/graphics/graphics_simd.hpp"
@@ -21,11 +22,20 @@ namespace guikit {
 namespace {
 
 PlatformRegistration g_defaultPlatform{};
+IHtmlSurfaceProvider* g_defaultHtmlSurfaceProvider{nullptr};
 
 } // namespace
 
 void RegisterDefaultPlatform(PlatformRegistration reg) noexcept {
     g_defaultPlatform = reg;
+}
+
+void SetDefaultHtmlSurfaceProvider(IHtmlSurfaceProvider* provider) noexcept {
+    g_defaultHtmlSurfaceProvider = provider;
+}
+
+IHtmlSurfaceProvider* GetDefaultHtmlSurfaceProvider() noexcept {
+    return g_defaultHtmlSurfaceProvider;
 }
 
 keel::StringRef GetActiveSimdTargetName() noexcept {
@@ -376,9 +386,17 @@ bool MainWindow::StepFrame() {
         ? ((sleepTimeoutMs < 0) ? sleepTimeoutMs : keel::max(sleepTimeoutMs, 250))
         : sleepTimeoutMs;
 
+    const bool maySleepReactive = effectiveReactive && (effectiveTimeout != 0) && !m_ui.NeedsRepaint();
+    const keel::u64 pumpStartNs = maySleepReactive ? keel::monotonic_ns() : 0ULL;
     if (!m_window->PumpEvents(m_ui, effectiveReactive, effectiveTimeout)) {
         m_running = false;
         return false;
+    }
+    if (maySleepReactive) {
+        const keel::u64 pumpEndNs = keel::monotonic_ns();
+        if (pumpEndNs > pumpStartNs + 1000000ULL) {
+            m_metrics.NoteReactiveSleep(pumpEndNs - pumpStartNs);
+        }
     }
     if (m_automation) {
         m_automation->DrainQueuedOnUiThread();
