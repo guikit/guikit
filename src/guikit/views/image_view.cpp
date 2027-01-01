@@ -2,6 +2,7 @@
 #include "guikit/layout/element.hpp"
 #include "guikit/layout/spacer.hpp"
 #include "guikit/surfaces/sidebar.hpp"
+#include "guikit/surfaces/toolbar.hpp"
 #include "guikit/display/histogram.hpp"
 #include "guikit/controls/switch.hpp"
 #include "guikit/backend/i_canvas.hpp"
@@ -487,6 +488,9 @@ struct ImageViewInternalState {
     bool fitPending{true};
     keel::f32 lastCanvasW{0.0f};
     keel::f32 lastCanvasH{0.0f};
+    Rect lastCanvasRect{};
+    SidebarMode sidebarMode{SidebarMode::Expanded};
+    bool sidebarModeInitialized{false};
     bool panning{false};
     Vec2 panGrabMouse{0.0f, 0.0f};
     Vec2 panGrabStart{0.0f, 0.0f};
@@ -959,77 +963,24 @@ struct ImageViewInternalState {
 
 struct ViewportLayoutGeom {
     Rect outerRect{};
-    Rect topBarRect{};
     Rect canvasRect{};
     Rect statusRect{};
-    keel::StaticArray<Rect, 8> toolBtnRects{};
-    UiSize toolbarSize{UiSize::Sm};
-    bool hasTopBar{false};
     bool hasStatusBar{false};
-
-    static keel::StaticArray<keel::StringRef, 8> ResolveToolLabels(const UiStrings& strs) noexcept {
-        return {
-            strs.fit.empty() ? keel::StringRef("Fit") : strs.fit,
-            "100%",
-            "-",
-            "+",
-            "90\xC2\xB0",
-            strs.flipHorizontal.empty() ? keel::StringRef("Flip H") : strs.flipHorizontal,
-            strs.flipVertical.empty() ? keel::StringRef("Flip V") : strs.flipVertical,
-            strs.reset.empty() ? keel::StringRef("Reset") : strs.reset
-        };
-    }
 
     static ViewportLayoutGeom Compute(
         const Rect& box,
-        const ImageViewOptions& opts,
-        UiSize widgetSize,
-        ICanvas* canvas,
-        const UiTheme& theme,
-        const UiStrings& strs = UiStrings{}
+        const ImageViewOptions& opts
     ) noexcept {
         ViewportLayoutGeom g{};
         g.outerRect = box;
-        g.toolbarSize = opts.toolbarSize.value_or(widgetSize);
         constexpr keel::f32 scale = 1.0f;
-        const ComponentMetrics& cm = theme.GetMetrics(g.toolbarSize);
-        const keel::f32 gap = theme.GetGap(g.toolbarSize);
-
-        g.hasTopBar = opts.showTopToolbar && (box.h >= 120.0f * scale);
         g.hasStatusBar = opts.showStatusBar && (box.h >= 90.0f * scale);
-
-        const keel::f32 bh = cm.defaultHeight;
-        const keel::f32 padY = keel::max(4.0f * scale, gap * 0.65f);
-        const keel::f32 topH = g.hasTopBar ? (bh + padY * 2.0f) : 0.0f;
         const keel::f32 botH = g.hasStatusBar ? (26.0f * scale) : 0.0f;
-
-        if (g.hasTopBar) {
-            const auto toolLabels = ResolveToolLabels(strs);
-            g.topBarRect = Rect(box.x + 1.0f, box.y + 1.0f, keel::max(0.0f, box.w - 2.0f), topH);
-            keel::f32 bx = g.topBarRect.x + gap;
-            const keel::f32 by = g.topBarRect.y + padY;
-            for (keel::usize i = 0; i < toolLabels.size(); ++i) {
-                ButtonOptions bOpts{};
-                if (i == 2) {
-                    bOpts.icon = Icon::Minus();
-                    bOpts.square = true;
-                } else if (i == 3) {
-                    bOpts.icon = Icon::Plus();
-                    bOpts.square = true;
-                } else {
-                    bOpts.text = toolLabels[i];
-                }
-                const Vec2 bSz = detail::Button::Measure(bOpts, g.toolbarSize, canvas, theme);
-                g.toolBtnRects[i] = Rect(bx, by, bSz.x, bSz.y);
-                bx += bSz.x + gap * 0.75f;
-            }
-        }
         if (g.hasStatusBar) {
             g.statusRect = Rect(box.x + 1.0f, box.Bottom() - botH - 1.0f, keel::max(0.0f, box.w - 2.0f), botH);
         }
-
-        const keel::f32 canvasY = box.y + 1.0f + topH;
-        const keel::f32 canvasH = keel::max(16.0f, box.h - 2.0f - topH - botH);
+        const keel::f32 canvasY = box.y + 1.0f;
+        const keel::f32 canvasH = keel::max(16.0f, box.h - 2.0f - botH);
         g.canvasRect = Rect(box.x + 1.0f, canvasY, keel::max(16.0f, box.w - 2.0f), canvasH);
         return g;
     }
@@ -1067,9 +1018,7 @@ struct ImageViewViewportPayload {
     ImageViewParams params{};
     ImageViewOptions opts{};
     ImageViewResponse resp{};
-    UiStrings strings{};
     ImageViewInternalState* state{nullptr};
-    keel::i32 hoveredToolBtn{-1};
 };
 
 ImageViewResponse RunViewportNode(
@@ -1081,7 +1030,6 @@ ImageViewResponse RunViewportNode(
     const ImageViewOptions& opts,
     bool standaloneElement
 ) {
-    const UiTheme& theme = ctx.GetTheme();
     const UiSize activeSize = opts.size;
     const bool effectiveDisabled = opts.disabled || ctx.IsDisabled();
     constexpr keel::f32 scale = 1.0f;
@@ -1092,8 +1040,9 @@ ImageViewResponse RunViewportNode(
 
     const Rect boxRect = baseRes.rect;
 
-    const ViewportLayoutGeom vgeom = ViewportLayoutGeom::Compute(boxRect, opts, activeSize, ctx.GetCanvas(), theme, ctx.GetStrings());
+    const ViewportLayoutGeom vgeom = ViewportLayoutGeom::Compute(boxRect, opts);
     const Rect cr = vgeom.canvasRect;
+    st.lastCanvasRect = cr;
 
     if (keel::abs(cr.w - st.lastCanvasW) > 2.0f || keel::abs(cr.h - st.lastCanvasH) > 2.0f) {
         st.fitPending = true;
@@ -1111,61 +1060,9 @@ ImageViewResponse RunViewportNode(
         data.width, data.height, params.rotation, params.flipHorizontal, params.flipVertical
     );
 
-    // 1. Top Toolbar quick buttons
-    keel::i32 hoveredToolBtn = -1;
-    bool clickedToolbar = false;
-    if (!effectiveDisabled && vgeom.hasTopBar && baseRes.hovered) {
-        for (keel::usize i = 0; i < vgeom.toolBtnRects.size(); ++i) {
-            if (vgeom.toolBtnRects[i].Contains(mouse)) {
-                hoveredToolBtn = keel::as<keel::i32>(i);
-                if (ctx.IsMouseClicked()) {
-                    clickedToolbar = true;
-                    ctx.SetActiveId(Id::Null());
-                    const Vec2 centerPt{cr.x + cr.w * 0.5f, cr.y + cr.h * 0.5f};
-                    switch (i) {
-                        case 0: // Fit
-                            FitImageToCanvas(st, cr);
-                            break;
-                        case 1: // 100%
-                            ZoomAroundPoint(st, cr, centerPt, 1.0f);
-                            break;
-                        case 2: // -
-                            ZoomAroundPoint(st, cr, centerPt, st.zoom / 1.25f);
-                            break;
-                        case 3: // +
-                            ZoomAroundPoint(st, cr, centerPt, st.zoom * 1.25f);
-                            break;
-                        case 4: // 90 deg rotate CW
-                            params.rotation = keel::from_underlying<ImageRotation>((keel::as<keel::u8>(params.rotation) + 1) % 4);
-                            st.fitPending = true;
-                            res.paramsChanged = true;
-                            break;
-                        case 5: // Flip H
-                            params.flipHorizontal = !params.flipHorizontal;
-                            res.paramsChanged = true;
-                            break;
-                        case 6: // Flip V
-                            params.flipVertical = !params.flipVertical;
-                            res.paramsChanged = true;
-                            break;
-                        case 7: // Reset W/L
-                            for (auto& ch : params.channels) {
-                                ch.ResetToRange(st.dataMin, st.dataMax);
-                            }
-                            params.autoStrength = AutoWindowStrength::Off;
-                            res.paramsChanged = true;
-                            break;
-                    }
-                    res.changed = true;
-                }
-                break;
-            }
-        }
-    }
-
-    // 2. Canvas Viewport Interactions (Unified 2-Finger Pinch/Pan, Wheel & Key Zoom, Pan, Ctrl+LMB W/L Drag, Double-Click Fit/100%, RMB Line Profile)
+    // 1. Canvas Viewport Interactions (Unified 2-Finger Pinch/Pan, Wheel & Key Zoom, Pan, Ctrl+LMB W/L Drag, Double-Click Fit/100%, RMB Line Profile)
     const bool inCanvas = cr.Contains(mouse);
-    if (!effectiveDisabled && !clickedToolbar && !data.Empty()) {
+    if (!effectiveDisabled && !data.Empty()) {
         const ZoomInputResult zr = InteractZoom(ctx, id, cr, st.zoom, {
             .minZoom = 0.05f,
             .maxZoom = 64.0f,
@@ -1370,13 +1267,7 @@ ImageViewResponse RunViewportNode(
     payload->opts = opts;
     payload->opts.tooltip = ctx.AllocText(opts.tooltip);
     payload->resp = res;
-    payload->strings = ctx.GetStrings();
-    payload->strings.fit = ctx.AllocString(payload->strings.fit);
-    payload->strings.reset = ctx.AllocString(payload->strings.reset);
-    payload->strings.flipHorizontal = ctx.AllocString(payload->strings.flipHorizontal);
-    payload->strings.flipVertical = ctx.AllocString(payload->strings.flipVertical);
     payload->state = &st;
-    payload->hoveredToolBtn = hoveredToolBtn;
     node->SetPayload(payload);
 
     node->uiSize = activeSize;
@@ -1386,7 +1277,7 @@ ImageViewResponse RunViewportNode(
     node->focused = baseRes.focused;
 
     const keel::f32 effectiveMinHDp = ResolveEffectiveMinHeightDp(opts);
-    const keel::f32 effectiveMinH = effectiveMinHDp;
+    const keel::f32 innerMinH = keel::max(96.0f, effectiveMinHDp - (opts.showTopToolbar ? 38.0f : 0.0f));
 
     if (standaloneElement) {
         ControlSpec ctrlSpec{};
@@ -1405,7 +1296,7 @@ ImageViewResponse RunViewportNode(
         node->widthMode = SizeMode::Stretch;
         node->flexGrow = 1.0f;
         node->heightMode = SizeMode::Stretch;
-        node->minHeight = effectiveMinH;
+        node->minHeight = innerMinH;
         ctx.AdaptChildToContainer(node);
     }
 
@@ -1424,9 +1315,6 @@ ImageViewResponse RunViewportNode(
         st.profile.startSrc.y,
         st.profile.endSrc.x,
         st.profile.endSrc.y,
-        hoveredToolBtn,
-        vgeom.toolbarSize,
-        opts.showTopToolbar,
         opts.showStatusBar,
         opts.background,
         opts.border,
@@ -1470,9 +1358,9 @@ ImageViewResponse RunViewportNode(
         const PixelGrid pg = PixelGrid::From(c);
         c.DrawRoundRect(pg.SnapRect(box), rad, bgOuter, borderCol, pg.StrokeDp(borderW));
 
-        const ViewportLayoutGeom vg = ViewportLayoutGeom::Compute(box, o, n->uiSize, &c, th, p->strings);
-        const ComponentMetrics& tbCm = th.GetMetrics(vg.toolbarSize);
+        const ViewportLayoutGeom vg = ViewportLayoutGeom::Compute(box, o);
         const Rect cr = vg.canvasRect;
+        s.lastCanvasRect = cr;
 
         if (keel::abs(cr.w - s.lastCanvasW) > 2.0f || keel::abs(cr.h - s.lastCanvasH) > 2.0f) {
             s.fitPending = true;
@@ -1484,64 +1372,7 @@ ImageViewResponse RunViewportNode(
             FitImageToCanvas(s, cr);
         }
 
-        // 1. Top Quick Toolbar (sized purely by UiSize / ComponentMetrics)
-        if (vg.hasTopBar) {
-            const auto toolLabels = ViewportLayoutGeom::ResolveToolLabels(p->strings);
-            c.PushClip(vg.topBarRect);
-            c.DrawRect(vg.topBarRect, barBg);
-            pg.DrawAlignedLine(c, {vg.topBarRect.x, vg.topBarRect.Bottom()}, {vg.topBarRect.Right(), vg.topBarRect.Bottom()}, borderCol, 1.0f);
-
-            for (keel::usize i = 0; i < toolLabels.size(); ++i) {
-                const bool isHovered = (p->hoveredToolBtn == keel::as<keel::i32>(i));
-                const bool activeToggle =
-                    (i == 5 && prm.flipHorizontal) ||
-                    (i == 6 && prm.flipVertical) ||
-                    (i == 4 && prm.rotation != ImageRotation::Deg0);
-                const Rect& br = vg.toolBtnRects[i];
-
-                ButtonOptions bOpts{};
-                if (i == 2) {
-                    bOpts.icon = Icon::Minus();
-                    bOpts.square = true;
-                } else if (i == 3) {
-                    bOpts.icon = Icon::Plus();
-                    bOpts.square = true;
-                } else {
-                    bOpts.text = toolLabels[i];
-                }
-                bOpts.variant = activeToggle ? UiVariant::Primary : UiVariant::Secondary;
-                bOpts.active = activeToggle;
-                bOpts.width = SizeMode::Stretch;
-                detail::Button::Render(c, br, bOpts, vg.toolbarSize, isHovered, false, n->disabled, th, false);
-            }
-
-            // Right side of top bar: active palette / mode badge
-            char modeBuf[64]{};
-            const keel::StringRef modeStr =
-                (d.channels == 1 || prm.displayChannel != ImageDisplayChannel::CompositeRgb)
-                    ? keel::format_buf(
-                          modeBuf,
-                          "%s%s | %.0f%%",
-                          GetColormapName(prm.colormap),
-                          prm.channels[0].invert ? " (Inv)" : "",
-                          s.zoom * 100.0f
-                      )
-                    : keel::format_buf(modeBuf, "RGB Composite | %.0f%%", s.zoom * 100.0f);
-            const keel::f32 rightX = vg.toolBtnRects[toolLabels.size() - 1].Right() + 10.0f * scale;
-            if (vg.topBarRect.Right() - rightX > 40.0f) {
-                c.DrawTextBox(
-                    modeStr,
-                    Rect(rightX, vg.topBarRect.y, vg.topBarRect.Right() - rightX - 10.0f * scale, vg.topBarRect.h),
-                    tbCm.companionFontSize,
-                    th.palette.textSecondary,
-                    1.0f,
-                    0.5f
-                );
-            }
-            c.PopClip();
-        }
-
-        // 2. Main Image Viewport Area (snapped to physical pixel grid for seam-free GPU/hybrid rendering)
+        // 1. Main Image Viewport Area (snapped to physical pixel grid for seam-free GPU/hybrid rendering)
         const Rect snappedCr = pg.SnapRect(cr);
         c.PushClip(snappedCr);
         c.DrawRect(snappedCr, bgCanvas);
@@ -1922,30 +1753,41 @@ ImageViewResponse RunImageViewImpl(
         st.EnsureDisplayPixels(data, params);
     }
 
-    if (!optsCopy.showSidebar) {
-        ImageViewResponse vpRes = RunViewportNode(ctx, rootId, data, params, st, optsCopy, true);
-        if (Node* cNode = ctx.GetCurrentContainer()) {
-            for (Node* ch = cNode->firstChild; ch; ch = ch->nextSibling) {
-                if (ch->id == rootId) {
-                    break;
-                }
-            }
-        }
-        return vpRes;
+    if (!st.sidebarModeInitialized) {
+        st.sidebarModeInitialized = true;
+        st.sidebarMode = optsCopy.sidebarInitiallyCollapsed ? SidebarMode::Collapsed : SidebarMode::Expanded;
     }
 
-    // 2. Integrated Workstation Layout (Sidebar + Interactive Viewport)
+    if (!optsCopy.showSidebar && !optsCopy.showTopToolbar) {
+        return RunViewportNode(ctx, rootId, data, params, st, optsCopy, true);
+    }
+
+    // 2. Integrated Workstation Layout (Top Compact Icon Toolbar + Collapsible Tone Sidebar + Viewport)
     bool sidebarChangedParams = false;
+    bool toolbarChangedView = false;
     ImageViewResponse viewportRes{};
 
     auto renderSidebar = [&]() {
-        if (auto sidePanel = guikit::Sidebar(ctx, {
+        if (!optsCopy.showSidebar) {
+            return;
+        }
+        SidebarOptions sbOpts{
             .side = optsCopy.sidebarOnRight ? SidebarSide::Right : SidebarSide::Left,
+            .defaultMode = optsCopy.sidebarInitiallyCollapsed ? SidebarMode::Collapsed : SidebarMode::Expanded,
             .width = optsCopy.sidebarWidth,
+            .minWidth = 220.0f,
+            .maxWidth = 460.0f,
+            .resizable = optsCopy.sidebarCollapsible,
+            .allowCollapse = optsCopy.sidebarCollapsible,
+            .showToggleButton = optsCopy.sidebarCollapsible,
             .scrollable = true,
             .gap = 8.0f,
-            .padding = Padding::All(10.0f)
-        })) {
+            .padding = Padding::All(10.0f),
+            .disabled = optsCopy.disabled
+        };
+        if (auto sidePanel = optsCopy.sidebarCollapsible
+                ? guikit::Sidebar(ctx, st.sidebarMode, sbOpts)
+                : guikit::Sidebar(ctx, sbOpts)) {
             // --- Section 1: Histogram & Interactive Window/Level ---
             guikit::Text(ctx, ctx.TrOr("guikit.image_view.histogram_wl", "Histogram & Window/Level"), {.role = TextRole::LabelLarge});
 
@@ -2202,66 +2044,219 @@ ImageViewResponse RunImageViewImpl(
         ? AxisSize::Fixed(effectiveMinHDp)
         : (optsCopy.height.IsStretch() ? optsCopy.height : AxisSize::Fit());
 
-    if (auto outerRow = guikit::Row(ctx, {
-        .gap = 8.0f,
+    if (auto outerCol = guikit::Column(ctx, {
+        .gap = 0.0f,
         .align = Alignment::Stretch,
         .width = outerWidth,
         .height = outerHeight,
         .minHeight = effectiveMinHDp
     })) {
-        if (Node* rNode = outerRow.GetNode()) {
-            if (rNode->parent && rNode->parent->type == NodeType::Element) {
-                rNode->widthMode = SizeMode::Stretch;
-                rNode->heightMode = SizeMode::Stretch;
-                rNode->flexGrow = Control::ResolveFlexGrow(rNode->parent, outerWidth, outerHeight, 1.0f);
+        if (Node* cNode = outerCol.GetNode()) {
+            if (cNode->parent && cNode->parent->type == NodeType::Element) {
+                cNode->widthMode = SizeMode::Stretch;
+                cNode->heightMode = SizeMode::Stretch;
+                cNode->flexGrow = Control::ResolveFlexGrow(cNode->parent, outerWidth, outerHeight, 1.0f);
             } else {
                 if (optsCopy.width.IsFixed()) {
-                    rNode->widthMode = SizeMode::Fixed;
-                    rNode->fixedWidth = optsCopy.width.Dp();
+                    cNode->widthMode = SizeMode::Fixed;
+                    cNode->fixedWidth = optsCopy.width.Dp();
                 } else {
-                    rNode->widthMode = resolvedOuterW;
-                    rNode->fixedWidth = 0.0f;
+                    cNode->widthMode = resolvedOuterW;
+                    cNode->fixedWidth = 0.0f;
                 }
                 const keel::f32 scaledMinH = effectiveMinHDp;
-                rNode->minHeight = scaledMinH;
+                cNode->minHeight = scaledMinH;
                 if (optsCopy.height.IsFixed()) {
-                    rNode->heightMode = SizeMode::Fixed;
-                    rNode->fixedHeight = scaledMinH;
+                    cNode->heightMode = SizeMode::Fixed;
+                    cNode->fixedHeight = scaledMinH;
                 } else if (optsCopy.height.IsStretch()) {
-                    rNode->heightMode = SizeMode::Stretch;
-                    rNode->fixedHeight = 0.0f;
+                    cNode->heightMode = SizeMode::Stretch;
+                    cNode->fixedHeight = 0.0f;
                 } else {
-                    rNode->heightMode = SizeMode::Fit;
-                    rNode->fixedHeight = 0.0f;
+                    cNode->heightMode = SizeMode::Fit;
+                    cNode->fixedHeight = 0.0f;
                 }
-                rNode->flexGrow = Control::ResolveFlexGrow(rNode->parent, outerWidth, outerHeight, 1.0f);
+                cNode->flexGrow = Control::ResolveFlexGrow(cNode->parent, outerWidth, outerHeight, 1.0f);
+            }
+        }
+
+        if (optsCopy.showTopToolbar) {
+            const UiSize tbSize = optsCopy.toolbarSize.value_or(UiSize::Sm);
+            if (auto tb = guikit::Toolbar(ctx, {
+                .style = ToolbarStyle::Header,
+                .size = tbSize,
+                .disabled = optsCopy.disabled
+            })) {
+                if (optsCopy.showSidebar && optsCopy.sidebarCollapsible) {
+                    const bool sbOpen = (st.sidebarMode != SidebarMode::Collapsed);
+                    if (tb.Action({
+                        .icon = optsCopy.sidebarOnRight ? Icon::PanelRight() : Icon::PanelLeft(),
+                        .active = sbOpen,
+                        .square = true,
+                        .tooltip = ctx.TrOr("guikit.image_view.toggle_sidebar", "Toggle Tone & Histogram sidebar")
+                    }).clicked) {
+                        st.sidebarMode = sbOpen ? SidebarMode::Collapsed : SidebarMode::Expanded;
+                    }
+                    tb.Separator();
+                }
+
+                const Rect zRect = (st.lastCanvasRect.w > 16.0f && st.lastCanvasRect.h > 16.0f)
+                    ? st.lastCanvasRect
+                    : Rect(0.0f, 0.0f, 512.0f, 512.0f);
+                const Vec2 centerPt{zRect.x + zRect.w * 0.5f, zRect.y + zRect.h * 0.5f};
+
+                if (tb.Action({
+                    .icon = Icon::Expand(),
+                    .square = true,
+                    .tooltip = ctx.TrOr("guikit.image_view.fit_tooltip", "Fit image to viewport")
+                }).clicked) {
+                    if (st.lastCanvasRect.w > 16.0f && st.lastCanvasRect.h > 16.0f) {
+                        FitImageToCanvas(st, st.lastCanvasRect);
+                    } else {
+                        st.fitPending = true;
+                    }
+                    toolbarChangedView = true;
+                }
+                if (tb.Action({
+                    .icon = Icon::ZoomActual(),
+                    .active = (!st.fitPending && keel::abs(st.zoom - 1.0f) < 0.005f),
+                    .square = true,
+                    .tooltip = ctx.TrOr("guikit.image_view.actual_tooltip", "Actual pixel size (1:1 / 100%)")
+                }).clicked) {
+                    ZoomAroundPoint(st, zRect, centerPt, 1.0f);
+                    toolbarChangedView = true;
+                }
+                if (tb.Action({
+                    .icon = Icon::Minus(),
+                    .square = true,
+                    .tooltip = ctx.TrOr("guikit.image_view.zoom_out", "Zoom out")
+                }).clicked) {
+                    ZoomAroundPoint(st, zRect, centerPt, st.zoom / 1.25f);
+                    toolbarChangedView = true;
+                }
+                if (tb.Action({
+                    .icon = Icon::Plus(),
+                    .square = true,
+                    .tooltip = ctx.TrOr("guikit.image_view.zoom_in", "Zoom in")
+                }).clicked) {
+                    ZoomAroundPoint(st, zRect, centerPt, st.zoom * 1.25f);
+                    toolbarChangedView = true;
+                }
+
+                tb.Separator();
+
+                if (tb.Action({
+                    .icon = Icon::RotateCw(),
+                    .active = (params.rotation != ImageRotation::Deg0),
+                    .square = true,
+                    .tooltip = ctx.TrOr("guikit.image_view.rotate_90", "Rotate 90\xC2\xB0 clockwise")
+                }).clicked) {
+                    params.rotation = keel::from_underlying<ImageRotation>((keel::as<keel::u8>(params.rotation) + 1u) % 4u);
+                    st.fitPending = true;
+                    sidebarChangedParams = true;
+                }
+                if (tb.Action({
+                    .icon = Icon::FlipHorizontal(),
+                    .active = params.flipHorizontal,
+                    .square = true,
+                    .tooltip = ctx.TrOr("guikit.image_view.flip_h", "Flip horizontally")
+                }).clicked) {
+                    params.flipHorizontal = !params.flipHorizontal;
+                    sidebarChangedParams = true;
+                }
+                if (tb.Action({
+                    .icon = Icon::FlipVertical(),
+                    .active = params.flipVertical,
+                    .square = true,
+                    .tooltip = ctx.TrOr("guikit.image_view.flip_v", "Flip vertically")
+                }).clicked) {
+                    params.flipVertical = !params.flipVertical;
+                    sidebarChangedParams = true;
+                }
+
+                tb.Separator();
+
+                if (tb.Action({
+                    .icon = Icon::Refresh(),
+                    .square = true,
+                    .tooltip = ctx.TrOr("guikit.image_view.reset_all", "Reset zoom, orientation, and window/level")
+                }).clicked) {
+                    for (auto& ch : params.channels) {
+                        ch.ResetToRange(st.dataMin, st.dataMax);
+                    }
+                    params.autoStrength = AutoWindowStrength::Off;
+                    params.rotation = ImageRotation::Deg0;
+                    params.flipHorizontal = false;
+                    params.flipVertical = false;
+                    st.fitPending = true;
+                    sidebarChangedParams = true;
+                }
+
+                if (optsCopy.extraToolbarControls) {
+                    optsCopy.extraToolbarControls(tb);
+                }
+
+                tb.Spacer();
+
+                char modeBuf[64]{};
+                const keel::StringRef modeStr =
+                    (data.channels == 1u || params.displayChannel != ImageDisplayChannel::CompositeRgb)
+                        ? keel::format_buf(
+                              modeBuf,
+                              "%s%s | %.0f%%",
+                              GetColormapName(params.colormap),
+                              params.channels[0].invert ? " (Inv)" : "",
+                              st.zoom * 100.0f
+                          )
+                        : keel::format_buf(modeBuf, "RGB Composite | %.0f%%", st.zoom * 100.0f);
+                tb.Label(ctx.AllocString(modeStr), true);
             }
         }
 
         const Id vpId = Id{keel::hash_args(rootId, 0x494D'4756'5001ULL)};
-        if (!optsCopy.sidebarOnRight) {
-            renderSidebar();
-            if (sidebarChangedParams) {
-                st.SyncOrientationAndParamsKey(data, params);
-                if (!useGpuImagePass) {
-                    st.EnsureDisplayPixels(data, params);
+        if (optsCopy.showSidebar) {
+            if (auto bodyRow = guikit::Row(ctx, {
+                .gap = 0.0f,
+                .align = Alignment::Stretch,
+                .width = SizeMode::Stretch,
+                .height = SizeMode::Stretch
+            })) {
+                if (!optsCopy.sidebarOnRight) {
+                    renderSidebar();
+                    if (sidebarChangedParams) {
+                        st.SyncOrientationAndParamsKey(data, params);
+                        if (!useGpuImagePass) {
+                            st.EnsureDisplayPixels(data, params);
+                        }
+                    }
+                    viewportRes = RunViewportNode(ctx, vpId, data, params, st, optsCopy, false);
+                } else {
+                    viewportRes = RunViewportNode(ctx, vpId, data, params, st, optsCopy, false);
+                    renderSidebar();
+                    if (sidebarChangedParams) {
+                        st.SyncOrientationAndParamsKey(data, params);
+                        if (!useGpuImagePass) {
+                            st.EnsureDisplayPixels(data, params);
+                        }
+                    }
                 }
             }
-            viewportRes = RunViewportNode(ctx, vpId, data, params, st, optsCopy, false);
         } else {
-            viewportRes = RunViewportNode(ctx, vpId, data, params, st, optsCopy, false);
-            renderSidebar();
             if (sidebarChangedParams) {
                 st.SyncOrientationAndParamsKey(data, params);
                 if (!useGpuImagePass) {
                     st.EnsureDisplayPixels(data, params);
                 }
             }
+            viewportRes = RunViewportNode(ctx, vpId, data, params, st, optsCopy, false);
         }
     }
 
     if (sidebarChangedParams) {
         viewportRes.paramsChanged = true;
+        viewportRes.changed = true;
+    }
+    if (toolbarChangedView) {
         viewportRes.changed = true;
     }
     return viewportRes;

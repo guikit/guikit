@@ -11,6 +11,7 @@
 #include "guikit/style/theme.hpp"
 #include "guikit/style/ui_text.hpp"
 #include "keel/core.h"
+#include "keel/function_ref.h"
 #include "keel/optional.h"
 #include "keel/ref.h"
 #include "keel/static_array.h"
@@ -19,6 +20,7 @@ namespace guikit {
 
 class Context;
 class ICanvas;
+class ToolbarScope;
 
 /// Pixel sample data type for `ImageViewData`.
 enum class ImageSampleFormat : keel::u8 {
@@ -224,12 +226,15 @@ struct ImageViewParams {
 /// Configuration options for the `guikit::ImageView` widget.
 struct ImageViewOptions {
     // --- Workstation Layout & Features ---
-    bool showSidebar{true};             ///< Render built-in control sidebar (Histogram, W/L, Colormap, Auto Window, Transform)
-    bool sidebarOnRight{false};         ///< False = Sidebar on Left (drs-xview style); True = Sidebar on Right
-    keel::f32 sidebarWidth{300.0f};         ///< Width of the built-in sidebar in logical points
-    bool showTopToolbar{true};          ///< Show quick zoom/fit/rotate/channel bar at top of image viewport
-    keel::Optional<UiSize> toolbarSize{keel::kNullOpt}; ///< Size token for top toolbar buttons (nullopt = inherit widget UiSize)
-    bool showStatusBar{true};           ///< Show bottom telemetry bar (X, Y, Raw pixel values, Zoom, W/L)
+    bool showSidebar{true};                 ///< Enable built-in control sidebar (Histogram, W/L, Colormap, Auto Window, Transform)
+    bool sidebarCollapsible{true};          ///< Allow collapsing/resizing the sidebar via edge handle & toolbar toggle button
+    bool sidebarInitiallyCollapsed{false};  ///< Initial collapsed state for the collapsible Tone & Histogram sidebar
+    bool sidebarOnRight{false};             ///< False = Sidebar on Left (drs-xview style); True = Sidebar on Right
+    keel::f32 sidebarWidth{300.0f};         ///< Default width of the built-in sidebar in logical points
+    bool showTopToolbar{true};              ///< Show compact icon `guikit::Toolbar` at top of viewer
+    keel::Optional<UiSize> toolbarSize{keel::kNullOpt}; ///< Size token for top toolbar (nullopt = UiSize::Sm)
+    keel::FunctionRef<void(ToolbarScope&)> extraToolbarControls{}; ///< Optional caller slot appended inside the top Toolbar
+    bool showStatusBar{true};               ///< Show bottom telemetry bar (X, Y, Raw pixel values, Zoom, W/L)
     bool showPixelGridAtHighZoom{true}; ///< Draw pixel boundary grid when zoom >= 1200%
     bool enableLineProfile{true};       ///< Enable RMB cross-section Line Profile measurement tool
     bool enableCtrlWlDrag{true};        ///< Enable Ctrl + LMB drag on viewport for direct Window/Level adjustment

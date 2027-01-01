@@ -69,7 +69,11 @@ enum class IconId : keel::u16 {
     PanelRight,
     Table,
     CollapseAll,
-    ExpandAll
+    ExpandAll,
+    ZoomActual,
+    RotateCw,
+    FlipHorizontal,
+    FlipVertical
 };
 
 /// First-class Value Object representing an icon (procedural vector, asset file, or texture).
@@ -169,6 +173,10 @@ public:
     [[nodiscard]] static constexpr Icon Table()         noexcept { return Icon(IconId::Table); }
     [[nodiscard]] static constexpr Icon CollapseAll()   noexcept { return Icon(IconId::CollapseAll); }
     [[nodiscard]] static constexpr Icon ExpandAll()     noexcept { return Icon(IconId::ExpandAll); }
+    [[nodiscard]] static constexpr Icon ZoomActual()    noexcept { return Icon(IconId::ZoomActual); }
+    [[nodiscard]] static constexpr Icon RotateCw()      noexcept { return Icon(IconId::RotateCw); }
+    [[nodiscard]] static constexpr Icon FlipHorizontal()noexcept { return Icon(IconId::FlipHorizontal); }
+    [[nodiscard]] static constexpr Icon FlipVertical()  noexcept { return Icon(IconId::FlipVertical); }
 
     // State queries
     [[nodiscard]] constexpr bool IsEmpty() const noexcept { return m_type == SourceType::None; }

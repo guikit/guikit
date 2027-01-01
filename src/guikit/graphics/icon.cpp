@@ -597,6 +597,96 @@ void Icon::Draw(ICanvas& canvas, Rect bounds, Color tint) const {
                 break;
             }
 
+            case IconId::ZoomActual: {
+                // Crisp "1:1" pixel-accurate glyph with subtle outer frame corners
+                const keel::f32 st = keel::max(1.3f, s * 0.105f);
+                const keel::f32 h1 = s * 0.23f;
+                const keel::f32 lx = cx - s * 0.22f;
+                const keel::f32 rx = cx + s * 0.22f;
+                // Left '1'
+                canvas.DrawLine(Vec2(lx, cy - h1), Vec2(lx, cy + h1), tint, st);
+                canvas.DrawLine(Vec2(lx - s * 0.08f, cy - h1 * 0.55f), Vec2(lx, cy - h1), tint, st * 0.9f);
+                // Center ':'
+                const keel::f32 dotR = keel::max(1.1f, st * 0.6f);
+                canvas.DrawRoundRect(Rect(cx - dotR, cy - s * 0.12f - dotR, dotR * 2.0f, dotR * 2.0f), dotR, tint);
+                canvas.DrawRoundRect(Rect(cx - dotR, cy + s * 0.12f - dotR, dotR * 2.0f, dotR * 2.0f), dotR, tint);
+                // Right '1'
+                canvas.DrawLine(Vec2(rx, cy - h1), Vec2(rx, cy + h1), tint, st);
+                canvas.DrawLine(Vec2(rx - s * 0.08f, cy - h1 * 0.55f), Vec2(rx, cy - h1), tint, st * 0.9f);
+                // Outer corner brackets
+                const keel::f32 bx = s * 0.39f;
+                const keel::f32 by = s * 0.35f;
+                const keel::f32 arm = s * 0.12f;
+                const Color cornerCol = tint.WithAlphaF(0.65f);
+                canvas.DrawLine(Vec2(cx - bx, cy - by + arm), Vec2(cx - bx, cy - by), cornerCol, st * 0.85f);
+                canvas.DrawLine(Vec2(cx - bx, cy - by), Vec2(cx - bx + arm, cy - by), cornerCol, st * 0.85f);
+                canvas.DrawLine(Vec2(cx + bx - arm, cy - by), Vec2(cx + bx, cy - by), cornerCol, st * 0.85f);
+                canvas.DrawLine(Vec2(cx + bx, cy - by), Vec2(cx + bx, cy - by + arm), cornerCol, st * 0.85f);
+                canvas.DrawLine(Vec2(cx - bx, cy + by - arm), Vec2(cx - bx, cy + by), cornerCol, st * 0.85f);
+                canvas.DrawLine(Vec2(cx - bx, cy + by), Vec2(cx - bx + arm, cy + by), cornerCol, st * 0.85f);
+                canvas.DrawLine(Vec2(cx + bx - arm, cy + by), Vec2(cx + bx, cy + by), cornerCol, st * 0.85f);
+                canvas.DrawLine(Vec2(cx + bx, cy + by - arm), Vec2(cx + bx, cy + by), cornerCol, st * 0.85f);
+                break;
+            }
+
+            case IconId::RotateCw: {
+                // Bottom-left miniature frame + top-right 90-degree clockwise rotation arc & arrowhead
+                const keel::f32 st = keel::max(1.3f, s * 0.105f);
+                const Rect frm(cx - s * 0.36f, cy - s * 0.06f, s * 0.42f, s * 0.40f);
+                canvas.DrawRoundRect(frm, keel::max(1.2f, s * 0.08f), tint.WithAlphaF(0.20f), tint, st);
+                const Vec2 arcC(cx + s * 0.02f, cy - s * 0.02f);
+                const keel::f32 r = s * 0.33f;
+                constexpr keel::i32 kSegs = 8;
+                const keel::f32 a0 = -2.356194f; // -135 deg (top-left)
+                const keel::f32 a1 = 0.08f;      // +4.5 deg (right, pointing down)
+                Vec2 prev(arcC.x + r * keel::cos(a0), arcC.y + r * keel::sin(a0));
+                for (keel::i32 i = 1; i <= kSegs; ++i) {
+                    const keel::f32 t = keel::as<keel::f32>(i) / keel::as<keel::f32>(kSegs);
+                    const keel::f32 a = a0 + t * (a1 - a0);
+                    const Vec2 cur(arcC.x + r * keel::cos(a), arcC.y + r * keel::sin(a));
+                    canvas.DrawLine(prev, cur, tint, st);
+                    prev = cur;
+                }
+                const keel::f32 wing = s * 0.15f;
+                canvas.DrawLine(prev, Vec2(prev.x - wing, prev.y - wing * 0.85f), tint, st);
+                canvas.DrawLine(prev, Vec2(prev.x + wing * 0.75f, prev.y - wing * 0.95f), tint, st);
+                break;
+            }
+
+            case IconId::FlipHorizontal: {
+                // Vertical mirror axis + left filled triangle & right mirrored outlined triangle
+                const keel::f32 st = keel::max(1.2f, s * 0.095f);
+                canvas.DrawLine(Vec2(cx, cy - s * 0.38f), Vec2(cx, cy - s * 0.16f), tint, st);
+                canvas.DrawLine(Vec2(cx, cy - s * 0.06f), Vec2(cx, cy + s * 0.06f), tint, st);
+                canvas.DrawLine(Vec2(cx, cy + s * 0.16f), Vec2(cx, cy + s * 0.38f), tint, st);
+                const Vec2 l0(cx - s * 0.11f, cy - s * 0.26f);
+                const Vec2 l1(cx - s * 0.11f, cy + s * 0.26f);
+                const Vec2 l2(cx - s * 0.38f, cy + s * 0.26f);
+                canvas.DrawTriangle(l0, l1, l2, tint.WithAlphaF(0.85f), tint, st * 0.8f);
+                const Vec2 r0(cx + s * 0.11f, cy - s * 0.26f);
+                const Vec2 r1(cx + s * 0.11f, cy + s * 0.26f);
+                const Vec2 r2(cx + s * 0.38f, cy + s * 0.26f);
+                canvas.DrawTriangle(r0, r1, r2, tint.WithAlphaF(0.18f), tint, st);
+                break;
+            }
+
+            case IconId::FlipVertical: {
+                // Horizontal mirror axis + top filled triangle & bottom mirrored outlined triangle
+                const keel::f32 st = keel::max(1.2f, s * 0.095f);
+                canvas.DrawLine(Vec2(cx - s * 0.38f, cy), Vec2(cx - s * 0.16f, cy), tint, st);
+                canvas.DrawLine(Vec2(cx - s * 0.06f, cy), Vec2(cx + s * 0.06f, cy), tint, st);
+                canvas.DrawLine(Vec2(cx + s * 0.16f, cy), Vec2(cx + s * 0.38f, cy), tint, st);
+                const Vec2 t0(cx - s * 0.26f, cy - s * 0.11f);
+                const Vec2 t1(cx + s * 0.26f, cy - s * 0.11f);
+                const Vec2 t2(cx + s * 0.26f, cy - s * 0.38f);
+                canvas.DrawTriangle(t0, t1, t2, tint.WithAlphaF(0.85f), tint, st * 0.8f);
+                const Vec2 b0(cx - s * 0.26f, cy + s * 0.11f);
+                const Vec2 b1(cx + s * 0.26f, cy + s * 0.11f);
+                const Vec2 b2(cx + s * 0.26f, cy + s * 0.38f);
+                canvas.DrawTriangle(b0, b1, b2, tint.WithAlphaF(0.18f), tint, st);
+                break;
+            }
+
             default:
                 break;
         }
