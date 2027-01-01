@@ -19,6 +19,8 @@ public:
     void Open(const FileDialogOptions& opts);
     void Close() noexcept;
     [[nodiscard]] bool IsOpen() const noexcept { return m_open; }
+    [[nodiscard]] keel::StringRef CurrentDirectory() const noexcept { return m_dir.as_ref(); }
+    [[nodiscard]] keel::StringRef RootBoundary() const noexcept { return m_rootBoundary.as_ref(); }
 
     void Render(Context& ui, ResultCallback onDone);
 
@@ -43,6 +45,8 @@ private:
     bool m_open = false;
     FileDialogKind m_kind = FileDialogKind::SaveFile;
     keel::String m_title{keel::String::from("Save File")};
+    keel::String m_rootBoundary{};
+    bool m_showHiddenFiles = false;
     keel::String m_dir{};
     keel::String m_pathInput{};
     keel::String m_fileNameInput{};

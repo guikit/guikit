@@ -3473,12 +3473,25 @@ WindowHitRegion Context::ResolveWindowHitRegion(
     return WindowHitRegion::Caption;
 }
 
+void Context::SetVirtualFsRootBoundary(keel::StringRef rootBoundary) {
+    m_virtualFsRootBoundary = rootBoundary.empty()
+        ? keel::String{}
+        : NormalizePathOrExpandTilde(rootBoundary);
+}
+
 FileDialogResult ShowFileDialog(Context& ui, const FileDialogOptions& opts) {
     const WindowHostService& host = ui.GetWindowHostService();
     if (!host.showFileDialog) {
         return FileDialogResult{.accepted = false, .supported = false, .paths = {}};
     }
-    FileDialogResult res = host.showFileDialog(opts);
+    FileDialogOptions effectiveOpts = opts;
+    if (effectiveOpts.rootBoundary.empty() && !ui.GetVirtualFsRootBoundary().empty()) {
+        effectiveOpts.rootBoundary = ui.GetVirtualFsRootBoundary();
+    }
+    if (!effectiveOpts.showHiddenFiles && ui.GetVirtualFsShowHiddenFiles()) {
+        effectiveOpts.showHiddenFiles = true;
+    }
+    FileDialogResult res = host.showFileDialog(effectiveOpts);
     ui.ResetMouseButtonsAfterModalDialog();
     return res;
 }
@@ -3508,6 +3521,12 @@ void ShowFileDialogAsync(
     FileDialogOptions opts,
     keel::Function<void(FileDialogResult)> onDone
 ) {
+    if (opts.rootBoundary.empty() && !ui.GetVirtualFsRootBoundary().empty()) {
+        opts.rootBoundary = ui.GetVirtualFsRootBoundary();
+    }
+    if (!opts.showHiddenFiles && ui.GetVirtualFsShowHiddenFiles()) {
+        opts.showHiddenFiles = true;
+    }
     const WindowHostService& host = ui.GetWindowHostService();
     if (host.showFileDialogAsync) {
         host.showFileDialogAsync(opts, keel::move(onDone));
@@ -3706,6 +3725,102 @@ keel::String ComputeRelativeNativePath(keel::StringRef baseDir, keel::StringRef 
         return keel::String::from(".");
     }
     return rel;
+}
+
+keel::String NormalizePathOrExpandTilde(keel::StringRef rawPath, keel::StringRef homeOverride) {
+    if (rawPath.empty()) {
+        return {};
+    }
+    if (rawPath[0u] == '~' && (rawPath.size() == 1u || rawPath[1u] == '/' || rawPath[1u] == '\\')) {
+        keel::String home;
+        if (!homeOverride.empty()) {
+            home = keel::path_normalize(homeOverride);
+        } else if (auto hd = keel::fs_home_dir(); hd.is_ok() && !hd.value().empty()) {
+            home = keel::path_normalize(hd.value().as_ref());
+        }
+        if (!home.empty()) {
+            if (rawPath.size() == 1u) {
+                return home;
+            }
+            const keel::StringRef rest = rawPath.substr(2u);
+            if (rest.empty()) {
+                return home;
+            }
+            return keel::path_normalize(keel::path_join(home.as_ref(), rest).as_ref());
+        }
+    }
+    return keel::path_normalize(rawPath);
+}
+
+bool IsPathWithinBoundary(keel::StringRef candidatePath, keel::StringRef rootBoundary) {
+    if (rootBoundary.empty()) {
+        return true;
+    }
+    const keel::String bound = NormalizePathOrExpandTilde(rootBoundary);
+    if (bound.empty()) {
+        return true;
+    }
+    if (candidatePath.empty()) {
+        return false;
+    }
+    const keel::String cand = NormalizePathOrExpandTilde(candidatePath, bound.as_ref());
+    if (cand.empty()) {
+        return false;
+    }
+
+    const bool boundUnc = bound.as_ref().starts_with("//");
+    const bool candUnc = cand.as_ref().starts_with("//");
+    if (boundUnc != candUnc) {
+        return false;
+    }
+    const bool boundDrive = (bound.size() >= 2u && bound[1u] == ':');
+    const bool candDrive = (cand.size() >= 2u && cand[1u] == ':');
+    if (boundDrive != candDrive) {
+        return false;
+    }
+    if (boundDrive && !keel::ascii_equals_ignore_case(bound.as_ref().substr(0u, 2u), cand.as_ref().substr(0u, 2u))) {
+        return false;
+    }
+    const bool boundPosixAbs = (!boundUnc && !boundDrive && bound[0u] == '/');
+    const bool candPosixAbs = (!candUnc && !candDrive && cand[0u] == '/');
+    if (boundPosixAbs != candPosixAbs) {
+        return false;
+    }
+    if (boundPosixAbs && bound.as_ref() == "/") {
+        return true;
+    }
+
+    keel::Array<keel::StringRef> boundSegs;
+    keel::Array<keel::StringRef> candSegs;
+    SplitNormalizedPathSegments(bound.as_ref(), boundSegs);
+    SplitNormalizedPathSegments(cand.as_ref(), candSegs);
+    if (candSegs.size() < boundSegs.size()) {
+        return false;
+    }
+    for (keel::usize i = 0u; i < boundSegs.size(); ++i) {
+        if (!PathSegmentEquals(candSegs[i], boundSegs[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+keel::String ClampPathToBoundary(keel::StringRef candidatePath, keel::StringRef rootBoundary) {
+    if (rootBoundary.empty()) {
+        return NormalizePathOrExpandTilde(candidatePath);
+    }
+    keel::String bound = NormalizePathOrExpandTilde(rootBoundary);
+    if (bound.empty()) {
+        return NormalizePathOrExpandTilde(candidatePath);
+    }
+    if (candidatePath.empty()) {
+        return bound;
+    }
+    keel::String cand = NormalizePathOrExpandTilde(candidatePath, bound.as_ref());
+    if (cand.empty() || !IsPathWithinBoundary(cand.as_ref(), bound.as_ref())) {
+        return bound;
+    }
+    return cand;
 }
 
 } // namespace guikit

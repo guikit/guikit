@@ -735,12 +735,21 @@ void FileExplorer::ReloadRootPreservingExpansion(keel::StringRef extraExpandPath
     m_needsReload = false;
 }
 
-void FileExplorer::SyncToRootDir(keel::StringRef rootDir) {
-    keel::String norm = rootDir.empty() ? keel::String{} : keel::path_normalize(rootDir);
+void FileExplorer::SyncToRootDir(keel::StringRef rootDir, keel::StringRef rootBoundary) {
+    const keel::String normBoundary = rootBoundary.empty()
+        ? keel::String{}
+        : NormalizePathOrExpandTilde(rootBoundary);
+    keel::String norm = rootDir.empty()
+        ? keel::String{}
+        : NormalizePathOrExpandTilde(rootDir, normBoundary.as_ref());
     if (norm.empty()) {
-        if (auto cur = keel::fs_current_dir(); cur.is_ok()) {
+        if (!normBoundary.empty()) {
+            norm = normBoundary.clone();
+        } else if (auto cur = keel::fs_current_dir(); cur.is_ok()) {
             norm = keel::path_normalize(cur.value().as_ref());
         }
+    } else if (!normBoundary.empty() && !IsPathWithinBoundary(norm.as_ref(), normBoundary.as_ref())) {
+        norm = normBoundary.clone();
     }
     if (norm != m_rootPath) {
         const bool hadPriorRoot = !m_rootPath.empty();
@@ -776,7 +785,10 @@ void FileExplorer::SyncToRootDir(keel::StringRef rootDir) {
 void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplorerOptions& opts) {
     SyncClipboardFromContext(ui);
 
-    SyncToRootDir(rootDir);
+    const keel::String normBoundary = opts.rootBoundary.empty()
+        ? keel::String{}
+        : NormalizePathOrExpandTilde(opts.rootBoundary);
+    SyncToRootDir(rootDir, normBoundary.as_ref());
     if (m_internalWatcherEnabled && m_watcher.consume_dirty()) {
         ReloadRootPreservingExpansion();
     }
@@ -1057,7 +1069,8 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
         const keel::StringRef parentDir = keel::path_dirname(m_rootPath.as_ref());
         const bool hasParentDir = !m_rootPath.empty() &&
                                   !parentDir.empty() &&
-                                  parentDir != m_rootPath.as_ref();
+                                  parentDir != m_rootPath.as_ref() &&
+                                  IsPathWithinBoundary(parentDir, normBoundary.as_ref());
 
         keel::Arena& arena = ui.GetArena();
 
@@ -2219,7 +2232,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
             }
             break;
         case PendingAction::Kind::ChangeDir: {
-            const keel::String normTarget = keel::path_normalize(action.path.as_ref());
+            const keel::String normTarget = ClampPathToBoundary(action.path.as_ref(), normBoundary.as_ref());
             if (opts.onDirectoryChanged) {
                 opts.onDirectoryChanged(normTarget.as_ref());
             }

@@ -266,6 +266,58 @@ AddressBarLayout ComputeAddressBarLayout(
     return lay;
 }
 
+[[nodiscard]] keel::usize CountEnabledOverflowSegments(
+    keel::ArrayRef<AddressBarSegment> segments,
+    keel::usize hiddenStart,
+    keel::usize firstVisible
+) noexcept {
+    keel::usize count = 0u;
+    const keel::usize end = keel::min(firstVisible, segments.size());
+    for (keel::usize i = hiddenStart; i < end; ++i) {
+        if (!segments[i].disabled) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+[[nodiscard]] keel::usize MapEnabledOverflowIndex(
+    keel::ArrayRef<AddressBarSegment> segments,
+    keel::usize hiddenStart,
+    keel::usize firstVisible,
+    keel::usize rowIdx
+) noexcept {
+    keel::usize seen = 0u;
+    const keel::usize end = keel::min(firstVisible, segments.size());
+    for (keel::usize i = hiddenStart; i < end; ++i) {
+        if (segments[i].disabled) {
+            continue;
+        }
+        if (seen == rowIdx) {
+            return i;
+        }
+        ++seen;
+    }
+    return segments.size();
+}
+
+[[nodiscard]] bool IsAddressBarSlotInteractive(
+    const AddressBarSlot& slot,
+    keel::ArrayRef<AddressBarSegment> segments,
+    const AddressBarLayout& lay,
+    bool hasChildrenCb
+) noexcept {
+    switch (slot.kind) {
+        case SlotKind::Segment:
+            return slot.segmentIndex < segments.size() && !segments[slot.segmentIndex].disabled;
+        case SlotKind::Chevron:
+            return hasChildrenCb && slot.segmentIndex < segments.size() && !segments[slot.segmentIndex].disabled;
+        case SlotKind::Ellipsis:
+            return CountEnabledOverflowSegments(segments, lay.hiddenStart, lay.firstVisibleSegment) > 0u;
+    }
+    return false;
+}
+
 void DrawSeparatorGlyph(
     ICanvas& canvas,
     Rect r,
@@ -431,8 +483,9 @@ void RenderAddressBarNode(const Node* node, ICanvas& canvas, const UiTheme& them
                     canvas.DrawTextBox("...", slot.rect, fontSize, isHov ? baseInk : mutedInk, 0.5f, 0.5f, FontStyle::Regular);
                 } else if (slot.kind == SlotKind::Segment) {
                     const AddressBarSegment& seg = data->segments[slot.segmentIndex];
+                    const bool segDisabled = disabled || seg.disabled;
                     const bool isLast = (slot.segmentIndex + 1u == data->segments.size());
-                    if (isHov) {
+                    if (isHov && !segDisabled) {
                         canvas.DrawRoundRect(slot.rect, pillR, pal.surfaceHover);
                     }
                     keel::f32 tx = slot.rect.x + segPadX;
@@ -442,12 +495,12 @@ void RenderAddressBarNode(const Node* node, ICanvas& canvas, const UiTheme& them
                         seg.icon.Draw(
                             canvas,
                             Rect(tx, slot.rect.y + (slot.rect.h - isz) * 0.5f + iconOptY, isz, isz),
-                            isHov || isLast ? baseInk : pal.textSecondary
+                            segDisabled ? pal.textMuted : (isHov || isLast ? baseInk : pal.textSecondary)
                         );
                         tx += isz + 4.0f;
                     }
                     const Rect textBox(tx, slot.rect.y, keel::max(0.0f, slot.rect.Right() - tx - segPadX), slot.rect.h);
-                    const Color txtCol = disabled
+                    const Color txtCol = segDisabled
                         ? pal.textMuted
                         : (isHov || isLast ? pal.textPrimary : pal.textSecondary);
                     canvas.DrawTextBox(
@@ -457,10 +510,12 @@ void RenderAddressBarNode(const Node* node, ICanvas& canvas, const UiTheme& them
                         txtCol,
                         0.0f,
                         0.5f,
-                        isLast ? FontStyle::Bold : FontStyle::Regular
+                        (isLast && !seg.disabled) ? FontStyle::Bold : FontStyle::Regular
                     );
                 } else {
-                    const bool interactiveChev = data->hasChildrenCb;
+                    const bool segDisabled = disabled ||
+                        (slot.segmentIndex < data->segments.size() && data->segments[slot.segmentIndex].disabled);
+                    const bool interactiveChev = data->hasChildrenCb && !segDisabled;
                     if (interactiveChev && (isHov || isOpenChev)) {
                         canvas.DrawRoundRect(
                             slot.rect,
@@ -643,9 +698,7 @@ AddressBarResult detail::AddressBar::Run(
             case AddressBarPopupMode::Completion:
                 return state.cachedChildren.size();
             case AddressBarPopupMode::Overflow:
-                return (prevLay.firstVisibleSegment > prevLay.hiddenStart)
-                    ? (prevLay.firstVisibleSegment - prevLay.hiddenStart)
-                    : 0u;
+                return CountEnabledOverflowSegments(segments, prevLay.hiddenStart, prevLay.firstVisibleSegment);
             case AddressBarPopupMode::None:
                 return 0u;
         }
@@ -685,7 +738,9 @@ AddressBarResult detail::AddressBar::Run(
                 out.response.changed = true;
             }
         } else if (state.popupMode == AddressBarPopupMode::Overflow) {
-            const keel::usize segIdx = prevLay.hiddenStart + rowIdx;
+            const keel::usize segIdx = MapEnabledOverflowIndex(
+                segments, prevLay.hiddenStart, prevLay.firstVisibleSegment, rowIdx
+            );
             if (segIdx < segments.size()) {
                 out.clickedSegment = segIdx;
                 out.response.changed = true;
@@ -842,7 +897,9 @@ AddressBarResult detail::AddressBar::Run(
         if (!historyHovered && !state.editing) {
             for (keel::usize si = 0u; si < prevLay.slots.size(); ++si) {
                 if (prevLay.slots[si].rect.Contains(mousePos)) {
-                    hoveredSlot = keel::as<keel::i32>(si);
+                    if (IsAddressBarSlotInteractive(prevLay.slots[si], segments, prevLay, hasChildrenCb)) {
+                        hoveredSlot = keel::as<keel::i32>(si);
+                    }
                     break;
                 }
             }
@@ -928,9 +985,12 @@ AddressBarResult detail::AddressBar::Run(
                 }
                 handledSlot = true;
                 if (slot.kind == SlotKind::Segment) {
-                    if (slot.segmentIndex < segments.size() &&
-                        segments[slot.segmentIndex].openChildrenOnClick &&
-                        hasChildrenCb) {
+                    if (slot.segmentIndex >= segments.size() || segments[slot.segmentIndex].disabled) {
+                        if (isOpen) {
+                            closePopup();
+                            ctx.RequestRepaint(2);
+                        }
+                    } else if (segments[slot.segmentIndex].openChildrenOnClick && hasChildrenCb) {
                         openSegmentChildren(slot.segmentIndex, slot.rect);
                     } else {
                         if (isOpen) closePopup();
@@ -939,9 +999,9 @@ AddressBarResult detail::AddressBar::Run(
                         ctx.RequestRepaint(2);
                     }
                 } else if (slot.kind == SlotKind::Ellipsis) {
-                    const keel::usize hiddenCount = (prevLay.firstVisibleSegment > prevLay.hiddenStart)
-                        ? (prevLay.firstVisibleSegment - prevLay.hiddenStart)
-                        : 0u;
+                    const keel::usize hiddenCount = CountEnabledOverflowSegments(
+                        segments, prevLay.hiddenStart, prevLay.firstVisibleSegment
+                    );
                     if (isOpen && state.popupMode == AddressBarPopupMode::Overflow) {
                         closePopup();
                     } else if (hiddenCount > 0u) {
@@ -951,7 +1011,11 @@ AddressBarResult detail::AddressBar::Run(
                         state.highlightedRow = 0;
                         keel::f32 maxW = 150.0f;
                         const keel::f32 fsz = theme.GetFontSize(TextRole::LabelMedium, activeSize);
-                        for (keel::usize oi = prevLay.hiddenStart; oi < prevLay.firstVisibleSegment; ++oi) {
+                        const keel::usize endOi = keel::min(prevLay.firstVisibleSegment, segments.size());
+                        for (keel::usize oi = prevLay.hiddenStart; oi < endOi; ++oi) {
+                            if (segments[oi].disabled) {
+                                continue;
+                            }
                             maxW = keel::max(maxW, TextUtil::MeasureWidth(segments[oi].text, fsz, canvas) + m.paddingX * 2.0f + m.iconSize + 24.0f);
                         }
                         const Rect pr = ComputePopupRect(
@@ -961,10 +1025,18 @@ AddressBarResult detail::AddressBar::Run(
                         ctx.OpenPopup(id, pr);
                         isOpen = true;
                         ctx.RequestFocus(id, FocusReason::Pointer);
+                    } else if (isOpen) {
+                        closePopup();
                     }
                     ctx.RequestRepaint(2);
                 } else if (slot.kind == SlotKind::Chevron) {
-                    if (hasChildrenCb) {
+                    const bool segDisabled = slot.segmentIndex >= segments.size() || segments[slot.segmentIndex].disabled;
+                    if (segDisabled) {
+                        if (isOpen) {
+                            closePopup();
+                            ctx.RequestRepaint(2);
+                        }
+                    } else if (hasChildrenCb) {
                         openSegmentChildren(slot.segmentIndex, slot.rect);
                     } else if (opts.editable) {
                         handledSlot = false;
@@ -1261,7 +1333,9 @@ AddressBarResult detail::AddressBar::Run(
             }
         } else if (state.popupMode == AddressBarPopupMode::Overflow) {
             for (keel::usize i = 0u; i < itemCount; ++i) {
-                const keel::usize segIdx = prevLay.hiddenStart + i;
+                const keel::usize segIdx = MapEnabledOverflowIndex(
+                    segments, prevLay.hiddenStart, prevLay.firstVisibleSegment, i
+                );
                 SelectItem si{};
                 if (segIdx < segments.size()) {
                     si.text = ctx.AllocText(segments[segIdx].text);
@@ -1350,7 +1424,8 @@ AddressBarResult detail::AddressBar::Run(
             .text = ctx.AllocText(segments[i].text),
             .icon = segments[i].icon,
             .tooltip = ctx.AllocText(segments[i].tooltip),
-            .openChildrenOnClick = segments[i].openChildrenOnClick
+            .openChildrenOnClick = segments[i].openChildrenOnClick,
+            .disabled = segments[i].disabled
         };
     }
 
@@ -1396,7 +1471,12 @@ AddressBarResult detail::AddressBar::Run(
 
     keel::u64 segHash = segments.size();
     for (keel::usize i = 0u; i < segments.size(); ++i) {
-        segHash = keel::hash_args(segHash, segments[i].text.text, segments[i].openChildrenOnClick);
+        segHash = keel::hash_args(
+            segHash,
+            segments[i].text.text,
+            segments[i].openChildrenOnClick,
+            segments[i].disabled
+        );
     }
     node->visualHash = keel::hash_args(
         segHash,

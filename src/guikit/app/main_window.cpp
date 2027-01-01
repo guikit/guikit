@@ -1411,8 +1411,19 @@ void MainWindow::ShowFileDialogAsync(
         prev(FileDialogResult{.accepted = false, .supported = true, .paths = {}});
     }
     m_filePickerCallback = keel::move(onDone);
-    m_filePickerModal.Open(opts);
+    FileDialogOptions effectiveOpts = opts;
+    if (effectiveOpts.rootBoundary.empty() && !m_ui.GetVirtualFsRootBoundary().empty()) {
+        effectiveOpts.rootBoundary = m_ui.GetVirtualFsRootBoundary();
+    }
+    if (!effectiveOpts.showHiddenFiles && m_ui.GetVirtualFsShowHiddenFiles()) {
+        effectiveOpts.showHiddenFiles = true;
+    }
+    m_filePickerModal.Open(effectiveOpts);
     m_ui.RequestRepaint(2);
+}
+
+void MainWindow::SetVirtualFsRootBoundary(keel::StringRef rootBoundary) {
+    m_ui.SetVirtualFsRootBoundary(rootBoundary);
 }
 
 MessageBoxChoice MainWindow::ShowMessageBox(const MessageBoxOptions& opts) {

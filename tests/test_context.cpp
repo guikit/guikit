@@ -12641,6 +12641,7 @@ void TestFileExplorerWorkflow();
 void TestDataGridVirtualizedAutoFitWorkflow();
 void TestMarkdownTableEscapedPipes();
 void TestAccordionClosableButton();
+void TestRootBoundaryAndHomeConfinement();
 void TestNullCanvasHeadlessWorkflow();
 void TestPlatformWindowBackendAndStandaloneFreeType();
 void TestIdScopeDynamicListStability();
@@ -15888,6 +15889,7 @@ int main() {
     TestDataGridVirtualizedAutoFitWorkflow();
     TestMarkdownTableEscapedPipes();
     TestAccordionClosableButton();
+    TestRootBoundaryAndHomeConfinement();
     TestHeaderBarIconPixelSnapping();
 
     if (g_failures == 0) {
@@ -33900,6 +33902,240 @@ void TestAccordionClosableButton() {
     CHECK(open == false);
 
     keel::println("  [PASS] TestAccordionClosableButton completed");
+}
+
+void TestRootBoundaryAndHomeConfinement() {
+    using namespace guikit;
+    keel::println("  -> TestRootBoundaryAndHomeConfinement...");
+
+    // 1. Pure path boundary & tilde expansion contracts
+    {
+        CHECK(NormalizePathOrExpandTilde("~", "/home/user") == "/home/user");
+        CHECK(NormalizePathOrExpandTilde("~/projects/demo.m", "/home/user") == "/home/user/projects/demo.m");
+        CHECK(IsPathWithinBoundary("/home/user", "/home/user"));
+        CHECK(IsPathWithinBoundary("/home/user/projects", "/home/user"));
+        CHECK(IsPathWithinBoundary("~/projects", "/home/user"));
+        CHECK(!IsPathWithinBoundary("/home/user2", "/home/user"));
+        CHECK(!IsPathWithinBoundary("/home", "/home/user"));
+        CHECK(!IsPathWithinBoundary("/", "/home/user"));
+        CHECK(ClampPathToBoundary("/workspace/old", "/home/user") == "/home/user");
+        CHECK(ClampPathToBoundary("/home/user/projects", "/home/user") == "/home/user/projects");
+    }
+
+    auto outerRes = keel::fs_create_temp_dir("gk_bound_outer_");
+    CHECK(outerRes.is_ok());
+    if (outerRes.is_ok()) {
+        const keel::String outerDir = keel::path_normalize(outerRes->as_ref());
+        const keel::String homeDir = keel::path_normalize(keel::path_join(outerDir.as_ref(), "user").as_ref());
+        const keel::String projectsDir = keel::path_normalize(keel::path_join(homeDir.as_ref(), "projects").as_ref());
+        const keel::String hiddenCfgDir = keel::path_normalize(keel::path_join(homeDir.as_ref(), ".config").as_ref());
+        const keel::String hiddenPkgDir = keel::path_normalize(keel::path_join(homeDir.as_ref(), ".numkit").as_ref());
+        const keel::String welcomeFile = keel::path_normalize(keel::path_join(projectsDir.as_ref(), "welcome.m").as_ref());
+
+        CHECK(keel::fs_create_dirs(projectsDir.as_ref()).is_ok());
+        CHECK(keel::fs_create_dirs(hiddenCfgDir.as_ref()).is_ok());
+        CHECK(keel::fs_create_dirs(hiddenPkgDir.as_ref()).is_ok());
+        CHECK(keel::fs_write_text(welcomeFile.as_ref(), "% welcome\n").is_ok());
+
+        // 2. FileExplorer: clamps out-of-boundary root, hides ".." at rootBoundary, hides dotfiles by default
+        {
+            FileExplorer explorer;
+            explorer.SetInternalWatcherEnabled(false);
+            CHECK(!explorer.ShowHiddenFiles());
+
+            keel::String activeDir = outerDir.clone(); // deliberately outside homeDir!
+            TestDriver drv({800.0f, 540.0f});
+            drv.Mount([&](Context& ui) {
+                FileExplorerOptions opts{};
+                opts.rootBoundary = homeDir.as_ref();
+                opts.onDirectoryChanged = [&](keel::StringRef next) {
+                    activeDir = keel::String::from(next);
+                };
+                explorer.Render(ui, activeDir.as_ref(), opts);
+            }, 3u);
+
+            // Clamped to homeDir; ".." must NOT appear at rootBoundary; dotfiles hidden by default
+            CHECK(keel::ascii_equals_ignore_case(explorer.DisplayedPath(), homeDir.as_ref()));
+            CHECK(!drv.Exists(".."));
+            CHECK(drv.Exists("projects"));
+            CHECK(!drv.Exists(".config"));
+            CHECK(!drv.Exists(".numkit"));
+
+            // Toggling ShowHiddenFiles(true) reveals dotfiles
+            explorer.SetShowHiddenFiles(true);
+            explorer.Refresh();
+            drv.Settle(2u);
+            CHECK(drv.Exists(".config"));
+            CHECK(drv.Exists(".numkit"));
+            explorer.SetShowHiddenFiles(false);
+            explorer.Refresh();
+
+            // Navigating inside projectsDir allows ".." up to homeDir (still within rootBoundary)
+            activeDir = projectsDir.clone();
+            drv.Settle(3u);
+            CHECK(keel::ascii_equals_ignore_case(explorer.DisplayedPath(), projectsDir.as_ref()));
+            CHECK(drv.Exists(".."));
+            CHECK(drv.Exists("welcome.m"));
+        }
+
+        // 3. PathAddressBar: clamps initial path, trims ancestor segments, blocks escape, expands "~"
+        {
+            PathAddressBar bar;
+            const keel::String outerBase = keel::String::from(keel::path_basename(outerDir.as_ref()));
+            const keel::String homeBase = keel::String::from(keel::path_basename(homeDir.as_ref()));
+            keel::String activeDir = outerDir.clone(); // outside homeDir
+
+            TestDriver drv({960.0f, 540.0f});
+            drv.Mount([&](Context& ui) {
+                if (auto row = Row(ui, {.gap = 4.0f, .align = Alignment::Center, .width = SizeMode::Stretch})) {
+                    PathAddressBarOptions opts{};
+                    opts.width = SizeMode::Stretch;
+                    opts.rootBoundary = homeDir.as_ref();
+                    bar.Render(
+                        ui,
+                        activeDir.as_ref(),
+                        keel::kNullOpt,
+                        opts,
+                        [&](keel::StringRef next) {
+                            activeDir = keel::String::from(next);
+                        }
+                    );
+                }
+            }, 2u);
+
+            // Clamped to homeDir; ancestor outerBase IS rendered as a nested read-only (disabled) breadcrumb segment,
+            // so clicking outerBase or its `>` chevron does NOT navigate or open out-of-boundary children!
+            CHECK(keel::ascii_equals_ignore_case(bar.CurrentPath(), homeDir.as_ref()));
+            CHECK(drv.Exists(homeBase.as_ref()));
+            CHECK(drv.Exists(outerBase.as_ref()));
+
+            // Recording an out-of-boundary MRU path is ignored (only homeDir remains)
+            bar.RecordRecentDirectory(outerDir.as_ref());
+            CHECK(bar.RecentDirectories().size() == 1u);
+            if (bar.RecentDirectories().size() == 1u) {
+                CHECK(keel::ascii_equals_ignore_case(bar.RecentDirectories()[0u].as_ref(), homeDir.as_ref()));
+            }
+
+            // Tilde expansion "~/projects" navigates into projectsDir
+            bar.SelectDirectory(drv.GetContext(), "~/projects", [&](keel::StringRef next) {
+                activeDir = keel::String::from(next);
+            });
+            drv.Settle(2u);
+            CHECK(keel::ascii_equals_ignore_case(activeDir.as_ref(), projectsDir.as_ref()));
+            CHECK(keel::ascii_equals_ignore_case(bar.CurrentPath(), projectsDir.as_ref()));
+            CHECK(drv.Exists("projects"));
+            CHECK(drv.Exists(outerBase.as_ref()));
+
+            // Clicking disabled ancestor segment `outerBase` or its `>` chevron is ignored cleanly (no navigation, no popup)
+            const Rect outerSegR = drv.GetBounds(outerBase.as_ref());
+            const Rect homeSegR0 = drv.GetBounds(homeBase.as_ref());
+            CHECK(outerSegR.w > 1.0f && homeSegR0.w > 1.0f);
+            drv.Click(outerSegR.Center());
+            drv.Settle(2u);
+            CHECK(keel::ascii_equals_ignore_case(activeDir.as_ref(), projectsDir.as_ref()));
+            drv.Click({(outerSegR.Right() + homeSegR0.x) * 0.5f, outerSegR.Center().y});
+            drv.Settle(2u);
+            CHECK(!drv.GetContext().GetOpenPopupId().IsValid());
+            // Clicking interactive boundary segment `homeBase` navigates to `homeDir`, then back to `projectsDir`
+            drv.Click(homeSegR0.Center());
+            drv.Settle(2u);
+            CHECK(keel::ascii_equals_ignore_case(activeDir.as_ref(), homeDir.as_ref()));
+            bar.SelectDirectory(drv.GetContext(), "~/projects", [&](keel::StringRef next) {
+                activeDir = keel::String::from(next);
+            });
+            drv.Settle(2u);
+            CHECK(keel::ascii_equals_ignore_case(activeDir.as_ref(), projectsDir.as_ref()));
+
+            // Attempting to escape to outerDir is blocked with "Cannot Open Folder" toast
+            ClearToasts(drv.GetContext());
+            bar.SelectDirectory(drv.GetContext(), outerDir.as_ref(), [&](keel::StringRef next) {
+                activeDir = keel::String::from(next);
+            });
+            drv.Settle(2u);
+            CHECK(drv.Exists("Cannot Open Folder"));
+            CHECK(keel::ascii_equals_ignore_case(activeDir.as_ref(), projectsDir.as_ref()));
+
+            // Navigating into a hidden dot-folder (e.g. ~/.numkit/modules via Package Manager Browse) while
+            // showHiddenFiles == false still keeps the active `.numkit` child visible in the parent `>` dropdown,
+            // while hiding unrelated dot-folders like `.config`!
+            bar.SelectDirectory(drv.GetContext(), hiddenPkgDir.as_ref(), [&](keel::StringRef next) {
+                activeDir = keel::String::from(next);
+            });
+            drv.Settle(2u);
+            const Rect homeSegR = drv.GetBounds(homeBase.as_ref());
+            const Rect nkSegR = drv.GetBounds(".numkit");
+            CHECK(homeSegR.w > 1.0f && nkSegR.w > 1.0f && nkSegR.x > homeSegR.Right());
+            drv.Click({(homeSegR.Right() + nkSegR.x) * 0.5f, nkSegR.Center().y});
+            drv.Settle(2u);
+            CHECK(drv.CountText(".numkit") >= 2u);
+            CHECK(drv.Exists("projects"));
+            CHECK(!drv.Exists(".config"));
+        }
+
+        // 4. FolderPickerModal & FilePickerModal: clamp to rootBoundary, hide dotfiles, block "../" save escape
+        {
+            FolderPickerModal fp;
+            fp.Open(outerDir.as_ref(), {.title = "Pick Home Folder", .rootBoundary = homeDir.as_ref()});
+            CHECK(keel::ascii_equals_ignore_case(fp.CurrentDirectory(), homeDir.as_ref()));
+
+            TestDriver fdrv({800.0f, 600.0f});
+            fdrv.Mount([&](Context& ui) {
+                fp.Render(ui, [](keel::StringRef) {});
+            }, 2u);
+            CHECK(fdrv.Exists("projects"));
+            CHECK(!fdrv.Exists(".config"));
+            CHECK(!fdrv.Exists(".numkit"));
+            fp.Close();
+
+            FilePickerModal filePicker;
+            FileDialogOptions dopts{};
+            dopts.kind = FileDialogKind::SaveFile;
+            dopts.defaultPath = outerDir.as_ref(); // outside boundary -> resolves to homeDir/projects!
+            dopts.defaultName = "../../escaped.m";
+            dopts.rootBoundary = homeDir.as_ref();
+            filePicker.Open(dopts);
+            CHECK(keel::ascii_equals_ignore_case(filePicker.CurrentDirectory(), projectsDir.as_ref()));
+
+            bool saveAccepted = false;
+            TestDriver sdrv({800.0f, 600.0f});
+            sdrv.Mount([&](Context& ui) {
+                filePicker.Render(ui, [&](FileDialogResult res) {
+                    if (res.accepted) {
+                        saveAccepted = true;
+                    }
+                });
+            }, 2u);
+            CHECK(sdrv.Click("Save"));
+            sdrv.Settle(2u);
+            CHECK(!saveAccepted);
+            CHECK(filePicker.IsOpen());
+            CHECK(sdrv.Exists("Enter a valid file name"));
+            filePicker.Close();
+
+            // 5. Context::SetVirtualFsRootBoundary automatically injects rootBoundary & showHiddenFiles into ShowFileDialogAsync
+            Context dlgCtx;
+            dlgCtx.SetVirtualFsRootBoundary(homeDir.as_ref());
+            dlgCtx.SetVirtualFsShowHiddenFiles(true);
+            keel::String observedBoundary{};
+            bool observedShowHidden = false;
+            WindowHostService mockHost{};
+            mockHost.showFileDialogAsync = [&](const FileDialogOptions& got, keel::Function<void(FileDialogResult)> done) {
+                observedBoundary = keel::String::from(got.rootBoundary);
+                observedShowHidden = got.showHiddenFiles;
+                if (done) {
+                    done(FileDialogResult{.accepted = false, .supported = true});
+                }
+            };
+            dlgCtx.SetWindowHostService(keel::move(mockHost));
+            ShowFileDialogAsync(dlgCtx, FileDialogOptions{.kind = FileDialogKind::SaveFile}, [](FileDialogResult) {});
+            CHECK(keel::ascii_equals_ignore_case(observedBoundary.as_ref(), homeDir.as_ref()));
+            CHECK(observedShowHidden);
+        }
+
+        keel::discard(keel::fs_remove_all(outerDir.as_ref()));
+    }
+
+    keel::println("  [PASS] TestRootBoundaryAndHomeConfinement completed");
 }
 
 

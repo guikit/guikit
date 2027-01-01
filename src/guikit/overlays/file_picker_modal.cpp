@@ -14,6 +14,7 @@
 #include "guikit/surfaces/card.hpp"
 #include "guikit/surfaces/header_bar.hpp"
 #include "keel/algo.h"
+#include "keel/format.h"
 #include "keel/fs.h"
 
 namespace guikit {
@@ -108,24 +109,46 @@ namespace {
     return ui.Format("{:.1f} MB", keel::as<keel::f64>(bytes) / (1024.0 * 1024.0));
 }
 
-[[nodiscard]] keel::String ResolveInitialDirectory(keel::StringRef defaultPath) {
+[[nodiscard]] keel::String ResolveInitialDirectory(keel::StringRef defaultPath, keel::StringRef rootBoundary) {
     if (!defaultPath.empty()) {
-        keel::String norm = keel::path_normalize(defaultPath);
-        if (keel::fs_is_dir(norm.as_ref())) {
+        keel::String norm = NormalizePathOrExpandTilde(defaultPath, rootBoundary);
+        if (keel::fs_is_dir(norm.as_ref()) && IsPathWithinBoundary(norm.as_ref(), rootBoundary)) {
             return norm;
         }
         const keel::StringRef parent = keel::path_dirname(norm.as_ref());
-        if (!parent.empty() && keel::fs_is_dir(parent)) {
+        if (!parent.empty() && keel::fs_is_dir(parent) && IsPathWithinBoundary(parent, rootBoundary)) {
             return keel::path_normalize(parent);
         }
     }
-    if (keel::fs_is_dir("/examples")) {
+    if (!rootBoundary.empty()) {
+        keel::String proj = keel::path_normalize(keel::path_join(rootBoundary, "projects").as_ref());
+        if (keel::fs_is_dir(proj.as_ref())) {
+            return proj;
+        }
+        if (keel::fs_is_dir(rootBoundary)) {
+            return keel::path_normalize(rootBoundary);
+        }
+    }
+    if (keel::fs_is_dir("/examples") && IsPathWithinBoundary("/examples", rootBoundary)) {
         return keel::String::from("/examples");
     }
-    if (keel::fs_is_dir("/workspace")) {
-        return keel::String::from("/workspace");
+    if (auto homeRes = keel::fs_home_dir(); homeRes.is_ok() && !homeRes.value().empty()) {
+        keel::String homeNorm = keel::path_normalize(homeRes.value().as_ref());
+        keel::String proj = keel::path_normalize(keel::path_join(homeNorm.as_ref(), "projects").as_ref());
+        if (keel::fs_is_dir(proj.as_ref()) && IsPathWithinBoundary(proj.as_ref(), rootBoundary)) {
+            return proj;
+        }
+        if (keel::fs_is_dir(homeNorm.as_ref()) && IsPathWithinBoundary(homeNorm.as_ref(), rootBoundary)) {
+            return homeNorm;
+        }
     }
-    return keel::String::from("/");
+    if (auto cwdRes = keel::fs_current_dir(); cwdRes.is_ok() && !cwdRes.value().empty()) {
+        keel::String cwdNorm = keel::path_normalize(cwdRes.value().as_ref());
+        if (keel::fs_is_dir(cwdNorm.as_ref()) && IsPathWithinBoundary(cwdNorm.as_ref(), rootBoundary)) {
+            return cwdNorm;
+        }
+    }
+    return !rootBoundary.empty() ? keel::path_normalize(rootBoundary) : keel::String::from("/");
 }
 
 } // namespace
@@ -133,6 +156,8 @@ namespace {
 void FilePickerModal::Open(const FileDialogOptions& opts) {
     m_open = true;
     m_kind = opts.kind;
+    m_rootBoundary = opts.rootBoundary.empty() ? keel::String{} : NormalizePathOrExpandTilde(opts.rootBoundary);
+    m_showHiddenFiles = opts.showHiddenFiles;
     if (!opts.title.empty()) {
         m_title = keel::String::from(opts.title);
     } else {
@@ -155,6 +180,9 @@ void FilePickerModal::Open(const FileDialogOptions& opts) {
     }
     m_filterIndex = 0;
 
+    m_dir.clear();
+    m_pathInput.clear();
+    m_entries.clear();
     m_fileNameInput = keel::String::from(opts.defaultName);
     m_selectedEntry.clear();
     m_selectedIsDir = false;
@@ -165,9 +193,10 @@ void FilePickerModal::Open(const FileDialogOptions& opts) {
     m_downloadToHost = opts.suggestHostDownload;
     m_error.clear();
 
-    const keel::String startDir = ResolveInitialDirectory(opts.defaultPath);
-    if (!Navigate(startDir.as_ref()) && startDir != "/") {
-        keel::discard(Navigate("/"));
+    const keel::StringRef fallbackRoot = !m_rootBoundary.empty() ? m_rootBoundary.as_ref() : keel::StringRef("/");
+    const keel::String startDir = ResolveInitialDirectory(opts.defaultPath, m_rootBoundary.as_ref());
+    if (!Navigate(startDir.as_ref()) && startDir.as_ref() != fallbackRoot) {
+        keel::discard(Navigate(fallbackRoot));
     }
 }
 
@@ -206,6 +235,9 @@ void FilePickerModal::ReloadEntries() {
         if (ent.name == "." || ent.name == "..") {
             return true;
         }
+        if (!m_showHiddenFiles && !ent.name.empty() && ent.name[0u] == '.') {
+            return true;
+        }
         if (m_kind == FileDialogKind::SelectFolder && !ent.is_dir) {
             return true;
         }
@@ -235,11 +267,24 @@ void FilePickerModal::ReloadEntries() {
 }
 
 bool FilePickerModal::Navigate(keel::StringRef dirPath) {
-    if (dirPath.empty()) {
+    const keel::StringRef trimmed = TrimPickerWhitespace(dirPath);
+    if (trimmed.empty()) {
         m_error = keel::String::from("Directory path is empty");
         return false;
     }
-    const keel::String norm = keel::path_normalize(dirPath);
+    keel::String norm;
+    if (trimmed[0u] == '~' || keel::path_is_absolute(trimmed) || m_dir.empty()) {
+        norm = NormalizePathOrExpandTilde(trimmed, m_rootBoundary.as_ref());
+    } else {
+        norm = keel::path_normalize(keel::path_join_buf(m_dir.as_ref(), trimmed).as_ref());
+    }
+    if (!m_rootBoundary.empty() && !IsPathWithinBoundary(norm.as_ref(), m_rootBoundary.as_ref())) {
+        m_error = keel::format("Path must stay within '{}'", m_rootBoundary);
+        if (!m_dir.empty()) {
+            m_pathInput = m_dir.clone();
+        }
+        return false;
+    }
     if (!keel::fs_is_dir(norm.as_ref())) {
         m_error = keel::String::from("Directory does not exist");
         return false;
@@ -267,10 +312,16 @@ keel::String FilePickerModal::ResolveSaveTargetPath() const {
             name.append(ext);
         }
     }
-    if (keel::path_is_absolute(name.as_ref())) {
-        return keel::path_normalize(name.as_ref());
+    keel::String resolved;
+    if (name[0u] == '~' || keel::path_is_absolute(name.as_ref())) {
+        resolved = NormalizePathOrExpandTilde(name.as_ref(), m_rootBoundary.as_ref());
+    } else {
+        resolved = keel::path_normalize(keel::path_join_buf(m_dir.as_ref(), name.as_ref()).as_ref());
     }
-    return keel::path_normalize(keel::path_join_buf(m_dir.as_ref(), name.as_ref()).as_ref());
+    if (!m_rootBoundary.empty() && !IsPathWithinBoundary(resolved.as_ref(), m_rootBoundary.as_ref())) {
+        return {};
+    }
+    return resolved;
 }
 
 void FilePickerModal::Render(Context& ui, ResultCallback onDone) {
@@ -319,7 +370,9 @@ void FilePickerModal::Render(Context& ui, ResultCallback onDone) {
                     .width = SizeMode::Stretch
                 })) {
                     const keel::StringRef parent = keel::path_dirname(m_dir.as_ref());
-                    const bool hasParent = !parent.empty() && parent != m_dir.as_ref();
+                    const bool hasParent = !parent.empty() &&
+                                           parent != m_dir.as_ref() &&
+                                           IsPathWithinBoundary(parent, m_rootBoundary.as_ref());
                     if (Button(ui, {
                         .icon = Icon::ArrowUp(),
                         .square = true,

@@ -1,6 +1,7 @@
 #include "guikit/overlays/folder_picker_modal.hpp"
 
 #include "guikit/actions/button.hpp"
+#include "guikit/backend/system_dialogs.hpp"
 #include "guikit/display/empty_state.hpp"
 #include "guikit/display/heading.hpp"
 #include "guikit/display/tag.hpp"
@@ -13,6 +14,7 @@
 #include "guikit/surfaces/card.hpp"
 #include "guikit/surfaces/header_bar.hpp"
 #include "keel/algo.h"
+#include "keel/format.h"
 #include "keel/fs.h"
 #include "keel/utf8.h"
 
@@ -36,21 +38,44 @@ void FolderPickerModal::Open(keel::StringRef initialDir, FolderPickerModalOption
     m_open = true;
     m_title = opts.title.empty() ? keel::String::from("Choose Folder") : keel::String::from(opts.title);
     m_selectLabel = opts.selectLabel.empty() ? keel::String::from("Select Folder") : keel::String::from(opts.selectLabel);
+    m_rootBoundary = opts.rootBoundary.empty() ? keel::String{} : NormalizePathOrExpandTilde(opts.rootBoundary);
+    m_showHiddenFiles = opts.showHiddenFiles;
+    m_dir.clear();
+    m_pathInput.clear();
+    m_selectedPath.clear();
+    m_subdirs.clear();
     m_newDirMode = false;
     m_newDirName.clear();
     m_error.clear();
-    const keel::StringRef startDir = initialDir.empty() ? keel::StringRef("/") : initialDir;
-    if (!Navigate(startDir) && startDir != "/") {
-        keel::discard(Navigate("/"));
+
+    const keel::StringRef fallbackRoot = !m_rootBoundary.empty() ? m_rootBoundary.as_ref() : keel::StringRef("/");
+    const keel::String clampedStart = initialDir.empty()
+        ? keel::String::from(fallbackRoot)
+        : ClampPathToBoundary(initialDir, m_rootBoundary.as_ref());
+    if (!Navigate(clampedStart.as_ref()) && clampedStart.as_ref() != fallbackRoot) {
+        keel::discard(Navigate(fallbackRoot));
     }
 }
 
 bool FolderPickerModal::Navigate(keel::StringRef dirPath) {
-    if (dirPath.empty()) {
+    const keel::StringRef trimmed = trimFolderNameWhitespace(dirPath);
+    if (trimmed.empty()) {
         m_error = keel::String::from("Directory path is empty");
         return false;
     }
-    const keel::String norm = keel::path_normalize(dirPath);
+    keel::String norm;
+    if (trimmed[0u] == '~' || keel::path_is_absolute(trimmed) || m_dir.empty()) {
+        norm = NormalizePathOrExpandTilde(trimmed, m_rootBoundary.as_ref());
+    } else {
+        norm = keel::path_normalize(keel::path_join_buf(m_dir.as_ref(), trimmed).as_ref());
+    }
+    if (!m_rootBoundary.empty() && !IsPathWithinBoundary(norm.as_ref(), m_rootBoundary.as_ref())) {
+        m_error = keel::format("Folder must stay within '{}'", m_rootBoundary);
+        if (!m_dir.empty()) {
+            m_pathInput = m_dir.clone();
+        }
+        return false;
+    }
     if (!keel::fs_is_dir(norm.as_ref())) {
         m_error = keel::String::from("Directory does not exist");
         return false;
@@ -64,6 +89,9 @@ bool FolderPickerModal::Navigate(keel::StringRef dirPath) {
 
     keel::discard(keel::fs_read_dir(m_dir.as_ref(), [&](const keel::DirEntry& ent) -> bool {
         if (!ent.is_dir || ent.name == "." || ent.name == "..") {
+            return true;
+        }
+        if (!m_showHiddenFiles && !ent.name.empty() && ent.name[0u] == '.') {
             return true;
         }
         m_subdirs.push_back(keel::String::from(ent.name));
@@ -111,7 +139,9 @@ void FolderPickerModal::Render(Context& ui, SelectCallback onSelected) {
                 .width = SizeMode::Stretch
             })) {
                 const keel::StringRef parent = keel::path_dirname(m_dir.as_ref());
-                const bool hasParent = !parent.empty() && parent != m_dir.as_ref();
+                const bool hasParent = !parent.empty() &&
+                                       parent != m_dir.as_ref() &&
+                                       IsPathWithinBoundary(parent, m_rootBoundary.as_ref());
                 if (Button(ui, {
                     .icon = Icon::ArrowUp(),
                     .square = true,

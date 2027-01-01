@@ -28,6 +28,7 @@ struct AddressBarSegment {
     Icon icon{};
     UiText tooltip{};
     bool openChildrenOnClick{false}; ///< Clicking the segment opens its `>` child menu (e.g. virtual root like "Workspace")
+    bool disabled{false};            ///< Renders segment and its trailing `>` separator as muted/non-interactive
 };
 
 /// Owned entry populated on demand for `AddressBar` child/sibling (`>`) and autocomplete dropdown menus.

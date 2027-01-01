@@ -144,9 +144,54 @@ keel::String PathAddressBar::FormatDisplayPath(keel::StringRef normalizedPath) {
     return FormatNativeDisplayPath(normalizedPath);
 }
 
+void PathAddressBar::SetRootBoundary(keel::StringRef rootBoundary) {
+    const keel::String norm = rootBoundary.empty() ? keel::String{} : NormalizePathOrExpandTilde(rootBoundary);
+    if (norm == m_rootBoundary) {
+        return;
+    }
+    m_rootBoundary = norm.clone();
+    m_completeCacheDir.clear();
+    m_completeCacheEntries.clear();
+    if (!m_rootBoundary.empty()) {
+        const keel::ArrayRef<keel::String> rec = m_history.Recent();
+        keel::Array<keel::String> filtered;
+        filtered.reserve(rec.size());
+        for (keel::usize i = 0u; i < rec.size(); ++i) {
+            if (IsPathWithinBoundary(rec[i].as_ref(), m_rootBoundary.as_ref())) {
+                filtered.push_back(rec[i].clone());
+            }
+        }
+        if (filtered.size() != rec.size()) {
+            m_history.SetRecent(filtered.as_ref());
+        }
+    }
+    if (!m_rootPath.empty()) {
+        RebuildSegments();
+    }
+}
+
+void PathAddressBar::SetRecentDirectories(keel::ArrayRef<keel::String> dirs) {
+    if (m_rootBoundary.empty()) {
+        m_history.SetRecent(dirs);
+        return;
+    }
+    keel::Array<keel::String> filtered;
+    filtered.reserve(dirs.size());
+    for (keel::usize i = 0u; i < dirs.size(); ++i) {
+        keel::String norm = NormalizePathOrExpandTilde(dirs[i].as_ref(), m_rootBoundary.as_ref());
+        if (!norm.empty() && IsPathWithinBoundary(norm.as_ref(), m_rootBoundary.as_ref())) {
+            filtered.push_back(keel::move(norm));
+        }
+    }
+    m_history.SetRecent(filtered.as_ref());
+}
+
 void PathAddressBar::RecordRecentDirectory(keel::StringRef dir) {
     if (!dir.empty()) {
-        m_history.RecordRecent(keel::path_normalize(dir));
+        keel::String norm = NormalizePathOrExpandTilde(dir, m_rootBoundary.as_ref());
+        if (!norm.empty() && IsPathWithinBoundary(norm.as_ref(), m_rootBoundary.as_ref())) {
+            m_history.RecordRecent(norm.as_ref());
+        }
     }
 }
 
@@ -170,16 +215,25 @@ void PathAddressBar::PopulateCompletions(keel::StringRef query, keel::Array<Addr
     if (lastSep != keel::StringRef::npos) {
         const keel::StringRef rawParent = trimmed.substr(0u, lastSep + 1u);
         prefix = trimmed.substr(lastSep + 1u);
-        parentDir = keel::path_is_absolute(rawParent)
-            ? keel::path_normalize(rawParent)
+        parentDir = (rawParent[0u] == '~' || keel::path_is_absolute(rawParent))
+            ? NormalizePathOrExpandTilde(rawParent, m_rootBoundary.as_ref())
             : (m_rootPath.empty()
                 ? keel::path_normalize(rawParent)
                 : keel::path_normalize(keel::path_join_buf(m_rootPath.as_ref(), rawParent).as_ref()));
+    } else if (trimmed == "~") {
+        parentDir = NormalizePathOrExpandTilde("~", m_rootBoundary.as_ref());
+        prefix = {};
     } else {
         parentDir = m_rootPath.clone();
         prefix = trimmed;
     }
 
+    if (!m_rootBoundary.empty() && !parentDir.empty() &&
+        !IsPathWithinBoundary(parentDir.as_ref(), m_rootBoundary.as_ref())) {
+        return;
+    }
+
+    const bool allowHidden = m_showHiddenFiles || (!prefix.empty() && prefix[0u] == '.');
     if (!parentDir.empty() && m_completeCacheDir != parentDir) {
         m_completeCacheDir = parentDir.clone();
         m_completeCacheEntries.clear();
@@ -207,6 +261,9 @@ void PathAddressBar::PopulateCompletions(keel::StringRef query, keel::Array<Addr
     constexpr keel::usize kMaxSuggestions = 32u;
     auto pushDir = [&](const CachedDirEntry& entry) {
         if (out.size() >= kMaxSuggestions) {
+            return;
+        }
+        if (!allowHidden && !entry.name.empty() && entry.name[0u] == '.') {
             return;
         }
         keel::String native = FormatNativeDisplayPath(entry.normalizedPath.as_ref());
@@ -271,7 +328,7 @@ void PathAddressBar::RebuildSegments() {
     m_hasChildDirs = false;
     if (!m_rootPath.empty()) {
         keel::discard(keel::fs_read_dir(m_rootPath.as_ref(), [&](const keel::DirEntry& e) {
-            if (e.is_dir) {
+            if (e.is_dir && (m_showHiddenFiles || e.name.empty() || e.name[0u] != '.')) {
                 m_hasChildDirs = true;
                 return false;
             }
@@ -281,11 +338,17 @@ void PathAddressBar::RebuildSegments() {
 }
 
 void PathAddressBar::SyncToDir(keel::StringRef currentDir) {
-    keel::String norm = currentDir.empty() ? keel::String{} : keel::path_normalize(currentDir);
+    keel::String norm = currentDir.empty()
+        ? keel::String{}
+        : NormalizePathOrExpandTilde(currentDir, m_rootBoundary.as_ref());
     if (norm.empty()) {
-        if (auto cur = keel::fs_current_dir(); cur.is_ok()) {
+        if (!m_rootBoundary.empty()) {
+            norm = m_rootBoundary.clone();
+        } else if (auto cur = keel::fs_current_dir(); cur.is_ok()) {
             norm = keel::path_normalize(cur.value().as_ref());
         }
+    } else if (!m_rootBoundary.empty() && !IsPathWithinBoundary(norm.as_ref(), m_rootBoundary.as_ref())) {
+        norm = m_rootBoundary.clone();
     }
     if (norm == m_rootPath && !m_segmentLabels.empty()) {
         return;
@@ -313,7 +376,23 @@ void PathAddressBar::SelectDirectory(
     if (dir.empty()) {
         return;
     }
-    const keel::String norm = keel::path_normalize(dir);
+    const keel::String norm = NormalizePathOrExpandTilde(dir, m_rootBoundary.as_ref());
+    if (!m_rootBoundary.empty() && !IsPathWithinBoundary(norm.as_ref(), m_rootBoundary.as_ref())) {
+        keel::discard(m_history.RemoveRecent(norm.as_ref()));
+        m_pathInput = FormatNativeDisplayPath(m_rootPath.as_ref());
+        const keel::String msg = keel::format(
+            "Folder must stay within '{}'.",
+            FormatNativeDisplayPath(m_rootBoundary.as_ref())
+        );
+        keel::discard(ShowToast(ui, {
+            .title = "Cannot Open Folder",
+            .message = ui.AllocString(msg.as_ref()),
+            .variant = UiVariant::Warning,
+            .duration = 3.5f
+        }));
+        ui.RequestRepaint(2);
+        return;
+    }
     if (validateExists && !keel::fs_is_dir(norm.as_ref())) {
         keel::discard(m_history.RemoveRecent(norm.as_ref()));
         m_pathInput = FormatNativeDisplayPath(m_rootPath.as_ref());
@@ -354,7 +433,11 @@ void PathAddressBar::PromptAndSelectDirectory(
         if (onOpenVirtualPicker) {
             onOpenVirtualPicker(m_rootPath.as_ref());
         } else {
-            m_ownedPicker.Open(m_rootPath.as_ref(), {.title = dialogTitle});
+            m_ownedPicker.Open(m_rootPath.as_ref(), {
+                .title = dialogTitle,
+                .rootBoundary = m_rootBoundary.as_ref(),
+                .showHiddenFiles = m_showHiddenFiles
+            });
         }
     };
 
@@ -386,6 +469,13 @@ void PathAddressBar::Render(
     DirectorySelectedCallback onDirectorySelected,
     BrowseVirtualCallback onOpenVirtualPicker
 ) {
+    if (!opts.rootBoundary.empty() || !m_rootBoundary.empty()) {
+        SetRootBoundary(opts.rootBoundary);
+    }
+    if (m_showHiddenFiles != opts.showHiddenFiles) {
+        m_showHiddenFiles = opts.showHiddenFiles;
+        RebuildSegments();
+    }
     SyncToDir(currentDir);
 
     const auto& host = ui.GetWindowHostService();
@@ -396,7 +486,9 @@ void PathAddressBar::Render(
     const keel::StringRef parentDir = m_rootPath.empty()
         ? keel::StringRef{}
         : keel::path_dirname(m_rootPath.as_ref());
-    const bool canGoUp = !parentDir.empty() && parentDir != m_rootPath.as_ref();
+    const bool canGoUp = !parentDir.empty() &&
+                         parentDir != m_rootPath.as_ref() &&
+                         IsPathWithinBoundary(parentDir, m_rootBoundary.as_ref());
 
     keel::String pendingDir{};
     bool fromHistoryStep = false;
@@ -457,7 +549,13 @@ void PathAddressBar::Render(
     keel::Array<AddressBarSegment> segViews;
     segViews.reserve(m_segmentLabels.size());
     for (keel::usize i = 0u; i < m_segmentLabels.size(); ++i) {
-        segViews.push_back(AddressBarSegment{.text = m_segmentLabels[i].as_ref()});
+        const bool outOfBoundary = !m_rootBoundary.empty() &&
+            (i >= m_segmentPaths.size() ||
+             !IsPathWithinBoundary(m_segmentPaths[i].as_ref(), m_rootBoundary.as_ref()));
+        segViews.push_back(AddressBarSegment{
+            .text = m_segmentLabels[i].as_ref(),
+            .disabled = outOfBoundary
+        });
     }
 
     const keel::ArrayRef<keel::String> recentNorm = m_history.Recent();
@@ -495,11 +593,16 @@ void PathAddressBar::Render(
                     if (!e.is_dir) {
                         return true;
                     }
+                    const bool isActiveChild = !activeChild.empty() &&
+                        keel::ascii_equals_ignore_case(e.name, activeChild);
+                    if (!m_showHiddenFiles && !isActiveChild && !e.name.empty() && e.name[0u] == '.') {
+                        return true;
+                    }
                     dirs.push_back(AddressBarEntry{
                         .text = keel::String::from(e.name),
                         .value = keel::path_normalize(e.full_path),
                         .icon = Icon::Folder(),
-                        .active = !activeChild.empty() && keel::ascii_equals_ignore_case(e.name, activeChild)
+                        .active = isActiveChild
                     });
                     return dirs.size() < 512u;
                 }));
@@ -539,8 +642,8 @@ void PathAddressBar::Render(
     } else if (bar.submittedText) {
         const keel::StringRef trimmed = TrimAsciiWhitespacePathBar(m_pathInput.as_ref());
         if (!trimmed.empty()) {
-            pendingDir = keel::path_is_absolute(trimmed)
-                ? keel::path_normalize(trimmed)
+            pendingDir = (trimmed[0u] == '~' || keel::path_is_absolute(trimmed))
+                ? NormalizePathOrExpandTilde(trimmed, m_rootBoundary.as_ref())
                 : (m_rootPath.empty()
                     ? keel::path_normalize(trimmed)
                     : keel::path_normalize(keel::path_join_buf(m_rootPath.as_ref(), trimmed).as_ref()));

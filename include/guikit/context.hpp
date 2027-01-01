@@ -862,6 +862,13 @@ public:
     void SetWindowHostService(WindowHostService service) { m_windowHost = keel::move(service); }
     [[nodiscard]] const WindowHostService& GetWindowHostService() const noexcept { return m_windowHost; }
 
+    /// Configures an optional virtual filesystem sandbox root boundary (e.g. `"/home/user"` on WebAssembly)
+    /// automatically injected into `ShowFileDialog*` / `ShowFileDialogAsync` when `opts.rootBoundary` is empty.
+    void SetVirtualFsRootBoundary(keel::StringRef rootBoundary);
+    [[nodiscard]] keel::StringRef GetVirtualFsRootBoundary() const noexcept { return m_virtualFsRootBoundary.as_ref(); }
+    void SetVirtualFsShowHiddenFiles(bool show) noexcept { m_virtualFsShowHiddenFiles = show; }
+    [[nodiscard]] bool GetVirtualFsShowHiddenFiles() const noexcept { return m_virtualFsShowHiddenFiles; }
+
     /// Registers a rectangle in the current coordinate space as a window caption/drag area for CSD hit-testing.
     void RegisterWindowDragRect(Rect rect);
     /// Registers a layout node whose laid-out bounds become a window caption/drag area at end of frame.
@@ -1421,6 +1428,8 @@ private:
     FileClipboardSetFn m_fileClipboardSetFn{};
     OpenUrlFn m_openUrlFn{};
     WindowHostService m_windowHost{};
+    keel::String m_virtualFsRootBoundary{};
+    bool m_virtualFsShowHiddenFiles = false;
     keel::String m_clipboardText{};
     FileClipboardData m_clipboardFiles{};
     CursorType m_cursor{CursorType::Default};

@@ -148,6 +148,8 @@ public:
     );
     bool DownloadVirtualFileToHost(keel::StringRef vfsPath, keel::StringRef suggestedName = {}) const;
     void SyncVirtualFilesystem() const noexcept;
+    void SetVirtualFsRootBoundary(keel::StringRef rootBoundary);
+    [[nodiscard]] keel::StringRef GetVirtualFsRootBoundary() const noexcept { return m_ui.GetVirtualFsRootBoundary(); }
 
     // =========================================================================
     // Subsystems & State Accessors

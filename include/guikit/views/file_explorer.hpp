@@ -76,6 +76,7 @@ struct FileExplorerOptions {
         bool isDir
     )> onExtendItemOpenMenu{};
     keel::Function<void(MenuScope& menu, keel::StringRef rootDir)> onExtendBackgroundTopMenu{};
+    keel::StringRef rootBoundary{};
 };
 
 /// Reusable virtualized filesystem explorer widget with reactive watching,
@@ -157,7 +158,7 @@ private:
     void PopulateDirectory(CachedDirNode& dirNode) const;
     void ExpandAncestorsForReveal(keel::Array<keel::Arc<CachedDirNode>>& nodes, keel::StringRef targetNorm) const;
     void ReloadRootPreservingExpansion(keel::StringRef extraExpandPath = {});
-    void SyncToRootDir(keel::StringRef rootDir);
+    void SyncToRootDir(keel::StringRef rootDir, keel::StringRef rootBoundary = {});
     [[nodiscard]] FileClipboardData& ActiveClipboard() noexcept {
         return (m_sharedClipboard != nullptr) ? *m_sharedClipboard : m_ownedClipboard;
     }
@@ -177,7 +178,7 @@ private:
     bool m_showDateModified = false;
     bool m_showType = false;
     bool m_showSize = false;
-    bool m_showHiddenFiles = true;
+    bool m_showHiddenFiles = false;
     FileExplorerSortKey m_sortKey = FileExplorerSortKey::Name;
     bool m_sortAsc = true;
     FileExplorerGroupMode m_groupMode = FileExplorerGroupMode::None;

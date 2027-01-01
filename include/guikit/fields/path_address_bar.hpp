@@ -24,6 +24,8 @@ struct PathAddressBarOptions {
     bool validateExists = true;
     bool showNavigationButtons = true;
     bool showBrowseButton = true;
+    keel::StringRef rootBoundary{};
+    bool showHiddenFiles = false;
 };
 
 /// Reusable Explorer/IDE-style directory bar: `[<-] [->] [^] + Path Breadcrumbs/Autocomplete/MRU + [Browse]`,
@@ -69,6 +71,8 @@ public:
     [[nodiscard]] static keel::String FormatDisplayPath(keel::StringRef normalizedPath);
 
     [[nodiscard]] keel::StringRef CurrentPath() const noexcept { return m_rootPath.as_ref(); }
+    [[nodiscard]] keel::StringRef RootBoundary() const noexcept { return m_rootBoundary.as_ref(); }
+    void SetRootBoundary(keel::StringRef rootBoundary);
     [[nodiscard]] bool IsPickerOpen() const noexcept { return m_ownedPicker.IsOpen(); }
 
     [[nodiscard]] NavigationHistory& History() noexcept { return m_history; }
@@ -78,7 +82,7 @@ public:
     [[nodiscard]] bool CanGoForward() const noexcept { return m_history.CanGoForward(); }
 
     [[nodiscard]] keel::ArrayRef<keel::String> RecentDirectories() const noexcept { return m_history.Recent(); }
-    void SetRecentDirectories(keel::ArrayRef<keel::String> dirs) { m_history.SetRecent(dirs); }
+    void SetRecentDirectories(keel::ArrayRef<keel::String> dirs);
     void RecordRecentDirectory(keel::StringRef dir);
     void ClearRecentDirectories() { m_history.SetRecent({}); }
     [[nodiscard]] keel::u64 HistoryRevision() const noexcept { return m_history.RecentRevision(); }
@@ -98,6 +102,8 @@ private:
     void RebuildSegments();
     void PopulateCompletions(keel::StringRef query, keel::Array<AddressBarEntry>& out);
 
+    keel::String m_rootBoundary{};
+    bool m_showHiddenFiles = false;
     keel::String m_rootPath{};
     keel::String m_pathInput{};
     keel::Array<keel::String> m_segmentLabels{};

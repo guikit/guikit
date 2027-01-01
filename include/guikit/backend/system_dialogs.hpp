@@ -50,6 +50,8 @@ struct FileDialogOptions {
     keel::StringRef defaultName{};  ///< Optional default filename for `SaveFile` (UTF-8)
     keel::ArrayRef<FileDialogFilter> filters{};
     bool suggestHostDownload{false}; ///< Pre-checks "Download copy to computer" in virtual SaveFile modal when host transfer is supported
+    keel::StringRef rootBoundary{};  ///< Optional sandbox root directory for virtual FilePickerModal (empty = unrestricted)
+    bool showHiddenFiles{false};     ///< Whether dotfiles (`.config`, `.numkit`, etc.) are listed in virtual FilePickerModal
 };
 
 /// Result returned from a native OS file or folder dialog.
@@ -148,6 +150,15 @@ bool RevealInFileManager(Context& ui, keel::StringRef path, bool selectItem = tr
 /// Computes a platform-native relative path from `baseDir` to `targetPath` (using `..` as needed).
 /// Falls back to `FormatNativePath(targetPath)` when `baseDir` is empty or on a different Windows drive root.
 [[nodiscard]] keel::String ComputeRelativeNativePath(keel::StringRef baseDir, keel::StringRef targetPath);
+
+/// Normalizes `rawPath`, expanding a leading `~` (`"~"` or `"~/..."` / `"~\..."`) to `homeOverride` (or `keel::fs_home_dir()`).
+[[nodiscard]] keel::String NormalizePathOrExpandTilde(keel::StringRef rawPath, keel::StringRef homeOverride = {});
+
+/// Returns true when `candidatePath` is equal to or nested inside `rootBoundary` (or when `rootBoundary` is empty).
+[[nodiscard]] bool IsPathWithinBoundary(keel::StringRef candidatePath, keel::StringRef rootBoundary);
+
+/// Normalizes `candidatePath` (expanding `~`) and clamps it to `rootBoundary` when `rootBoundary` is non-empty.
+[[nodiscard]] keel::String ClampPathToBoundary(keel::StringRef candidatePath, keel::StringRef rootBoundary);
 
 /// Returns true when the active host bridges a sandboxed virtual filesystem (e.g. WebAssembly) with host OS import/download.
 [[nodiscard]] bool SupportsVirtualFileTransfer(const Context& ui) noexcept;
