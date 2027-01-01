@@ -15,6 +15,14 @@ class Context;
 class IStylePainter;
 struct UiTheme;
 
+/// Presentation and lifecycle policy for `Ctrl+F` (`guikit::FindBar` / `guikit::GoToBar`) across widgets.
+enum class FindBarMode : keel::u8 {
+    Auto          = 0u, ///< Inherit from active `Zone` (defaults to `Overlay`)
+    Overlay       = 1u, ///< Compact floating top-right `AnchoredOverlay` pill on `Ctrl+F`, dismissed on `Esc` (IDE style)
+    InlineBar     = 2u, ///< Full-width docked top toolbar on `Ctrl+F`, dismissed on `Esc` without occluding content (Inspector style)
+    PersistentBar = 3u  ///< Always-visible full-width docked top search/filter toolbar (`Ctrl+F` focuses, `Esc` clears & blurs)
+};
+
 /// Resolved subtree environment inherited down UI nodes (`Context::GetZone()` / `Node::zone`).
 struct Zone {
     UiTheme* theme{nullptr};                          ///< Active theme (context theme or arena copy)
@@ -24,7 +32,24 @@ struct Zone {
     keel::Optional<bool> debugBounds{keel::kNullOpt}; ///< Debug bounding boxes (`kNullOpt` = the context setting)
     keel::Optional<bool> inspectMode{keel::kNullOpt}; ///< DevTools inspector (`kNullOpt` = the context setting)
     SlotHeight slotHeight{SlotHeight::Auto()};        ///< Default `Element` control-slot height policy (`Auto`/`Fit`/`Field`/`Dp`)
+    FindBarMode findBarMode{FindBarMode::Overlay};    ///< Default `Ctrl+F` search bar mode for widgets in this subtree
 };
+
+[[nodiscard]] constexpr FindBarMode ResolveFindBarMode(FindBarMode localMode, const Zone& zone) noexcept {
+    if (localMode != FindBarMode::Auto) {
+        return localMode;
+    }
+    return (zone.findBarMode != FindBarMode::Auto) ? zone.findBarMode : FindBarMode::Overlay;
+}
+
+[[nodiscard]] constexpr FindBarMode ResolveFindBarMode(FindBarMode localMode, const Zone* zone) noexcept {
+    if (localMode != FindBarMode::Auto) {
+        return localMode;
+    }
+    return (zone != nullptr && zone->findBarMode != FindBarMode::Auto)
+        ? zone->findBarMode
+        : FindBarMode::Overlay;
+}
 
 /// Default fallback zone used when constructing standalone nodes outside a `Context`.
 inline constexpr Zone kDefaultZone{};
@@ -53,6 +78,7 @@ struct ZoneOptions {
     keel::Optional<bool> debugBounds{keel::kNullOpt};     ///< Shows (or hides) debug bounding boxes inside the subtree
     keel::Optional<bool> inspectMode{keel::kNullOpt};     ///< Enables (or disables) the DevTools inspector inside the subtree
     keel::Optional<SlotHeight> slotHeight{keel::kNullOpt};///< Default `Element` control-slot height floor for form fields in the subtree
+    keel::Optional<FindBarMode> findBarMode{keel::kNullOpt}; ///< Default `Ctrl+F` search/filter bar mode for widgets in the subtree
 
     [[nodiscard]] constexpr bool HasThemeOverride() const noexcept {
         return theme.has_value()
@@ -83,7 +109,8 @@ struct ZoneOptions {
             && !density.has_value()
             && !debugBounds.has_value()
             && !inspectMode.has_value()
-            && !slotHeight.has_value();
+            && !slotHeight.has_value()
+            && !findBarMode.has_value();
     }
 };
 

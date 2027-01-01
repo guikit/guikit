@@ -1,13 +1,13 @@
 #include "markdown_internal.hpp"
 #include "guikit/actions/button.hpp"
 #include "guikit/display/text.hpp"
-#include "guikit/engine/anchored_overlay.hpp"
 #include "guikit/engine/control.hpp"
 #include "guikit/fields/input_field.hpp"
 #include "guikit/graphics/pixel_grid.hpp"
 #include "guikit/input/viewport_input.hpp"
 #include "guikit/layout/row.hpp"
 #include "guikit/layout/scroll_area.hpp"
+#include "guikit/surfaces/find_bar.hpp"
 
 namespace guikit {
 
@@ -609,6 +609,8 @@ MarkdownOptions CloneMarkdownOptionsWithoutCallbacks(const MarkdownOptions& src)
     dst.imageRadius = src.imageRadius;
     dst.enableSelection = src.enableSelection;
     dst.enableSearch = src.enableSearch;
+    dst.findBarMode = src.findBarMode;
+    dst.requestOpenSearch = src.requestOpenSearch;
     dst.interactiveTasks = src.interactiveTasks;
     dst.searchQuery = src.searchQuery;
     dst.tooltip = src.tooltip;
@@ -630,6 +632,7 @@ struct MarkdownPayload {
     keel::usize caretOffset{0};
     keel::StringRef activeSearchQuery{};
     keel::i32 activeSearchMatch{-1};
+    keel::f32 topBarHeight{0.0f};
     UiStrings strings{};
     const keel::HashMap<keel::i32, bool>* taskOverrides{nullptr};
     const MarkdownDocumentLayout* layout{nullptr};
@@ -704,6 +707,8 @@ MarkdownResponse detail::Markdown::Run(
     const UiTheme& theme = ctx.GetTheme();
 
     MarkdownOptions optsCopy = CloneMarkdownOptionsWithoutCallbacks(opts);
+    const FindBarMode effFindMode = ResolveFindBarMode(opts.findBarMode, ctx.GetZone());
+    optsCopy.findBarMode = effFindMode;
     if (optsCopy.width.IsAuto()) {
         optsCopy.width = Control::ResolveWidthMode(ctx, opts.width, SizeMode::Stretch);
     }
@@ -711,6 +716,10 @@ MarkdownResponse detail::Markdown::Run(
     optsCopy.tooltip = ctx.AllocText(opts.tooltip);
 
     auto& state = ctx.GetOrCreatePersistentState<MarkdownState>(id);
+    const bool persistentFind = optsCopy.enableSearch && (effFindMode == FindBarMode::PersistentBar);
+    if (persistentFind) {
+        state.searchBarOpen = true;
+    }
     state.lastRunSeq = ++g_lastAnyMarkdownRunSeq;
     const auto doc = GetOrParseMarkdown(markdownText);
     if (state.docSourceHash != doc->sourceHash) {
@@ -765,7 +774,16 @@ MarkdownResponse detail::Markdown::Run(
     if (hitBounds.w <= 0.0f) {
         hitBounds = Rect(0.0f, 0.0f, 520.0f, 400.0f);
     }
+    const keel::f32 initTopBarH = (optsCopy.enableSearch && state.searchBarOpen && effFindMode != FindBarMode::Overlay)
+        ? MeasureInlineFindBarHeight(theme, hitCanvas, UiSize::Xs, false)
+        : 0.0f;
     const Rect ctrlRect = hitBounds;
+    const Rect docHitRect(
+        ctrlRect.x,
+        ctrlRect.y + initTopBarH,
+        ctrlRect.w,
+        keel::max(0.0f, ctrlRect.h - initTopBarH)
+    );
 
     state.cachedLayout = GetOrBuildMarkdownLayout(hitCanvas, ctrlRect.w, doc, optsCopy, theme, state.zoom);
     const MarkdownDocumentLayout& layout = *state.cachedLayout;
@@ -773,7 +791,7 @@ MarkdownResponse detail::Markdown::Run(
 
     const MarkdownPassResult hit = HitTestMarkdownLayout(
         layout,
-        ctrlRect,
+        docHitRect,
         baseRes.hovered ? ctx.GetMousePos() : Vec2{-100000.0f, -100000.0f},
         state.copiedBlockIndex,
         optsCopy.interactiveTasks,
@@ -829,7 +847,7 @@ MarkdownResponse detail::Markdown::Run(
 
         if (optsCopy.enableSelection && baseRes.hovered && ctx.IsMouseClicked() && !clickedInteractiveSubElement) {
             ctx.RequestFocus(id);
-            const Vec2 localMouse = ctx.GetMousePos() - ctrlRect.Pos();
+            const Vec2 localMouse = ctx.GetMousePos() - docHitRect.Pos();
             const keel::usize hitOff = HitTestDocumentCharOffset(textMap, hitCanvas, localMouse);
             state.preferredCursorX = -1.0f;
             if (baseRes.doubleClicked) {
@@ -847,7 +865,7 @@ MarkdownResponse detail::Markdown::Run(
                 state.isDraggingSelection = false;
                 state.cursorOffset = state.selAnchorOffset;
             } else if (ctx.IsMouseDown()) {
-                const Vec2 localMouse = ctx.GetMousePos() - ctrlRect.Pos();
+                const Vec2 localMouse = ctx.GetMousePos() - docHitRect.Pos();
                 state.cursorOffset = HitTestDocumentCharOffset(textMap, hitCanvas, localMouse);
                 state.preferredCursorX = -1.0f;
             } else {
@@ -869,27 +887,27 @@ MarkdownResponse detail::Markdown::Run(
 
     // 4. Composite Search Bar (`AnchoredOverlay` + `InputField`) & Keyboard Actions
     bool scrollMatchNow = false;
-    if ((isFocused || baseRes.hovered) && !effectiveDisabled && optsCopy.enableSearch) {
-        if (ctx.ConsumeAction(KeyAction::Find)) {
-            state.searchBarOpen = true;
-            state.pendingSearchFocus = true;
-            state.syncSearchEditBuffer = true;
-            if (mdDirectFocused && state.HasSelection() && state.SelMax() <= textMap.plainText.size()) {
-                const keel::StringRef selSlice = textMap.plainText.as_ref().substr(
-                    state.SelMin(),
-                    state.SelMax() - state.SelMin()
-                );
-                if (!selSlice.empty() && selSlice.size() <= 128u &&
-                    selSlice.find('\n') == keel::StringRef::npos &&
-                    selSlice.find('\r') == keel::StringRef::npos) {
-                    state.searchQuery.assign(selSlice);
-                    state.activeSearchMatch = 0;
-                }
+    const bool openSearchByAction = (isFocused || baseRes.hovered) && !effectiveDisabled &&
+                                    optsCopy.enableSearch && ctx.ConsumeAction(KeyAction::Find);
+    if (openSearchByAction || (!effectiveDisabled && optsCopy.enableSearch && optsCopy.requestOpenSearch)) {
+        state.searchBarOpen = true;
+        state.pendingSearchFocus = true;
+        state.syncSearchEditBuffer = true;
+        if (mdDirectFocused && state.HasSelection() && state.SelMax() <= textMap.plainText.size()) {
+            const keel::StringRef selSlice = textMap.plainText.as_ref().substr(
+                state.SelMin(),
+                state.SelMax() - state.SelMin()
+            );
+            if (!selSlice.empty() && selSlice.size() <= 128u &&
+                selSlice.find('\n') == keel::StringRef::npos &&
+                selSlice.find('\r') == keel::StringRef::npos) {
+                state.searchQuery.assign(selSlice);
+                state.activeSearchMatch = 0;
             }
-            scrollMatchNow = true;
-            ctx.ResetCursorBlink();
-            ctx.RequestRepaint(2);
         }
+        scrollMatchNow = true;
+        ctx.ResetCursorBlink();
+        ctx.RequestRepaint(2);
     }
 
     if (isFocused && !effectiveDisabled && optsCopy.enableSearch) {
@@ -930,189 +948,114 @@ MarkdownResponse detail::Markdown::Run(
     if (state.searchBarOpen && optsCopy.enableSearch) {
         const UiStrings& uiStr = ctx.GetStrings();
         const UiSize tbSize = UiSize::Xs;
-        const ComponentMetrics& scm = theme.GetMetrics(tbSize);
-        const keel::f32 ovPad = keel::max(3.0f, scm.itemGap * 0.60f);
-        const keel::f32 ovGap = keel::max(2.0f, scm.itemGap * 0.45f);
         const keel::f32 ovRightMargin = 10.0f;
         const keel::f32 ovTopMargin = 8.0f;
         const keel::f32 ovLeftMargin = 8.0f;
         const keel::f32 ovBottomMargin = 8.0f;
-        const keel::f32 ovRad = theme.ResolveRadius(keel::kNullOpt, tbSize);
+        const keel::f32 availHostW = hasPrevDocBounds
+            ? keel::max(140.0f, ctrlRect.w - ovRightMargin - ovLeftMargin)
+            : 284.0f;
 
-        ButtonOptions sqMeasureOpts{};
-        sqMeasureOpts.icon = Icon::Close();
-        sqMeasureOpts.square = true;
-        const keel::f32 sqBtn = detail::Button::Measure(sqMeasureOpts, tbSize, hitCanvas, theme).x;
-        const keel::f32 countW = keel::round(scm.defaultHeight * 2.4f);
-        const keel::f32 maxPanelW = 284.0f;
-        const keel::f32 availPanelW = hasPrevDocBounds
-            ? keel::min(maxPanelW, keel::max(140.0f, ctrlRect.w - ovRightMargin - ovLeftMargin))
-            : maxPanelW;
-        const keel::f32 trailW = sqBtn * 3.0f + countW + ovGap * 4.0f;
-        const keel::f32 findInputW = keel::max(
-            scm.defaultHeight * 2.4f,
-            availPanelW - ovPad * 2.0f - trailW
-        );
-
+        bool findNextRequested = false;
+        bool findPrevRequested = false;
         bool closeSearchRequested = false;
+        bool blurPersistentRequested = false;
+        const bool isOverlayMode = (effFindMode == FindBarMode::Overlay);
+        const Padding hostM = isOverlayMode
+            ? Padding(ovLeftMargin, ovTopMargin, ovRightMargin, ovBottomMargin)
+            : Padding::All(0.0f);
 
         ctx.PushContainer(node);
         {
             auto idScope = ctx.IdScope(id.value);
             auto ownerScope = ctx.ScopedFocusOwner(id, /*trapTab=*/false);
 
-            const Id searchPanelId = ctx.MakeChildId(keel::CallSite::current());
-            state.lastSearchPanelId = searchPanelId;
+            const bool reqFocus = state.pendingSearchFocus;
+            state.pendingSearchFocus = false;
+            const bool syncBuf = state.syncSearchEditBuffer;
+            state.syncSearchEditBuffer = false;
 
-            if (auto ov = detail::BeginAnchoredOverlay(ctx, searchPanelId, {
-                .align = detail::AnchoredOverlayAlign::TopRight,
-                .hostMargin = Padding(ovLeftMargin, ovTopMargin, ovRightMargin, ovBottomMargin),
-                .padding = Padding::All(ovPad),
-                .gap = ovGap,
-                .cornerRadius = ovRad,
-                .size = tbSize,
-                .direction = FlexDirection::Row
-            })) {
-                overlayNode = ov.GetNode();
-
-                if (auto row = guikit::Row(ctx, {
-                    .gap = ovGap,
-                    .padding = Padding::All(0.0f),
-                    .align = Alignment::Center,
-                    .width = SizeMode::Fit,
-                    .height = SizeMode::Fit
-                })) {
-                    {
-                        auto trapScope = ctx.ScopedFocusOwner(searchPanelId, /*trapTab=*/true);
-                        constexpr keel::CallSite kFindLoc = keel::CallSite::current();
-                        const Id findInputId = ctx.PeekNextChildId(kFindLoc);
-                        state.lastSearchInputId = findInputId;
-                        if (state.pendingSearchFocus) {
-                            ctx.BindFocusOwner(id, findInputId, /*trapTab=*/false);
-                            ctx.BindFocusOwner(searchPanelId, findInputId, /*trapTab=*/true);
-                            ctx.RequestFocus(findInputId, FocusReason::Keyboard);
-                            state.pendingSearchFocus = false;
-                        }
-                        if (state.syncSearchEditBuffer) {
-                            state.syncSearchEditBuffer = false;
-                            if (ctx.IsFocused(findInputId) || ctx.HasActiveTextEdit(findInputId)) {
-                                ctx.EnsureTextEdit(findInputId, state.searchQuery.as_ref(), /*multiline=*/false, effectiveDisabled);
-                                ctx.SetTextEditBuffer(findInputId, state.searchQuery.as_ref());
-                                ctx.SetTextEditCursor(findInputId, state.searchQuery.size(), 0u);
-                            }
-                        }
-                        const Response findRes = guikit::InputField(ctx, state.searchQuery, {
-                            .placeholder = uiStr.findInDocumentPlaceholder,
-                            .selectAllOnFocus = true,
-                            .blurOnSubmit = false,
-                            .blurOnCancel = false,
-                            .showPlaceholderWhenFocused = true,
-                            .disabled = effectiveDisabled,
-                            .size = tbSize,
-                            .width = AxisSize::Fixed(findInputW)
-                        }, kFindLoc);
-                        if (findRes.changed) {
-                            state.activeSearchMatch = 0;
-                            scrollMatchNow = true;
-                            ctx.RequestRepaint(2);
-                        }
-                        if (findRes.submitted) {
-                            state.activeSearchMatch += 1;
-                            scrollMatchNow = true;
-                            ctx.RequestRepaint(2);
-                        } else if (ctx.IsFocused(findInputId)) {
-                            KeyModifiers eMods{};
-                            if ((ctx.ConsumeKey(Key::Enter, eMods) || ctx.ConsumeKey(Key::NumpadEnter, eMods)) && eMods.shift) {
-                                state.activeSearchMatch -= 1;
-                                scrollMatchNow = true;
-                                ctx.RequestRepaint(2);
-                            }
-                        }
-                    }
-
-                    recomputeMatches();
-
-                    char cntBuf[32]{};
-                    const keel::StringRef cntStr = (effectiveQuery.empty() || matches.empty())
-                        ? keel::StringRef("0/0")
-                        : keel::format_buf(cntBuf, "{}/{}", state.activeSearchMatch + 1, keel::as<keel::i32>(matches.size()));
-                    const UiVariant cntVar = (!effectiveQuery.empty() && matches.empty())
-                        ? UiVariant::Danger
-                        : UiVariant::Secondary;
-                    if (auto cntBox = guikit::Row(ctx, {
-                        .padding = Padding::All(0.0f),
-                        .align = Alignment::Center,
-                        .justify = Justify::Center,
-                        .width = AxisSize::Fixed(countW),
-                        .height = SizeMode::Fit
-                    })) {
-                        guikit::Text(ctx, cntStr, {
-                            .role = TextRole::LabelSmall,
-                            .variant = cntVar
-                        });
-                    }
-
-                    if (guikit::Button(ctx, {
-                        .icon = Icon::ChevronUp(),
-                        .square = true,
-                        .focusable = false,
-                        .tooltip = ctx.FormatTooltip("Previous Match", KeyAction::FindPrev),
-                        .disabled = effectiveDisabled || matches.empty(),
-                        .size = tbSize,
-                        .style = ButtonStyle::Ghost
-                    })) {
-                        state.activeSearchMatch -= 1;
-                        recomputeMatches();
-                        scrollMatchNow = true;
-                    }
-
-                    if (guikit::Button(ctx, {
-                        .icon = Icon::ChevronDown(),
-                        .square = true,
-                        .focusable = false,
-                        .tooltip = ctx.FormatTooltip("Next Match", KeyAction::FindNext),
-                        .disabled = effectiveDisabled || matches.empty(),
-                        .size = tbSize,
-                        .style = ButtonStyle::Ghost
-                    })) {
-                        state.activeSearchMatch += 1;
-                        recomputeMatches();
-                        scrollMatchNow = true;
-                    }
-
-                    if (guikit::Button(ctx, {
-                        .icon = Icon::Close(),
-                        .square = true,
-                        .focusable = false,
-                        .tooltip = ctx.FormatTooltip("Close", KeyAction::Cancel),
-                        .disabled = effectiveDisabled,
-                        .size = tbSize,
-                        .style = ButtonStyle::Ghost
-                    })) {
-                        closeSearchRequested = true;
-                    }
+            auto evalStatus = [&](bool qChanged, keel::i32 /*clickedToggle*/) -> FindBarStatus {
+                if (qChanged) {
+                    state.activeSearchMatch = 0;
+                    scrollMatchNow = true;
+                    ctx.RequestRepaint(2);
                 }
-            }
+                recomputeMatches();
+
+                char cntBuf[32]{};
+                const keel::StringRef cntStr = (effectiveQuery.empty() || matches.empty())
+                    ? keel::StringRef("0/0")
+                    : ctx.AllocString(keel::format_buf(cntBuf, "{}/{}", state.activeSearchMatch + 1, keel::as<keel::i32>(matches.size())));
+                const UiVariant cntVar = (!effectiveQuery.empty() && matches.empty())
+                    ? UiVariant::Danger
+                    : UiVariant::Secondary;
+                return FindBarStatus{
+                    .text = cntStr,
+                    .variant = cntVar,
+                    .canPrev = !matches.empty(),
+                    .canNext = !matches.empty()
+                };
+            };
+
+            const FindBarResult fo = FindBar(ctx, state.searchQuery, {
+                .mode = effFindMode,
+                .placeholder = uiStr.findInDocumentPlaceholder,
+                .evaluateStatus = evalStatus,
+                .hostFocusId = id,
+                .requestFocus = reqFocus,
+                .syncEditBuffer = syncBuf,
+                .hostMargin = hostM,
+                .availableHostWidth = availHostW,
+                .maxPanelWidth = 284.0f,
+                .size = tbSize,
+                .disabled = effectiveDisabled
+            });
+
+            overlayNode = fo.overlayNode;
+            state.lastSearchPanelId = fo.panelId;
+            state.lastSearchInputId = fo.findInputId;
+            findNextRequested = fo.nextRequested;
+            findPrevRequested = fo.prevRequested;
+            closeSearchRequested = fo.closeRequested;
+            blurPersistentRequested = fo.blurRequested;
         }
         ctx.PopContainer(node);
+
+        if (findNextRequested) {
+            state.activeSearchMatch += 1;
+            recomputeMatches();
+            scrollMatchNow = true;
+            ctx.RequestRepaint(2);
+        } else if (findPrevRequested) {
+            state.activeSearchMatch -= 1;
+            recomputeMatches();
+            scrollMatchNow = true;
+            ctx.RequestRepaint(2);
+        }
 
         mdDirectFocused = !effectiveDisabled && ctx.IsFocused(id);
         isFocused = !effectiveDisabled && ctx.IsFocusWithin(id);
         res.focused = isFocused;
 
-        if (!effectiveDisabled && isFocused && !mdDirectFocused && ctx.ConsumeAction(KeyAction::Cancel)) {
-            closeSearchRequested = true;
-        } else if (!effectiveDisabled && mdDirectFocused && !state.HasSelection() && ctx.ConsumeAction(KeyAction::Cancel)) {
-            closeSearchRequested = true;
+        if (!persistentFind) {
+            if (!effectiveDisabled && isFocused && !mdDirectFocused && ctx.ConsumeAction(KeyAction::Cancel)) {
+                closeSearchRequested = true;
+            } else if (!effectiveDisabled && mdDirectFocused && !state.HasSelection() && ctx.ConsumeAction(KeyAction::Cancel)) {
+                closeSearchRequested = true;
+            }
         }
 
-        if (closeSearchRequested) {
+        if (persistentFind && blurPersistentRequested) {
+            ctx.RequestFocus(id, FocusReason::Keyboard);
+            mdDirectFocused = !effectiveDisabled && ctx.IsFocused(id);
+            isFocused = !effectiveDisabled && ctx.IsFocusWithin(id);
+            res.focused = isFocused;
+            ctx.RequestRepaint(2);
+        } else if (!persistentFind && closeSearchRequested) {
             state.searchBarOpen = false;
             state.pendingSearchFocus = false;
-            if (overlayNode != nullptr) {
-                node->RemoveChild(overlayNode);
-                overlayNode = nullptr;
-            }
+            FindBarResult::DetachNode(overlayNode);
             ctx.RequestFocus(id, FocusReason::Keyboard);
             mdDirectFocused = !effectiveDisabled && ctx.IsFocused(id);
             isFocused = !effectiveDisabled && ctx.IsFocusWithin(id);
@@ -1120,6 +1063,10 @@ MarkdownResponse detail::Markdown::Run(
             ctx.RequestRepaint(2);
         }
     }
+    res.searchOpen = state.searchBarOpen && optsCopy.enableSearch;
+    const keel::f32 finalTopBarH = (res.searchOpen && effFindMode != FindBarMode::Overlay)
+        ? MeasureInlineFindBarHeight(theme, hitCanvas, UiSize::Xs, false)
+        : 0.0f;
 
     if (mdDirectFocused && !effectiveDisabled) {
         if (optsCopy.enableSelection) {
@@ -1244,7 +1191,16 @@ MarkdownResponse detail::Markdown::Run(
     res.activeSearchMatch = matches.empty() ? -1 : state.activeSearchMatch;
 
     if (scrollMatchNow && !matches.empty()) {
-        ScrollMarkdownMatchIntoView(ctx, hasPrevDocBounds, ctrlRect, textMap, matches.as_ref(), state.activeSearchMatch);
+        const Rect effDocRect(
+            ctrlRect.x,
+            ctrlRect.y + finalTopBarH,
+            ctrlRect.w,
+            keel::max(0.0f, ctrlRect.h - finalTopBarH)
+        );
+        const keel::f32 topReserve = (effFindMode == FindBarMode::Overlay)
+            ? 42.0f
+            : (finalTopBarH + 8.0f);
+        ScrollMarkdownMatchIntoView(ctx, hasPrevDocBounds, effDocRect, textMap, matches.as_ref(), state.activeSearchMatch, topReserve);
     }
 
     if (state.HasSelection() && state.SelMax() <= textMap.plainText.size()) {
@@ -1269,6 +1225,7 @@ MarkdownResponse detail::Markdown::Run(
     payload->caretOffset = state.cursorOffset;
     payload->activeSearchQuery = ctx.AllocString(highlightQuery);
     payload->activeSearchMatch = showSearchHighlights ? res.activeSearchMatch : -1;
+    payload->topBarHeight = finalTopBarH;
     payload->strings = ctx.GetStrings();
     payload->taskOverrides = &state.taskOverrides;
     payload->layout = state.cachedLayout.get();
@@ -1316,6 +1273,7 @@ MarkdownResponse detail::Markdown::Run(
         payload->caretOffset,
         payload->activeSearchQuery,
         payload->activeSearchMatch,
+        payload->topBarHeight,
         state.taskOverrides.size(),
         activeSize,
         effectiveDisabled
@@ -1330,7 +1288,7 @@ MarkdownResponse detail::Markdown::Run(
         if (availableWidth <= 0.0f && p->layout != nullptr) {
             const keel::f32 finalH = p->opts.height.IsFixed()
                 ? p->opts.height.Dp()
-                : p->layout->totalHeight;
+                : (p->layout->totalHeight + p->topBarHeight);
             return {keel::max(p->layout->outerWidth, p->layout->totalWidth), finalH};
         }
         MarkdownOptions mOpts = CloneMarkdownOptionsWithoutCallbacks(p->opts);
@@ -1339,7 +1297,11 @@ MarkdownResponse detail::Markdown::Run(
         }
         keel::f32 z = p->zoom;
         mOpts.zoom = z;
-        return detail::Markdown::Measure(p->text, mOpts, n->uiSize, canvas ? canvas : p->lastCanvas, th, availableWidth);
+        Vec2 sz = detail::Markdown::Measure(p->text, mOpts, n->uiSize, canvas ? canvas : p->lastCanvas, th, availableWidth);
+        if (!p->opts.height.IsFixed()) {
+            sz.y += p->topBarHeight;
+        }
+        return sz;
     };
     node->renderFn = [](const Node* n, ICanvas& canvas, const UiTheme& th) noexcept {
         const auto* p = n->As<MarkdownPayload>();
@@ -1405,11 +1367,17 @@ MarkdownResponse detail::Markdown::Run(
             overlay.searchMatches = matches;
         }
 
+        const Rect docDrawRect(
+            ctrlRect.x,
+            ctrlRect.y + p->topBarHeight,
+            ctrlRect.w,
+            keel::max(0.0f, ctrlRect.h - p->topBarHeight)
+        );
         RenderMarkdownDocumentLayout(
             canvas,
             parsedDoc,
             layout,
-            ctrlRect,
+            docDrawRect,
             visibleRect,
             p->opts,
             th,

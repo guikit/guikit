@@ -870,9 +870,11 @@ static void ArrangeGrid(Node* node, const Rect& contentRect, const UiTheme& them
         }
 
         if (node->panelHooks != nullptr && node->panelHooks->placeOutOfFlow != nullptr) {
-            const keel::f32 targetW = (node->widthMode == SizeMode::Fixed && node->fixedWidth > 0.0f)
-                ? node->fixedWidth
-                : node->intrinsicSize.x;
+            const keel::f32 targetW = (node->widthMode == SizeMode::Stretch)
+                ? keel::max(0.0f, availableRect.w)
+                : ((node->widthMode == SizeMode::Fixed && node->fixedWidth > 0.0f)
+                       ? node->fixedWidth
+                       : node->intrinsicSize.x);
             const keel::f32 resolvedH = (node->heightMode == SizeMode::Fixed && node->fixedHeight > 0.0f)
                 ? node->fixedHeight
                 : ResolveNodeHeightLocal(node, targetW, canvas, activeTheme, depth + 1);

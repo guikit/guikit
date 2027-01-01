@@ -11,9 +11,10 @@
 namespace guikit::detail {
 
 enum class AnchoredOverlayAlign : keel::u8 {
-    TopRight  = 0,
-    TopCenter = 1,
-    TopLeft   = 2
+    TopRight   = 0,
+    TopCenter  = 1,
+    TopLeft    = 2,
+    TopStretch = 3
 };
 
 struct AnchoredOverlayPayload {
@@ -64,7 +65,9 @@ struct AnchoredOverlayPayload {
     const keel::f32 innerX = anchorHostRect.x + cfg.hostMargin.left;
     const keel::f32 innerY = anchorHostRect.y + cfg.hostMargin.top;
     const keel::f32 innerW = keel::max(0.0f, anchorHostRect.w - cfg.hostMargin.Horizontal());
-    const keel::f32 w = (innerW > 0.0f) ? keel::min(targetWidth, innerW) : targetWidth;
+    const keel::f32 w = (cfg.align == AnchoredOverlayAlign::TopStretch)
+        ? innerW
+        : ((innerW > 0.0f) ? keel::min(targetWidth, innerW) : targetWidth);
     const keel::f32 h = resolvedHeight;
 
     keel::f32 x = innerX;
@@ -94,23 +97,24 @@ struct AnchoredOverlayOptions {
     const UiTheme& theme = ctx.GetTheme();
     const ThemePalette& pal = theme.palette;
 
+    const bool isStretchBar = (opts.align == AnchoredOverlayAlign::TopStretch);
     Node* ov = ctx.CreateNode(NodeType::AnchoredOverlay, overlayId);
     ov->direction = opts.direction;
-    ov->widthMode = SizeMode::Fit;
+    ov->widthMode = isStretchBar ? SizeMode::Stretch : SizeMode::Fit;
     ov->heightMode = SizeMode::Fit;
     ov->align = Alignment::Stretch;
     ov->gap = opts.gap;
     ov->explicitGap = true;
     ov->padding = opts.padding;
     ov->explicitPadding = true;
-    ov->cornerRadius = opts.cornerRadius;
+    ov->cornerRadius = isStretchBar ? 0.0f : opts.cornerRadius;
     ov->explicitRadius = true;
-    ov->backgroundColor = pal.surfaceElevated;
+    ov->backgroundColor = isStretchBar ? pal.surface : pal.surfaceElevated;
     ov->explicitBg = true;
-    ov->borderColor = pal.borderHover;
-    ov->borderWidth = 1.0f;
+    ov->borderColor = isStretchBar ? Color::Transparent() : pal.borderHover;
+    ov->borderWidth = isStretchBar ? 0.0f : 1.0f;
     ov->explicitBorder = true;
-    ov->SetSurfaceRole(SurfaceRole::Popup);
+    ov->SetSurfaceRole(isStretchBar ? SurfaceRole::None : SurfaceRole::Popup);
     ov->clipChildren = true;
     ov->preservesFocusOnClick = 1u;
     ov->uiSize = opts.size;

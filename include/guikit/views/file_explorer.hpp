@@ -39,6 +39,7 @@ struct FileExplorerItemVisual {
 /// Customization options and domain extension hooks for `FileExplorer`.
 struct FileExplorerOptions {
     bool windowLayout = false;
+    FindBarMode findBarMode{FindBarMode::PersistentBar};
     keel::StringRef windowMetricsText{};
     keel::StringRef defaultNewFileStem{"file"};
     keel::StringRef defaultNewFileExt{".txt"};
@@ -170,6 +171,8 @@ private:
 
     keel::String m_rootPath{};
     keel::String m_filter{};
+    bool m_filterBarOpen = false;
+    bool m_pendingFilterFocus = false;
     bool m_needsReload = true;
     bool m_internalWatcherEnabled = true;
     bool m_pendingClearContextClipboard = false;

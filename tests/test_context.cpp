@@ -12785,6 +12785,8 @@ void TestHeaderBarIconPixelSnapping() {
     }
 }
 
+void TestFindBarModeZoneCascadeAndInlineGeometry();
+
 int main() {
     keel::println("[RUN] Testing GuiKit Context & Immediate Mode API...");
 
@@ -15891,6 +15893,7 @@ int main() {
     TestAccordionClosableButton();
     TestRootBoundaryAndHomeConfinement();
     TestHeaderBarIconPixelSnapping();
+    TestFindBarModeZoneCascadeAndInlineGeometry();
 
     if (g_failures == 0) {
         keel::println("[PASS] All GuiKit Context tests passed successfully!");
@@ -34136,6 +34139,146 @@ void TestRootBoundaryAndHomeConfinement() {
     }
 
     keel::println("  [PASS] TestRootBoundaryAndHomeConfinement completed");
+}
+
+void TestFindBarModeZoneCascadeAndInlineGeometry() {
+    using namespace guikit;
+    keel::println("  -> TestFindBarModeZoneCascadeAndInlineGeometry...");
+
+    // 1. CodeEditor with Zone(FindBarMode::InlineBar): hidden until Ctrl+F, shifts line 1 below bar, Esc closes
+    {
+        TestDriver drv({760.0f, 360.0f});
+        TextDocument doc("first_line_token = 1;\nsecond_line_token = 2;\nthird_line = 3;\n");
+        CodeEditorResponse edRes{};
+
+        drv.Mount([&](Context& ui) {
+            auto z = ui.Zone({.findBarMode = FindBarMode::InlineBar});
+            keel::unused(z);
+            edRes = CodeEditor(ui, doc, {.height = 260.0f});
+        }, 2u);
+
+        CHECK(!edRes.searchOpen);
+        CHECK(!drv.Exists("Aa"));
+
+        drv.Click({edRes.rect.x + 80.0f, edRes.rect.y + 18.0f});
+        drv.Settle(2u);
+        CHECK(edRes.focused);
+        CHECK(edRes.cursorLine == 1u);
+
+        drv.PressKey(Key::F, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(edRes.searchOpen);
+        CHECK(drv.Exists("Aa"));
+
+        // Clicking on the empty right spacer area of the full-width InlineBar does NOT click through to line 1
+        // and preserves keyboard focus inside the FindBar InputField!
+        drv.Click({edRes.rect.Right() - 60.0f, edRes.rect.y + 12.0f});
+        drv.Settle(2u);
+        CHECK(!drv.Ui().IsFocused(edRes.id));
+        drv.TypeText("token");
+        drv.Settle(2u);
+        CHECK(edRes.searchMatchCount == 2u);
+
+        // Line 1 is shifted strictly below MeasureInlineFindBarHeight, so clicking 6dp below the bar hits line 1!
+        const keel::f32 inlineBarH = MeasureInlineFindBarHeight(
+            drv.Ui().GetTheme(), drv.Ui().GetCanvas(), UiSize::Md, false
+        );
+        drv.Click({edRes.rect.x + 70.0f, edRes.rect.y + inlineBarH + 6.0f});
+        drv.Settle(2u);
+        CHECK(drv.Ui().IsFocused(edRes.id));
+        CHECK(edRes.cursorLine == 1u);
+
+        drv.PressKey(Key::Escape);
+        drv.Settle(2u);
+        CHECK(!edRes.searchOpen);
+        CHECK(!drv.Exists("Aa"));
+    }
+
+    // 2. CodeEditor with Zone(FindBarMode::PersistentBar): visible from frame 0, 2-step Esc clears then blurs
+    {
+        TestDriver drv({760.0f, 360.0f});
+        TextDocument doc("alpha = 10;\nbeta = 20;\nalpha_two = 30;\n");
+        CodeEditorResponse edRes{};
+
+        drv.Mount([&](Context& ui) {
+            auto z = ui.Zone({.findBarMode = FindBarMode::PersistentBar});
+            keel::unused(z);
+            edRes = CodeEditor(ui, doc, {.height = 260.0f});
+        }, 2u);
+
+        CHECK(edRes.searchOpen);
+        CHECK(drv.Exists("Aa"));
+
+        drv.Click({edRes.rect.x + 70.0f, edRes.rect.y + 50.0f});
+        drv.Settle(2u);
+        CHECK(drv.Ui().IsFocused(edRes.id));
+
+        drv.PressKey(Key::F, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(!drv.Ui().IsFocused(edRes.id));
+        drv.TypeText("alpha");
+        drv.Settle(2u);
+        CHECK(edRes.searchMatchCount == 2u);
+
+        // 1st Escape clears non-empty query while keeping focus in FindBar
+        drv.PressKey(Key::Escape);
+        drv.Settle(2u);
+        CHECK(edRes.searchOpen);
+        CHECK(edRes.searchMatchCount == 0u);
+        CHECK(!drv.Ui().IsFocused(edRes.id));
+
+        // 2nd Escape on empty query returns direct focus to CodeEditor while PersistentBar stays open
+        drv.PressKey(Key::Escape);
+        drv.Settle(2u);
+        CHECK(edRes.searchOpen);
+        CHECK(drv.Exists("Aa"));
+        CHECK(drv.Ui().IsFocused(edRes.id));
+    }
+
+    // 3. Console & Markdown inherit FindBarMode from Zone cleanly
+    {
+        TestDriver drv({760.0f, 420.0f});
+        ConsoleBuffer cbuf;
+        cbuf.Append("[INFO] Boot ready", ConsoleEntryKind::Info);
+        cbuf.Append("[WARN] Calibration drift", ConsoleEntryKind::Warning);
+        ConsoleResponse conRes{};
+        MarkdownResponse mdRes{};
+        bool openMdSearch = false;
+
+        drv.Mount([&](Context& ui) {
+            {
+                auto z = ui.Zone({.findBarMode = FindBarMode::PersistentBar});
+                keel::unused(z);
+                conRes = Console(ui, cbuf, {.height = 180.0f});
+            }
+            {
+                auto z = ui.Zone({.findBarMode = FindBarMode::InlineBar});
+                keel::unused(z);
+                const bool req = openMdSearch;
+                openMdSearch = false;
+                mdRes = Markdown(ui, "# Sensor Report\n\nCalibration summary.\n", {
+                    .requestOpenSearch = req
+                });
+            }
+        }, 2u);
+
+        CHECK(conRes.searchOpen);
+        CHECK(!mdRes.searchOpen);
+
+        openMdSearch = true;
+        drv.Settle(2u);
+        CHECK(mdRes.searchOpen);
+        drv.TypeText("Calibration");
+        drv.Settle(2u);
+        CHECK(mdRes.searchMatchCount == 1);
+
+        drv.PressKey(Key::Escape);
+        drv.Settle(2u);
+        CHECK(!mdRes.searchOpen);
+        CHECK(conRes.searchOpen);
+    }
+
+    keel::println("  [PASS] TestFindBarModeZoneCascadeAndInlineGeometry completed");
 }
 
 

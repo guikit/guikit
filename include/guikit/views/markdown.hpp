@@ -61,6 +61,8 @@ struct MarkdownOptions {
     // --- Interactive Features (Selection, Cursor, Search, Tasks) ---
     bool enableSelection{true};                                ///< Allow mouse & keyboard cursor navigation, text selection, and Copy (Ctrl+C)
     bool enableSearch{true};                                   ///< Allow Ctrl+F in-document search bar with match highlighting
+    FindBarMode findBarMode{FindBarMode::Auto};                ///< Search bar presentation/lifecycle (`Auto` = inherit from `Zone`)
+    bool requestOpenSearch{false};                             ///< Programmatically open & focus the FindBar on this frame
     bool interactiveTasks{true};                               ///< Allow clicking - [ ] / - [x] task list checkboxes to toggle state
     keel::StringRef searchQuery{};                             ///< Optional external search query to highlight in document
 
@@ -85,6 +87,7 @@ struct MarkdownResponse : public Response {
     keel::i32 toggledTaskIndex{-1};                               ///< >= 0 on the frame a task list checkbox was toggled
     bool toggledTaskChecked{false};                         ///< New checked state when toggledTaskIndex >= 0
     keel::f32 currentZoom{1.0f};                                ///< Effective zoom factor (0.5f .. 3.0f)
+    bool searchOpen{false};                                     ///< True when the in-document FindOverlay is currently open
     keel::i32 searchMatchCount{0};                                ///< Number of active search matches in the document
     keel::i32 activeSearchMatch{-1};                              ///< 0-based active search match index
     keel::StringRef selectedText{};                         ///< Currently selected text slice (valid for frame lifetime)

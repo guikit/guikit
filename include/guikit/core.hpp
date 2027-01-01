@@ -81,6 +81,7 @@
 #include "guikit/surfaces/status_bar.hpp"
 #include "guikit/surfaces/header_bar.hpp"
 #include "guikit/surfaces/menu_bar.hpp"
+#include "guikit/surfaces/find_bar.hpp"
 #include "guikit/surfaces/accordion.hpp"
 #include "guikit/surfaces/carousel.hpp"
 #include "guikit/surfaces/dock_area.hpp"

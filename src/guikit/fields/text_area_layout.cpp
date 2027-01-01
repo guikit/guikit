@@ -1,6 +1,7 @@
 #include "text_area_internal.hpp"
 #include "guikit/engine/control.hpp"
 #include "guikit/graphics/pixel_grid.hpp"
+#include "guikit/surfaces/find_bar.hpp"
 
 namespace guikit::detail::ta_impl {
 
@@ -1641,12 +1642,22 @@ EditorLayoutRects ComputeEditorLayout(
     );
     L.fullInner = fullInner;
 
-    L.statusBarHeight = (opts.showStatusBar && fullInner.h > 60.0f) ? 22.0f : 0.0f;
+    const bool inlineFindActive = !opts.autoHeight && opts.enableSearch &&
+        (opts.findBarMode == FindBarMode::PersistentBar ||
+         (opts.findBarMode == FindBarMode::InlineBar && (searchOpen || gotoOpen)));
+    const bool effReplaceRow = searchOpen && replaceOpen && !opts.readOnly && !gotoOpen;
+    const keel::f32 topFindBarH = (inlineFindActive && fullInner.h > 64.0f)
+        ? (gotoOpen
+               ? MeasureInlineGoToBarHeight(theme, canvas, L.toolbarSize)
+               : MeasureInlineFindBarHeight(theme, canvas, L.toolbarSize, effReplaceRow))
+        : 0.0f;
+
+    L.statusBarHeight = (opts.showStatusBar && (fullInner.h - topFindBarH) > 60.0f) ? 22.0f : 0.0f;
     L.innerBounds = Rect(
         fullInner.x,
-        fullInner.y,
+        fullInner.y + topFindBarH,
         fullInner.w,
-        keel::max(0.0f, fullInner.h - L.statusBarHeight)
+        keel::max(0.0f, fullInner.h - topFindBarH - L.statusBarHeight)
     );
     if (L.statusBarHeight > 0.0f) {
         L.statusBarRect = Rect(

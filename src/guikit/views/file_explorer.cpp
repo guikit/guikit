@@ -869,20 +869,60 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
         }
     };
 
+    const FindBarMode effFindMode = ResolveFindBarMode(opts.findBarMode, ui.GetZone());
+    const bool persistentFilter = (effFindMode == FindBarMode::PersistentBar);
+    if (persistentFilter) {
+        m_filterBarOpen = true;
+    }
+
+    const bool explorerFocusedOrHovered =
+        (m_lastTreeId.IsValid() && ui.IsFocusWithin(m_lastTreeId)) ||
+        (m_lastTreeBounds.w > 1.0f && m_lastTreeBounds.Contains(ui.GetMousePos()));
+    if (!IsSubModalOpen() && explorerFocusedOrHovered && ui.ConsumeAction(KeyAction::Find)) {
+        m_filterBarOpen = true;
+        m_pendingFilterFocus = true;
+        ui.RequestRepaint(2);
+    }
+
     auto renderFilterAndActionButtons = [&](AxisSize filterW) {
-        InputFieldOptions filterOpts;
-        filterOpts.placeholder = "Filter files...";
-        filterOpts.prefix.icon = Icon::Search();
-        filterOpts.clearable = true;
-        filterOpts.blurOnCancel = m_filter.empty();
-        filterOpts.size = UiSize::Sm;
-        filterOpts.width = filterW;
-        const Response filterRes = InputField(ui, m_filter, filterOpts);
-        if (ui.IsFocused(filterRes.id) && !ui.GetOpenPopupId().IsValid() && !m_filter.empty() && ui.ConsumeKey(Key::Escape)) {
-            m_filter.clear();
-            ui.SetTextEditBuffer(filterRes.id, "");
-            ui.SetTextEditCursor(filterRes.id, 0u, 0u);
-            ui.RequestRepaint(2);
+        if (m_filterBarOpen) {
+            constexpr keel::CallSite kExplorerFilterLoc = keel::CallSite::current();
+            const Id filterId = ui.PeekNextChildId(kExplorerFilterLoc);
+            if (m_pendingFilterFocus) {
+                m_pendingFilterFocus = false;
+                ui.RequestFocus(filterId, FocusReason::Keyboard);
+                if (ui.IsFocused(filterId) || ui.HasActiveTextEdit(filterId)) {
+                    const keel::StringRef cur = ui.EnsureTextEdit(filterId, m_filter.as_ref(), false, false);
+                    ui.SetTextEditCursor(filterId, cur.size(), 0u);
+                }
+            }
+            InputFieldOptions filterOpts;
+            filterOpts.placeholder = "Filter files...";
+            filterOpts.prefix.icon = Icon::Search();
+            filterOpts.clearable = true;
+            filterOpts.selectAllOnFocus = true;
+            filterOpts.blurOnSubmit = false;
+            filterOpts.blurOnCancel = false;
+            filterOpts.size = UiSize::Sm;
+            filterOpts.width = filterW;
+            const Response filterRes = InputField(ui, m_filter, filterOpts, kExplorerFilterLoc);
+            if (filterRes.focused && !ui.GetOpenPopupId().IsValid() && ui.ConsumeAction(KeyAction::Cancel)) {
+                if (!m_filter.empty()) {
+                    m_filter.clear();
+                    ui.SetTextEditBuffer(filterRes.id, "");
+                    ui.SetTextEditCursor(filterRes.id, 0u, 0u);
+                } else {
+                    if (!persistentFilter) {
+                        m_filterBarOpen = false;
+                    }
+                    if (m_lastTreeId.IsValid()) {
+                        ui.RequestFocus(m_lastTreeId, FocusReason::Keyboard);
+                    } else {
+                        ui.RequestFocus(Id::Null());
+                    }
+                }
+                ui.RequestRepaint(2);
+            }
         }
 
         const Response nfBtn = Button(ui, {

@@ -249,6 +249,7 @@ set(GUIKIT_CORE_SOURCES
     src/guikit/overlays/context_menu.cpp
     src/guikit/overlays/file_picker_modal.cpp
     src/guikit/overlays/folder_picker_modal.cpp
+    src/guikit/surfaces/find_bar.cpp
     src/guikit/surfaces/menu_bar.cpp
     src/guikit/overlays/modal.cpp
     src/guikit/overlays/popover.cpp

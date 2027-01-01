@@ -103,6 +103,9 @@ const Zone* ResolveZone(
     if (opts.slotHeight.has_value() && !opts.slotHeight->IsAuto()) {
         resolved->slotHeight = *opts.slotHeight;
     }
+    if (opts.findBarMode.has_value() && *opts.findBarMode != FindBarMode::Auto) {
+        resolved->findBarMode = *opts.findBarMode;
+    }
     return resolved;
 }
 
