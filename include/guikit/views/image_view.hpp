@@ -229,6 +229,7 @@ struct ImageViewOptions {
     bool showSidebar{true};                 ///< Enable built-in control sidebar (Histogram, W/L, Colormap, Auto Window, Transform)
     bool sidebarCollapsible{true};          ///< Allow collapsing/resizing the sidebar via edge handle & toolbar toggle button
     bool sidebarInitiallyCollapsed{false};  ///< Initial collapsed state for the collapsible Tone & Histogram sidebar
+    bool* sidebarCollapsed{nullptr};        ///< Optional two-way bound collapsed state for the Tone & Histogram sidebar
     bool sidebarOnRight{false};             ///< False = Sidebar on Left (drs-xview style); True = Sidebar on Right
     keel::f32 sidebarWidth{300.0f};         ///< Default width of the built-in sidebar in logical points
     bool showTopToolbar{true};              ///< Show compact icon `guikit::Toolbar` at top of viewer
@@ -312,6 +313,15 @@ public:
         AutoWindowStrength strength,
         ChannelTransferParams& ioTransfer
     ) noexcept;
+
+    /// Tone-maps `data` using `params` (Window/Level, Gamma, Colormap, Rotation, Flip) into an `ABGR8888` buffer.
+    [[nodiscard]] static bool RenderDisplayAbgr(
+        const ImageViewData& data,
+        ImageViewParams params,
+        keel::Array<keel::u32>& outAbgr,
+        keel::u32& outWidth,
+        keel::u32& outHeight
+    );
 };
 
 } // namespace detail

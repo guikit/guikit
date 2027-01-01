@@ -1756,7 +1756,12 @@ ImageViewResponse RunImageViewImpl(
 
     if (!st.sidebarModeInitialized) {
         st.sidebarModeInitialized = true;
-        st.sidebarMode = optsCopy.sidebarInitiallyCollapsed ? SidebarMode::Collapsed : SidebarMode::Expanded;
+        const bool initCollapsed = (optsCopy.sidebarCollapsed != nullptr)
+            ? (*optsCopy.sidebarCollapsed)
+            : optsCopy.sidebarInitiallyCollapsed;
+        st.sidebarMode = initCollapsed ? SidebarMode::Collapsed : SidebarMode::Expanded;
+    } else if (optsCopy.sidebarCollapsed != nullptr) {
+        st.sidebarMode = (*optsCopy.sidebarCollapsed) ? SidebarMode::Collapsed : SidebarMode::Expanded;
     }
 
     if (!optsCopy.showSidebar && !optsCopy.showTopToolbar) {
@@ -2238,6 +2243,9 @@ ImageViewResponse RunImageViewImpl(
         }
     }
 
+    if (optsCopy.sidebarCollapsed != nullptr) {
+        *optsCopy.sidebarCollapsed = (st.sidebarMode == SidebarMode::Collapsed);
+    }
     if (sidebarChangedParams) {
         viewportRes.paramsChanged = true;
         viewportRes.changed = true;
@@ -2249,6 +2257,34 @@ ImageViewResponse RunImageViewImpl(
 }
 
 } // namespace
+
+bool detail::ImageView::RenderDisplayAbgr(
+    const ImageViewData& data,
+    ImageViewParams params,
+    keel::Array<keel::u32>& outAbgr,
+    keel::u32& outWidth,
+    keel::u32& outHeight
+) {
+    if (data.Empty()) {
+        outAbgr.clear();
+        outWidth = 0u;
+        outHeight = 0u;
+        return false;
+    }
+    ImageViewInternalState st{};
+    st.EnsureStatsAndHistogram(data, params);
+    st.EnsureDisplayPixels(data, params);
+    if (st.displayAbgr.empty() || st.displayW == 0u || st.displayH == 0u) {
+        outAbgr.clear();
+        outWidth = 0u;
+        outHeight = 0u;
+        return false;
+    }
+    outWidth = st.displayW;
+    outHeight = st.displayH;
+    outAbgr = keel::move(st.displayAbgr);
+    return true;
+}
 
 ImageViewResponse detail::ImageView::Run(
     Context& ctx,
