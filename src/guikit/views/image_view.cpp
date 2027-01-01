@@ -533,7 +533,7 @@ struct ImageViewInternalState {
         const keel::usize numPixels = keel::as<keel::usize>(data.width) * data.height;
         const keel::u32 chCount = data.channels;
 
-        auto computeMinMax = [&](auto typeTag) noexcept {
+        [[maybe_unused]] auto computeMinMax = [&](auto typeTag) noexcept {
             using T = decltype(typeTag);
             const T* src = static_cast<const T*>(data.rawPixels);
             if (chCount <= 2u) {

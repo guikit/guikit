@@ -129,7 +129,7 @@ thread_local CoverageLutCache t_coverageLutCache{};
     return (54u * r + 183u * g + 19u * b) >> 8u;
 }
 
-[[nodiscard]] inline keel::u32 BlendPremulSrcOverScalar(keel::u32 dst, Color src, keel::u32 effAlpha) noexcept {
+[[maybe_unused]] [[nodiscard]] inline keel::u32 BlendPremulSrcOverScalar(keel::u32 dst, Color src, keel::u32 effAlpha) noexcept {
     if (effAlpha == 0u) return dst;
     if (effAlpha >= 255u) {
         return 0xFF000000u | (keel::as<keel::u32>(src.b) << 16) |

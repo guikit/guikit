@@ -63,8 +63,10 @@ if (GUIKIT_WITH_HIGHWAY AND NOT TARGET hwy AND NOT KEEL_FREESTANDING AND NOT CMA
         set(HWY_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
         set(HWY_ENABLE_INSTALL ON CACHE BOOL "" FORCE)
         set(HWY_ENABLE_CONTRIB OFF CACHE BOOL "" FORCE)
-        set(_gk_saved_warn_dep "${CMAKE_WARN_DEPRECATED}")
-        set(CMAKE_WARN_DEPRECATED OFF CACHE BOOL "" FORCE)
+        if (NOT POLICY CMP0218)
+            set(_gk_saved_warn_dep "${CMAKE_WARN_DEPRECATED}")
+            set(CMAKE_WARN_DEPRECATED OFF CACHE BOOL "" FORCE)
+        endif()
         FetchContent_Declare(
             highway
             GIT_REPOSITORY https://github.com/google/highway.git
@@ -72,8 +74,14 @@ if (GUIKIT_WITH_HIGHWAY AND NOT TARGET hwy AND NOT KEEL_FREESTANDING AND NOT CMA
             GIT_SHALLOW    TRUE
         )
         FetchContent_MakeAvailable(highway)
-        if (DEFINED _gk_saved_warn_dep AND NOT "${_gk_saved_warn_dep}" STREQUAL "")
+        if (NOT POLICY CMP0218 AND DEFINED _gk_saved_warn_dep AND NOT "${_gk_saved_warn_dep}" STREQUAL "")
             set(CMAKE_WARN_DEPRECATED "${_gk_saved_warn_dep}" CACHE BOOL "" FORCE)
+        endif()
+    endif()
+    if (TARGET hwy)
+        get_target_property(_gk_hwy_sys_inc hwy INTERFACE_INCLUDE_DIRECTORIES)
+        if (_gk_hwy_sys_inc)
+            set_property(TARGET hwy APPEND PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES ${_gk_hwy_sys_inc})
         endif()
     endif()
 endif()
