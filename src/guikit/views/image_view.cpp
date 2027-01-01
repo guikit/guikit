@@ -1590,10 +1590,11 @@ ImageViewResponse RunViewportNode(
             char statusLeft[160]{};
             const keel::StringRef statusLeftStr = keel::format_buf(
                 statusLeft,
-                "%ux%u (%uch)  |  W: %.0f  L: %.0f  \xCE\xB3: %.2f",
+                "%ux%u (%uch)  |  %.0f%%  |  W: %.0f  L: %.0f  \xCE\xB3: %.2f",
                 d.width,
                 d.height,
                 d.channels,
+                s.zoom * 100.0f,
                 masterTp.window,
                 masterTp.level,
                 masterTp.gamma
@@ -2195,21 +2196,6 @@ ImageViewResponse RunImageViewImpl(
                 if (optsCopy.extraToolbarControls) {
                     optsCopy.extraToolbarControls(tb);
                 }
-
-                tb.Spacer();
-
-                char modeBuf[64]{};
-                const keel::StringRef modeStr =
-                    (data.channels == 1u || params.displayChannel != ImageDisplayChannel::CompositeRgb)
-                        ? keel::format_buf(
-                              modeBuf,
-                              "%s%s | %.0f%%",
-                              GetColormapName(params.colormap),
-                              params.channels[0].invert ? " (Inv)" : "",
-                              st.zoom * 100.0f
-                          )
-                        : keel::format_buf(modeBuf, "RGB Composite | %.0f%%", st.zoom * 100.0f);
-                tb.Label(ctx.AllocString(modeStr), true);
             }
         }
 
