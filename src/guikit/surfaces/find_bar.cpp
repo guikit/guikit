@@ -42,13 +42,28 @@ struct InlineBarMetrics {
     return m;
 }
 
-void RenderBottomHairline(Context& ui, const UiTheme& theme) {
+void RenderEdgeHairline(Context& ui, const UiTheme& theme) {
     if (auto div = guikit::Box(ui, {
         .width = SizeMode::Stretch,
         .height = AxisSize::Fixed(1.0f),
         .background = theme.palette.borderSubtle
     })) {
         keel::discard(div);
+    }
+}
+
+[[nodiscard]] constexpr detail::AnchoredOverlayAlign ToAnchoredOverlayAlign(FindBarPosition pos) noexcept {
+    switch (pos) {
+        case FindBarPosition::TopLeft:       return detail::AnchoredOverlayAlign::TopLeft;
+        case FindBarPosition::TopCenter:     return detail::AnchoredOverlayAlign::TopCenter;
+        case FindBarPosition::TopStretch:    return detail::AnchoredOverlayAlign::TopStretch;
+        case FindBarPosition::BottomRight:   return detail::AnchoredOverlayAlign::BottomRight;
+        case FindBarPosition::BottomLeft:    return detail::AnchoredOverlayAlign::BottomLeft;
+        case FindBarPosition::BottomCenter:  return detail::AnchoredOverlayAlign::BottomCenter;
+        case FindBarPosition::BottomStretch: return detail::AnchoredOverlayAlign::BottomStretch;
+        case FindBarPosition::TopRight:
+        case FindBarPosition::Auto:
+        default:                             return detail::AnchoredOverlayAlign::TopRight;
     }
 }
 
@@ -101,9 +116,14 @@ FindBarResult FindBar(
 ) {
     FindBarResult out{};
     const FindBarMode effMode = ResolveFindBarMode(opts.mode, ui.GetZone());
+    const FindBarPosition effPos = ResolveFindBarPosition(opts.position, ui.GetZone());
     out.effectiveMode = effMode;
+    out.effectivePosition = effPos;
     const bool isOverlay = (effMode == FindBarMode::Overlay);
     const bool isPersistent = (effMode == FindBarMode::PersistentBar);
+    const bool isBottom = IsFindBarBottom(effPos);
+    const bool isStretchOverlay = isOverlay && IsFindBarStretchOverlay(effPos);
+    const bool useWideLayout = !isOverlay || isStretchOverlay;
 
     const UiTheme& theme = ui.GetTheme();
     const UiStrings& uiStrings = ui.GetStrings();
@@ -176,7 +196,7 @@ FindBarResult FindBar(
             .gap = gap,
             .padding = Padding::All(0.0f),
             .align = Alignment::Center,
-            .width = isOverlay ? AxisSize(SizeMode::Fit) : AxisSize(SizeMode::Stretch),
+            .width = useWideLayout ? AxisSize(SizeMode::Stretch) : AxisSize(SizeMode::Fit),
             .height = SizeMode::Fit
         })) {
             keel::discard(row1);
@@ -221,10 +241,10 @@ FindBarResult FindBar(
                     }
                 }
                 const UiText ph = opts.placeholder.empty() ? UiText(uiStrings.findPlaceholder) : opts.placeholder;
-                const bool stretchInput = !isOverlay && opts.stretchInputInBar;
+                const bool stretchInput = useWideLayout && opts.stretchInputInBar;
                 InputFieldOptions inOpts{};
                 inOpts.placeholder = ph;
-                if (!isOverlay) {
+                if (useWideLayout) {
                     inOpts.prefix = Icon::Search();
                 }
                 inOpts.clearable = isPersistent;
@@ -323,7 +343,7 @@ FindBarResult FindBar(
                 }
             }
 
-            if (!isOverlay && !opts.stretchInputInBar && !isPersistent) {
+            if (useWideLayout && !opts.stretchInputInBar && !isPersistent) {
                 guikit::Spacer(ui);
             }
 
@@ -347,7 +367,7 @@ FindBarResult FindBar(
                 .gap = gap,
                 .padding = Padding(leadW, 0.0f, 0.0f, 0.0f),
                 .align = Alignment::Center,
-                .width = isOverlay ? AxisSize(SizeMode::Fit) : AxisSize(SizeMode::Stretch),
+                .width = useWideLayout ? AxisSize(SizeMode::Stretch) : AxisSize(SizeMode::Fit),
                 .height = SizeMode::Fit
             })) {
                 keel::discard(row2);
@@ -375,6 +395,7 @@ FindBarResult FindBar(
                             }
                         }
                     }
+                    const bool stretchRepInput = useWideLayout && opts.stretchInputInBar;
                     const keel::f32 repInputW = isOverlay ? (findInputW + togglesWidth) : findInputW;
                     const UiText rph = opts.replacePlaceholder.empty()
                         ? UiText(uiStrings.replacePlaceholder)
@@ -386,7 +407,7 @@ FindBarResult FindBar(
                         .blurOnCancel = false,
                         .disabled = effDisabled,
                         .size = tbSize,
-                        .width = AxisSize::Fixed(repInputW)
+                        .width = stretchRepInput ? AxisSize(SizeMode::Stretch) : AxisSize::Fixed(repInputW)
                     }, kRepLoc);
                     out.replaceFocused = repRes.focused;
                     if (repRes.submitted) {
@@ -428,6 +449,9 @@ FindBarResult FindBar(
             .height = SizeMode::Fit
         })) {
             out.overlayNode = barCol.GetNode();
+            if (isBottom) {
+                RenderEdgeHairline(ui, theme);
+            }
             if (auto barBox = guikit::Box(ui, {
                 .direction = FlexDirection::Column,
                 .gap = gap,
@@ -439,12 +463,17 @@ FindBarResult FindBar(
                 keel::discard(barBox);
                 renderContents();
             }
-            RenderBottomHairline(ui, theme);
+            if (!isBottom) {
+                RenderEdgeHairline(ui, theme);
+            }
         }
     } else if (!isOverlay) {
         if (auto ov = detail::BeginAnchoredOverlay(ui, overlayPanelId, {
-            .align = detail::AnchoredOverlayAlign::TopStretch,
-            .hostMargin = Padding(opts.hostMargin.left, opts.hostMargin.top, opts.hostMargin.right, 0.0f),
+            .align = isBottom ? detail::AnchoredOverlayAlign::BottomStretch : detail::AnchoredOverlayAlign::TopStretch,
+            .dockedBar = true,
+            .hostMargin = isBottom
+                ? Padding(opts.hostMargin.left, 0.0f, opts.hostMargin.right, opts.hostMargin.bottom)
+                : Padding(opts.hostMargin.left, opts.hostMargin.top, opts.hostMargin.right, 0.0f),
             .padding = Padding::All(0.0f),
             .gap = 0.0f,
             .cornerRadius = 0.0f,
@@ -452,6 +481,9 @@ FindBarResult FindBar(
             .direction = FlexDirection::Column
         })) {
             out.overlayNode = ov.GetNode();
+            if (isBottom) {
+                RenderEdgeHairline(ui, theme);
+            }
             if (auto barBox = guikit::Box(ui, {
                 .direction = FlexDirection::Column,
                 .gap = gap,
@@ -462,11 +494,14 @@ FindBarResult FindBar(
                 keel::discard(barBox);
                 renderContents();
             }
-            RenderBottomHairline(ui, theme);
+            if (!isBottom) {
+                RenderEdgeHairline(ui, theme);
+            }
         }
     } else {
         if (auto ov = detail::BeginAnchoredOverlay(ui, overlayPanelId, {
-            .align = detail::AnchoredOverlayAlign::TopRight,
+            .align = ToAnchoredOverlayAlign(effPos),
+            .dockedBar = false,
             .hostMargin = opts.hostMargin,
             .padding = Padding::Symmetric(padX, padY),
             .gap = gap,
@@ -512,8 +547,13 @@ GoToBarResult GoToBar(
     if (effMode == FindBarMode::PersistentBar) {
         effMode = FindBarMode::InlineBar;
     }
+    const FindBarPosition effPos = ResolveFindBarPosition(opts.position, ui.GetZone());
     out.effectiveMode = effMode;
+    out.effectivePosition = effPos;
     const bool isOverlay = (effMode == FindBarMode::Overlay);
+    const bool isBottom = IsFindBarBottom(effPos);
+    const bool isStretchOverlay = isOverlay && IsFindBarStretchOverlay(effPos);
+    const bool useWideLayout = !isOverlay || isStretchOverlay;
 
     const UiTheme& theme = ui.GetTheme();
     const bool effDisabled = opts.disabled || ui.IsDisabled();
@@ -554,7 +594,7 @@ GoToBarResult GoToBar(
             .gap = gap,
             .padding = Padding::All(0.0f),
             .align = Alignment::Center,
-            .width = isOverlay ? AxisSize(SizeMode::Fit) : AxisSize(SizeMode::Stretch),
+            .width = useWideLayout ? AxisSize(SizeMode::Stretch) : AxisSize(SizeMode::Fit),
             .height = SizeMode::Fit
         })) {
             keel::discard(rowG);
@@ -565,6 +605,7 @@ GoToBarResult GoToBar(
                 });
             }
 
+            const bool stretchGoTo = useWideLayout && (opts.inputWidthDp <= 0.0f);
             {
                 auto trapScope = ui.ScopedFocusOwner(overlayPanelId, /*trapTab=*/true);
                 keel::discard(trapScope);
@@ -598,14 +639,14 @@ GoToBarResult GoToBar(
                     .showPlaceholderWhenFocused = true,
                     .disabled = effDisabled,
                     .size = tbSize,
-                    .width = AxisSize::Fixed(inputW)
+                    .width = stretchGoTo ? AxisSize(SizeMode::Stretch) : AxisSize::Fixed(inputW)
                 }, kGoToLoc);
                 out.focused = gotoRes.focused;
                 out.changed = gotoRes.changed;
                 out.submitted = gotoRes.submitted;
             }
 
-            if (!isOverlay) {
+            if (useWideLayout && !stretchGoTo) {
                 guikit::Spacer(ui);
             }
 
@@ -630,6 +671,9 @@ GoToBarResult GoToBar(
             .height = SizeMode::Fit
         })) {
             out.overlayNode = barCol.GetNode();
+            if (isBottom) {
+                RenderEdgeHairline(ui, theme);
+            }
             if (auto barBox = guikit::Box(ui, {
                 .direction = FlexDirection::Column,
                 .gap = gap,
@@ -641,12 +685,17 @@ GoToBarResult GoToBar(
                 keel::discard(barBox);
                 renderContents();
             }
-            RenderBottomHairline(ui, theme);
+            if (!isBottom) {
+                RenderEdgeHairline(ui, theme);
+            }
         }
     } else if (!isOverlay) {
         if (auto ov = detail::BeginAnchoredOverlay(ui, overlayPanelId, {
-            .align = detail::AnchoredOverlayAlign::TopStretch,
-            .hostMargin = Padding(opts.hostMargin.left, opts.hostMargin.top, opts.hostMargin.right, 0.0f),
+            .align = isBottom ? detail::AnchoredOverlayAlign::BottomStretch : detail::AnchoredOverlayAlign::TopStretch,
+            .dockedBar = true,
+            .hostMargin = isBottom
+                ? Padding(opts.hostMargin.left, 0.0f, opts.hostMargin.right, opts.hostMargin.bottom)
+                : Padding(opts.hostMargin.left, opts.hostMargin.top, opts.hostMargin.right, 0.0f),
             .padding = Padding::All(0.0f),
             .gap = 0.0f,
             .cornerRadius = 0.0f,
@@ -654,6 +703,9 @@ GoToBarResult GoToBar(
             .direction = FlexDirection::Column
         })) {
             out.overlayNode = ov.GetNode();
+            if (isBottom) {
+                RenderEdgeHairline(ui, theme);
+            }
             if (auto barBox = guikit::Box(ui, {
                 .direction = FlexDirection::Column,
                 .gap = gap,
@@ -664,11 +716,14 @@ GoToBarResult GoToBar(
                 keel::discard(barBox);
                 renderContents();
             }
-            RenderBottomHairline(ui, theme);
+            if (!isBottom) {
+                RenderEdgeHairline(ui, theme);
+            }
         }
     } else {
         if (auto ov = detail::BeginAnchoredOverlay(ui, overlayPanelId, {
-            .align = detail::AnchoredOverlayAlign::TopRight,
+            .align = ToAnchoredOverlayAlign(effPos),
+            .dockedBar = false,
             .hostMargin = opts.hostMargin,
             .padding = Padding::Symmetric(padX, padY),
             .gap = gap,

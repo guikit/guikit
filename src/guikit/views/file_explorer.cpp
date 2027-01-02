@@ -10,6 +10,7 @@
 #include "guikit/fields/input_field.hpp"
 #include "guikit/layout/column.hpp"
 #include "guikit/layout/row.hpp"
+#include "guikit/layout/spacer.hpp"
 #include "guikit/overlays/modal.hpp"
 #include "guikit/surfaces/card.hpp"
 #include "guikit/surfaces/header_bar.hpp"
@@ -870,6 +871,8 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
     };
 
     const FindBarMode effFindMode = ResolveFindBarMode(opts.findBarMode, ui.GetZone());
+    const FindBarPosition effFindPos = ResolveFindBarPosition(opts.findBarPosition, ui.GetZone());
+    const bool isBottomFilter = IsFindBarBottom(effFindPos);
     const bool persistentFilter = (effFindMode == FindBarMode::PersistentBar);
     if (persistentFilter) {
         m_filterBarOpen = true;
@@ -884,7 +887,7 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
         ui.RequestRepaint(2);
     }
 
-    auto renderFilterAndActionButtons = [&](AxisSize filterW) {
+    auto renderFilterInput = [&](AxisSize filterW) {
         if (m_filterBarOpen) {
             constexpr keel::CallSite kExplorerFilterLoc = keel::CallSite::current();
             const Id filterId = ui.PeekNextChildId(kExplorerFilterLoc);
@@ -924,7 +927,9 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                 ui.RequestRepaint(2);
             }
         }
+    };
 
+    auto renderActionButtons = [&]() {
         const Response nfBtn = Button(ui, {
             .icon = Icon::Plus(),
             .square = true,
@@ -981,7 +986,10 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                 .border = Border{.width = 1.0f, .radius = 0.0f},
                 .size = UiSize::Sm
             })) {
-                renderFilterAndActionButtons(AxisSize::Fixed(220.0f));
+                if (!isBottomFilter) {
+                    renderFilterInput(AxisSize::Fixed(220.0f));
+                }
+                renderActionButtons();
                 tb.Separator();
 
                 if (auto colMenu = MenuButton(ui, {
@@ -1041,7 +1049,12 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
                 .align = Alignment::Center,
                 .width = SizeMode::Stretch
             })) {
-                renderFilterAndActionButtons(SizeMode::Stretch);
+                if (!isBottomFilter && m_filterBarOpen) {
+                    renderFilterInput(SizeMode::Stretch);
+                } else {
+                    Spacer(ui);
+                }
+                renderActionButtons();
             }
 
             if (!m_errorMsg.empty()) {
@@ -1712,6 +1725,17 @@ void FileExplorer::Render(Context& ui, keel::StringRef rootDir, const FileExplor
 
             treeRawRes = tree.GetResponse();
             m_lastTreeBounds = treeRawRes.rect;
+        }
+
+        if (isBottomFilter && m_filterBarOpen) {
+            if (auto botRow = Row(ui, {
+                .padding = opts.windowLayout ? Padding::Symmetric(8.0f, 4.0f) : Padding::All(0.0f),
+                .align = Alignment::Center,
+                .width = SizeMode::Stretch
+            })) {
+                keel::discard(botRow);
+                renderFilterInput(SizeMode::Stretch);
+            }
         }
 
         constexpr keel::f32 kTreeHeaderHeightSm = 26.0f;

@@ -62,6 +62,7 @@ struct MarkdownOptions {
     bool enableSelection{true};                                ///< Allow mouse & keyboard cursor navigation, text selection, and Copy (Ctrl+C)
     bool enableSearch{true};                                   ///< Allow Ctrl+F in-document search bar with match highlighting
     FindBarMode findBarMode{FindBarMode::Auto};                ///< Search bar presentation/lifecycle (`Auto` = inherit from `Zone`)
+    FindBarPosition findBarPosition{FindBarPosition::Auto};    ///< Search bar spatial placement (`Auto` = inherit from `Zone`)
     bool requestOpenSearch{false};                             ///< Programmatically open & focus the FindBar on this frame
     bool interactiveTasks{true};                               ///< Allow clicking - [ ] / - [x] task list checkboxes to toggle state
     keel::StringRef searchQuery{};                             ///< Optional external search query to highlight in document

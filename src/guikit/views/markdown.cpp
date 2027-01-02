@@ -610,6 +610,7 @@ MarkdownOptions CloneMarkdownOptionsWithoutCallbacks(const MarkdownOptions& src)
     dst.enableSelection = src.enableSelection;
     dst.enableSearch = src.enableSearch;
     dst.findBarMode = src.findBarMode;
+    dst.findBarPosition = src.findBarPosition;
     dst.requestOpenSearch = src.requestOpenSearch;
     dst.interactiveTasks = src.interactiveTasks;
     dst.searchQuery = src.searchQuery;
@@ -633,6 +634,7 @@ struct MarkdownPayload {
     keel::StringRef activeSearchQuery{};
     keel::i32 activeSearchMatch{-1};
     keel::f32 topBarHeight{0.0f};
+    keel::f32 bottomBarHeight{0.0f};
     UiStrings strings{};
     const keel::HashMap<keel::i32, bool>* taskOverrides{nullptr};
     const MarkdownDocumentLayout* layout{nullptr};
@@ -646,7 +648,8 @@ void ScrollMarkdownMatchIntoView(
     const DocumentTextMap& textMap,
     keel::ArrayRef<SearchMatchRange> matches,
     keel::i32 activeMatchIdx,
-    keel::f32 topOverlayReserve = 42.0f
+    keel::f32 topOverlayReserve = 42.0f,
+    keel::f32 bottomOverlayReserve = 8.0f
 ) {
     if (!hasPrevDocBounds || matches.empty() || activeMatchIdx < 0 ||
         keel::as<keel::usize>(activeMatchIdx) >= matches.size() ||
@@ -679,12 +682,13 @@ void ScrollMarkdownMatchIntoView(
         const keel::f32 matchTop = docOffsetInScroll + ln.top;
         const keel::f32 matchBottom = docOffsetInScroll + ln.bottom;
         const keel::f32 topClear = keel::min(topOverlayReserve, viewH * 0.4f);
+        const keel::f32 botClear = keel::min(bottomOverlayReserve, viewH * 0.4f);
         const keel::f32 safeTop = scState.offset.y + topClear;
-        const keel::f32 safeBottom = scState.offset.y + viewH - 8.0f;
+        const keel::f32 safeBottom = scState.offset.y + viewH - botClear;
         if (matchTop < safeTop) {
             scState.offset.y = keel::max(0.0f, matchTop - topClear);
         } else if (matchBottom > safeBottom) {
-            scState.offset.y = keel::max(0.0f, matchBottom - (viewH - 8.0f));
+            scState.offset.y = keel::max(0.0f, matchBottom - (viewH - botClear));
         }
         cur->scroll->offset.y = scState.offset.y;
         ctx.RequestRepaint(2);
@@ -708,7 +712,10 @@ MarkdownResponse detail::Markdown::Run(
 
     MarkdownOptions optsCopy = CloneMarkdownOptionsWithoutCallbacks(opts);
     const FindBarMode effFindMode = ResolveFindBarMode(opts.findBarMode, ctx.GetZone());
+    const FindBarPosition effFindPos = ResolveFindBarPosition(opts.findBarPosition, ctx.GetZone());
+    const bool isBottomFind = IsFindBarBottom(effFindPos);
     optsCopy.findBarMode = effFindMode;
+    optsCopy.findBarPosition = effFindPos;
     if (optsCopy.width.IsAuto()) {
         optsCopy.width = Control::ResolveWidthMode(ctx, opts.width, SizeMode::Stretch);
     }
@@ -774,15 +781,16 @@ MarkdownResponse detail::Markdown::Run(
     if (hitBounds.w <= 0.0f) {
         hitBounds = Rect(0.0f, 0.0f, 520.0f, 400.0f);
     }
-    const keel::f32 initTopBarH = (optsCopy.enableSearch && state.searchBarOpen && effFindMode != FindBarMode::Overlay)
-        ? MeasureInlineFindBarHeight(theme, hitCanvas, UiSize::Xs, false)
+    const keel::f32 initBarH = (optsCopy.enableSearch && state.searchBarOpen && effFindMode != FindBarMode::Overlay)
+        ? MeasureInlineFindBarHeight(theme, hitCanvas, UiSize::Sm, false)
         : 0.0f;
+    const keel::f32 initTopBarH = isBottomFind ? 0.0f : initBarH;
     const Rect ctrlRect = hitBounds;
     const Rect docHitRect(
         ctrlRect.x,
         ctrlRect.y + initTopBarH,
         ctrlRect.w,
-        keel::max(0.0f, ctrlRect.h - initTopBarH)
+        keel::max(0.0f, ctrlRect.h - initBarH)
     );
 
     state.cachedLayout = GetOrBuildMarkdownLayout(hitCanvas, ctrlRect.w, doc, optsCopy, theme, state.zoom);
@@ -947,7 +955,7 @@ MarkdownResponse detail::Markdown::Run(
 
     if (state.searchBarOpen && optsCopy.enableSearch) {
         const UiStrings& uiStr = ctx.GetStrings();
-        const UiSize tbSize = UiSize::Xs;
+        const UiSize tbSize = UiSize::Sm;
         const keel::f32 ovRightMargin = 10.0f;
         const keel::f32 ovTopMargin = 8.0f;
         const keel::f32 ovLeftMargin = 8.0f;
@@ -1000,6 +1008,7 @@ MarkdownResponse detail::Markdown::Run(
 
             const FindBarResult fo = FindBar(ctx, state.searchQuery, {
                 .mode = effFindMode,
+                .position = effFindPos,
                 .placeholder = uiStr.findInDocumentPlaceholder,
                 .evaluateStatus = evalStatus,
                 .hostFocusId = id,
@@ -1064,9 +1073,11 @@ MarkdownResponse detail::Markdown::Run(
         }
     }
     res.searchOpen = state.searchBarOpen && optsCopy.enableSearch;
-    const keel::f32 finalTopBarH = (res.searchOpen && effFindMode != FindBarMode::Overlay)
-        ? MeasureInlineFindBarHeight(theme, hitCanvas, UiSize::Xs, false)
+    const keel::f32 finalBarH = (res.searchOpen && effFindMode != FindBarMode::Overlay)
+        ? MeasureInlineFindBarHeight(theme, hitCanvas, UiSize::Sm, false)
         : 0.0f;
+    const keel::f32 finalTopBarH = isBottomFind ? 0.0f : finalBarH;
+    const keel::f32 finalBottomBarH = isBottomFind ? finalBarH : 0.0f;
 
     if (mdDirectFocused && !effectiveDisabled) {
         if (optsCopy.enableSelection) {
@@ -1195,12 +1206,17 @@ MarkdownResponse detail::Markdown::Run(
             ctrlRect.x,
             ctrlRect.y + finalTopBarH,
             ctrlRect.w,
-            keel::max(0.0f, ctrlRect.h - finalTopBarH)
+            keel::max(0.0f, ctrlRect.h - finalBarH)
         );
-        const keel::f32 topReserve = (effFindMode == FindBarMode::Overlay)
-            ? 42.0f
-            : (finalTopBarH + 8.0f);
-        ScrollMarkdownMatchIntoView(ctx, hasPrevDocBounds, effDocRect, textMap, matches.as_ref(), state.activeSearchMatch, topReserve);
+        const keel::f32 topReserve = isBottomFind
+            ? 8.0f
+            : ((effFindMode == FindBarMode::Overlay) ? 46.0f : (finalTopBarH + 8.0f));
+        const keel::f32 botReserve = isBottomFind
+            ? ((effFindMode == FindBarMode::Overlay) ? 46.0f : (finalBottomBarH + 8.0f))
+            : 8.0f;
+        ScrollMarkdownMatchIntoView(
+            ctx, hasPrevDocBounds, effDocRect, textMap, matches.as_ref(), state.activeSearchMatch, topReserve, botReserve
+        );
     }
 
     if (state.HasSelection() && state.SelMax() <= textMap.plainText.size()) {
@@ -1226,6 +1242,7 @@ MarkdownResponse detail::Markdown::Run(
     payload->activeSearchQuery = ctx.AllocString(highlightQuery);
     payload->activeSearchMatch = showSearchHighlights ? res.activeSearchMatch : -1;
     payload->topBarHeight = finalTopBarH;
+    payload->bottomBarHeight = finalBottomBarH;
     payload->strings = ctx.GetStrings();
     payload->taskOverrides = &state.taskOverrides;
     payload->layout = state.cachedLayout.get();
@@ -1274,6 +1291,7 @@ MarkdownResponse detail::Markdown::Run(
         payload->activeSearchQuery,
         payload->activeSearchMatch,
         payload->topBarHeight,
+        payload->bottomBarHeight,
         state.taskOverrides.size(),
         activeSize,
         effectiveDisabled
@@ -1288,7 +1306,7 @@ MarkdownResponse detail::Markdown::Run(
         if (availableWidth <= 0.0f && p->layout != nullptr) {
             const keel::f32 finalH = p->opts.height.IsFixed()
                 ? p->opts.height.Dp()
-                : (p->layout->totalHeight + p->topBarHeight);
+                : (p->layout->totalHeight + p->topBarHeight + p->bottomBarHeight);
             return {keel::max(p->layout->outerWidth, p->layout->totalWidth), finalH};
         }
         MarkdownOptions mOpts = CloneMarkdownOptionsWithoutCallbacks(p->opts);
@@ -1299,7 +1317,7 @@ MarkdownResponse detail::Markdown::Run(
         mOpts.zoom = z;
         Vec2 sz = detail::Markdown::Measure(p->text, mOpts, n->uiSize, canvas ? canvas : p->lastCanvas, th, availableWidth);
         if (!p->opts.height.IsFixed()) {
-            sz.y += p->topBarHeight;
+            sz.y += p->topBarHeight + p->bottomBarHeight;
         }
         return sz;
     };
@@ -1371,7 +1389,7 @@ MarkdownResponse detail::Markdown::Run(
             ctrlRect.x,
             ctrlRect.y + p->topBarHeight,
             ctrlRect.w,
-            keel::max(0.0f, ctrlRect.h - p->topBarHeight)
+            keel::max(0.0f, ctrlRect.h - p->topBarHeight - p->bottomBarHeight)
         );
         RenderMarkdownDocumentLayout(
             canvas,

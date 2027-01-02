@@ -1646,18 +1646,21 @@ EditorLayoutRects ComputeEditorLayout(
         (opts.findBarMode == FindBarMode::PersistentBar ||
          (opts.findBarMode == FindBarMode::InlineBar && (searchOpen || gotoOpen)));
     const bool effReplaceRow = searchOpen && replaceOpen && !opts.readOnly && !gotoOpen;
-    const keel::f32 topFindBarH = (inlineFindActive && fullInner.h > 64.0f)
+    const bool isBottomBar = IsFindBarBottom(opts.findBarPosition);
+    const keel::f32 inlineFindBarH = (inlineFindActive && fullInner.h > 64.0f)
         ? (gotoOpen
                ? MeasureInlineGoToBarHeight(theme, canvas, L.toolbarSize)
                : MeasureInlineFindBarHeight(theme, canvas, L.toolbarSize, effReplaceRow))
         : 0.0f;
+    const keel::f32 topFindBarH = isBottomBar ? 0.0f : inlineFindBarH;
+    const keel::f32 bottomFindBarH = isBottomBar ? inlineFindBarH : 0.0f;
 
-    L.statusBarHeight = (opts.showStatusBar && (fullInner.h - topFindBarH) > 60.0f) ? 22.0f : 0.0f;
+    L.statusBarHeight = (opts.showStatusBar && (fullInner.h - inlineFindBarH) > 60.0f) ? 22.0f : 0.0f;
     L.innerBounds = Rect(
         fullInner.x,
         fullInner.y + topFindBarH,
         fullInner.w,
-        keel::max(0.0f, fullInner.h - topFindBarH - L.statusBarHeight)
+        keel::max(0.0f, fullInner.h - topFindBarH - bottomFindBarH - L.statusBarHeight)
     );
     if (L.statusBarHeight > 0.0f) {
         L.statusBarRect = Rect(
@@ -1930,7 +1933,12 @@ EditorLayoutRects ComputeEditorLayout(
         stableCopyReserve = detail::Button::Measure(stableCopyOpts, L.toolbarSize, canvas, theme).x + tbGap * 0.75f;
     }
 
-    if (!searchOpen && !gotoOpen) {
+    const bool topRightSearchOverlay = (searchOpen || gotoOpen) &&
+        (opts.findBarMode == FindBarMode::Overlay) &&
+        !IsFindBarBottom(opts.findBarPosition) &&
+        (opts.findBarPosition == FindBarPosition::TopRight || opts.findBarPosition == FindBarPosition::TopStretch);
+
+    if (!topRightSearchOverlay) {
         if (opts.showCopyButton && L.innerBounds.w > tbCm.defaultWidth * 1.5f) {
             ButtonOptions copyOpts{};
             copyOpts.text = copyFeedbackActive ? effStrs.copied : effStrs.copy;
@@ -1950,8 +1958,8 @@ EditorLayoutRects ComputeEditorLayout(
         }
     }
 
-    // Search & Replace / GoToLine floating overlay geometry
-    if ((searchOpen || gotoOpen) && L.innerBounds.w > tbCm.defaultHeight * 6.0f) {
+    // Search & Replace / GoToLine floating overlay geometry (for top-right DebugToolbar collision avoidance)
+    if (topRightSearchOverlay && L.innerBounds.w > tbCm.defaultHeight * 6.0f) {
         ButtonOptions sqOpts{};
         sqOpts.icon = Icon::Close();
         sqOpts.square = true;

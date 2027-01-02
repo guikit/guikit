@@ -36,9 +36,10 @@ struct FindBarStatus {
 /// and `FindBarMode::PersistentBar` (always-visible docked top search/filter toolbar).
 struct FindBarOptions {
     FindBarMode mode{FindBarMode::Auto};                ///< `Auto` inherits from `ui.GetZone().findBarMode`
+    FindBarPosition position{FindBarPosition::Auto};    ///< `Auto` inherits from `ui.GetZone().findBarPosition`
     bool inFlowContainer{false};                        ///< True when called directly inside a flex `Column` in `InlineBar`/`PersistentBar` mode
     bool showNavButtons{true};                          ///< Show `↑` / `↓` match navigation buttons (`false` for live row-filtering bars)
-    bool stretchInputInBar{false};                      ///< Stretch search input across available toolbar width (ideal for filter bars)
+    bool stretchInputInBar{true};                       ///< Stretch search input across available toolbar width in `InlineBar`/`PersistentBar`
 
     UiText placeholder{};                               ///< Empty = `ui.GetStrings().findPlaceholder`
     keel::ArrayRef<FindBarToggle> toggles{};            ///< Optional inline mode toggles (`Aa`, `ab`, `Hex`, `Txt`, ...)
@@ -67,13 +68,14 @@ struct FindBarOptions {
     Padding hostMargin{8.0f, 8.0f, 10.0f, 8.0f};        ///< Host margins used in `FindBarMode::Overlay` (or inset in self-painted `TopStretch`)
     keel::f32 availableHostWidth{0.0f};                 ///< Optional host width cap (`0` = unconstrained up to `maxPanelWidth`)
     keel::f32 maxPanelWidth{0.0f};                      ///< `0` = `defaultHeight * 14.5f` in `Overlay` mode
-    UiSize size{UiSize::Xs};
+    UiSize size{UiSize::Sm};
     bool disabled{false};
 };
 
 /// Interaction and node telemetry returned by `guikit::FindBar(...)`.
 struct FindBarResult {
     FindBarMode effectiveMode{FindBarMode::Overlay};
+    FindBarPosition effectivePosition{FindBarPosition::TopRight};
     Id panelId{Id::Null()};
     Id findInputId{Id::Null()};
     Id replaceInputId{Id::Null()};
@@ -98,6 +100,7 @@ struct FindBarResult {
 /// Configuration options for `guikit::GoToBar(...)` — unified `Ctrl+G` jump bar (`Overlay` or `InlineBar`).
 struct GoToBarOptions {
     FindBarMode mode{FindBarMode::Auto};                ///< `Auto` inherits from `ui.GetZone().findBarMode` (`PersistentBar` resolves to `InlineBar` for modal jump)
+    FindBarPosition position{FindBarPosition::Auto};    ///< `Auto` inherits from `ui.GetZone().findBarPosition`
     bool inFlowContainer{false};                        ///< True when called directly inside a flex `Column` in `InlineBar` mode
     UiText label{};                                     ///< Leading prompt text (e.g. `"Go to Line (1..420):"` or `"Offset:"`)
     UiText placeholder{};                               ///< Input placeholder (e.g. `"0x1A40 or 6720"`)
@@ -110,13 +113,14 @@ struct GoToBarOptions {
     Padding hostMargin{8.0f, 8.0f, 10.0f, 8.0f};
     keel::f32 availableHostWidth{0.0f};
     keel::f32 maxPanelWidth{0.0f};
-    UiSize size{UiSize::Xs};
+    UiSize size{UiSize::Sm};
     bool disabled{false};
 };
 
 /// Interaction and node telemetry returned by `guikit::GoToBar(...)`.
 struct GoToBarResult {
     FindBarMode effectiveMode{FindBarMode::Overlay};
+    FindBarPosition effectivePosition{FindBarPosition::TopRight};
     Id panelId{Id::Null()};
     Id inputId{Id::Null()};
     detail::Node* overlayNode{nullptr};
@@ -135,7 +139,7 @@ struct GoToBarResult {
 [[nodiscard]] keel::f32 MeasureInlineFindBarHeight(
     const UiTheme& theme,
     ICanvas* canvas,
-    UiSize size = UiSize::Xs,
+    UiSize size = UiSize::Sm,
     bool replaceOpen = false
 ) noexcept;
 
@@ -143,7 +147,7 @@ struct GoToBarResult {
 [[nodiscard]] keel::f32 MeasureInlineGoToBarHeight(
     const UiTheme& theme,
     ICanvas* canvas,
-    UiSize size = UiSize::Xs
+    UiSize size = UiSize::Sm
 ) noexcept;
 
 FindBarResult FindBar(

@@ -831,7 +831,9 @@ TextAreaResponse RunTextAreaCore(
     optsCopy.contextMenu = nullptr;
     optsCopy.readOnly = effectiveReadOnly;
     const FindBarMode effFindMode = ResolveFindBarMode(opts.findBarMode, ctx.GetZone());
+    const FindBarPosition effFindPos = ResolveFindBarPosition(opts.findBarPosition, ctx.GetZone());
     optsCopy.findBarMode = effFindMode;
+    optsCopy.findBarPosition = effFindPos;
     if (optsCopy.width.IsAuto()) {
         optsCopy.width = Control::ResolveWidthMode(ctx, opts.width, SizeMode::Stretch);
     }
@@ -1660,7 +1662,7 @@ TextAreaResponse RunTextAreaCore(
                     }
                     break;
                 case TextAreaControllerAccess::OverlayCmd::CloseAll:
-                    state.searchOpen = false;
+                    state.searchOpen = !optsCopy.autoHeight && opts.enableSearch && (effFindMode == FindBarMode::PersistentBar);
                     state.replaceOpen = false;
                     state.gotoOpen = false;
                     state.pendingOverlayFocus = detail::TextAreaOverlayTarget::None;
@@ -2022,15 +2024,17 @@ TextAreaResponse RunTextAreaCore(
         const ComponentMetrics& tbCm = theme.GetMetrics(tbSize);
         const keel::f32 overlayMargin = keel::max(4.0f, tbCm.itemGap * 0.75f);
         const keel::f32 vBarReserve = L.needVScroll ? theme.GetScrollbar(activeSize).trackWidth : 0.0f;
+        const keel::f32 hBarReserve = L.needHScroll ? theme.GetScrollbar(activeSize).trackWidth : 0.0f;
         const keel::f32 rightInset = keel::max(0.0f, L.editorBox.Right() - L.innerBounds.Right()) +
                                      vBarReserve + L.minimapWidth + overlayMargin;
         const keel::f32 topInset = keel::max(0.0f, L.innerBounds.y - L.editorBox.y) + overlayMargin;
         const keel::f32 leftInset = keel::max(0.0f, L.innerBounds.x - L.editorBox.x) + overlayMargin;
-        const keel::f32 bottomInset = keel::max(0.0f, L.editorBox.Bottom() - L.innerBounds.Bottom()) + L.statusBarHeight + overlayMargin;
+        const keel::f32 bottomInset = keel::max(0.0f, L.editorBox.Bottom() - L.innerBounds.Bottom()) +
+                                      hBarReserve + overlayMargin;
         const bool isOverlayMode = (effFindMode == FindBarMode::Overlay);
         const Padding ovHostMargin = isOverlayMode
             ? Padding(leftInset, topInset, rightInset, bottomInset)
-            : Padding(L.frameInset, L.frameInset, L.frameInset, 0.0f);
+            : Padding(L.frameInset, L.frameInset, L.frameInset, L.frameInset + L.statusBarHeight);
 
         const UiStrings& uiStrings = ctx.GetStrings();
         bool findNextRequested = false;
@@ -2110,6 +2114,7 @@ TextAreaResponse RunTextAreaCore(
 
                 const FindBarResult fo = FindBar(ctx, state.searchQuery, {
                     .mode = effFindMode,
+                    .position = effFindPos,
                     .toggles = keel::ArrayRef<FindBarToggle>(toggles, 2u),
                     .evaluateStatus = evalStatus,
                     .panelIdOverride = overlayPanelId,
@@ -2168,6 +2173,7 @@ TextAreaResponse RunTextAreaCore(
 
                 const GoToBarResult go = GoToBar(ctx, state.gotoQuery, {
                     .mode = effFindMode,
+                    .position = effFindPos,
                     .label = goToPh,
                     .filter = InputFilter::Digits,
                     .panelIdOverride = overlayPanelId,
@@ -2239,6 +2245,7 @@ TextAreaResponse RunTextAreaCore(
                 if (state.gotoOpen) {
                     state.gotoOpen = false;
                     state.searchOpen = true;
+                    GoToBarResult::DetachNode(overlayNode);
                     layoutDirty = true;
                 } else if (state.replaceOpen) {
                     state.replaceOpen = false;

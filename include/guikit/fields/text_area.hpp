@@ -431,6 +431,7 @@ struct TextAreaOptions {
     bool autoCloseBrackets{true};                                ///< Automatically close (), [], {}, "", '' and smart-indent on Enter
     bool enableSearch{true};                                     ///< Enable interactive Ctrl+F / Ctrl+H / Ctrl+G Find & Replace bar
     FindBarMode findBarMode{FindBarMode::Auto};                  ///< Search bar presentation/lifecycle (`Auto` = inherit from `Zone`)
+    FindBarPosition findBarPosition{FindBarPosition::Auto};      ///< Search bar spatial placement (`Auto` = inherit from `Zone`)
     bool highlightOccurrences{true};                             ///< Highlight all occurrences of word under cursor or selection
     bool matchBrackets{true};                                    ///< Highlight matching () [] {} brackets around the cursor
 

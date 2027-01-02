@@ -34278,6 +34278,161 @@ void TestFindBarModeZoneCascadeAndInlineGeometry() {
         CHECK(conRes.searchOpen);
     }
 
+    // 4. FindBarPosition::Bottom in InlineBar mode: line 1 stays unshifted at top, FindBar docks at bottom
+    {
+        TestDriver drv({760.0f, 360.0f});
+        TextDocument doc("top_line_steady = 1;\nsecond_line = 2;\n");
+        CodeEditorResponse edRes{};
+
+        drv.Mount([&](Context& ui) {
+            auto z = ui.Zone({
+                .findBarMode = FindBarMode::InlineBar,
+                .findBarPosition = FindBarPosition::Bottom
+            });
+            keel::unused(z);
+            edRes = CodeEditor(ui, doc, {.height = 260.0f});
+        }, 2u);
+
+        drv.Click({edRes.rect.x + 80.0f, edRes.rect.y + 14.0f});
+        drv.Settle(2u);
+        CHECK(edRes.focused);
+        CHECK(edRes.cursorLine == 1u);
+
+        drv.PressKey(Key::F, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(edRes.searchOpen);
+        const Rect aaBottomBar = drv.GetBounds("Aa");
+        CHECK(aaBottomBar.y > edRes.rect.Center().y);
+        CHECK(aaBottomBar.Bottom() <= edRes.rect.Bottom() + 1.0f);
+
+        // Clicking near top of editor still directly hits line 1 without any vertical jump!
+        drv.Click({edRes.rect.x + 80.0f, edRes.rect.y + 14.0f});
+        drv.Settle(2u);
+        CHECK(drv.Ui().IsFocused(edRes.id));
+        CHECK(edRes.cursorLine == 1u);
+    }
+
+    // 5. All 8 FindBarPosition placements in Overlay mode (4 corners + TopCenter/BottomCenter + TopStretch/BottomStretch)
+    {
+        FindBarPosition activePos = FindBarPosition::TopLeft;
+        TestDriver drv({800.0f, 400.0f});
+        TextDocument doc("alpha\nbeta\n");
+        CodeEditorResponse edRes{};
+
+        drv.Mount([&](Context& ui) {
+            auto z = ui.Zone({
+                .findBarMode = FindBarMode::Overlay,
+                .findBarPosition = activePos
+            });
+            keel::unused(z);
+            edRes = CodeEditor(ui, doc, {.height = 300.0f});
+        }, 2u);
+
+        drv.Click({edRes.rect.x + 80.0f, edRes.rect.y + 80.0f});
+        drv.Settle(2u);
+        drv.PressKey(Key::F, {.ctrl = true});
+        drv.Settle(2u);
+        CHECK(edRes.searchOpen);
+
+        const keel::f32 midX = edRes.rect.Center().x;
+        const keel::f32 midY = edRes.rect.Center().y;
+
+        // TopLeft
+        const Rect rTL = drv.GetBounds("Aa");
+        CHECK(rTL.y < midY);
+        CHECK(rTL.x < midX);
+
+        // TopCenter
+        activePos = FindBarPosition::TopCenter;
+        drv.Settle(2u);
+        const Rect rTC = drv.GetBounds("Aa");
+        CHECK(rTC.y < midY);
+        CHECK(rTC.x > rTL.x + 40.0f);
+
+        // TopRight
+        activePos = FindBarPosition::TopRight;
+        drv.Settle(2u);
+        const Rect rTR = drv.GetBounds("Aa");
+        CHECK(rTR.y < midY);
+        CHECK(rTR.x > rTC.x + 40.0f);
+
+        // BottomLeft
+        activePos = FindBarPosition::BottomLeft;
+        drv.Settle(2u);
+        const Rect rBL = drv.GetBounds("Aa");
+        CHECK(rBL.y > midY);
+        CHECK(rBL.x < midX);
+
+        // BottomCenter
+        activePos = FindBarPosition::BottomCenter;
+        drv.Settle(2u);
+        const Rect rBC = drv.GetBounds("Aa");
+        CHECK(rBC.y > midY);
+        CHECK(rBC.x > rBL.x + 40.0f);
+
+        // BottomRight
+        activePos = FindBarPosition::BottomRight;
+        drv.Settle(2u);
+        const Rect rBR = drv.GetBounds("Aa");
+        CHECK(rBR.y > midY);
+        CHECK(rBR.x > rBC.x + 40.0f);
+
+        // BottomStretch (stretched input pushes trailing toggles near right edge while floating at bottom)
+        activePos = FindBarPosition::BottomStretch;
+        drv.Settle(2u);
+        const Rect rBS = drv.GetBounds("Aa");
+        CHECK(rBS.y > midY);
+        CHECK(rBS.x > midX);
+    }
+
+    // 6. Console PersistentBar + Bottom: Esc in live REPL prompt clears input without flickering PersistentBar,
+    //    and CodeEditor PersistentBar + Ctrl+G returns cleanly to PersistentBar on Enter
+    {
+        TestDriver drv({760.0f, 420.0f});
+        ConsoleBuffer cbuf;
+        cbuf.Append("[INFO] Ready", ConsoleEntryKind::Info);
+        TextDocument doc("line_one\nline_two\nline_three\n");
+        ConsoleResponse conRes{};
+        CodeEditorResponse edRes{};
+
+        drv.Mount([&](Context& ui) {
+            auto z = ui.Zone({
+                .findBarMode = FindBarMode::PersistentBar,
+                .findBarPosition = FindBarPosition::Bottom
+            });
+            keel::unused(z);
+            conRes = Console(ui, cbuf, {.height = 170.0f});
+            edRes = CodeEditor(ui, doc, {.height = 180.0f});
+        }, 2u);
+
+        CHECK(conRes.searchOpen);
+        CHECK(edRes.searchOpen);
+
+        // Focus Console prompt near top of Console (since FindBar is at Bottom!) and type text, then press Escape
+        drv.Click({conRes.rect.x + 60.0f, conRes.rect.y + 18.0f});
+        drv.Settle(2u);
+        drv.TypeText("plot(x)");
+        drv.Settle(2u);
+        CHECK(!cbuf.Input().empty());
+        drv.PressKey(Key::Escape);
+        drv.Settle(1u); // verify even on the very first frame after Esc!
+        CHECK(conRes.searchOpen);
+        CHECK(cbuf.Input().empty());
+
+        // Focus CodeEditor at top (line 1 unshifted because FindBar is at Bottom), press Ctrl+G -> line 3 -> Enter
+        drv.Click({edRes.rect.x + 60.0f, edRes.rect.y + 14.0f});
+        drv.Settle(2u);
+        CHECK(edRes.cursorLine == 1u);
+        drv.PressKey(Key::G, {.ctrl = true});
+        drv.Settle(2u);
+        drv.TypeText("3");
+        drv.PressKey(Key::Enter);
+        drv.Settle(2u);
+        CHECK(edRes.cursorLine == 3u);
+        CHECK(edRes.searchOpen);
+        CHECK(drv.Ui().IsFocused(edRes.id));
+    }
+
     keel::println("  [PASS] TestFindBarModeZoneCascadeAndInlineGeometry completed");
 }
 

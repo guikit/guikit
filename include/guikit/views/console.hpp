@@ -300,6 +300,7 @@ struct ConsoleOptions {
     bool enableZoom{true};                                                   ///< Enable `Ctrl+Wheel`, `Ctrl+=/-`, `Ctrl+0`, and `%` reset badge
     bool enableSearch{true};                                                 ///< Enable `Ctrl+F` inline search bar
     FindBarMode findBarMode{FindBarMode::Auto};                              ///< Search bar presentation/lifecycle (`Auto` = inherit from `Zone`)
+    FindBarPosition findBarPosition{FindBarPosition::Auto};                  ///< Search bar spatial placement (`Auto` = inherit from `Zone`)
     bool enableContextMenu{true};                                            ///< Enable built-in right-click context menu
     bool autoEchoCommand{true};                                              ///< Automatically `AppendCommand` to `ConsoleBuffer` on `Enter`
     bool submitEmpty{false};                                                 ///< Emit `submitted = true` when `Enter` is pressed on an empty/whitespace line

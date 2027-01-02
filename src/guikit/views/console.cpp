@@ -2294,14 +2294,16 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
         keel::max(0.0f, bounds.h - bevelInset * 2.0f)
     );
     const bool inlineFindRender = opts.enableSearch && st.searchOpen && (opts.findBarMode != FindBarMode::Overlay);
-    const keel::f32 topBarH = (inlineFindRender && fullInner.h > 56.0f)
-        ? MeasureInlineFindBarHeight(theme, &canvas, UiSize::Xs, false)
+    const bool isBottomFindRender = IsFindBarBottom(opts.findBarPosition);
+    const keel::f32 inlineBarH = (inlineFindRender && fullInner.h > 56.0f)
+        ? MeasureInlineFindBarHeight(theme, &canvas, UiSize::Sm, false)
         : 0.0f;
+    const keel::f32 topBarH = isBottomFindRender ? 0.0f : inlineBarH;
     const Rect contentInner(
         fullInner.x,
         fullInner.y + topBarH,
         fullInner.w,
-        keel::max(0.0f, fullInner.h - topBarH)
+        keel::max(0.0f, fullInner.h - inlineBarH)
     );
 
     const Color effectiveBg = ResolveConsoleBackdrop(opts, node->hovered, node->pressed, p->effectiveDisabled, theme);
@@ -2368,7 +2370,7 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
         bounds.x + pad.left,
         bounds.y + topBarH + pad.top,
         keel::max(1.0f, bounds.w - pad.left - rightInset),
-        keel::max(1.0f, bounds.h - topBarH - pad.top - bottomInset)
+        keel::max(1.0f, bounds.h - inlineBarH - pad.top - bottomInset)
     );
 
     const keel::f32 clipW = keel::max(
@@ -2840,9 +2842,14 @@ void RenderConsoleNode(const Node* node, ICanvas& canvas, const UiTheme& theme) 
 
     // Floating Zoom Reset Badge (`120%`)
     if (opts.enableZoom) {
-        const Rect activeSearchRect = (st.searchOpen && opts.enableSearch) ? st.lastSearchBarRect : Rect{};
+        const bool topRightOverlay = (opts.findBarMode == FindBarMode::Overlay) &&
+            !IsFindBarBottom(opts.findBarPosition) &&
+            (opts.findBarPosition == FindBarPosition::TopRight || opts.findBarPosition == FindBarPosition::TopStretch);
+        const Rect activeSearchRect = (st.searchOpen && opts.enableSearch && topRightOverlay)
+            ? st.lastSearchBarRect
+            : Rect{};
         const Rect zrect = ComputeZoomBadgeRect(
-            bounds,
+            contentInner,
             p->zoom,
             vgeom.visible,
             sbReserve,
@@ -3311,6 +3318,7 @@ ConsoleResponse RunConsoleImpl(
 
     // Coupled 2D Scrollbars (`Horizontal` first so `Shift + Wheel` scrolls X)
     const FindBarMode effFindMode = ResolveFindBarMode(opts.findBarMode, ctx.GetZone());
+    const FindBarPosition effFindPos = ResolveFindBarPosition(opts.findBarPosition, ctx.GetZone());
     const bool persistentFind = opts.enableSearch && (effFindMode == FindBarMode::PersistentBar);
     if (persistentFind) {
         st.searchOpen = true;
@@ -3323,14 +3331,16 @@ ConsoleResponse RunConsoleImpl(
         keel::max(0.0f, res.rect.h - inInset * 2.0f)
     );
     const bool inlineFindActive = opts.enableSearch && st.searchOpen && (effFindMode != FindBarMode::Overlay);
-    const keel::f32 topBarH = (inlineFindActive && fullInnerBox.h > 56.0f)
-        ? MeasureInlineFindBarHeight(theme, canvas, UiSize::Xs, false)
+    const bool isBottomFindActive = IsFindBarBottom(effFindPos);
+    const keel::f32 inlineBarH = (inlineFindActive && fullInnerBox.h > 56.0f)
+        ? MeasureInlineFindBarHeight(theme, canvas, UiSize::Sm, false)
         : 0.0f;
+    const keel::f32 topBarH = isBottomFindActive ? 0.0f : inlineBarH;
     const Rect innerBox(
         fullInnerBox.x,
         fullInnerBox.y + topBarH,
         fullInnerBox.w,
-        keel::max(0.0f, fullInnerBox.h - topBarH)
+        keel::max(0.0f, fullInnerBox.h - inlineBarH)
     );
     const bool estV = contentH > innerBox.h + 0.5f;
     const bool needH = !opts.wordWrap && ((contentW + (estV ? sbReserve : 0.0f)) > innerBox.w + 0.5f);
@@ -3390,7 +3400,7 @@ ConsoleResponse RunConsoleImpl(
         res.rect.x + pad.left,
         res.rect.y + topBarH + pad.top,
         keel::max(1.0f, res.rect.w - pad.left - rightInset),
-        keel::max(1.0f, res.rect.h - topBarH - pad.top - bottomInset)
+        keel::max(1.0f, res.rect.h - inlineBarH - pad.top - bottomInset)
     );
 
     if (st.pendingEnsureCaretX && interactivePrompt && !opts.wordWrap && hadLayoutBounds && textRect.w > 8.0f) {
@@ -3437,13 +3447,17 @@ ConsoleResponse RunConsoleImpl(
     }
 
     const keel::f32 curZoom = forceReadOnly ? st.readOnlyZoom : buffer.Zoom();
+    const bool topRightOverlay = (effFindMode == FindBarMode::Overlay) &&
+        !isBottomFindActive &&
+        (effFindPos == FindBarPosition::TopRight || effFindPos == FindBarPosition::TopStretch);
+    const Rect zoomAvoidRect = topRightOverlay ? st.lastSearchBarRect : Rect{};
     st.lastZoomBadgeRect = opts.enableZoom
-        ? ComputeZoomBadgeRect(res.rect, curZoom, vgeom.visible, sbReserve, st.lastSearchBarRect, canvas, theme)
+        ? ComputeZoomBadgeRect(innerBox, curZoom, vgeom.visible, sbReserve, zoomAvoidRect, canvas, theme)
         : Rect{};
 
     const keel::StringRef newOutputLabel = ctx.Tr("guikit.console.new_output", "New output");
     st.lastJumpPillRect = ComputeConsoleJumpPillRect(
-        res.rect,
+        innerBox,
         bottomInset,
         st.unreadBelow,
         newOutputLabel,
@@ -4161,11 +4175,11 @@ ConsoleResponse RunConsoleImpl(
     Node* overlayNode = nullptr;
 
     if (st.searchOpen && opts.enableSearch) {
-        const UiSize tbSize = UiSize::Xs;
+        const UiSize tbSize = UiSize::Sm;
         const keel::f32 ovRightMargin = (vgeom.visible ? sbReserve : 6.0f) + 4.0f;
         const keel::f32 ovTopMargin = 6.0f;
         const keel::f32 ovLeftMargin = 8.0f;
-        const keel::f32 ovBottomMargin = 6.0f;
+        const keel::f32 ovBottomMargin = (hgeom.visible ? sbReserve : 6.0f) + 4.0f;
         const keel::f32 availHostW = hadLayoutBounds
             ? keel::max(140.0f, res.rect.w - ovRightMargin - ovLeftMargin)
             : 284.0f;
@@ -4177,7 +4191,7 @@ ConsoleResponse RunConsoleImpl(
         const bool isOverlayMode = (effFindMode == FindBarMode::Overlay);
         const Padding hostM = isOverlayMode
             ? Padding(ovLeftMargin, ovTopMargin, ovRightMargin, ovBottomMargin)
-            : Padding(inInset, inInset, inInset, 0.0f);
+            : Padding(inInset, inInset, inInset, inInset);
 
         ctx.PushContainer(node);
         {
@@ -4216,6 +4230,7 @@ ConsoleResponse RunConsoleImpl(
 
             const FindBarResult fo = FindBar(ctx, st.searchQuery, {
                 .mode = effFindMode,
+                .position = effFindPos,
                 .placeholder = uiStr.findPlaceholder,
                 .evaluateStatus = evalStatus,
                 .hostFocusId = id,
@@ -4491,7 +4506,7 @@ ConsoleResponse RunConsoleImpl(
             }
 
             if (!interactivePrompt) {
-                if (st.searchOpen && ctx.MatchesAction(KeyAction::Cancel, key, mods)) {
+                if (st.searchOpen && !persistentFind && ctx.MatchesAction(KeyAction::Cancel, key, mods)) {
                     st.searchOpen = false;
                     st.pendingSearchFocus = false;
                     st.lastSearchBarRect = {};
@@ -4613,7 +4628,7 @@ ConsoleResponse RunConsoleImpl(
                 }
 
                 case KeyAction::Cancel:
-                    if (st.searchOpen) {
+                    if (st.searchOpen && !persistentFind) {
                         st.searchOpen = false;
                         st.pendingSearchFocus = false;
                         st.lastSearchBarRect = {};
@@ -4971,6 +4986,7 @@ ConsoleResponse RunConsoleImpl(
     // Create & populate `NodeType::Console` scene-graph node
     ConsoleOptions optsCopy = opts;
     optsCopy.findBarMode = effFindMode;
+    optsCopy.findBarPosition = effFindPos;
     optsCopy.contextMenu = nullptr;
     optsCopy.isInputComplete = nullptr;
     optsCopy.prompt = ctx.AllocText(opts.prompt);

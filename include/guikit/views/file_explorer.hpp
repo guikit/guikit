@@ -40,6 +40,7 @@ struct FileExplorerItemVisual {
 struct FileExplorerOptions {
     bool windowLayout = false;
     FindBarMode findBarMode{FindBarMode::PersistentBar};
+    FindBarPosition findBarPosition{FindBarPosition::Auto};
     keel::StringRef windowMetricsText{};
     keel::StringRef defaultNewFileStem{"file"};
     keel::StringRef defaultNewFileExt{".txt"};

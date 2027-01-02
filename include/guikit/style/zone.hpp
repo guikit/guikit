@@ -18,9 +18,27 @@ struct UiTheme;
 /// Presentation and lifecycle policy for `Ctrl+F` (`guikit::FindBar` / `guikit::GoToBar`) across widgets.
 enum class FindBarMode : keel::u8 {
     Auto          = 0u, ///< Inherit from active `Zone` (defaults to `Overlay`)
-    Overlay       = 1u, ///< Compact floating top-right `AnchoredOverlay` pill on `Ctrl+F`, dismissed on `Esc` (IDE style)
-    InlineBar     = 2u, ///< Full-width docked top toolbar on `Ctrl+F`, dismissed on `Esc` without occluding content (Inspector style)
-    PersistentBar = 3u  ///< Always-visible full-width docked top search/filter toolbar (`Ctrl+F` focuses, `Esc` clears & blurs)
+    Overlay       = 1u, ///< Floating `AnchoredOverlay` card on `Ctrl+F`, dismissed on `Esc` (IDE style)
+    InlineBar     = 2u, ///< Full-width docked toolbar on `Ctrl+F`, dismissed on `Esc` without occluding content (Inspector style)
+    PersistentBar = 3u  ///< Always-visible full-width docked search/filter toolbar (`Ctrl+F` focuses, `Esc` clears & blurs)
+};
+
+/// Spatial placement policy for `Ctrl+F` (`guikit::FindBar` / `guikit::GoToBar`) across widgets.
+/// - For `InlineBar` / `PersistentBar`, any `Top*` value docks at the top and any `Bottom*` value docks at the bottom.
+/// - For `Overlay`, all 8 placements (4 corners, top/bottom center, and top/bottom full-width floating bar) are supported.
+enum class FindBarPosition : keel::u8 {
+    Auto          = 0u, ///< Inherit from active `Zone` (defaults to `TopRight`)
+    TopRight      = 1u, ///< `Overlay`: top-right corner      | `Bar`: docked at top
+    TopLeft       = 2u, ///< `Overlay`: top-left corner       | `Bar`: docked at top
+    TopCenter     = 3u, ///< `Overlay`: top-center pill       | `Bar`: docked at top
+    TopStretch    = 4u, ///< `Overlay`: floating top bar      | `Bar`: docked at top
+    BottomRight   = 5u, ///< `Overlay`: bottom-right corner   | `Bar`: docked at bottom
+    BottomLeft    = 6u, ///< `Overlay`: bottom-left corner    | `Bar`: docked at bottom
+    BottomCenter  = 7u, ///< `Overlay`: bottom-center pill    | `Bar`: docked at bottom
+    BottomStretch = 8u, ///< `Overlay`: floating bottom bar   | `Bar`: docked at bottom
+
+    Top           = TopRight,    ///< Docked at top (`Bar`) or top-right (`Overlay`)
+    Bottom        = BottomRight  ///< Docked at bottom (`Bar`) or bottom-right (`Overlay`)
 };
 
 /// Resolved subtree environment inherited down UI nodes (`Context::GetZone()` / `Node::zone`).
@@ -33,6 +51,7 @@ struct Zone {
     keel::Optional<bool> inspectMode{keel::kNullOpt}; ///< DevTools inspector (`kNullOpt` = the context setting)
     SlotHeight slotHeight{SlotHeight::Auto()};        ///< Default `Element` control-slot height policy (`Auto`/`Fit`/`Field`/`Dp`)
     FindBarMode findBarMode{FindBarMode::Overlay};    ///< Default `Ctrl+F` search bar mode for widgets in this subtree
+    FindBarPosition findBarPosition{FindBarPosition::TopRight}; ///< Default `Ctrl+F` search bar placement in this subtree
 };
 
 [[nodiscard]] constexpr FindBarMode ResolveFindBarMode(FindBarMode localMode, const Zone& zone) noexcept {
@@ -49,6 +68,34 @@ struct Zone {
     return (zone != nullptr && zone->findBarMode != FindBarMode::Auto)
         ? zone->findBarMode
         : FindBarMode::Overlay;
+}
+
+[[nodiscard]] constexpr FindBarPosition ResolveFindBarPosition(FindBarPosition localPos, const Zone& zone) noexcept {
+    if (localPos != FindBarPosition::Auto) {
+        return localPos;
+    }
+    return (zone.findBarPosition != FindBarPosition::Auto) ? zone.findBarPosition : FindBarPosition::TopRight;
+}
+
+[[nodiscard]] constexpr FindBarPosition ResolveFindBarPosition(FindBarPosition localPos, const Zone* zone) noexcept {
+    if (localPos != FindBarPosition::Auto) {
+        return localPos;
+    }
+    return (zone != nullptr && zone->findBarPosition != FindBarPosition::Auto)
+        ? zone->findBarPosition
+        : FindBarPosition::TopRight;
+}
+
+[[nodiscard]] constexpr bool IsFindBarBottom(FindBarPosition resolvedPos) noexcept {
+    return resolvedPos == FindBarPosition::BottomRight ||
+           resolvedPos == FindBarPosition::BottomLeft ||
+           resolvedPos == FindBarPosition::BottomCenter ||
+           resolvedPos == FindBarPosition::BottomStretch;
+}
+
+[[nodiscard]] constexpr bool IsFindBarStretchOverlay(FindBarPosition resolvedPos) noexcept {
+    return resolvedPos == FindBarPosition::TopStretch ||
+           resolvedPos == FindBarPosition::BottomStretch;
 }
 
 /// Default fallback zone used when constructing standalone nodes outside a `Context`.
@@ -79,6 +126,7 @@ struct ZoneOptions {
     keel::Optional<bool> inspectMode{keel::kNullOpt};     ///< Enables (or disables) the DevTools inspector inside the subtree
     keel::Optional<SlotHeight> slotHeight{keel::kNullOpt};///< Default `Element` control-slot height floor for form fields in the subtree
     keel::Optional<FindBarMode> findBarMode{keel::kNullOpt}; ///< Default `Ctrl+F` search/filter bar mode for widgets in the subtree
+    keel::Optional<FindBarPosition> findBarPosition{keel::kNullOpt}; ///< Default `Ctrl+F` search/filter bar placement for widgets in the subtree
 
     [[nodiscard]] constexpr bool HasThemeOverride() const noexcept {
         return theme.has_value()
@@ -110,7 +158,8 @@ struct ZoneOptions {
             && !debugBounds.has_value()
             && !inspectMode.has_value()
             && !slotHeight.has_value()
-            && !findBarMode.has_value();
+            && !findBarMode.has_value()
+            && !findBarPosition.has_value();
     }
 };
 

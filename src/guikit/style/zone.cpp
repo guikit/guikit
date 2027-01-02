@@ -106,6 +106,9 @@ const Zone* ResolveZone(
     if (opts.findBarMode.has_value() && *opts.findBarMode != FindBarMode::Auto) {
         resolved->findBarMode = *opts.findBarMode;
     }
+    if (opts.findBarPosition.has_value() && *opts.findBarPosition != FindBarPosition::Auto) {
+        resolved->findBarPosition = *opts.findBarPosition;
+    }
     return resolved;
 }
 
